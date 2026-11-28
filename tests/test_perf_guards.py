@@ -16,7 +16,7 @@ Properties pinned here (and the commit that introduced each):
   4. The dashboard inlines only the chart fields, not the full stats object.
   5. The completed-games grid requests 96px proxy thumbs, not 480px.
   6. The shell ships the provisional Lenis driver (scroll alive pre-GPU-init).
-  7. Both glass renderers bail out on software rasterizers.
+  7. The glass renderer bails out to CSS on software rasterizers.
   8. HTML is no-store; versioned static assets are immutable.
 """
 
@@ -228,13 +228,14 @@ def test_shell_ships_provisional_scroll_driver(client):
 # ── 7: glass software-rasterizer bail-outs ────────────────────────────────────
 
 
-def test_glass_renderers_guard_against_software_rasterizers():
-    webgl = (BASE_DIR / "static" / "js" / "glass.js").read_text(encoding="utf-8")
-    assert re.search(r"swiftshader", webgl, re.IGNORECASE), (
-        "glass.js lost its software-renderer bail-out — full blur pipeline would run on CPU"
-    )
+def test_glass_renderer_guards_against_software_rasterizers():
     webgpu = (BASE_DIR / "static" / "js" / "glass-webgpu.js").read_text(encoding="utf-8")
-    assert "isFallbackAdapter" in webgpu, "glass-webgpu.js lost its software-adapter bail-out"
+    assert "isFallbackAdapter" in webgpu, (
+        "glass-webgpu.js lost its software-adapter bail-out — full blur pipeline would run on CPU"
+    )
+    # WebGPU-only: a missing/software adapter must fall back to CSS, never load a second GPU path.
+    assert "useCssFallback('software adapter')" in webgpu
+    assert not (BASE_DIR / "static" / "js" / "glass.js").exists(), "WebGL2 renderer was retired"
 
 
 # ── 8: caching headers ────────────────────────────────────────────────────────

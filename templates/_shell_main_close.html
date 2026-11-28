@@ -101,7 +101,7 @@
     })();
     </script>
 
-    <!-- Glass renderer: shared core, then WebGPU preferred, WebGL2 fallback loaded dynamically if needed -->
+    <!-- Glass renderer: shared core, then WebGPU (no WebGPU → CSS acrylic fallback) -->
     <script defer src="{{ static_url('js/glass-core.js') }}"></script>
     <script defer src="{{ static_url('js/glass-webgpu.js') }}"></script>
 

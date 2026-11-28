@@ -15,7 +15,7 @@ No React. No Node.js. Server-rendered HTML, htmx for SPA-like interactivity, and
 - **Activity heatmap** — GitHub-style calendar of your achievement unlocks, by month or year
 - **Background sync** — APScheduler syncs library (every 4h), game details (2h), and friends (30m)
 - **PWA** — installable, with service worker and manifest
-- **WebGPU glass renderer** — physically-based glass panels with Fresnel, chromatic aberration, and aurora background; WebGL2 fallback for unsupported browsers
+- **WebGPU glass renderer** — physically-based glass panels with Fresnel, chromatic aberration, and aurora background; CSS acrylic fallback where WebGPU is unavailable; Liquid Glass chrome that refracts the live page
 
 ## Quick Start
 
@@ -167,7 +167,6 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
         ├── src/             # 18 JS modules → app.js (built at startup)
         ├── glass-core.js    # Shared glass renderer core
         ├── glass-webgpu.js  # WebGPU renderer (primary)
-        ├── glass.js         # WebGL2 fallback
         ├── charts.worker.js # Off-main-thread Chart.js
         └── vendor/          # Vendored libs (htmx, chart.umd, lenis, minisearch, hotkeys, confetti)
 ```
@@ -208,11 +207,12 @@ To add a column: add an `ALTER TABLE` entry to the `MIGRATIONS` list in `databas
 - **Rarity:** Common (gray) · Rare (blue) · Epic (purple) · Legendary (amber)
 - **Tracking status:** Unset (gray) · Backlog (blue) · Playing (green) · Finished (purple) · Dropped (red)
 - **Themes:** light / dark / OLED — toggled via `data-theme` + `data-oled` attributes, persisted in `localStorage`
-- **Glass renderer:** WebGPU primary (`glass-webgpu.js`), WebGL2 fallback (`glass.js`) — slope-field refraction (IOR 1.5), Fresnel, adaptive Gaussian blur pyramid, chromatic aberration, edge reflection, aurora background
+- **Glass renderer:** WebGPU (`glass-webgpu.js`, CSS acrylic fallback) — slope-field refraction (IOR 1.5), Fresnel, adaptive Gaussian blur pyramid, chromatic aberration, edge reflection, aurora background
+- **Liquid Glass chrome:** `static/js/src/liquid.js` — floating nav/controls refract the live DOM via SVG `backdrop-filter` displacement maps (Chromium), with spring-driven motion and a search→palette morph
 
 ## Credits
 
-The glass renderer's refraction model is adapted from [**liquid-dom**](https://github.com/AndrewPrifer/liquid-dom) by Andrew Prifer — specifically the pre-blurred slope-field displacement (`refract()` + slab projection), the adaptive separable-Gaussian blur pyramid, the luma-gated edge reflection, and the directional specular rim. The shader logic was re-derived and re-tuned for this project's quarter-resolution aurora backdrop and dual WebGPU/WebGL2 pipeline rather than copied verbatim. Thanks to Andrew for the reference implementation and the writeups (`ADAPTIVE_BLUR_PERF.md`, `ADAPTIVE_TINT.md`) in that repo.
+The glass renderer's refraction model is adapted from [**liquid-dom**](https://github.com/AndrewPrifer/liquid-dom) by Andrew Prifer — specifically the pre-blurred slope-field displacement (`refract()` + slab projection), the adaptive separable-Gaussian blur pyramid, the luma-gated edge reflection, and the directional specular rim. The shader logic was re-derived and re-tuned for this project's quarter-resolution aurora backdrop and WebGPU pipeline (and reused for the DOM-refraction chrome layer's displacement maps) rather than copied verbatim. Thanks to Andrew for the reference implementation and the writeups (`ADAPTIVE_BLUR_PERF.md`, `ADAPTIVE_TINT.md`) in that repo.
 
 ## Testing
 

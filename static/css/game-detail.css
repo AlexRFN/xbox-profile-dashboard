@@ -28,7 +28,7 @@
     border-radius: var(--radius-lg);
 }
 
-/* Cinematic hero — WebGL2 fallback layer. WebGPU path drops this via
+/* Cinematic hero — CSS fallback layer. The WebGPU path drops this via
    `.glass-bd-on { visibility: hidden }` once the GPU backdrop pass takes over.
    Values tuned to be the single visual source on the fallback path: brighter
    than the original (0.3) since prog-blur and stat-text gradient no longer

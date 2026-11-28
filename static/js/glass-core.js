@@ -1,9 +1,9 @@
 /**
  * Glass renderer shared core — pipeline-agnostic helpers.
  *
- * Loaded before glass-webgpu.js (and the dynamically-loaded glass.js fallback).
- * Exposes window.__glassCore with constants, selectors, the tier-aware theme
- * system, and a few pure helpers shared between the WebGPU and WebGL2 drivers.
+ * Loaded before glass-webgpu.js. Exposes window.__glassCore with constants,
+ * selectors, the tier-aware theme system, the WGSL stage library and a few
+ * pure helpers. (It once also served a WebGL2 driver — hence the split.)
  *
  * Drivers destructure into local vars at the top of their IIFE so the rest of
  * their code is unchanged — single source of truth, zero rename churn.
@@ -165,11 +165,11 @@
     detectTheme();
 
     // ====================================================================
-    // Glass FS tuning constants — single source of truth for both shaders.
+    // Glass FS tuning constants — single source of truth for the shaders.
     //
     // Each entry is { type: 'float'|'vec3', value: number | [r,g,b] }. The
-    // emitter functions synthesize the const block in WGSL or GLSL ES 300
-    // syntax; drivers prepend the result to their FS source before compile.
+    // emitter synthesizes the WGSL const block; the driver prepends it to its
+    // shader source before compile.
     // Keep keys ordered intentionally — emission order matches insertion order
     // (ES2015+ string-key iteration), which preserves the section grouping.
     // ====================================================================
@@ -316,7 +316,7 @@
         IGN_HASH:                     { type: 'float', value: 52.9829189 }
     };
 
-    // GLSL/WGSL require literals like `1.0`, not `1` — toString drops the
+    // WGSL requires float literals like `1.0`, not `1` — toString drops the
     // decimal point on integer-valued floats.
     function fmtFloat(v) {
         var s = v.toString();
@@ -341,31 +341,14 @@
         return out;
     }
 
-    function emitGlassConstsGLSL() {
-        var out = '';
-        for (var name in GLASS_TUNING) {
-            var c = GLASS_TUNING[name];
-            if (c.type === 'float') {
-                out += 'const float ' + name + '=' + fmtFloat(c.value) + ';\n';
-            } else if (c.type === 'vec2') {
-                out += 'const vec2 ' + name + '=vec2(' +
-                    fmtFloat(c.value[0]) + ',' + fmtFloat(c.value[1]) + ');\n';
-            } else if (c.type === 'vec3') {
-                out += 'const vec3 ' + name + '=vec3(' +
-                    fmtFloat(c.value[0]) + ',' + fmtFloat(c.value[1]) + ',' + fmtFloat(c.value[2]) + ');\n';
-            }
-        }
-        return out;
-    }
-
     // ====================================================================
-    // Glass FS body — co-located WGSL/GLSL chunks for each pipeline stage.
+    // Glass FS body — WGSL chunks for each pipeline stage.
     //
     // HOW THIS WORKS
-    //   Each entry is { name, wgsl, glsl }. buildGlassFSBody(lang) concatenates
-    //   the chunks in array order; the driver's GLASS_FS template substitutes
-    //   the result into a single function body. Both language variants live
-    //   side-by-side per stage so edits to one prompt edits to the other.
+    //   Each entry is { name, wgsl }. buildGlassFSBody() concatenates the chunks
+    //   in array order; the driver's GLASS_FS template substitutes the result
+    //   into a single function body. (Stages used to carry a GLSL twin for the
+    //   WebGL2 renderer; that path was retired — WebGPU-only now.)
     //
     // STAGE FLOW
     //   Stages run in one shared function scope. Variables declared in earlier
@@ -375,36 +358,31 @@
     //                            (normal sourced from the pre-blurred slope field)
     //     fresnel      produces  fresnel
     //     sdfGradient  produces  grad
-    //     colorGrade   produces  col (mutated by rim/shadow/reveal/ambient)
+    //     colorGrade   produces  col (mutated by rim/shadow/reveal/grain)
     //   Reordering stages will break later ones — assume forward dependencies.
     //
     // IDENTIFIER CONVENTIONS
-    //   WGSL: localPos, panelSize, blurUV, screenPos, radius, saturation,
-    //         brightness, tintAlpha, opacity, reveal, blurLod,
-    //         uniforms.viewport, uniforms.mouse, uniforms.time
-    //   GLSL: vLocalPos, vPanelSize, vBlurUV, vScreenPos, vRadius, vSaturation,
-    //         vBrightness, vTintAlpha, vOpacity, vReveal, vBlurLod,
-    //         uViewport, uMouse, uTime
+    //   localPos, panelSize, blurUV, screenPos, radius, saturation,
+    //   brightness, tintAlpha, opacity, reveal, blurLod,
+    //   uniforms.viewport, uniforms.mouse, uniforms.time
     //
     // ADDING A NEW STAGE
-    //   1. Insert { name, wgsl, glsl } in the right position (mind dependencies).
-    //   2. WGSL uses 4-space indent; GLSL uses 2-space indent.
+    //   1. Insert { name, wgsl } in the right position (mind dependencies).
+    //   2. 4-space indent.
     //   3. Each chunk starts with '\n' (blank-line separator from prior stage)
     //      except `preamble` which is the very first content in the function.
     //   4. Each chunk ends with '\n' so the next stage begins on a fresh line.
     //   5. If you need a new tunable constant, add it to GLASS_TUNING — do not
-    //      inline numeric literals (the WGSL/GLSL bodies would drift).
+    //      inline numeric literals.
     //
     // INSPECTING THE COMPILED BODY
-    //   In DevTools: __glassCore.dumpGlassFS('wgsl')  or  ...('glsl')
+    //   In DevTools: __glassCore.dumpGlassFS()
     //   That returns the exact string the driver pastes into its FS template.
     // ====================================================================
     var GLASS_STAGES = [
         {
             name: 'preamble',
             wgsl: `    let sd = rboxSDF(localPos, panelSize, radius);
-`,
-            glsl: `  float sd=rboxSDF(vLocalPos,vPanelSize,vRadius);
 `
         },
         {
@@ -425,20 +403,6 @@
         let shadowColor = max(vec3f(shadowLum) * SHADOW_LUM_SCALE + shadowChroma * SHADOW_CHROMA_SCALE, vec3f(0.0));
         return vec4f(shadowColor, shadowAlpha * opacity);
     }
-`,
-            glsl: `
-  // === Drop shadow (outside panel) ===
-  if(sd>0.0){
-    if(sd>SHADOW_MARGIN)discard;
-    float shadowFalloff=exp(-sd*sd/SHADOW_FALLOFF_SIGMA2);
-    float shadowAlpha=SHADOW_BASE_ALPHA*shadowFalloff;
-    vec3 shadowBackdrop=textureLod(uBlurTex,vBlurUV,0.0).rgb;
-    float shadowLum=dot(shadowBackdrop,LUMA_WEIGHTS);
-    vec3 shadowChroma=shadowBackdrop-vec3(shadowLum);
-    vec3 shadowColor=max(vec3(shadowLum)*SHADOW_LUM_SCALE+shadowChroma*SHADOW_CHROMA_SCALE,vec3(0.0));
-    fragColor=vec4(shadowColor,shadowAlpha*vOpacity);
-    return;
-  }
 `
         },
         {
@@ -452,13 +416,6 @@
     // hidden, and scales down on small panels so buttons act like small glass.
     let bezel = max(1.0, min(BEZEL, min(radius, min(panelSize.x, panelSize.y)) - 1.0));
     let t = clamp(distFromEdge / bezel, 0.0, 1.0);
-`,
-            glsl: `
-  // === Edge alpha + bezel zone ===
-  float distFromEdge=-sd;
-  float alpha=smoothstep(0.0,EDGE_AA_PX,distFromEdge);
-  float bezel=max(1.0,min(BEZEL,min(vRadius,min(vPanelSize.x,vPanelSize.y))-1.0));
-  float t=clamp(distFromEdge/bezel,0.0,1.0);
 `
         },
         {
@@ -471,14 +428,6 @@
     let dh = (h2 - h) / dt;
     // Depth-varying thickness — edge gets a boost to strengthen rim bending.
     let thicknessLocal = THICKNESS * (1.0 + (1.0 - h * h) * THICKNESS_EDGE_BOOST);
-`,
-            glsl: `
-  // === Surface profile + slope ===
-  float h=surfaceHeight(t);
-  float dt=0.001;
-  float h2=surfaceHeight(min(t+dt,1.0));
-  float dh=(h2-h)/dt;
-  float thicknessLocal=THICKNESS*(1.0+(1.0-h*h)*THICKNESS_EDGE_BOOST);
 `
         },
         {
@@ -516,27 +465,6 @@
     let dispR = dispG * (1.0 + CA_STRENGTH);
     let dispB = dispG * (1.0 - CA_STRENGTH);
     let displacement = length(dispG);                  // scalar for reveal/secondary
-`,
-            glsl: `
-  // === Refraction (clean normal from pre-blurred slope field; refract()+slab) ===
-  vec4 slopeField=textureLod(uSlopeTex,vBlurUV,0.0);
-  vec2 surfaceSlope=slopeField.a>0.001
-    ? slopeField.xy/max(slopeField.a,0.0001)
-    : vec2(0.0);
-  vec3 refractNormal=normalize(vec3(surfaceSlope,1.0));
-  float invSqrtX2p1=refractNormal.z;
-  float bezelProg=clamp(distFromEdge/REFRACT_BEZEL,0.0,1.0);
-  float csU=1.0-bezelProg;
-  float profH=sqrt(max(1.0-csU*csU*csU*csU,0.0001));
-  float surfaceHeightVal=REFRACT_THICKNESS+profH*REFRACT_BEZEL;
-  vec3 down=vec3(0.0,0.0,-1.0);
-  vec3 rayG=refract(down,refractNormal,1.0/IOR);
-  vec2 dispG=rayG.xy/max(-rayG.z,0.0001)*surfaceHeightVal*DISP_SLAB_SCALE;
-  // CA: spread R/B along the same vector (physical dispersion is washed out by the
-  // blurred aurora — see WGSL note + CA_STRENGTH).
-  vec2 dispR=dispG*(1.0+CA_STRENGTH);
-  vec2 dispB=dispG*(1.0-CA_STRENGTH);
-  float displacement=length(dispG);
 `
         },
         {
@@ -547,13 +475,6 @@
     let omc = 1.0 - cosTheta;
     let omc2 = omc * omc;
     let fresnel = FRESNEL_F0 + (1.0 - FRESNEL_F0) * omc2 * omc2 * omc;
-`,
-            glsl: `
-  // === Fresnel (Schlick) ===
-  float cosTheta=invSqrtX2p1;
-  float omc=1.0-cosTheta;
-  float omc2=omc*omc;
-  float fresnel=FRESNEL_F0+(1.0-FRESNEL_F0)*omc2*omc2*omc;
 `
         },
         {
@@ -571,15 +492,6 @@
     let gradVec = vec2f(sd_dx - sd, sd_dy - sd);
     let gradLen = length(gradVec);
     let grad = select(vec2f(0.0, 0.0), gradVec / gradLen, gradLen > 1e-5);
-`,
-            glsl: `
-  // === SDF gradient (finite differences) ===
-  float sd_dx=rboxSDF(vLocalPos+vec2(0.5,0.0),vPanelSize,vRadius);
-  float sd_dy=rboxSDF(vLocalPos+vec2(0.0,0.5),vPanelSize,vRadius);
-  // Length-guard the normalize (see WGSL note): medial-axis forward diff → (0,0) → NaN → black.
-  vec2 gradVec=vec2(sd_dx-sd,sd_dy-sd);
-  float gradLen=length(gradVec);
-  vec2 grad=gradLen>1e-5 ? gradVec/gradLen : vec2(0.0);
 `
         },
         {
@@ -606,25 +518,6 @@
         let artRGB = vec3f(artR.r, artG.g, artB.b);
         blurred = blurred * (1.0 - artG.a) + artRGB;
     }
-`,
-            glsl: `
-  // === Backdrop sampling (per-channel refracted offset) ===
-  vec2 invVp=1.0/uViewport;
-  vec3 blurred=vec3(
-    textureLod(uBlurTex,vBlurUV+dispR*invVp,vBlurLod).r,
-    textureLod(uBlurTex,vBlurUV+dispG*invVp,vBlurLod).g,
-    textureLod(uBlurTex,vBlurUV+dispB*invVp,vBlurLod).b
-  );
-  // Sharp backdrop art: panels flagged with vBlurLod < 0 carry a full-res image
-  // in uBackdropTex (screen-space). Sample PER CHANNEL so chromatic aberration reads
-  // on the art's real edges (the smooth aurora can't show it). Alpha from green.
-  if (vBlurLod < 0.0) {
-    vec4 artR = texture(uBackdropTex, vBlurUV + dispR*invVp);
-    vec4 artG = texture(uBackdropTex, vBlurUV + dispG*invVp);
-    vec4 artB = texture(uBackdropTex, vBlurUV + dispB*invVp);
-    vec3 artRGB = vec3(artR.r, artG.g, artB.b);
-    blurred = blurred * (1.0 - artG.a) + artRGB;
-  }
 `
         },
         {
@@ -649,21 +542,6 @@
     // Inner shadow — darkens transmitted light before specular is added.
     let innerShadow = 1.0 - smoothstep(0.0, bezel * INNER_SHADOW_BEZEL_FRAC, distFromEdge);
     col *= mix(1.0, INNER_SHADOW_FLOOR, innerShadow * INNER_SHADOW_STRENGTH);
-`,
-            glsl: `
-  // === Color grading ===
-  float lum=dot(blurred,LUMA_WEIGHTS);
-  vec3 saturated=mix(vec3(lum),blurred,vSaturation);
-  vec3 transmitted=saturated*vBrightness;
-  float absorption=(1.0-h)*ABSORPTION;
-  transmitted*=mix(vec3(1.0),ABSORPTION_TINT,absorption);
-  // Adaptive frosted tint (see WGSL note): neutral gray tracking backdrop luminance.
-  float tintLum=dot(pow(blurred,vec3(TINT_GAMMA)),LUMA_WEIGHTS);  // linearize (their thresholds are linear)
-  float tintMapped=TINT_LEVEL_MIN+smoothstep(TINT_LUM_LO,TINT_LUM_HI,tintLum)*TINT_LEVEL_RANGE;
-  float tintLevel=tintLum>=TINT_FLOOR_LUM ? max(tintMapped,tintLum) : tintMapped;  // their bright-backdrop floor
-  vec3 col=mix(transmitted,vec3(tintLevel),vTintAlpha);
-  float innerShadow=1.0-smoothstep(0.0,bezel*INNER_SHADOW_BEZEL_FRAC,distFromEdge);
-  col*=mix(1.0,INNER_SHADOW_FLOOR,innerShadow*INNER_SHADOW_STRENGTH);
 `
         },
         {
@@ -682,18 +560,6 @@
     let reflectionBlend = reflectionPresence * refractionAcceptance;
     let edgeReflectMask = 1.0 - smoothstep(0.0, REFLECT_BAND_PX, distFromEdge);
     col = mix(col, reflectedColor, edgeReflectMask * reflectionBlend);
-`,
-            glsl: `
-  // === Edge reflection (luma-gated rim reflection) ===
-  vec2 reflectedUv=vBlurUV+grad*REFLECTION_OFFSET_PX*invVp;
-  vec3 reflectedColor=textureLod(uBlurTex,reflectedUv,vBlurLod).rgb;
-  float refractedLuma=dot(blurred,LUMA_WEIGHTS);
-  float reflectedLuma=dot(reflectedColor,LUMA_WEIGHTS);
-  float reflectionPresence=smoothstep(REFLECT_PRESENCE_LO,REFLECT_PRESENCE_HI,reflectedLuma);
-  float refractionAcceptance=1.0-smoothstep(REFLECT_ACCEPT_LO,REFLECT_ACCEPT_HI,refractedLuma);
-  float reflectionBlend=reflectionPresence*refractionAcceptance;
-  float edgeReflectMask=1.0-smoothstep(0.0,REFLECT_BAND_PX,distFromEdge);
-  col=mix(col,reflectedColor,edgeReflectMask*reflectionBlend);
 `
         },
         {
@@ -731,27 +597,6 @@
     let specLobe = directional * directional;
     let specAlpha = edgeProx * specLobe * fresnel;
     col += SPEC_CREST_COLOR * specAlpha * SPEC_CREST_INTENSITY;
-`,
-            glsl: `
-  // === Cursor-driven rim highlight ===
-  float edgeProx=1.0-smoothstep(0.0,RIM_EDGE_PROX_PX,distFromEdge);
-  vec2 panelCenter=vScreenPos-vLocalPos;
-  vec2 mouseLocal=uMouse-panelCenter;
-  vec2 highlightPixelToCursor=mouseLocal-vLocalPos*HIGHLIGHT_LOCALPOS_DAMPEN+vec2(0.5,0.5);
-  vec2 highlightMouseDir=normalize(highlightPixelToCursor);
-  float directional=abs(dot(grad,highlightMouseDir));
-  float directionalPeaked=smoothstep(RIM_DIRECTIONAL_LO,RIM_DIRECTIONAL_HI,directional);
-  float highlightAlpha=edgeProx*directionalPeaked;
-  float backdropLum=max(dot(saturated,LUMA_WEIGHTS),0.0);
-  float backdropFactor=smoothstep(BACKDROP_ADAPT_LO,BACKDROP_ADAPT_HI,backdropLum);
-  vec3 highlightBase=col*HIGHLIGHT_BASE_MUL+vec3(HIGHLIGHT_BASE_ADD);
-  float highlightBaseLum=dot(highlightBase,LUMA_WEIGHTS);
-  vec3 highlightBaseChroma=highlightBase-vec3(highlightBaseLum);
-  vec3 highlightTarget=vec3(min(highlightBaseLum,1.0))+highlightBaseChroma*HIGHLIGHT_CHROMA_MUL;
-  col=mix(col,highlightTarget,highlightAlpha*mix(HIGHLIGHT_DARK_BACKDROP_FLOOR,1.0,backdropFactor));
-  float specLobe=directional*directional;
-  float specAlpha=edgeProx*specLobe*fresnel;
-  col+=SPEC_CREST_COLOR*specAlpha*SPEC_CREST_INTENSITY;
 `
         },
         {
@@ -766,14 +611,6 @@
     let shadowPeaked = smoothstep(DIR_SHADOW_LO, DIR_SHADOW_HI, shadowDirectional);
     let shadowAlpha = shadowEdgeProx * shadowPeaked;
     col *= 1.0 - shadowAlpha * DIRECTIONAL_SHADOW_STRENGTH;
-`,
-            glsl: `
-  // === Directional dark falloff ===
-  float shadowEdgeProx=1.0-smoothstep(0.0,DIR_SHADOW_EDGE_PROX_PX,distFromEdge);
-  float shadowDirectional=1.0-directional;
-  float shadowPeaked=smoothstep(DIR_SHADOW_LO,DIR_SHADOW_HI,shadowDirectional);
-  float shadowAlpha=shadowEdgeProx*shadowPeaked;
-  col*=1.0-shadowAlpha*DIRECTIONAL_SHADOW_STRENGTH;
 `
         },
         {
@@ -784,11 +621,6 @@
     // independent of cursor lighting.
     let innerRim = smoothstep(0.0, INNER_RIM_LO_PX, distFromEdge) * (1.0 - smoothstep(INNER_RIM_LO_PX, INNER_RIM_HI_PX, distFromEdge));
     col += vec3f(innerRim * INNER_RIM_INTENSITY * SPECULAR);
-`,
-            glsl: `
-  // === Inner rim hairline ===
-  float innerRim=smoothstep(0.0,INNER_RIM_LO_PX,distFromEdge)*(1.0-smoothstep(INNER_RIM_LO_PX,INNER_RIM_HI_PX,distFromEdge));
-  col+=vec3(innerRim*INNER_RIM_INTENSITY*SPECULAR);
 `
         },
         {
@@ -799,12 +631,6 @@
     let envUp = grad.y * -0.5 + 0.5;
     let envColor = mix(ENV_COLOR_LOW, ENV_COLOR_HIGH, envUp);
     col += envColor * fresnel * ENV_INTENSITY;
-`,
-            glsl: `
-  // === Environment reflection ===
-  float envUp=grad.y*-0.5+0.5;
-  vec3 envColor=mix(ENV_COLOR_LOW,ENV_COLOR_HIGH,envUp);
-  col+=envColor*fresnel*ENV_INTENSITY;
 `
         },
         {
@@ -855,43 +681,6 @@
         let rimDist = exp(-d2 / (REVEAL_RIM_SIGMA * ps2));
         col += reveal * REVEAL_RIM_COLOR * rimCaustic * rimDist * revealEdgeProx * REVEAL_MULT * revealTransmit;
     }
-`,
-            glsl: `
-  // === Pointer reveal (early-exit when inactive) ===
-  if(vReveal>REVEAL_EPSILON){
-    vec2 refractedPos=vLocalPos-grad*displacement*REVEAL_REFRACT_SCALE;
-    float fragDist=length(refractedPos-mouseLocal);
-    float panelDiag=length(vPanelSize);
-    float ps=max(panelDiag/REVEAL_PANEL_DIAG_REF,REVEAL_PANEL_DIAG_FLOOR);
-    float ps2=ps*ps;
-    float caustic=1.0+abs(dh)*h*REVEAL_CAUSTIC_BOOST;
-    float d2=fragDist*fragDist;
-    float g0=exp(-d2/(80.0*ps2));
-    float g1=exp(-d2/(250.0*ps2));
-    float g2=exp(-d2/(800.0*ps2));
-    float g3=exp(-d2/(2500.0*ps2));
-    float g4=exp(-d2/(8000.0*ps2));
-    float g5=exp(-d2/(25000.0*ps2));
-    float g6=exp(-d2/(80000.0*ps2));
-    float g7=exp(-d2/(250000.0*ps2));
-    float surfaceMod=h*h;
-    vec3 revealLight=(
-      vec3(0.85,1.0,0.88)*g0*1.8+
-      vec3(0.60,0.98,0.70)*g1*1.2+
-      vec3(0.38,0.94,0.52)*g2*0.85+
-      vec3(0.22,0.88,0.40)*g3*0.60+
-      vec3(0.12,0.75,0.32)*g4*0.40+
-      vec3(0.06,0.55,0.22)*g5*0.25+
-      vec3(0.03,0.38,0.14)*g6*0.15+
-      vec3(0.01,0.22,0.08)*g7*0.08
-    )*caustic*surfaceMod;
-    float revealTransmit=1.0-fresnel;
-    col+=vReveal*revealLight*REVEAL_MULT*revealTransmit;
-    float revealEdgeProx=1.0-smoothstep(0.0,REVEAL_EDGE_PROX_PX,distFromEdge);
-    float rimCaustic=abs(dh)*h*REVEAL_RIM_CAUSTIC_BOOST;
-    float rimDist=exp(-d2/(REVEAL_RIM_SIGMA*ps2));
-    col+=vReveal*REVEAL_RIM_COLOR*rimCaustic*rimDist*revealEdgeProx*REVEAL_MULT*revealTransmit;
-  }
 `
         },
         {
@@ -901,39 +690,31 @@
     // Static and faint — the material must not shimmer or pulse.
     let grain = fract(IGN_HASH * fract(dot(screenPos, IGN_DOT)));
     col += col * (grain - 0.5) * GRAIN_INTENSITY;
-`,
-            glsl: `
-  // === Surface grain (Interleaved Gradient Noise) ===
-  float grain=fract(IGN_HASH*fract(dot(gl_FragCoord.xy,IGN_DOT)));
-  col+=col*(grain-0.5)*GRAIN_INTENSITY;
 `
         },
         {
             name: 'output',
             wgsl: `
     return vec4f(col, alpha * opacity);
-`,
-            glsl: `
-  fragColor=vec4(col,alpha*vOpacity);
 `
         }
     ];
 
-    function buildGlassFSBody(lang) {
+    function buildGlassFSBody() {
         var out = '';
         for (var i = 0; i < GLASS_STAGES.length; i++) {
-            out += GLASS_STAGES[i][lang];
+            out += GLASS_STAGES[i].wgsl;
         }
         return out;
     }
 
     // Debug helper — call from DevTools to inspect the exact FS body string
     // the driver pastes into its template. Returns the body (also logs it,
-    // so `__glassCore.dumpGlassFS('wgsl')` is one line in the console).
+    // so `__glassCore.dumpGlassFS()` is one line in the console).
     // For the full compilable source you also need the driver's bindings +
     // helper fns (rboxSDF, surfaceHeight); this dumps only the function body.
-    function dumpGlassFS(lang) {
-        var body = buildGlassFSBody(lang || 'wgsl');
+    function dumpGlassFS() {
+        var body = buildGlassFSBody();
         if (typeof console !== 'undefined' && console.log) console.log(body);
         return body;
     }
@@ -1161,7 +942,6 @@
         createBackdropManager: createBackdropManager,
         GLASS_TUNING: GLASS_TUNING,
         emitGlassConstsWGSL: emitGlassConstsWGSL,
-        emitGlassConstsGLSL: emitGlassConstsGLSL,
         GLASS_STAGES: GLASS_STAGES,
         buildGlassFSBody: buildGlassFSBody,
         dumpGlassFS: dumpGlassFS

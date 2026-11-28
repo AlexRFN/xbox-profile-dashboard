@@ -1,14 +1,19 @@
 /**
  * WebGPU Liquid Glass — single GPU pipeline for aurora + glass material.
  *
- * Architecture (identical to WebGL2 version, different API):
+ * Architecture:
  *   Pass 1: Aurora → RT_AURORA (half-res)
  *   Pass 2: Kawase Blur → RT_BLUR (half-res, ping-pong, 2 passes)
  *   Pass 3: Composite → Screen (full viewport)
  *            - Full-screen quad draws aurora from RT_AURORA
  *            - Glass panel quads: complete glass material (blur + saturate + tint + specular)
  *
- * Falls back to glass.js (WebGL2) if WebGPU is unavailable.
+ * WebGPU-only. Where WebGPU is unavailable (or software-backed) the renderer
+ * simply never claims the canvas: html stays without .glass-refract and the
+ * CSS acrylic path (overhaul.css `html:not(.glass-refract)` rules + the static
+ * .aurora gradient) is the fallback. The former WebGL2 mirror (glass.js) was
+ * retired — every shader stage had to be written twice for a shrinking tail of
+ * browsers, and that tail is better served by CSS than by a second GPU path.
  */
 (function () {
     'use strict';
@@ -19,20 +24,16 @@
     var canvas = document.getElementById('aurora-canvas');
     if (!canvas) return;
 
-    // Skip if WebGL2 version already claimed the canvas
+    // Already initialised (script evaluated twice) — nothing to do.
     if (document.documentElement.classList.contains('glass-refract')) return;
 
-    function loadWebGL2Fallback() {
-        window.__webgpuPending = false;
-        var s = document.createElement('script');
-        s.src = canvas.getAttribute('data-fallback-src') || '/static/js/glass.js';
-        document.body.appendChild(s);
+    // No GPU glass: leave the canvas hidden and let the CSS acrylic path render.
+    function useCssFallback(reason, err) {
+        if (err) console.warn('Glass: WebGPU unavailable (' + reason + ') — using CSS glass', err);
+        else console.info('Glass: WebGPU unavailable (' + reason + ') — using CSS glass');
     }
 
-    if (!navigator.gpu) { loadWebGL2Fallback(); return; } // No WebGPU — load WebGL2 fallback
-
-    // Synchronously signal WebGPU intent — prevents a race if glass.js were also loaded
-    window.__webgpuPending = true;
+    if (!navigator.gpu) { useCssFallback('no navigator.gpu'); return; }
 
     (async function init() {
 
@@ -40,18 +41,17 @@
     var adapter, device, ctx;
     try {
         adapter = await navigator.gpu.requestAdapter();
-        if (!adapter) { loadWebGL2Fallback(); return; }
-        // A fallback adapter is software rendering (SwiftShader-Vulkan) — the
-        // machine may still have hardware GL, so defer to the WebGL2 path,
-        // whose own renderer-string guard bails to CSS if that's software too.
-        if (adapter.isFallbackAdapter) { loadWebGL2Fallback(); return; }
+        if (!adapter) { useCssFallback('no adapter'); return; }
+        // A fallback adapter is software rendering (SwiftShader-Vulkan): the full
+        // blur pipeline would run on the CPU (profiled at 200ms+/frame). The static
+        // CSS aurora + acrylic is strictly better there.
+        if (adapter.isFallbackAdapter) { useCssFallback('software adapter'); return; }
         device = await adapter.requestDevice();
-        if (!device) { loadWebGL2Fallback(); return; }
+        if (!device) { useCssFallback('no device'); return; }
         ctx = canvas.getContext('webgpu');
-        if (!ctx) { loadWebGL2Fallback(); return; }
+        if (!ctx) { useCssFallback('no webgpu context'); return; }
     } catch (e) {
-        console.warn('Glass: WebGPU init failed, falling back to WebGL2', e);
-        loadWebGL2Fallback();
+        useCssFallback('init failed', e);
         return;
     }
 
@@ -307,7 +307,7 @@ fn surfaceHeight(t: f32) -> f32 {
     @location(9) reveal: f32,
     @location(10) blurLod: f32,
 ) -> @location(0) vec4f {
-${core.buildGlassFSBody('wgsl')}
+${core.buildGlassFSBody()}
 }
 `;
 
@@ -881,7 +881,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     }
 
     // ====================================================================
-    // Node physics (identical to WebGL2 version)
+    // Node physics
     // ====================================================================
     function srgbToLinear(c) {
         return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
@@ -1678,8 +1678,8 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         if (panelCount > _lastBuffPanelCount) _buffDirty = true;
 
         // Pack into storage buffer format: rect(4) + extra(4) + opacReveal(2) + scrollPad(2) = 12 floats.
-        // CONTRACT: keep the cell list below in sync across BOTH branches here AND
-        // both branches in glass.js (4 mirror sites total). Also update PANEL_STRIDE,
+        // CONTRACT: keep the cell list below in sync across BOTH branches here
+        // (sorted + unsorted pack). Also update PANEL_STRIDE,
         // the WGSL PanelData struct, and panelStorageBuf size if cell count changes.
         if (needsSort) {
             for (var a = 1; a < visCount; a++) {

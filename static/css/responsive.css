@@ -2,7 +2,7 @@
 
 /* ========== Glass: Mobile Performance ========== */
 @media (max-width: 768px) {
-    /* Mobile: simple blur fallback — WebGL glass panels disabled by glass.js */
+    /* Mobile: simple blur fallback — GPU glass panels are disabled on mobile widths (glass-webgpu.js) */
     article,
     .stat-card,
     .friend-card,
