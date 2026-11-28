@@ -56,9 +56,9 @@ let _spaNavGen = 0;
 let _spaNavInFlight = false;
 
 // Position the pill track over `el`. Uses offsetLeft/offsetWidth (integer layout
-// values, stable across font swaps) and sets CSS custom properties instead of inline
-// left/width. .pill-animate gates the transition so initial paint and ResizeObserver
-// updates snap while clicks animate.
+// values, stable across font swaps) and drives the --pill-x/--pill-w custom
+// properties through a spring. `animate` false (initial paint, ResizeObserver)
+// snaps; true (click/popstate) springs.
 //
 // Geometry is cached per (element, animate-flag). Trace attribution showed ~272ms of
 // forced reflow accumulated across the trace from offsetLeft/offsetWidth reads after
@@ -73,6 +73,35 @@ let _lastPillX = -1;
 let _lastPillW = -1;
 let _lastPillAnimate = null;
 function _invalidatePillCache() { _lastPillEl = null; }
+
+let _pillSpring = null;
+const PILL_LENS_REST = 0.18;   // lens strength while the selection is parked
+function _pillSpringFor(track) {
+    if (_pillSpring && _pillSpring.track === track) return _pillSpring;
+    let lastSpeed = -1;
+    const sp = LiquidMotion.edgeSpring((x, w, speed) => {
+        track.style.setProperty('--pill-x', x.toFixed(2) + 'px');
+        track.style.setProperty('--pill-w', w.toFixed(2) + 'px');
+        // Edge speed (px/s) → 0..1 "in flight" signal for the lens styling.
+        const s = Math.round(Math.min(1, speed / 2400) * 100) / 100;
+        if (s !== lastSpeed) {
+            lastSpeed = s;
+            track.style.setProperty('--pill-speed', s);
+            // At rest the selection is a quiet tinted capsule; in flight it
+            // becomes a full-strength magnifying lens over the labels it crosses.
+            const lens = window.LiquidGlass && LiquidGlass.get(track);
+            if (lens) lens.setStrength(PILL_LENS_REST + (1 - PILL_LENS_REST) * Math.min(1, s * 1.6));
+        }
+    });
+    // Seed from the first-paint position (inline script in _shell_nav_open.html
+    // parks the track — possibly at the FROM link for a cross-tab slide).
+    const px = parseFloat(track.style.getPropertyValue('--pill-x'));
+    const pw = parseFloat(track.style.getPropertyValue('--pill-w'));
+    if (!Number.isNaN(px) && !Number.isNaN(pw)) sp.to(px, pw, false);
+    sp.track = track;
+    _pillSpring = sp;
+    return sp;
+}
 function _positionPill(el, animate) {
     const track = document.getElementById('nav-pill-track');
     if (!track || !el) return;
@@ -83,14 +112,17 @@ function _positionPill(el, animate) {
     // otherwise force a synchronous layout flush after the click handler's
     // earlier DOM mutations.
     if (el === _lastPillEl && wantAnimate === _lastPillAnimate) return;
-    // Read geometry first, then write — toggling pill-animate invalidates layout,
-    // and reading offsetLeft/offsetWidth after the toggle forces a synchronous
+    // Read geometry first, then write — custom-property writes invalidate style,
+    // and reading offsetLeft/offsetWidth after a write forces a synchronous
     // reflow. Reads first means a single layout pass for both values.
     const x = el.offsetLeft;
     const w = el.offsetWidth;
-    track.classList.toggle('pill-animate', wantAnimate);
-    if (x !== _lastPillX) track.style.setProperty('--pill-x', x + 'px');
-    if (w !== _lastPillW) track.style.setProperty('--pill-w', w + 'px');
+    // Motion is a two-edge spring (LiquidMotion.edgeSpring, liquid.js), not a CSS
+    // transition: the leading edge runs on a stiff spring and the trailing edge on
+    // a soft one, so the selection stretches toward its target and snaps back to
+    // shape, and a second click mid-flight retargets with velocity preserved.
+    // The glow overlay counter-slides off the same --pill-x, frame for frame.
+    _pillSpringFor(track).to(x, w, wantAnimate);
     _lastPillEl = el;
     _lastPillX = x;
     _lastPillW = w;

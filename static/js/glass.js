@@ -1131,6 +1131,7 @@
         // Over MAX_CACHED (deep infinite scroll), keep the candidates nearest
         // the viewport instead of the first 512 in document order — otherwise
         // every row/card below ~page 9 silently renders without glass.
+        var _liquidChrome = document.documentElement.classList.contains('liquid-glass');
         var els = core.selectCacheWindow(document.querySelectorAll(GLASS_SEL), MAX_CACHED);
         for (var i = 0; i < els.length && _cachedEls.length < MAX_CACHED; i++) {
             var el = els[i];
@@ -1139,6 +1140,9 @@
             // aria-hidden subtrees are invisible-but-laid-out UI (e.g. the closed
             // captures select bar) — drawing glass for them produces orphan pills.
             if (el.closest('[aria-hidden="true"]')) continue;
+            // Liquid Glass chrome (liquid.js) owns this element's material via a DOM
+            // backdrop refraction filter — drawing GPU glass under it would double it.
+            if (_liquidChrome && el.hasAttribute('data-liquid')) continue;
             var idx = _cachedEls.length;
             // Style-derived statics come from the per-element memo (see
             // _elStatics) — only elements never seen before pay getComputedStyle.

@@ -4,7 +4,7 @@
     <!-- Command Palette (Ctrl+K) -->
     <div class="cmd-palette" id="cmd-palette" role="dialog" aria-modal="true" aria-label="Command palette" style="display:none" data-lenis-prevent>
         <div class="cmd-backdrop" onclick="closeCmdPalette()"></div>
-        <div class="cmd-panel">
+        <div class="cmd-panel" data-liquid="panel">
             <div class="cmd-search-wrap">
                 {{ icon('search', 18, 'cmd-search-icon') }}
                 <input type="search" id="cmd-input" class="cmd-input" placeholder="Search games or jump to..." autocomplete="off" spellcheck="false">
@@ -42,7 +42,7 @@
 
     <!-- Back to top — fixed, lives outside <main> so the SPA-nav transform on
          <main> doesn't break position:fixed (same reason as the overlays above). -->
-    <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top">
+    <button id="back-to-top" class="back-to-top" data-liquid="capsule" type="button" aria-label="Back to top">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M12 19V5M5 12l7-7 7 7"/>
         </svg>

@@ -1,0 +1,157 @@
+/* Xbox Dashboard — Liquid Glass chrome layer
+ *
+ * Active only under html.liquid-glass (Chromium, transparency allowed). The class
+ * is set by an inline head script for first paint and confirmed/removed by
+ * static/js/src/liquid.js, which binds each [data-liquid] element to its own
+ * SVG refraction filter. Everything here is scoped so other engines keep the
+ * original acrylic bar untouched.
+ *
+ * Design rules (Apple Liquid Glass HIG, adapted):
+ *   - Glass is the navigation layer. Controls float as discrete capsules over
+ *     content; there is no full-width bar behind them (glass-on-glass muddies
+ *     the lens, and a bar with backdrop-filter would become the Backdrop Root
+ *     and blind the capsules — see liquid.js header).
+ *   - The rim specular defines the shape, not a stroke: borders go transparent.
+ *   - A soft scroll-edge effect keeps labels legible without hiding the content
+ *     the capsules are refracting.
+ */
+
+:root {
+    /* Underdamped springs baked to linear() (ζ 0.55 / 0.75). Interactive
+       releases use these so presses settle with a single soft overshoot. */
+    --ease-lg-lift: linear(0, 0.079, 0.2629, 0.4851, 0.6985, 0.8754, 1.0035, 1.0827, 1.1198, 1.1253, 1.1104, 1.085, 1.0568, 1.0309, 1.0103, 0.996, 0.9877, 0.9843, 0.9845, 0.9869, 0.9903, 0.9938, 0.9969, 0.9993, 1.0009, 1.0017, 1.002, 1.0019, 1);
+    --ease-lg-soft: linear(0, 0.0653, 0.2121, 0.3862, 0.5547, 0.7, 0.8153, 0.9006, 0.9592, 0.9962, 1.0169, 1.0263, 1.0283, 1.0261, 1.0218, 1.0168, 1.0121, 1.0081, 1.0049, 1.0026, 1.001, 1, 0.9995, 0.9992, 1);
+    --dur-lg-lift: 560ms;
+    --dur-lg-press: 140ms;
+}
+
+/* ---------- Nav: floating capsules, no bar ---------- */
+.liquid-glass .xbox-nav,
+.liquid-glass .xbox-nav.scrolled {
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    contain: none;
+}
+
+.liquid-glass .xbox-nav::before,
+.liquid-glass .nav-edge-light {
+    display: none;
+}
+
+/* Scroll-edge effect: a soft dim + whisper of blur that fades out below the
+   capsules. Sits at z-index -1 inside the nav's stacking context, so it paints
+   *before* the capsules and they refract it — content stays visible through it. */
+.liquid-glass .nav-blur-down {
+    top: 0;
+    bottom: -22px;
+    height: auto;
+    background: linear-gradient(to bottom,
+        rgba(4, 5, 9, 0.58) 0%,
+        rgba(4, 5, 9, 0.30) 55%,
+        rgba(4, 5, 9, 0) 100%);
+    backdrop-filter: blur(2.5px);
+    -webkit-backdrop-filter: blur(2.5px);
+    mask: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+    -webkit-mask: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+}
+
+/* ---------- Shared capsule material ---------- */
+.liquid-glass [data-liquid] {
+    background: rgba(255, 255, 255, 0.028);
+    border-color: transparent;
+    box-shadow:
+        0 10px 24px -10px rgba(0, 0, 0, 0.6),
+        0 2px 6px -2px rgba(0, 0, 0, 0.35);
+}
+
+/* Until liquid.js binds the element's filter (deferred script), fall back to
+   acrylic so the first paint never shows naked, unreadable controls. */
+.liquid-glass [data-liquid]:not([data-liquid-on]) {
+    backdrop-filter: blur(12px) saturate(1.6) brightness(0.85);
+}
+
+/* Press: snap up fast, release on a spring. The destination state owns the
+   transition, so :active gets the quick ease-out and the base rule the spring. */
+.liquid-glass [data-liquid="capsule"]:not(.nav-pill, .back-to-top) {
+    transition:
+        transform var(--dur-lg-lift) var(--ease-lg-lift),
+        background var(--dur-fast) var(--ease-effect),
+        color var(--dur-fast) var(--ease-effect);
+}
+.liquid-glass [data-liquid="capsule"]:not(.nav-pill, .back-to-top):hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+.liquid-glass [data-liquid="capsule"]:not(.nav-pill, .back-to-top):active {
+    transform: scale(1.07);
+    background: rgba(255, 255, 255, 0.09);
+    transition:
+        transform var(--dur-lg-press) cubic-bezier(0.2, 0.9, 0.3, 1),
+        background var(--dur-lg-press) ease-out;
+}
+
+/* ---------- Nav pill + jelly selection ---------- */
+.liquid-glass .nav-pill {
+    background: rgba(255, 255, 255, 0.022);
+}
+
+/* The selection indicator is driven by LiquidMotion.edgeSpring (nav.js), never
+   by a CSS transition. --pill-speed (0→1) rises while it travels: the green
+   fill thins out so the moving capsule reads as a clearer lens, then fills back
+   in as it settles. */
+.liquid-glass .nav-pill-track {
+    background: rgba(0, 210, 106, calc(0.15 - 0.10 * var(--pill-speed, 0)));
+    border-color: rgba(140, 255, 200, calc(0.20 + 0.15 * var(--pill-speed, 0)));
+    box-shadow:
+        0 0 calc(14px + 10px * var(--pill-speed, 0)) rgba(0, 210, 106, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ---------- Back to top ---------- */
+.liquid-glass .back-to-top {
+    background: rgba(255, 255, 255, 0.03);
+    transform: translateY(0.6rem) scale(0.82);
+    transition:
+        opacity var(--dur-normal) var(--ease-effect),
+        transform var(--dur-lg-lift) var(--ease-lg-lift),
+        background var(--dur-fast) var(--ease-effect);
+}
+.liquid-glass .back-to-top.visible {
+    transform: none;
+}
+.liquid-glass .back-to-top:hover {
+    background: rgba(255, 255, 255, 0.07);
+}
+.liquid-glass .back-to-top.visible:active {
+    transform: scale(1.08);
+    transition: transform var(--dur-lg-press) cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+/* ---------- Command palette ---------- */
+/* Lighter scrim than the acrylic fallback: the panel now refracts the real page,
+   so the page has to stay visible enough to be worth bending. */
+.liquid-glass .cmd-backdrop {
+    background: rgba(0, 0, 0, 0.38);
+    backdrop-filter: blur(1.5px);
+    -webkit-backdrop-filter: blur(1.5px);
+}
+.liquid-glass .cmd-panel {
+    background: rgba(14, 15, 21, 0.30);
+    box-shadow:
+        0 30px 80px -20px rgba(0, 0, 0, 0.75),
+        0 0 60px rgba(0, 210, 106, 0.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .liquid-glass [data-liquid="capsule"]:not(.nav-pill, .back-to-top),
+    .liquid-glass .back-to-top {
+        transition: opacity var(--dur-normal) linear, background var(--dur-fast) linear;
+    }
+    .liquid-glass [data-liquid="capsule"]:not(.nav-pill, .back-to-top):active,
+    .liquid-glass .back-to-top,
+    .liquid-glass .back-to-top.visible,
+    .liquid-glass .back-to-top.visible:active {
+        transform: none;
+    }
+}

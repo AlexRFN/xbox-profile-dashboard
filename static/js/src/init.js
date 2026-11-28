@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 16));
     const CASCADE_WAIT = 680;
 
+    initLiquidGlass();
     initNavPillTrack();
     initScrollNav();
     initCmdPalette();

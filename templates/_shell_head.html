@@ -23,6 +23,9 @@
     <script defer src="{{ static_url('js/vendor/htmx.min.js') }}"></script>
     <!-- Canvas starts hidden; fades in after first render so the CSS aurora is never interrupted -->
     <style id="aurora-canvas-hide">#aurora-canvas{opacity:0}</style>
+    <!-- Liquid Glass chrome (static/js/src/liquid.js): decide before first paint so the
+         nav never flashes from acrylic bar to floating capsules. liquid.js re-checks. -->
+    <script>try{var b=(navigator.userAgentData&&navigator.userAgentData.brands)||[];if(CSS.supports('backdrop-filter','url(#a)')&&(b.length?b.some(function(x){return /Chromium/i.test(x.brand)}):/\bChrom(e|ium)\//.test(navigator.userAgent))&&!matchMedia('(prefers-reduced-transparency: reduce)').matches)document.documentElement.classList.add('liquid-glass')}catch(e){}</script>
     {{ head_html|safe }}
 </head>
 <body class="{{ body_class_html }}">

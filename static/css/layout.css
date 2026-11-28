@@ -148,8 +148,9 @@
     gap: 0;
 }
 
-/* Sliding active indicator. CSS vars set by inline first-paint script and
-   nav.js — transitions only fire when .pill-animate is present (click/popstate). */
+/* Sliding active indicator. CSS vars set by the inline first-paint script and,
+   per frame, by the two-edge spring in nav.js (LiquidMotion.edgeSpring) — no CSS
+   transition is involved, so motion is interruptible and velocity-preserving. */
 .nav-pill-track {
     position: absolute;
     top: 3px;
@@ -165,11 +166,6 @@
     overflow: hidden;
 }
 
-.nav-pill-track.pill-animate {
-    transition: left var(--dur-pill) var(--ease-pill),
-                width var(--dur-pill) var(--ease-pill);
-}
-
 /* Green text overlay — clipped by track to reveal green text only under the pill.
    Counter-slides the track movement so labels stay visually aligned with real links.
    Offset source is --nav-pill-inset in tokens.css. */
@@ -183,10 +179,6 @@
     gap: 0;
     pointer-events: none;
     white-space: nowrap;
-}
-
-.nav-pill-track.pill-animate .nav-pill-glow {
-    transition: left var(--dur-pill) var(--ease-pill);
 }
 
 .nav-pill-glow span {
