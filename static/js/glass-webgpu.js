@@ -55,12 +55,29 @@
         return;
     }
 
-    var presentFormat = navigator.gpu.getPreferredCanvasFormat();
-    ctx.configure({
-        device: device,
-        format: presentFormat,
-        alphaMode: 'opaque'
-    });
+    // HDR speculars. On an HDR display the swapchain is rgba16float with
+    // extended tone mapping, so the glass rim crest can exceed SDR white the way
+    // real specular glints do. Everything else stays clamped to [0,1], so the
+    // material itself is unchanged — only the highlights gain headroom. SDR
+    // displays keep the 8-bit preferred format: bit-identical to before, no
+    // extra bandwidth. `localStorage['glass-hdr']='1'` forces the HDR path for
+    // debugging on SDR hardware (extended mode clips >1 there, so it looks the same).
+    var _forceHdr = false;
+    try { _forceHdr = localStorage.getItem('glass-hdr') === '1'; } catch (_) {}
+    var _hdr = _forceHdr || window.matchMedia('(dynamic-range: high)').matches;
+    var presentFormat = _hdr ? 'rgba16float' : navigator.gpu.getPreferredCanvasFormat();
+    var HDR_SPEC_GAIN = _hdr ? 2.2 : 1.0;   // crest peak ≈ 2.2× SDR white on HDR panels
+    try {
+        ctx.configure(_hdr
+            ? { device: device, format: presentFormat, alphaMode: 'opaque', toneMapping: { mode: 'extended' } }
+            : { device: device, format: presentFormat, alphaMode: 'opaque' });
+    } catch (e) {
+        // Extended tone mapping unsupported — fall back to plain SDR.
+        _hdr = false; HDR_SPEC_GAIN = 1.0;
+        presentFormat = navigator.gpu.getPreferredCanvasFormat();
+        ctx.configure({ device: device, format: presentFormat, alphaMode: 'opaque' });
+    }
+    window.__glassHdr = _hdr;
 
     document.documentElement.classList.add('glass-refract');
 
@@ -202,6 +219,7 @@ struct GaussUniforms {
     // WebGPU concatenates VS+FS into one shader module below.
     var GLASS_VS_WGSL = /* wgsl */`
 ${core.emitGlassConstsWGSL()}
+const HDR_SPEC_GAIN: f32 = ${HDR_SPEC_GAIN.toFixed(2)};
 struct GlassUniforms {
     viewport: vec2f,
     mouse: vec2f,

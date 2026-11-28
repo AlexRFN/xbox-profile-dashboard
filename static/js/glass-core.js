@@ -596,7 +596,9 @@
     // (directional²) than the color rim's smoothstep so it stays visible alongside.
     let specLobe = directional * directional;
     let specAlpha = edgeProx * specLobe * fresnel;
-    col += SPEC_CREST_COLOR * specAlpha * SPEC_CREST_INTENSITY;
+    // Kept separate so the output stage can give it HDR headroom.
+    let specCrest = SPEC_CREST_COLOR * specAlpha * SPEC_CREST_INTENSITY;
+    col += specCrest;
 `
         },
         {
@@ -695,7 +697,11 @@
         {
             name: 'output',
             wgsl: `
-    return vec4f(col, alpha * opacity);
+    // SDR: clamp is what the 8-bit target did implicitly, so output is unchanged.
+    // HDR (HDR_SPEC_GAIN > 1, float swapchain + extended tone mapping): the body
+    // stays in [0,1] and only the specular crest rides above white.
+    let outCol = min(max(col, vec3f(0.0)), vec3f(1.0)) + specCrest * (HDR_SPEC_GAIN - 1.0);
+    return vec4f(outCol, alpha * opacity);
 `
         }
     ];
