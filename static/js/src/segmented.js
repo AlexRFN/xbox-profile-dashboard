@@ -76,6 +76,12 @@ const Segmented = (() => {
         }).observe(g, { subtree: true, attributes: true, attributeFilter: ['class'] });
         new ResizeObserver(() => { if (!st.drag) place(st, false); }).observe(g);
         g.addEventListener('pointerdown', (e) => down(st, e));
+        // After a tab switch the GPU renderer has already cached its panels —
+        // including this group, with the box and corner radius it had *before*
+        // it became a track — so it drew a square slab ~14px above the control.
+        // Drop its memoised shape and re-scan now that the geometry is final.
+        if (window.invalidateGlassStatics) window.invalidateGlassStatics(g);
+        if (window.updateGlassPanels) window.updateGlassPanels();
     }
 
     // Segments that each drop in on their own (timeline pills carry anim-drop)
@@ -102,6 +108,18 @@ const Segmented = (() => {
         g.classList.add('anim-drop');
         void g.offsetWidth;
         g.style.transition = '';
+        // The track is a GPU glass panel; this entrance is ours, not the page
+        // entrance the renderer already knows about, so flag the motion or its
+        // glass stays where the group was when it was first measured.
+        if (window.trackGlassMotion) window.trackGlassMotion(g, true);
+        let ended = false;
+        const end = () => {
+            if (ended) return;
+            ended = true;
+            if (window.trackGlassMotion) window.trackGlassMotion(g, false);
+        };
+        g.addEventListener('transitionend', (e) => { if (e.target === g && e.propertyName === 'transform') end(); });
+        setTimeout(end, 1200);   // safety: transitionend can be skipped (tab hidden, interrupted)
         requestAnimationFrame(() => requestAnimationFrame(() => g.classList.add('animate-in')));
     }
 

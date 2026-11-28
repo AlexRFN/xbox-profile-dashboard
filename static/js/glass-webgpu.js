@@ -2343,6 +2343,13 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // JS-driven motion (press.js springs, WAAPI) fires no animation events, so
     // the owner flags it here: while on, the panel's rect is re-read every frame
     // and the loop keeps rendering; off re-reads it once more at rest.
+    // An element whose radius / z-index / position changed after it was first
+    // cached (segmented.js turns a plain group into a rounded track) must drop
+    // its memoised statics, or the GPU glass keeps the old shape.
+    window.invalidateGlassStatics = function (el) {
+        _elStaticMemo.delete(el);
+        _layoutDirty = true;
+    };
     window.trackGlassMotion = function (el, on) {
         _markAnim(el, on ? 1 : 0);
         if (!on) {
