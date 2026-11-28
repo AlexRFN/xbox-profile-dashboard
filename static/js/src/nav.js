@@ -117,12 +117,22 @@ function _positionPill(el, animate) {
     // reflow. Reads first means a single layout pass for both values.
     const x = el.offsetLeft;
     const w = el.offsetWidth;
-    // Motion is a two-edge spring (LiquidMotion.edgeSpring, liquid.js), not a CSS
-    // transition: the leading edge runs on a stiff spring and the trailing edge on
-    // a soft one, so the selection stretches toward its target and snaps back to
-    // shape, and a second click mid-flight retargets with velocity preserved.
-    // The glow overlay counter-slides off the same --pill-x, frame for frame.
+    // Motion is LiquidMotion.edgeSpring (liquid.js), not a CSS transition: position
+    // and width ride their own springs and the capsule stretches along the motion
+    // in proportion to its speed, then relaxes to the exact target; a second
+    // click mid-flight retargets with velocity preserved. The glow overlay
+    // counter-slides off the same --pill-x, frame for frame.
     _pillSpringFor(track).to(x, w, wantAnimate);
+    // Narrow screens: the pill scrolls horizontally, and the active tab could sit
+    // off-screen inside it (you couldn't see which page you were on). Centre it.
+    const pill = el.closest('.nav-pill');
+    if (pill && pill.scrollWidth > pill.clientWidth + 1) {
+        const target = Math.max(0, Math.min(x - (pill.clientWidth - w) / 2, pill.scrollWidth - pill.clientWidth));
+        if (Math.abs(pill.scrollLeft - target) > 1) {
+            const smooth = wantAnimate && !(window.LiquidMotion && LiquidMotion.reduced());
+            pill.scrollTo({ left: target, behavior: smooth ? 'smooth' : 'auto' });
+        }
+    }
     _lastPillEl = el;
     _lastPillX = x;
     _lastPillW = w;
