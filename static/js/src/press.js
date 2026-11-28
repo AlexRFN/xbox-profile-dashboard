@@ -49,14 +49,6 @@ const Press = (() => {
     function materialOf(el, r) {
         const glass = el.matches('[data-liquid="capsule"]');
         const sum = r.width + r.height;
-        // Small round icon buttons (lightbox tools, back-to-top) pop: an even
-        // swell from their exact centre. Leaning and gel-stretching toward the
-        // pointer reads as wobble on a 40px disc rather than as a press.
-        const icon = glass && Math.abs(r.width - r.height) < 6 && Math.max(r.width, r.height) <= 60;
-        if (icon) {
-            return { glass: true, icon: true, depth: 1.12, lean: 0, stretch: 0,
-                pressK: 700, pressZ: 0.8, relK: 300, relZ: 0.58, light: 0.2, lens: 1.3 };
-        }
         return glass
             ? { glass: true, depth: 1 + clamp(15 / sum, 0.035, 0.14), lean: 0.30, stretch: 0.55,
                 pressK: 620, pressZ: 0.78, relK: 260, relZ: 0.5, light: 0.22, lens: 1.35 }
@@ -169,9 +161,19 @@ const Press = (() => {
             // Content sinks around the finger; glass swells from just off-centre
             // toward it (anchoring the swell fully at the finger looks like a
             // slide, not a swell).
-            const bias = m.icon ? 0 : 0.35;
-            const ox = m.glass ? w / 2 + (lx - w / 2) * bias : lx;
-            const oy = m.glass ? h / 2 + (ly - h / 2) * bias : ly;
+            let ox = m.glass ? w / 2 + (lx - w / 2) * 0.35 : lx;
+            let oy = m.glass ? h / 2 + (ly - h / 2) * 0.35 : ly;
+            // The individual `scale` applies on top of the element's own
+            // `transform`, so a translate there (lightbox prev/next are
+            // translateY(-50%)) would be scaled too and the button would jump
+            // off its centre. Shift the origin by that translation so the
+            // chosen point stays put on screen.
+            const tm = getComputedStyle(el).transform;
+            if (tm && tm !== 'none') {
+                const v = tm.match(/-?[\d.e]+/g).map(Number);
+                if (v.length === 6) { ox += v[4]; oy += v[5]; }
+                else if (v.length === 16) { ox += v[12]; oy += v[13]; }
+            }
             el.style.transformOrigin = ox.toFixed(1) + 'px ' + oy.toFixed(1) + 'px';
         }
         _cur = rec;
@@ -183,10 +185,11 @@ const Press = (() => {
         if (!rec.held || rec.red) return { sx: 1, sy: 1, tx: 0, ty: 0 };
         // Lean: the surface follows the pointer a little (glass a lot more — a
         // gel pulled by the finger), rubber-banded so it never detaches.
-        const tx = m.lean ? rubber(rec.dx * m.lean, m.glass ? rec.w * 0.14 : 3) : 0;
-        const ty = m.lean ? rubber(rec.dy * m.lean, m.glass ? rec.h * 0.22 : 3) : 0;
+        const px = rubber(rec.dx * m.lean, m.glass ? rec.w * 0.14 : 3);
+        const py = rubber(rec.dy * m.lean, m.glass ? rec.h * 0.22 : 3);
         // Stretch along the pull, thin across it (rough volume conservation).
-        const ax = Math.abs(tx) / rec.w * m.stretch, ay = Math.abs(ty) / rec.h * m.stretch;
+        const ax = Math.abs(px) / rec.w * m.stretch, ay = Math.abs(py) / rec.h * m.stretch;
+        const tx = px, ty = py;
         return { sx: m.depth * (1 + ax - ay * 0.4), sy: m.depth * (1 + ay - ax * 0.4), tx, ty };
     }
 
