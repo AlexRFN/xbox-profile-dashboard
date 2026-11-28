@@ -105,7 +105,9 @@ const _clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 // own (LiquidGlass.morph), so the moment it lands both render identically and
 // the swap below happens in the same frame — no pop.
 function _cmdPanelLens(panel, on) {
-    const h = window.LiquidGlass && LiquidGlass.get(panel);
+    // attach() returns the existing handle, or binds now if the idle-time scan
+    // hasn't reached the (initially hidden) panel yet.
+    const h = window.LiquidGlass && (LiquidGlass.get(panel) || LiquidGlass.attach(panel, 'panel'));
     if (h) panel.style.backdropFilter = on ? 'url(#' + h.id + ')' : 'none';
 }
 

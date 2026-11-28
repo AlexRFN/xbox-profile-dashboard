@@ -176,6 +176,45 @@ const LiquidGlass = (() => {
 
     const _tileCache = new Map();
 
+    // ---- Persistent tile cache. Tiles are a pure function of (profile, optics
+    // code), so they survive page loads in localStorage instead of being rebuilt
+    // on every navigation. The storage key embeds a hash of the optics functions'
+    // own source plus the resolution constants: changing the maths invalidates
+    // stale tiles automatically — nothing to remember to bump.
+    const _codeSig = (() => {
+        const src = bendAt.toString() + specAt.toString() + cornerSample.toString() +
+            '|' + SSD + '|' + SS + '|' + AA + '|' + LIGHT.join(',');
+        let h = 2166136261;
+        for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
+        return (h >>> 0).toString(36);
+    })();
+    const STORE_KEY = 'lg-tiles:' + _codeSig;
+    const STORE_MAX = 48;          // profiles kept (≈30-60KB each as PNG data URLs)
+    let _store = null, _saveTimer = 0;
+    function tileStore() {
+        if (_store) return _store;
+        _store = {};
+        try {
+            const raw = localStorage.getItem(STORE_KEY);
+            if (raw) _store = JSON.parse(raw) || {};
+            for (let i = localStorage.length - 1; i >= 0; i--) {     // drop other code versions
+                const k = localStorage.key(i);
+                if (k && k.indexOf('lg-tiles:') === 0 && k !== STORE_KEY) localStorage.removeItem(k);
+            }
+        } catch (_) { /* storage blocked / corrupt — memory cache only */ }
+        return _store;
+    }
+    function persistTiles(key, tiles) {
+        const st = tileStore();
+        if (Object.keys(st).length >= STORE_MAX) for (const k in st) delete st[k];
+        st[key] = tiles;
+        if (_saveTimer) return;
+        _saveTimer = setTimeout(() => {
+            _saveTimer = 0;
+            try { localStorage.setItem(STORE_KEY, JSON.stringify(_store)); } catch (_) { /* quota — fine */ }
+        }, 1200);
+    }
+
     // One scratch canvas + context for every tile encode. Creating a fresh 2D
     // context per tile (16 per profile) was a large share of tile-build time;
     // resizing resets the bitmap but keeps the context. CPU-backed: a GPU canvas
@@ -199,6 +238,8 @@ const LiquidGlass = (() => {
         const key = [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SSD, SS, AA].map((v) => v.toFixed(2)).join('|');
         const hit = _tileCache.get(key);
         if (hit) return hit;
+        const stored = tileStore()[key];
+        if (stored) { _tileCache.set(key, stored); return stored; }
 
         // Displacement scale: feDisplacementMap offset = scale * (C - 0.5).
         let maxBend = 0;
@@ -299,6 +340,7 @@ const LiquidGlass = (() => {
             l: edge('h', false), r: edge('h', true),
         };
         _tileCache.set(key, tiles);
+        persistTiles(key, tiles);
         return tiles;
     }
 
@@ -536,13 +578,31 @@ const LiquidGlass = (() => {
         return h;
     }
 
-    // Attach every [data-liquid] under root; drop handles whose element left the DOM.
+    // Attach every [data-liquid] under root; drop handles whose element left the
+    // DOM. Elements visible right now attach immediately; hidden or offscreen
+    // ones (back-to-top before it shows, overlays) attach in idle time so their
+    // tile builds never sit on the load path. Until then they wear the CSS
+    // fallback material, which matches the lens closely.
+    const _idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 120));
+    function visibleNow(el) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > innerHeight) return false;
+        return getComputedStyle(el).opacity !== '0';
+    }
     function scan(rootEl) {
         if (!supported) return;
         for (const [el, h] of _handles) if (!el.isConnected) h.destroy();
+        const later = [];
         (rootEl || document).querySelectorAll('[data-liquid]').forEach((el) => {
-            attach(el, el.getAttribute('data-liquid') || 'capsule');
+            if (_handles.has(el)) return;
+            if (visibleNow(el)) attach(el, el.getAttribute('data-liquid') || 'capsule');
+            else later.push(el);
         });
+        if (later.length) {
+            _idle(() => later.forEach((el) => {
+                if (el.isConnected) attach(el, el.getAttribute('data-liquid') || 'capsule');
+            }));
+        }
     }
 
     // Breakpoints can change radii/padding — re-read radius on resize (rAF-coalesced).
