@@ -74,6 +74,93 @@ function _escHtml(s) {
 
 const _STATUS_LABELS = { playing: 'Playing', backlog: 'Backlog', finished: 'Finished', dropped: 'Dropped' };
 
+// ── Liquid morph: the search capsule pours open into the palette ─────────────
+// LiquidGlass.morph grows a lens from the nav search button's rect to the
+// panel's; the real panel stays transparent until the ghost has mostly landed,
+// then fades its content in over it. Closing runs the same morph in reverse.
+// Generation counter makes rapid open/close interruptible.
+let _cmdMorph = null;
+let _cmdMorphGen = 0;
+
+function _cmdMorphSource() {
+    const btn = document.querySelector('.nav-search-btn');
+    if (!btn) return null;
+    const r = btn.getBoundingClientRect();
+    return r.width > 0 && r.bottom > 0 ? { btn, rect: r } : null;
+}
+
+function _cmdCanMorph() {
+    return window.LiquidGlass && LiquidGlass.supported && !LiquidMotion.reduced();
+}
+
+function _cmdRadius(el, rect) {
+    return Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, rect.height / 2, rect.width / 2);
+}
+
+function _cmdMorphOpen(el) {
+    const src = _cmdMorphSource();
+    const panel = el.querySelector('.cmd-panel');
+    if (!src || !panel) return;
+    if (_cmdMorph) _cmdMorph.cancel();
+    const gen = ++_cmdMorphGen;
+    // Class first: it disables the CSS slide-in, whose first frame (scale .97,
+    // −12px) would otherwise be what getBoundingClientRect measures.
+    el.classList.add('lg-morphing');
+    const to = panel.getBoundingClientRect();
+    panel.style.opacity = '0';
+    src.btn.style.opacity = '0';
+    _cmdMorph = LiquidGlass.morph({
+        from: src.rect, to,
+        fromRadius: _cmdRadius(src.btn, src.rect),
+        toRadius: _cmdRadius(panel, to),
+        preset: 'panel', parent: el,
+        onProgress(p) {
+            // Content only appears once the ghost nearly covers its final
+            // footprint — earlier, text floats outside the moving glass.
+            panel.style.opacity = String(Math.max(0, Math.min(1, (p - 0.8) / 0.2)));
+        },
+    });
+    _cmdMorph.done.then(() => {
+        if (gen !== _cmdMorphGen) return;
+        _cmdMorph = null;
+        el.classList.remove('lg-morphing');
+        panel.style.opacity = '';
+    });
+}
+
+function _cmdMorphClose(el) {
+    const src = _cmdMorphSource();
+    const panel = el.querySelector('.cmd-panel');
+    const backdrop = el.querySelector('.cmd-backdrop');
+    if (!src || !panel) return false;
+    if (_cmdMorph) _cmdMorph.cancel();
+    const gen = ++_cmdMorphGen;
+    const from = panel.getBoundingClientRect();
+    el.classList.add('lg-morphing');
+    el.style.pointerEvents = 'none';          // closing: clicks fall through to the page
+    panel.style.opacity = '0';
+    if (backdrop) backdrop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
+    _cmdMorph = LiquidGlass.morph({
+        from, to: src.rect,
+        fromRadius: _cmdRadius(panel, from),
+        toRadius: _cmdRadius(src.btn, src.rect),
+        preset: 'panel', parent: el,
+    });
+    _cmdMorph.done.then((finished) => {
+        if (gen !== _cmdMorphGen) return;     // reopened mid-close: open path owns cleanup
+        _cmdMorph = null;
+        src.btn.style.opacity = '';
+        if (!finished) return;
+        el.style.display = 'none';
+        el.style.pointerEvents = '';
+        el.classList.remove('lg-morphing');
+        panel.style.opacity = '';
+        if (backdrop) backdrop.getAnimations().forEach((a) => a.cancel());
+        if (window.invalidateGlassRects) window.invalidateGlassRects();
+    });
+    return true;
+}
+
 function openCmdPalette() {
     const el = document.getElementById('cmd-palette');
     const input = document.getElementById('cmd-input');
@@ -81,12 +168,15 @@ function openCmdPalette() {
     _cmdOpen = true;
     _cmdActive = -1;
     el.style.display = 'flex';
+    el.style.pointerEvents = '';
+    const bd = el.querySelector('.cmd-backdrop');
+    if (bd) bd.getAnimations().forEach((a) => { if (a.effect && !a.animationName) a.cancel(); });
+    // Render results before measuring: the morph targets the panel's final rect.
+    input.value = '';
+    renderCmdResults('');
+    if (_cmdCanMorph()) _cmdMorphOpen(el);
     if (window.invalidateGlassRects) window.invalidateGlassRects();
-    requestAnimationFrame(() => {
-        input.value = '';
-        input.focus();
-        renderCmdResults('');
-    });
+    requestAnimationFrame(() => input.focus());
     document.body.style.overflow = 'hidden';
     _ensureGameIndex();
 }
@@ -94,10 +184,12 @@ function openCmdPalette() {
 function closeCmdPalette() {
     const el = document.getElementById('cmd-palette');
     if (!el) return;
+    const wasOpen = _cmdOpen;
     _cmdOpen = false;
+    document.body.style.overflow = '';
+    if (wasOpen && el.style.display !== 'none' && _cmdCanMorph() && _cmdMorphClose(el)) return;
     el.style.display = 'none';
     if (window.invalidateGlassRects) window.invalidateGlassRects();
-    document.body.style.overflow = '';
 }
 
 function renderCmdResults(query) {

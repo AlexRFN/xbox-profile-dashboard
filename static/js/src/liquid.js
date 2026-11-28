@@ -126,7 +126,9 @@ const LiquidGlass = (() => {
     function canvasURL(w, h, fill) {
         const cv = document.createElement('canvas');
         cv.width = w; cv.height = h;
-        const ctx = cv.getContext('2d');
+        // CPU-backed: a GPU canvas pays a readback stall per toDataURL — measured
+        // ~1.1ms vs ~0.12ms per tile encode on an AMD iGPU.
+        const ctx = cv.getContext('2d', { willReadFrequently: true });
         const img = ctx.createImageData(w, h);
         fill(img.data);
         ctx.putImageData(img, 0, 0);
@@ -309,14 +311,20 @@ const LiquidGlass = (() => {
             el, o, id, fx,
             w: 0, h: 0, key: '',
             cssRadius: radiusOf(el),
+            lock: null,
             layout(w, hgt) {
                 w = Math.round(w * 2) / 2;
                 hgt = Math.round(hgt * 2) / 2;
                 if (w <= 0 || hgt <= 0) return;
                 if (w === this.w && hgt === this.h) return;
                 this.w = w; this.h = hgt;
-                const r = Math.min(this.cssRadius, w / 2, hgt / 2);
-                const c = Math.min(Math.max(r, o.bezel), w / 2, hgt / 2);
+                // Integer radius/corner sizes keep the tile cache small when an
+                // element grows through many sizes (a morph from a 26px capsule).
+                let r = Math.floor(Math.min(this.cssRadius, w / 2, hgt / 2));
+                let c = Math.floor(Math.min(Math.max(r, o.bezel), w / 2, hgt / 2));
+                // A morph pins one tile profile for its whole flight so growing
+                // through dozens of sizes never regenerates (≈2ms each) mid-animation.
+                if (this.lock) { r = this.lock.r; c = this.lock.c; }
                 const oo = c < o.bezel ? Object.assign({}, o, { bezel: c }) : o;
                 const tiles = tilesFor(c, r, oo);
                 const key = c + '|' + r;
@@ -415,7 +423,96 @@ const LiquidGlass = (() => {
     }, { passive: true });
 
     const get = (el) => _handles.get(el) || null;
-    return { supported, attach, scan, get, PRESETS, _tileCache, _handles, _bendAt: bendAt };
+
+    // Morph: grow a lens out of one rect into another (or back), the Liquid Glass
+    // "control becomes a sheet" transition. A ghost element carries its own filter;
+    // every frame its box is a spring sample, so the rim, bevel and refraction stay
+    // physically shaped the whole way (the nine-slice map just re-lays out).
+    // Width leads height (stiffer x/w springs): the glass widens first, then pours
+    // downward — reads as liquid rather than a scaled rectangle.
+    //   opts: { from, to: DOMRect-like, fromRadius, toRadius, preset, parent,
+    //           onProgress(p) — p≈0→1 along the height, may overshoot }
+    // Returns { done: Promise<boolean finished>, cancel() }.
+    function morph(opts) {
+        const ghost = document.createElement('div');
+        ghost.className = 'lg-morph-ghost';
+        ghost.setAttribute('aria-hidden', 'true');
+        const f = opts.from, t = opts.to;
+        const st = {
+            x: f.left, y: f.top, w: f.width, h: f.height, r: opts.fromRadius,
+            vx: 0, vy: 0, vw: 0, vh: 0, vr: 0,
+        };
+        const tgt = { x: t.left, y: t.top, w: t.width, h: t.height, r: opts.toRadius };
+        const K = { x: 420, w: 420, y: 260, h: 260, r: 300 };
+        const Z = { x: 0.80, w: 0.78, y: 0.86, h: 0.80, r: 0.9 };
+        const H = 1 / 250;
+        let raf = 0, last = 0, settled = false, handle = null, resolve;
+        const done = new Promise((res) => { resolve = res; });
+
+        function apply() {
+            ghost.style.left = st.x + 'px';
+            ghost.style.top = st.y + 'px';
+            ghost.style.width = Math.max(1, st.w) + 'px';
+            ghost.style.height = Math.max(1, st.h) + 'px';
+            const r = Math.max(0, Math.round(st.r));
+            ghost.style.borderRadius = r + 'px';
+            if (handle) {
+                handle.cssRadius = r;
+                handle.layout(Math.max(1, st.w), Math.max(1, st.h));
+            }
+            if (opts.onProgress) {
+                const span = tgt.h - f.height;
+                opts.onProgress(Math.abs(span) < 1 ? 1 : (st.h - f.height) / span);
+            }
+        }
+        function tick(now) {
+            const dt = Math.min(0.05, last ? (now - last) / 1000 : 1 / 60);
+            last = now;
+            let moving = false;
+            for (const k of ['x', 'y', 'w', 'h', 'r']) {
+                const vk = 'v' + k, kk = K[k], c = 2 * Math.sqrt(kk) * Z[k];
+                for (let a = 0; a < dt; a += H) {
+                    st[vk] += (kk * (tgt[k] - st[k]) - c * st[vk]) * H;
+                    st[k] += st[vk] * H;
+                }
+                if (Math.abs(tgt[k] - st[k]) > 0.3 || Math.abs(st[vk]) > 2) moving = true;
+            }
+            if (!moving) { for (const k in tgt) st[k] = tgt[k]; settled = true; }
+            apply();
+            if (settled) { raf = 0; ghost.remove(); if (handle) handle.destroy(); resolve(true); return; }
+            raf = requestAnimationFrame(tick);
+        }
+
+        (opts.parent || document.body).appendChild(ghost);
+        apply();
+        if (supported) {
+            handle = attach(ghost, opts.preset || 'panel');
+            if (handle) {
+                // Lock to the profile that fits the *smaller* end of the morph.
+                const small = f.width * f.height < t.width * t.height ? f : t;
+                const lr = Math.floor(Math.min(opts.fromRadius, opts.toRadius, small.height / 2, small.width / 2));
+                const lc = Math.floor(Math.min(Math.max(lr, handle.o.bezel), small.width / 2, small.height / 2));
+                handle.lock = { r: lr, c: lc };
+                handle.cssRadius = Math.round(st.r);
+                handle.w = 0;
+                handle.layout(st.w, st.h);
+            }
+        }
+        raf = requestAnimationFrame(tick);
+        return {
+            done,
+            cancel() {
+                if (settled) return;
+                settled = true;
+                if (raf) cancelAnimationFrame(raf);
+                ghost.remove();
+                if (handle) handle.destroy();
+                resolve(false);
+            },
+        };
+    }
+
+    return { supported, attach, scan, get, morph, PRESETS, _tileCache, _handles, _bendAt: bendAt };
 })();
 window.LiquidGlass = LiquidGlass;
 
@@ -481,4 +578,10 @@ function initLiquidGlass() {
     document.addEventListener('htmx:afterSettle', (e) => {
         if (e.target && e.target.id === 'main') LiquidGlass.scan(e.target);
     });
+    // Page overlays (captures lightbox) are injected into #spa-overlay-container
+    // by SPA nav outside htmx's swap lifecycle — rescan when its children change.
+    const overlays = document.getElementById('spa-overlay-container');
+    if (overlays) {
+        new MutationObserver(() => LiquidGlass.scan(overlays)).observe(overlays, { childList: true });
+    }
 }

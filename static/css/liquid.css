@@ -73,21 +73,28 @@
 }
 
 /* Press: snap up fast, release on a spring. The destination state owns the
-   transition, so :active gets the quick ease-out and the base rule the spring. */
-.liquid-glass [data-liquid="capsule"]:not(.nav-pill, .back-to-top) {
+   transition, so :active gets the quick ease-out and the base rule the spring.
+   Uses the individual `scale` property, not `transform`, so it composes with
+   controls that already position themselves via transform (lightbox prev/next
+   are translateY(-50%), back-to-top slides in on transform). */
+.liquid-glass [data-liquid="capsule"]:not(.nav-pill) {
     transition:
+        scale var(--dur-lg-lift) var(--ease-lg-lift),
         transform var(--dur-lg-lift) var(--ease-lg-lift),
+        opacity var(--dur-normal) var(--ease-effect),
         background var(--dur-fast) var(--ease-effect),
         color var(--dur-fast) var(--ease-effect);
 }
-.liquid-glass [data-liquid="capsule"]:not(.nav-pill, .back-to-top):hover {
+.liquid-glass [data-liquid="capsule"]:not(.nav-pill):hover {
     background: rgba(255, 255, 255, 0.06);
 }
-.liquid-glass [data-liquid="capsule"]:not(.nav-pill, .back-to-top):active {
-    transform: scale(1.07);
+.liquid-glass [data-liquid="capsule"]:not(.nav-pill):active {
+    scale: 1.07;
     background: rgba(255, 255, 255, 0.09);
     transition:
-        transform var(--dur-lg-press) cubic-bezier(0.2, 0.9, 0.3, 1),
+        scale var(--dur-lg-press) cubic-bezier(0.2, 0.9, 0.3, 1),
+        transform var(--dur-lg-lift) var(--ease-lg-lift),
+        opacity var(--dur-normal) var(--ease-effect),
         background var(--dur-lg-press) ease-out;
 }
 
@@ -109,13 +116,10 @@
 }
 
 /* ---------- Back to top ---------- */
+/* Materializes on a spring (scale up from 0.82) rather than sliding a solid disc. */
 .liquid-glass .back-to-top {
     background: rgba(255, 255, 255, 0.03);
     transform: translateY(0.6rem) scale(0.82);
-    transition:
-        opacity var(--dur-normal) var(--ease-effect),
-        transform var(--dur-lg-lift) var(--ease-lg-lift),
-        background var(--dur-fast) var(--ease-effect);
 }
 .liquid-glass .back-to-top.visible {
     transform: none;
@@ -123,9 +127,18 @@
 .liquid-glass .back-to-top:hover {
     background: rgba(255, 255, 255, 0.07);
 }
-.liquid-glass .back-to-top.visible:active {
-    transform: scale(1.08);
-    transition: transform var(--dur-lg-press) cubic-bezier(0.2, 0.9, 0.3, 1);
+
+/* ---------- Lightbox controls ---------- */
+/* The toolbar / prev / next float over the screenshot itself — the best stage
+   in the app for a lens. (The .lightbox carries its own backdrop-filter, so it
+   is the Backdrop Root for these buttons: they refract the lightbox's content,
+   which is exactly the image beneath them.) */
+.liquid-glass .lightbox [data-liquid] {
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.55);
+}
+.liquid-glass .lightbox [data-liquid]:hover {
+    background: rgba(255, 255, 255, 0.10);
 }
 
 /* ---------- Command palette ---------- */
@@ -143,15 +156,29 @@
         0 0 60px rgba(0, 210, 106, 0.05);
 }
 
+/* Morph: while LiquidGlass.morph() grows a lens out of the search capsule
+   (cmd-palette.js), the real panel waits invisible and fades its content in
+   over the ghost as it lands. */
+.cmd-palette.lg-morphing .cmd-panel {
+    animation: none;
+}
+.lg-morph-ghost {
+    position: fixed;
+    z-index: 1;
+    pointer-events: none;
+    background: rgba(14, 15, 21, 0.30);
+    box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.75);
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .liquid-glass [data-liquid="capsule"]:not(.nav-pill, .back-to-top),
-    .liquid-glass .back-to-top {
+    .liquid-glass [data-liquid="capsule"]:not(.nav-pill) {
         transition: opacity var(--dur-normal) linear, background var(--dur-fast) linear;
     }
-    .liquid-glass [data-liquid="capsule"]:not(.nav-pill, .back-to-top):active,
+    .liquid-glass [data-liquid="capsule"]:not(.nav-pill):active {
+        scale: none;
+    }
     .liquid-glass .back-to-top,
-    .liquid-glass .back-to-top.visible,
-    .liquid-glass .back-to-top.visible:active {
+    .liquid-glass .back-to-top.visible {
         transform: none;
     }
 }

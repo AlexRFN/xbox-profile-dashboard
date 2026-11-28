@@ -93,15 +93,17 @@
     .rate-limit-badge svg {
         display: none;
     }
-}
 
-@media (max-width: 480px) {
-    .filters-inline select {
-        min-width: 0;
-        flex-basis: calc(50% - 0.25rem);
+    /* The three nav zones don't fit side by side below ~770px: let the tab pill
+       shrink and scroll horizontally instead of pushing the profile chip
+       off-screen (it used to be silently clipped by the bar's contain:paint). */
+    .nav-inner {
+        gap: 0.5rem;
     }
 
     .nav-pill {
+        flex: 0 1 auto;
+        min-width: 0;
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
@@ -109,6 +111,17 @@
 
     .nav-pill::-webkit-scrollbar {
         display: none;
+    }
+
+    .nav-pill .nav-link {
+        flex-shrink: 0;   /* scroll the pill, never truncate the labels */
+    }
+}
+
+@media (max-width: 480px) {
+    .filters-inline select {
+        min-width: 0;
+        flex-basis: calc(50% - 0.25rem);
     }
 
     .nav-profile-chip {
