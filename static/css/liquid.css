@@ -332,6 +332,11 @@
     animation: lg-materialize var(--dur-lg-lift) var(--ease-lg-lift) both;
 }
 
+/* Shortcut descriptions use tertiary grey, which sinks into frosted glass. */
+.liquid-glass .shortcuts-panel[data-liquid] .shortcut-row span {
+    color: rgba(236, 240, 245, 0.66);
+}
+
 /* ---------- Controls inside a liquid bar/panel ---------- */
 /* No glass on glass: the GPU renderer skips these (they sit inside a lens), so
    instead of a transparent "GPU will draw me" surface they get a flat tinted
