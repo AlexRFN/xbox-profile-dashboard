@@ -100,6 +100,16 @@
         rgba(4, 5, 9, 0) 100%);
 }
 
+/* Library column header: with no opaque nav bar, pinning at --nav-height (56px)
+   left a strip where rows scrolled visibly between the floating capsules
+   (bottom edge ~43px) and the header, so the header looked stranded mid-list.
+   Pinned just under the capsule row instead, it reads as hanging from the
+   glass; above it content flows under the capsules like on every other page. */
+.liquid-glass #library-table-wrap.grid-rows thead,
+.liquid-glass .game-table thead th {
+    top: 46px;
+}
+
 /* ---------- Shared capsule material ---------- */
 /* The fill is a whisper — the lens, tone and rim do the work. The shadow is a
    soft contact shadow plus a wider ambient one, so capsules float rather than
