@@ -59,8 +59,9 @@ const LiquidGlass = (() => {
         // scrolling underneath (the profile hero title) collides with the
         // labels. The bend still reads at the rim through the frost.
         capsule: { bezel: 12, thickness: 9,  ior: 1.5, blur: 3.2, saturate: 1.5,  tone: 0.9,  knee: 0.32, spec: 1.0,  ca: 0.16 },
-        // Sliding selection indicator: near-clear magnifier.
-        lens:    { bezel: 11, thickness: 13, ior: 1.5, blur: 0.4, saturate: 1.25, tone: 1.04, knee: 0.7,  spec: 1.1,  ca: 0.2 },
+        // Sliding selection indicator: a magnifier, but frosted enough that big
+        // type passing behind it never fights the green label on top.
+        lens:    { bezel: 11, thickness: 13, ior: 1.5, blur: 2.6, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  ca: 0.2 },
         // Floating bars with body text (toasts, captures selection bar): mid frost.
         bar:     { bezel: 14, thickness: 11, ior: 1.5, blur: 3.5, saturate: 1.55, tone: 0.82, knee: 0.4,  spec: 0.95, ca: 0.12 },
         // Large floating panels (command palette): heavier frost so text stays legible.
