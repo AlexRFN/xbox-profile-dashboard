@@ -173,6 +173,12 @@
 }
 
 /* ---------- Toasts, captures selection bar ---------- */
+/* With no opaque nav bar, toasts at top:1.5rem landed on top of the profile
+   chip. Drop the stack just below the capsule row (nav-inner is 48px). */
+.liquid-glass .toast-container {
+    top: calc(48px + 0.75rem);
+}
+
 .liquid-glass .toast[data-liquid],
 .liquid-glass .captures-select-bar[data-liquid] {
     background: rgba(14, 15, 21, 0.34);

@@ -125,16 +125,22 @@ const LiquidGlass = (() => {
 
     const _tileCache = new Map();
 
+    // One scratch canvas + context for every tile encode. Creating a fresh 2D
+    // context per tile (16 per profile) was a large share of tile-build time;
+    // resizing resets the bitmap but keeps the context. CPU-backed: a GPU canvas
+    // pays a readback stall per toDataURL — measured ~1.1ms vs ~0.12ms per tile
+    // encode on an AMD iGPU.
+    let _scratch = null, _scratchCtx = null;
     function canvasURL(w, h, fill) {
-        const cv = document.createElement('canvas');
-        cv.width = w; cv.height = h;
-        // CPU-backed: a GPU canvas pays a readback stall per toDataURL — measured
-        // ~1.1ms vs ~0.12ms per tile encode on an AMD iGPU.
-        const ctx = cv.getContext('2d', { willReadFrequently: true });
-        const img = ctx.createImageData(w, h);
+        if (!_scratch) {
+            _scratch = document.createElement('canvas');
+            _scratchCtx = _scratch.getContext('2d', { willReadFrequently: true });
+        }
+        _scratch.width = w; _scratch.height = h;
+        const img = _scratchCtx.createImageData(w, h);
         fill(img.data);
-        ctx.putImageData(img, 0, 0);
-        return cv.toDataURL('image/png');
+        _scratchCtx.putImageData(img, 0, 0);
+        return _scratch.toDataURL('image/png');
     }
 
     // Build (or fetch) the 8 displacement + 8 specular tiles for a profile.
