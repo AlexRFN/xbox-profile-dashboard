@@ -54,8 +54,11 @@ const LiquidGlass = (() => {
     //               legible on light content without muddying dark content.
     //   ca        — chromatic aberration: R/B displacement = (1 ± ca) × G.
     const PRESETS = {
-        // Nav pill / chips / small buttons: crisp lensing, light frost.
-        capsule: { bezel: 12, thickness: 9,  ior: 1.5, blur: 1.6, saturate: 1.5,  tone: 0.92, knee: 0.42, spec: 1.0,  ca: 0.16 },
+        // Nav pill / chips / small buttons. Apple's "regular" toolbar glass is
+        // frostier than it first looks: with less blur, big display type
+        // scrolling underneath (the profile hero title) collides with the
+        // labels. The bend still reads at the rim through the frost.
+        capsule: { bezel: 12, thickness: 9,  ior: 1.5, blur: 3.2, saturate: 1.5,  tone: 0.9,  knee: 0.32, spec: 1.0,  ca: 0.16 },
         // Sliding selection indicator: near-clear magnifier.
         lens:    { bezel: 11, thickness: 13, ior: 1.5, blur: 0.4, saturate: 1.25, tone: 1.04, knee: 0.7,  spec: 1.1,  ca: 0.2 },
         // Floating bars with body text (toasts, captures selection bar): mid frost.

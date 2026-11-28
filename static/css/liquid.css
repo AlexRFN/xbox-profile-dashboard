@@ -77,7 +77,7 @@
    approximation of the same material (light frost, same saturate/tone) so the
    switch to the real lens is a refinement, not a visible change of look. */
 .liquid-glass [data-liquid]:not([data-liquid-on]) {
-    backdrop-filter: blur(1.6px) saturate(1.5) brightness(0.92);
+    backdrop-filter: blur(3.2px) saturate(1.5) brightness(0.82);
 }
 .liquid-glass [data-liquid="bar"]:not([data-liquid-on]) {
     backdrop-filter: blur(3.5px) saturate(1.55) brightness(0.78);
@@ -124,6 +124,14 @@
 .liquid-glass .rate-limit-badge,
 .liquid-glass .nav-search-btn {
     text-shadow: 0 0 8px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+/* Labels on glass sit one step brighter than on solid chrome — the glass
+   dims what's behind it, so secondary grey would sink into it. */
+.liquid-glass .nav-link:not(.active) {
+    color: rgba(236, 240, 245, 0.8);
+}
+.liquid-glass .nav-link:not(.active):hover {
+    color: rgba(255, 255, 255, 0.96);
 }
 
 /* The selection indicator is driven by LiquidMotion.edgeSpring (nav.js), never
@@ -190,6 +198,13 @@
     animation: none;
     background: transparent;
     box-shadow: none;
+}
+/* In liquid mode the morph *is* the panel's entrance. The legacy cmd-slide-in
+   must never apply: when .lg-morphing came off after landing, the animation
+   name flipped none → cmd-slide-in and the browser restarted it, so the
+   content faded and slid in a second time right after the glass had landed. */
+.liquid-glass .cmd-panel {
+    animation: none;
 }
 .lg-morph-ghost {
     position: fixed;

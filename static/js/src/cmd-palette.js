@@ -109,6 +109,14 @@ function _cmdPanelLens(panel, on) {
     if (h) panel.style.backdropFilter = on ? 'url(#' + h.id + ')' : 'none';
 }
 
+// Offset the real panel by the ghost's top-left delta from the panel's rest
+// rect. Uses the individual `translate` property so it never fights a transform.
+function _cmdRide(panel, ghost, rest) {
+    const dx = (parseFloat(ghost.style.left) || rest.left) - rest.left;
+    const dy = (parseFloat(ghost.style.top) || rest.top) - rest.top;
+    panel.style.translate = dx.toFixed(2) + 'px ' + dy.toFixed(2) + 'px';
+}
+
 function _cmdMorphOpen(el) {
     const src = _cmdMorphSource();
     const panel = el.querySelector('.cmd-panel');
@@ -118,6 +126,7 @@ function _cmdMorphOpen(el) {
     // Class first: it disables the CSS slide-in, whose first frame (scale .97,
     // −12px) would otherwise be what getBoundingClientRect measures.
     el.classList.add('lg-morphing');
+    panel.style.translate = '';
     const to = panel.getBoundingClientRect();
     _cmdPanelLens(panel, false);
     panel.style.opacity = '0';
@@ -135,6 +144,9 @@ function _cmdMorphOpen(el) {
             // Content appears only once the ghost nearly covers its footprint —
             // earlier, text would float outside the moving glass.
             panel.style.opacity = String(_clamp01((p - 0.75) / 0.25));
+            // …and rides the glass's top-left corner, so it lands *with* the
+            // glass instead of sitting still while the glass settles under it.
+            _cmdRide(panel, ghost, to);
         },
     });
     _cmdMorph.done.then((finished) => {
@@ -143,6 +155,7 @@ function _cmdMorphOpen(el) {
         el.classList.remove('lg-morphing');
         _cmdPanelLens(panel, true);
         panel.style.opacity = '';
+        panel.style.translate = '';
         src.btn.style.opacity = '0';          // the button "became" the panel
     });
 }
@@ -166,6 +179,7 @@ function _cmdMorphClose(el) {
         preset: 'panel', parent: el, before: panel,
         onProgress(p, ghost) {
             panel.style.opacity = String(1 - _clamp01(p / 0.22));   // content leaves first
+            _cmdRide(panel, ghost, from);
             // Small end: the ghost hands its material back to the search capsule.
             const b = _clamp01((p - 0.78) / 0.22);
             ghost.style.opacity = String(1 - b);
@@ -182,6 +196,7 @@ function _cmdMorphClose(el) {
         el.classList.remove('lg-morphing');
         _cmdPanelLens(panel, true);
         panel.style.opacity = '';
+        panel.style.translate = '';
         if (backdrop) backdrop.getAnimations().forEach((a) => a.cancel());
         if (window.invalidateGlassRects) window.invalidateGlassRects();
     });

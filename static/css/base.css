@@ -3,6 +3,11 @@
 /* ========== Base Element Styles ========== */
 html {
     font-size: var(--font-size);
+    /* Overlays (command palette, lightbox) lock scrolling with body overflow:
+       hidden. Without a stable gutter the scrollbar vanishing re-centres the
+       whole page by half its width — which knocked the palette's morph 5px
+       off target and made the glass jump on landing. */
+    scrollbar-gutter: stable;
 }
 
 body {
