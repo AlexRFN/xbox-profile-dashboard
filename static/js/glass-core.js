@@ -274,6 +274,13 @@
 
         SPEC_CREST_COLOR:             { type: 'vec3',  value: [0.95, 0.97, 1.0] },
         SPEC_CREST_INTENSITY:         { type: 'float', value: 1.4 },
+        // How much of the crest takes its colour from what's behind the glass
+        // (same idea as the DOM liquid layer's rim): 0 = flat white, 1 = pure
+        // backdrop colour. The backdrop sample is lifted so a dark aurora still
+        // yields a visible, faintly tinted glint rather than none.
+        SPEC_TINT:                    { type: 'float', value: 0.65 },
+        SPEC_TINT_LIFT:               { type: 'float', value: 0.12 },
+        SPEC_TINT_GAIN:               { type: 'float', value: 1.7 },
 
         // Directional dark falloff (perpendicular to light direction).
         DIRECTIONAL_SHADOW_STRENGTH:  { type: 'float', value: 0.45 },
@@ -592,12 +599,16 @@
     let highlightTarget = vec3f(min(highlightBaseLum, 1.0)) + highlightBaseChroma * HIGHLIGHT_CHROMA_MUL;
     col = mix(col, highlightTarget, highlightAlpha * mix(HIGHLIGHT_DARK_BACKDROP_FLOOR, 1.0, backdropFactor));
 
-    // White Fresnel specular crest — sits on top of the color rim. Wider falloff
+    // Fresnel specular crest — sits on top of the color rim. Wider falloff
     // (directional²) than the color rim's smoothstep so it stays visible alongside.
+    // Tinted by the transmitted backdrop (SPEC_TINT) so the glint carries the
+    // aurora's colour instead of a flat white — matching the DOM liquid layer.
     let specLobe = directional * directional;
     let specAlpha = edgeProx * specLobe * fresnel;
     // Kept separate so the output stage can give it HDR headroom.
-    let specCrest = SPEC_CREST_COLOR * specAlpha * SPEC_CREST_INTENSITY;
+    let crestTint = min(saturated * SPEC_TINT_GAIN + vec3f(SPEC_TINT_LIFT), vec3f(1.0));
+    let crestColor = mix(SPEC_CREST_COLOR, crestTint, SPEC_TINT);
+    let specCrest = crestColor * specAlpha * SPEC_CREST_INTENSITY;
     col += specCrest;
 `
         },
