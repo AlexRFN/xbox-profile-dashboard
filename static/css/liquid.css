@@ -135,14 +135,11 @@
     backdrop-filter: blur(8px) saturate(1.65) brightness(0.66);
 }
 
-/* Press: snap up fast, release on a spring. The destination state owns the
-   transition, so :active gets the quick ease-out and the base rule the spring.
-   Uses the individual `scale` property, not `transform`, so it composes with
-   controls that already position themselves via transform (lightbox prev/next
-   are translateY(-50%), back-to-top slides in on transform). */
+/* Press (swell, gel stretch, touch light) is press.js, which drives the
+   individual `scale`/`translate` properties per frame — so neither may carry a
+   CSS transition here, or every spring sample would be smoothed into lag. */
 .liquid-glass [data-liquid="capsule"]:not(.nav-pill) {
     transition:
-        scale var(--dur-lg-lift) var(--ease-lg-lift),
         transform var(--dur-lg-lift) var(--ease-lg-lift),
         opacity var(--dur-normal) var(--ease-effect),
         background var(--dur-fast) var(--ease-effect),
@@ -152,10 +149,8 @@
     background: rgba(255, 255, 255, 0.06);
 }
 .liquid-glass [data-liquid="capsule"]:not(.nav-pill):active {
-    scale: 1.07;
     background: rgba(255, 255, 255, 0.09);
     transition:
-        scale var(--dur-lg-press) cubic-bezier(0.2, 0.9, 0.3, 1),
         transform var(--dur-lg-lift) var(--ease-lg-lift),
         opacity var(--dur-normal) var(--ease-effect),
         background var(--dur-lg-press) ease-out;
@@ -254,6 +249,19 @@
    content faded and slid in a second time right after the glass had landed. */
 .liquid-glass .cmd-panel {
     animation: none;
+}
+/* The morph drives the scrim's opacity from the glass's size (cmd-palette.js);
+   a CSS fade-in would override that inline value for its whole duration. */
+.liquid-glass .cmd-backdrop {
+    animation: none;
+}
+/* The capsule's parts in flight (magnifier, key hint), above the sheet. Its
+   children are positioned in viewport px by transform. */
+.cmd-traveller {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
 }
 .lg-morph-ghost {
     position: fixed;
@@ -388,9 +396,6 @@
 @media (prefers-reduced-motion: reduce) {
     .liquid-glass [data-liquid="capsule"]:not(.nav-pill) {
         transition: opacity var(--dur-normal) linear, background var(--dur-fast) linear;
-    }
-    .liquid-glass [data-liquid="capsule"]:not(.nav-pill):active {
-        scale: none;
     }
     .liquid-glass .back-to-top,
     .liquid-glass .back-to-top.visible,

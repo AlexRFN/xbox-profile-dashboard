@@ -119,6 +119,7 @@ def get_bundle_url() -> str | None:
 _JS_SRC_FILES = [
     "js/src/utils.js",
     "js/src/liquid.js",
+    "js/src/press.js",
     "js/src/theme.js",
     "js/src/toast.js",
     "js/src/reveal.js",

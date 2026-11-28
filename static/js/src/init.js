@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const CASCADE_WAIT = 680;
 
     initLiquidGlass();
+    Press.init();
     initNavPillTrack();
     initScrollNav();
     initCmdPalette();

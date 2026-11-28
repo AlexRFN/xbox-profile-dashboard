@@ -581,11 +581,6 @@ body.select-mode main {
 .lightbox-prev { left: 1rem; }
 .lightbox-next { right: 1rem; }
 
-.lightbox-prev:active,
-.lightbox-next:active {
-    transform: translateY(-50%) scale(0.97);
-}
-
 .lightbox-prev:hover,
 .lightbox-next:hover {
     background: rgba(255, 255, 255, 0.18);

@@ -465,3 +465,27 @@ a.outline.reveal-item            { --reveal-intensity: 0.95; --reveal-mid: 0.55;
     46%  { transform: scale(1.24); }
     100% { transform: scale(1); opacity: 1; }
 }
+
+/* ========== Press light (press.js) ========== */
+/* The touch point catches light: a soft radial highlight inside the pressed
+   element's own shape, centred where the pointer went down. Content gets a
+   faint wash; glass a brighter, additive glint (light entering the slab). */
+.press-light {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0;
+    background: radial-gradient(circle at var(--px) var(--py),
+        rgba(255, 255, 255, var(--pa, 0.07)) 0%,
+        rgba(255, 255, 255, calc(var(--pa, 0.07) * 0.35)) 38%,
+        rgba(255, 255, 255, 0) 72%);
+}
+.press-light--glass {
+    mix-blend-mode: plus-lighter;
+    background: radial-gradient(circle at var(--px) var(--py),
+        rgba(255, 255, 255, var(--pa, 0.2)) 0%,
+        rgba(220, 255, 240, calc(var(--pa, 0.2) * 0.4)) 34%,
+        rgba(255, 255, 255, 0) 70%);
+}

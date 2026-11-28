@@ -220,9 +220,7 @@ button:hover, [role="button"]:hover {
     border-color: var(--xbox-green-hover);
 }
 
-button:active, [role="button"]:active {
-    transform: scale(0.97);
-}
+/* Press feedback is press.js (spring-driven scale + touch light), not :active. */
 
 /* Strip base button chrome from small inline controls */
 .cal-nav,  .calendar-toggle-btn,

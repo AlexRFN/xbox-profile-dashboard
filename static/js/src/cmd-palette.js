@@ -74,13 +74,21 @@ function _escHtml(s) {
 
 const _STATUS_LABELS = { playing: 'Playing', backlog: 'Backlog', finished: 'Finished', dropped: 'Dropped' };
 
-// ── Liquid morph: the search capsule pours open into the palette ─────────────
-// LiquidGlass.morph grows a lens from the nav search button's rect to the
-// panel's; the real panel stays transparent until the ghost has mostly landed,
-// then fades its content in over it. Closing runs the same morph in reverse.
-// Generation counter makes rapid open/close interruptible.
+// ── Liquid morph: the search capsule *becomes* the palette ───────────────────
+// One object, not three. The capsule is hidden the same frame a ghost lens
+// takes its exact place and material (LiquidGlass.morph v2 blends capsule →
+// sheet material by size), so nothing crossfades. As the glass grows:
+//   - the palette's content is already laid out at its final place and is
+//     revealed by the glass itself (clip-path = the ghost's live shape), so text
+//     is only ever seen *inside* the moving glass;
+//   - the capsule's own parts travel to their counterparts in the sheet — the
+//     magnifier to the search field's magnifier, the ⌘K hint to the ESC hint —
+//     so the eye can follow the button into the panel and back out again.
+// Closing is the same flight reversed; either direction can be interrupted
+// and reversed mid-air, carrying the glass's position and velocity.
 let _cmdMorph = null;
 let _cmdMorphGen = 0;
+let _cmdTravel = null;          // live traveller elements of the current flight
 
 function _cmdMorphSource() {
     const btn = document.querySelector('.nav-search-btn');
@@ -98,12 +106,12 @@ function _cmdRadius(el, rect) {
 }
 
 const _clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const _lerp = (a, b, t) => a + (b - a) * t;
 
 // While a morph flies, the ghost alone carries the glass: the real panel drops
 // its own lens and fill (.lg-morphing + backdropFilter none) so the two never
-// stack into a double frost. The ghost's tile profile is pinned to the panel's
-// own (LiquidGlass.morph), so the moment it lands both render identically and
-// the swap below happens in the same frame — no pop.
+// stack into a double frost. At the sheet end the ghost is pixel-identical to
+// the panel, so the swap on landing happens in one frame.
 function _cmdPanelLens(panel, on) {
     // attach() returns the existing handle, or binds now if the idle-time scan
     // hasn't reached the (initially hidden) panel yet.
@@ -111,99 +119,186 @@ function _cmdPanelLens(panel, on) {
     if (h) panel.style.backdropFilter = on ? 'url(#' + h.id + ')' : 'none';
 }
 
-// Offset the real panel by the ghost's top-left delta from the panel's rest
-// rect. Uses the individual `translate` property so it never fights a transform.
-function _cmdRide(panel, ghost, rest) {
-    const dx = (parseFloat(ghost.style.left) || rest.left) - rest.left;
-    const dy = (parseFloat(ghost.style.top) || rest.top) - rest.top;
-    panel.style.translate = dx.toFixed(2) + 'px ' + dy.toFixed(2) + 'px';
+// Ghost fill + shadow, blended capsule → sheet (look 0 → 1). The capsule end is
+// read live from the button (it may be in its hover/pressed tint).
+function _cmdGhostSkin(ghost, look, capBg) {
+    const r = Math.round(_lerp(capBg[0], 14, look)), g = Math.round(_lerp(capBg[1], 15, look));
+    const b = Math.round(_lerp(capBg[2], 21, look)), a = _lerp(capBg[3], 0.30, look);
+    ghost.style.background = `rgba(${r},${g},${b},${a.toFixed(3)})`;
+    ghost.style.boxShadow =
+        `0 ${_lerp(12, 30, look).toFixed(1)}px ${_lerp(28, 80, look).toFixed(1)}px ${_lerp(-12, -20, look).toFixed(1)}px rgba(0,0,0,${_lerp(0.55, 0.75, look).toFixed(3)}),` +
+        `0 ${_lerp(2, 0, look).toFixed(1)}px ${_lerp(5, 60, look).toFixed(1)}px ${_lerp(-2, 0, look).toFixed(1)}px rgba(${look > 0.5 ? '0,210,106' : '0,0,0'},${(look > 0.5 ? 0.05 * (look - 0.5) * 2 : 0.3 * (1 - look * 2)).toFixed(3)})`;
+}
+function _cmdParseBg(el) {
+    const m = getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || [];
+    return [+m[0] || 255, +m[1] || 255, +m[2] || 255, m[3] !== undefined ? +m[3] : 0.022];
 }
 
-function _cmdMorphOpen(el) {
-    const src = _cmdMorphSource();
-    const panel = el.querySelector('.cmd-panel');
-    if (!src || !panel) return;
-    if (_cmdMorph) _cmdMorph.cancel();
-    const gen = ++_cmdMorphGen;
-    // Class first: it disables the CSS slide-in, whose first frame (scale .97,
-    // −12px) would otherwise be what getBoundingClientRect measures.
-    el.classList.add('lg-morphing');
+// The capsule's parts and their counterparts in the sheet.
+function _cmdPairs(btn, panel) {
+    return [
+        [btn.querySelector('svg'), panel.querySelector('.cmd-search-icon')],
+        [btn.querySelector('.nav-search-hint'), panel.querySelector('.cmd-esc-hint')],
+    ].filter(([a, b]) => a && b);
+}
+
+// Travellers: a clone of each part (button side) and of its counterpart (sheet
+// side), stacked at one interpolated box and crossfaded, so ⌘K turns into ESC
+// and the 15px magnifier into the 18px one while they fly.
+function _cmdTravellers(el, pairs, openDir) {
+    if (_cmdTravel) _cmdTravel.forEach((t) => t.wrap.remove());
+    _cmdTravel = pairs.map(([a, b]) => {
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        const wrap = document.createElement('div');
+        wrap.className = 'cmd-traveller';
+        wrap.setAttribute('aria-hidden', 'true');
+        const ca = a.cloneNode(true), cb = b.cloneNode(true);
+        for (const [c, src, r] of [[ca, a, ra], [cb, b, rb]]) {
+            const cs = getComputedStyle(src);
+            c.removeAttribute('id');
+            c.style.cssText = `position:absolute;left:0;top:0;margin:0;width:${r.width}px;height:${r.height}px;` +
+                `color:${cs.color};font:${cs.font};letter-spacing:${cs.letterSpacing};opacity:0;transform-origin:0 0`;
+        }
+        wrap.append(ca, cb);
+        el.appendChild(wrap);
+        a.style.visibility = 'hidden';
+        b.style.visibility = 'hidden';
+        // Button side → sheet side when opening; reversed when closing.
+        return { wrap, a, b, ca, cb, ra, rb, from: openDir ? ra : rb, to: openDir ? rb : ra };
+    });
+}
+function _cmdTravelFrame(k, rest, ghost) {
+    if (!_cmdTravel) return;
+    // Where the sheet-side counterpart is *this frame*: the content rides in
+    // the glass (see _cmdFit), so map its rest box through the same fit.
+    const gl = parseFloat(ghost.style.left), gt = parseFloat(ghost.style.top);
+    const s = Math.max(0.02, parseFloat(ghost.style.width) / rest.width);
+    for (const t of _cmdTravel) {
+        const bl = gl + (t.rb.left - rest.left) * s, bt = gt + (t.rb.top - rest.top) * s;
+        const bw = t.rb.width * s, bh = t.rb.height * s;
+        // k: 0 = button side, 1 = sheet side (can overshoot with the spring).
+        let x = _lerp(t.ra.left, bl, k), y = _lerp(t.ra.top, bt, k);
+        const w = _lerp(t.ra.width, bw, k), h = _lerp(t.ra.height, bh, k);
+        // The parts are *in* the glass: never let one leave the glass's live
+        // box (the straight-line path from the button cuts the corner the
+        // widening glass hasn't reached yet).
+        const gw = parseFloat(ghost.style.width), gh = parseFloat(ghost.style.height);
+        const pad = Math.min(6, gw * 0.08, gh * 0.12);
+        x = Math.min(Math.max(x, gl + pad), gl + gw - w - pad);
+        y = Math.min(Math.max(y, gt + pad), gt + gh - h - pad);
+        const fade = _clamp01((k - 0.25) / 0.5);
+        t.ca.style.transform = `translate(${x}px,${y}px) scale(${(w / t.ra.width).toFixed(4)},${(h / t.ra.height).toFixed(4)})`;
+        t.cb.style.transform = `translate(${x}px,${y}px) scale(${(w / t.rb.width).toFixed(4)},${(h / t.rb.height).toFixed(4)})`;
+        t.ca.style.opacity = String(1 - fade);
+        t.cb.style.opacity = String(fade);
+    }
+}
+function _cmdTravelEnd() {
+    if (!_cmdTravel) return;
+    for (const t of _cmdTravel) { t.wrap.remove(); t.a.style.visibility = ''; t.b.style.visibility = ''; }
+    _cmdTravel = null;
+}
+
+// The panel's content rides *inside* the glass: its rest box is mapped onto
+// the ghost's live box (scaled by the glass's width — width leads, so the
+// content zooms with the glass as it widens — and pinned to its top-left),
+// then clipped to the glass's shape for the part the slower height hasn't
+// poured into yet. So the content travels out of the button and back into it
+// with the glass, never waiting at its final place.
+function _cmdFit(panel, rest, ghost) {
+    const gl = parseFloat(ghost.style.left), gt = parseFloat(ghost.style.top);
+    const gw = parseFloat(ghost.style.width), gh = parseFloat(ghost.style.height);
+    const s = Math.max(0.02, gw / rest.width);
+    panel.style.transformOrigin = '0 0';
+    panel.style.translate = `${(gl - rest.left).toFixed(2)}px ${(gt - rest.top).toFixed(2)}px`;
+    panel.style.scale = s.toFixed(4);
+    // Clip in the panel's own (pre-scale) coordinates.
+    const bottom = Math.max(0, rest.height - gh / s);
+    const r = (parseFloat(ghost.style.borderRadius) || 0) / s;
+    panel.style.clipPath = `inset(0px 0px ${bottom.toFixed(1)}px 0px round ${r.toFixed(1)}px)`;
+}
+function _cmdUnfit(panel) {
+    panel.style.clipPath = '';
     panel.style.translate = '';
-    const to = panel.getBoundingClientRect();
-    _cmdPanelLens(panel, false);
-    panel.style.opacity = '0';
-    _cmdMorph = LiquidGlass.morph({
-        from: src.rect, to,
-        fromRadius: _cmdRadius(src.btn, src.rect),
-        toRadius: _cmdRadius(panel, to),
-        preset: 'panel', parent: el, before: panel,
-        onProgress(p, ghost) {
-            // Small end: the search capsule hands its material to the ghost over
-            // the first fifth of the flight instead of being swapped in one frame.
-            const a = _clamp01(p / 0.2);
-            ghost.style.opacity = String(a);
-            src.btn.style.opacity = String(1 - a);
-            // Content appears only once the ghost nearly covers its footprint —
-            // earlier, text would float outside the moving glass.
-            panel.style.opacity = String(_clamp01((p - 0.75) / 0.25));
-            // …and rides the glass's top-left corner, so it lands *with* the
-            // glass instead of sitting still while the glass settles under it.
-            _cmdRide(panel, ghost, to);
-        },
-    });
-    _cmdMorph.done.then((finished) => {
-        if (gen !== _cmdMorphGen || !finished) return;
-        _cmdMorph = null;
-        el.classList.remove('lg-morphing');
-        _cmdPanelLens(panel, true);
-        panel.style.opacity = '';
-        panel.style.translate = '';
-        src.btn.style.opacity = '0';          // the button "became" the panel
-    });
+    panel.style.scale = '';
+    panel.style.transformOrigin = '';
 }
 
-function _cmdMorphClose(el) {
+function _cmdMorphStart(el, opening) {
     const src = _cmdMorphSource();
     const panel = el.querySelector('.cmd-panel');
     const backdrop = el.querySelector('.cmd-backdrop');
     if (!src || !panel) return false;
+    // Mid-flight reversal: continue from the current glass, velocity included.
+    const start = _cmdMorph ? _cmdMorph.state() : null;
     if (_cmdMorph) _cmdMorph.cancel();
+    _cmdTravelEnd();
     const gen = ++_cmdMorphGen;
-    const from = panel.getBoundingClientRect();
+    if (window.Press) Press.cancel(src.btn);   // the press becomes the morph
+    // Class first: it disables the legacy CSS slide-in, whose first frame
+    // would otherwise be what getBoundingClientRect measures.
     el.classList.add('lg-morphing');
+    _cmdUnfit(panel);   // measure the true rest box, not a mid-flight fit
+    const rest = panel.getBoundingClientRect();
+    const btnRect = src.btn.getBoundingClientRect();   // after Press.cancel: at rest
+    const capBg = _cmdParseBg(src.btn);
     _cmdPanelLens(panel, false);
-    el.style.pointerEvents = 'none';          // closing: clicks fall through to the page
-    if (backdrop) backdrop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-out', fill: 'forwards' });
+    _cmdTravellers(el, _cmdPairs(src.btn, panel), opening);
+    src.btn.style.visibility = 'hidden';               // the ghost *is* the button now
+    el.style.pointerEvents = opening ? '' : 'none';    // closing: clicks fall through
+    const capR = _cmdRadius(src.btn, btnRect), panR = _cmdRadius(panel, rest);
+    // Opening from rest: the glass starts exactly where the (possibly still
+    // swollen, mid-press) capsule was on screen. Profiles and the material
+    // blend key off the capsule's resting box, whose tiles are already cached.
+    const pr = src.rect;
+    const from0 = start || !opening ? start : {
+        x: pr.left, y: pr.top, w: pr.width, h: pr.height,
+        r: capR * (pr.height / btnRect.height), vx: 0, vy: 0, vw: 0, vh: 0, vr: 0,
+    };
     _cmdMorph = LiquidGlass.morph({
-        from, to: src.rect,
-        fromRadius: _cmdRadius(panel, from),
-        toRadius: _cmdRadius(src.btn, src.rect),
-        preset: 'panel', parent: el, before: panel,
-        onProgress(p, ghost) {
-            panel.style.opacity = String(1 - _clamp01(p / 0.22));   // content leaves first
-            _cmdRide(panel, ghost, from);
-            // Small end: the ghost hands its material back to the search capsule.
-            const b = _clamp01((p - 0.78) / 0.22);
-            ghost.style.opacity = String(1 - b);
-            src.btn.style.opacity = String(b);
+        from: opening ? btnRect : rest,
+        to: opening ? rest : btnRect,
+        fromRadius: opening ? capR : panR,
+        toRadius: opening ? panR : capR,
+        fromPreset: opening ? 'capsule' : 'panel',
+        toPreset: opening ? 'panel' : 'capsule',
+        start: from0, parent: el, before: panel,
+        onProgress(p, ghost, look) {
+            _cmdGhostSkin(ghost, look, capBg);
+            _cmdFit(panel, rest, ghost);
+            // Content fades in once the glass has some size to show it in, and
+            // out early on the way back, before the glass gets small.
+            panel.style.opacity = String(_clamp01((look - 0.12) / 0.38));
+            if (backdrop) backdrop.style.opacity = String(_clamp01(look * 1.6));
+            // Ease-out on the travellers: the glass widens before it deepens, so
+            // the size-based `look` lags the glass's width early on — without
+            // this the magnifier trails outside the already-wide glass.
+            _cmdTravelFrame(1 - Math.pow(1 - _clamp01(look), 3), rest, ghost);
         },
     });
     _cmdMorph.done.then((finished) => {
-        if (gen !== _cmdMorphGen) return;     // reopened mid-close: open path owns cleanup
+        if (gen !== _cmdMorphGen || !finished) return;   // superseded: the new flight owns cleanup
         _cmdMorph = null;
-        src.btn.style.opacity = '';
-        if (!finished) return;
-        el.style.display = 'none';
-        el.style.pointerEvents = '';
+        _cmdTravelEnd();
         el.classList.remove('lg-morphing');
-        _cmdPanelLens(panel, true);
+        _cmdUnfit(panel);
         panel.style.opacity = '';
-        panel.style.translate = '';
-        if (backdrop) backdrop.getAnimations().forEach((a) => a.cancel());
-        if (window.invalidateGlassRects) window.invalidateGlassRects();
+        if (backdrop) backdrop.style.opacity = '';
+        if (opening) {
+            _cmdPanelLens(panel, true);       // same material as the ghost: no pop
+        } else {
+            src.btn.style.visibility = '';    // the ghost landed as the button
+            el.style.display = 'none';
+            el.style.pointerEvents = '';
+            _cmdPanelLens(panel, true);
+            if (window.invalidateGlassRects) window.invalidateGlassRects();
+        }
     });
     return true;
 }
+
+function _cmdMorphOpen(el) { _cmdMorphStart(el, true); }
+function _cmdMorphClose(el) { return _cmdMorphStart(el, false); }
 
 function openCmdPalette() {
     const el = document.getElementById('cmd-palette');

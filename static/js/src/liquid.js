@@ -438,7 +438,27 @@ const LiquidGlass = (() => {
     // G, isolated with colour matrices and summed back with arithmetic composites,
     // so text and edges crossing the rim pick up the faint prismatic fringe of a
     // real lens instead of a clean digital warp.
-    function buildFilter(id, o) {
+    // Tone curve: linear to 35%, then a soft knee that compresses highlights
+    // (see PRESETS.knee) — dark content passes nearly untouched, a white
+    // screenshot behind the glass drops to ~60% so light labels on it stay
+    // legible. No flat tint, so there's no milky fog over dark content.
+    function toneTable(o) {
+        const KNEE_AT = 0.35, N = 12, table = [];
+        for (let i = 0; i <= N; i++) {
+            const x = i / N;
+            const y = x <= KNEE_AT ? x : KNEE_AT + (x - KNEE_AT) * o.knee;
+            table.push(clamp(y * o.tone, 0, 1).toFixed(4));
+        }
+        return table.join(' ');
+    }
+    const liftAmp = (o) => (1.25 * (1 - o.specWhite)).toFixed(4);
+    const liftOff = (o) => (0.06 * (1 - o.specWhite) + o.specWhite).toFixed(4);
+    const rimGainRow = (g) => '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ' + g + ' ' + g + ' 0 0 -0.02';
+
+    // `full` builds every optional path (crisp rim + chromatic aberration) even
+    // when this preset would skip them, so a morph ghost can blend between
+    // presets that differ in topology (see handle.blendLook).
+    function buildFilter(id, o, full) {
         const f = mk('filter', {
             id, x: 0, y: 0, width: 1, height: 1,
             filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse',
@@ -471,25 +491,31 @@ const LiquidGlass = (() => {
             f.appendChild(n);
             disps.push({ node: n, k });
         };
+        const nodes = {};   // nodes a look blend rewrites (see blendLook)
         // Frosted body.
-        f.appendChild(mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.blur, edgeMode: 'duplicate', result: 'frost' }));
+        nodes.frost = mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.blur, edgeMode: 'duplicate', result: 'frost' });
+        f.appendChild(nodes.frost);
         dmap('frost', 'lensFrost', 1);
         // Bars and sheets frost the rim like the body (see PRESETS), so their
         // "crisp" source *is* the frost — no second blur — and without
         // chromatic aberration the rim path would reproduce the body exactly,
         // so it is skipped altogether.
-        const oneBlur = Math.abs(o.rimBlur - o.blur) < 0.01;
+        const oneBlur = !full && Math.abs(o.rimBlur - o.blur) < 0.01;
+        const withCA = full || o.ca > 0;
         let lensOut = 'lensFrost';
-        if (!oneBlur || o.ca > 0) {
+        if (!oneBlur || withCA) {
             let crisp = 'frost';
             if (!oneBlur) {
-                f.appendChild(mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.rimBlur, edgeMode: 'duplicate', result: 'crisp' }));
+                nodes.crisp = mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.rimBlur, edgeMode: 'duplicate', result: 'crisp' });
+                f.appendChild(nodes.crisp);
                 crisp = 'crisp';
             }
-            if (o.ca > 0) {
+            if (withCA) {
                 dmap(crisp, 'lr', 1 + o.ca);
+                nodes.caR = disps[disps.length - 1];
                 if (!oneBlur) dmap(crisp, 'lg', 1);
                 dmap(crisp, 'lb', 1 - o.ca);
+                nodes.caB = disps[disps.length - 1];
                 // R from lr, G from lg (= lensFrost when the blurs match), B from lb.
                 f.appendChild(mk('feColorMatrix', { in: 'lr', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cr' }));
                 f.appendChild(mk('feColorMatrix', { in: oneBlur ? 'lensFrost' : 'lg', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cg' }));
@@ -505,25 +531,20 @@ const LiquidGlass = (() => {
             fold.appendChild(mk('feFuncG', { type: 'table', tableValues: '1 0 1' }));
             fold.appendChild(mk('feFuncB', { type: 'discrete', tableValues: '0' }));
             f.appendChild(fold);
-            f.appendChild(mk('feColorMatrix', { in: 'mabs', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ' + o.rimGain + ' ' + o.rimGain + ' 0 0 -0.02', result: 'rimMask' }));
+            nodes.rimMask = mk('feColorMatrix', { in: 'mabs', type: 'matrix', values: rimGainRow(o.rimGain), result: 'rimMask' });
+            f.appendChild(nodes.rimMask);
             f.appendChild(mk('feComposite', { in: 'lensCrisp', in2: 'rimMask', operator: 'in', result: 'rimPart' }));
             f.appendChild(mk('feComposite', { in: 'rimPart', in2: 'lensFrost', operator: 'over', result: 'lens' }));
             lensOut = 'lens';
         }
-        f.appendChild(mk('feColorMatrix', { in: lensOut, type: 'saturate', values: o.saturate, result: 'sat' }));
-        // Tone: linear to 35%, then a soft knee that compresses highlights (see
-        // PRESETS.knee) — dark content passes nearly untouched, a white screenshot
-        // behind the glass drops to ~60% so light labels on it stay legible. No
-        // flat tint, so there's no milky fog over dark content.
-        const KNEE_AT = 0.35, N = 12, table = [];
-        for (let i = 0; i <= N; i++) {
-            const x = i / N;
-            const y = x <= KNEE_AT ? x : KNEE_AT + (x - KNEE_AT) * o.knee;
-            table.push(clamp(y * o.tone, 0, 1).toFixed(4));
-        }
+        nodes.sat = mk('feColorMatrix', { in: lensOut, type: 'saturate', values: o.saturate, result: 'sat' });
+        f.appendChild(nodes.sat);
         const ct = mk('feComponentTransfer', { in: 'sat', result: 'tone' });
+        nodes.tone = [];
         for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) {
-            ct.appendChild(mk(ch, { type: 'table', tableValues: table.join(' ') }));
+            const fn = mk(ch, { type: 'table', tableValues: toneTable(o) });
+            nodes.tone.push(fn);
+            ct.appendChild(fn);
         }
         f.appendChild(ct);
         // ---- Specular: light that takes its colour from what is behind the glass.
@@ -536,16 +557,18 @@ const LiquidGlass = (() => {
         // white screenshot a white one.
         f.appendChild(mk('feColorMatrix', { in: 'map', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0', result: 'specMask' }));
         f.appendChild(mk('feColorMatrix', { in: 'sat', type: 'saturate', values: 1.6, result: 'glowSat' }));
-        const sw = o.specWhite;
         const lift = mk('feComponentTransfer', { in: 'glowSat', result: 'rimColor' });
+        nodes.lift = [];
         for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) {
-            lift.appendChild(mk(ch, { type: 'gamma', amplitude: (1.25 * (1 - sw)).toFixed(4), exponent: 0.55, offset: (0.06 * (1 - sw) + sw).toFixed(4) }));
+            const fn = mk(ch, { type: 'gamma', amplitude: liftAmp(o), exponent: 0.55, offset: liftOff(o) });
+            nodes.lift.push(fn);
+            lift.appendChild(fn);
         }
         f.appendChild(lift);
         f.appendChild(mk('feComposite', { in: 'rimColor', in2: 'specMask', operator: 'in', result: 'rimLight' }));
         f.appendChild(mk('feBlend', { in: 'rimLight', in2: 'tone', mode: 'screen' }));
         svgRoot().appendChild(f);
-        return { f, imgs, disps };
+        return { f, imgs, disps, nodes };
     }
 
     function setRect(e, x, y, w, h) {
@@ -564,11 +587,11 @@ const LiquidGlass = (() => {
         return parseFloat(cs.borderTopLeftRadius) || 0;
     }
 
-    function attach(el, presetName) {
+    function attach(el, presetName, full) {
         if (!supported || !el || _handles.has(el)) return _handles.get(el) || null;
         const o = Object.assign({}, PRESETS[presetName] || PRESETS.capsule);
         const id = 'lg-' + (++_seq);
-        const fx = buildFilter(id, o);
+        const fx = buildFilter(id, o, full);
         const h = {
             el, o, id, fx,
             w: 0, h: 0, key: '',
@@ -644,6 +667,28 @@ const LiquidGlass = (() => {
                 if (sc === this._appliedScale) return;
                 this._appliedScale = sc;
                 for (const d of fx.disps) d.node.setAttribute('scale', (sc * d.k).toFixed(2));
+            },
+            // Material somewhere between two presets (t 0 → a, 1 → b): frost,
+            // rim, saturation, tone, specular and fringing. ~15 attribute writes;
+            // a morph ghost calls it every frame so a capsule-sized ghost wears
+            // the capsule's material and a sheet-sized one the sheet's.
+            blendLook(a, b, t) {
+                const L = (k) => a[k] + (b[k] - a[k]) * t;
+                const n = fx.nodes;
+                n.frost.setAttribute('stdDeviation', L('blur').toFixed(3));
+                if (n.crisp) n.crisp.setAttribute('stdDeviation', L('rimBlur').toFixed(3));
+                if (n.rimMask) n.rimMask.setAttribute('values', rimGainRow(L('rimGain').toFixed(3)));
+                n.sat.setAttribute('values', L('saturate').toFixed(3));
+                const look = { tone: L('tone'), knee: L('knee'), specWhite: L('specWhite') };
+                const tt = toneTable(look);
+                for (const fn of n.tone) fn.setAttribute('tableValues', tt);
+                for (const fn of n.lift) { fn.setAttribute('amplitude', liftAmp(look)); fn.setAttribute('offset', liftOff(look)); }
+                if (n.caR) {
+                    const ca = L('ca');
+                    n.caR.k = 1 + ca; n.caB.k = 1 - ca;
+                    this._appliedScale = -1;
+                    this.applyStrength();
+                }
             },
             refreshRadius() { this.cssRadius = radiusOf(el); this.w = 0; },
             destroy() {
@@ -730,35 +775,74 @@ const LiquidGlass = (() => {
     //           onProgress(p, ghost) — p≈0→1 along the height (may overshoot);
     //           the caller crossfades content and the ghost itself from it }
     // Returns { done: Promise<boolean finished>, cancel() }.
+    //
+    // v2 — one object, not a swap:
+    //   - Material: the ghost wears the small end's preset at the small end and
+    //     the large end's at the large end (blendLook, by size), and switches
+    //     from the small end's own tile profile to the large end's once it's
+    //     big enough for it. At either end it is therefore pixel-identical to
+    //     the real control it stands in for — the caller hides that control and
+    //     shows the ghost in the same frame, no crossfade.
+    //   - Interruptible: opts.start (a previous morph's state()) starts the
+    //     flight from wherever the last one was, velocity included.
+    //   opts: { from, to (DOMRect-like), fromRadius, toRadius, fromPreset, toPreset,
+    //           start, parent, before,
+    //           onProgress(p, ghost, look) — p 0→1 along the height (may overshoot),
+    //           look 0 (small-end material) → 1 (large-end material) }
+    // Returns { done: Promise<boolean finished>, cancel(), state() }.
     function morph(opts) {
         const ghost = document.createElement('div');
         ghost.className = 'lg-morph-ghost';
         ghost.setAttribute('aria-hidden', 'true');
         const f = opts.from, t = opts.to;
-        const st = {
+        const s0 = opts.start;
+        const st = s0 ? Object.assign({}, s0) : {
             x: f.left, y: f.top, w: f.width, h: f.height, r: opts.fromRadius,
             vx: 0, vy: 0, vw: 0, vh: 0, vr: 0,
         };
         const tgt = { x: t.left, y: t.top, w: t.width, h: t.height, r: opts.toRadius };
-        const K = { x: 380, w: 380, y: 250, h: 250, r: 300 };
-        const Z = { x: 0.86, w: 0.84, y: 0.9, h: 0.86, r: 0.95 };
+        // Width leads height: the glass widens first, then pours downward.
+        const K = { x: 420, w: 420, y: 300, h: 300, r: 340 };
+        const Z = { x: 0.84, w: 0.82, y: 0.86, h: 0.84, r: 0.95 };
         let raf = 0, last = 0, settled = false, handle = null, resolve;
         const done = new Promise((res) => { resolve = res; });
 
+        // Which end is the control and which the sheet.
+        const fArea = f.width * f.height, tArea = t.width * t.height;
+        const smallIsFrom = fArea <= tArea;
+        const S = smallIsFrom ? f : t, B = smallIsFrom ? t : f;
+        const sR = smallIsFrom ? opts.fromRadius : opts.toRadius;
+        const bR = smallIsFrom ? opts.toRadius : opts.fromRadius;
+        const sP = PRESETS[(smallIsFrom ? opts.fromPreset : opts.toPreset) || 'panel'];
+        const bP = PRESETS[(smallIsFrom ? opts.toPreset : opts.fromPreset) || 'panel'];
+        const half = (v) => Math.round(v * 2) / 2;
+        const profS = profileFor(sP, half(S.width), half(S.height), sR);
+        const profB = profileFor(bP, half(B.width), half(B.height), bR);
+        profS.sync = profB.sync = true;   // a ghost can't wait for the worker: it's on screen now
+        const lookAt = (h) => clamp((h - S.height) / Math.max(1, B.height - S.height), 0, 1);
+
         function apply() {
+            const w = Math.max(1, st.w), h = Math.max(1, st.h);
             ghost.style.left = st.x + 'px';
             ghost.style.top = st.y + 'px';
-            ghost.style.width = Math.max(1, st.w) + 'px';
-            ghost.style.height = Math.max(1, st.h) + 'px';
+            ghost.style.width = w + 'px';
+            ghost.style.height = h + 'px';
             ghost.style.borderRadius = Math.max(0, st.r) + 'px';
-            if (handle) handle.layout(Math.max(1, st.w), Math.max(1, st.h));
+            const look = lookAt(h);
+            if (handle) {
+                // The sheet's profile needs room for its corners; below that the
+                // control's own (cached) tiles carry the ghost.
+                handle.lock = Math.min(w, h) >= 2 * profB.c ? profB : profS;
+                handle.layout(w, h);
+                handle.blendLook(sP, bP, look);
+            }
             if (opts.onProgress) {
                 const span = tgt.h - f.height;
-                opts.onProgress(Math.abs(span) < 1 ? 1 : (st.h - f.height) / span, ghost);
+                opts.onProgress(Math.abs(span) < 1 ? 1 : (st.h - f.height) / span, ghost, look);
             }
         }
         function tick(now) {
-            const dt = Math.min(0.05, last ? (now - last) / 1000 : 1 / 60);
+            const dt = Math.max(0, Math.min(0.05, last ? (now - last) / 1000 : 1 / 60));
             last = now;
             const steps = Math.max(1, Math.ceil(dt / 0.004)), hs = dt / steps;
             let moving = false;
@@ -781,19 +865,15 @@ const LiquidGlass = (() => {
         // the glass, never under it.
         (opts.parent || document.body).insertBefore(ghost, opts.before || null);
         if (supported) {
-            handle = attach(ghost, opts.preset || 'panel');
-            if (handle) {
-                const big = f.width * f.height >= t.width * t.height ? f : t;
-                const bigR = big === f ? opts.fromRadius : opts.toRadius;
-                handle.lock = profileFor(handle.o, Math.round(big.width * 2) / 2, Math.round(big.height * 2) / 2, bigR);
-                handle.lock.sync = true;   // a ghost can't wait for the worker: it's on screen now
-                handle.w = 0;
-            }
+            handle = attach(ghost, (smallIsFrom ? opts.toPreset : opts.fromPreset) || 'panel', true);
+            if (handle) handle.w = 0;
         }
         apply();
         raf = requestAnimationFrame(tick);
         return {
             done,
+            ghost,
+            state: () => Object.assign({}, st),
             cancel() {
                 if (settled) return;
                 settled = true;
@@ -838,7 +918,7 @@ const LiquidMotion = (() => {
             onFrame(x, w, sp);
         }
         function tick(t) {
-            const dt = Math.min(0.05, s.last ? (t - s.last) / 1000 : 1 / 60);
+            const dt = Math.max(0, Math.min(0.05, s.last ? (t - s.last) / 1000 : 1 / 60));
             s.last = t;
             const steps = Math.max(1, Math.ceil(dt / 0.004)), hs = dt / steps;
             const dc = 2 * Math.sqrt(KC) * ZC, dw = 2 * Math.sqrt(KW) * ZW;
