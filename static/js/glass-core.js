@@ -72,7 +72,7 @@
         '.view-toggle', '.view-toggle-captures',
         '.hm-tab', '.hm-year-btn', '.calendar-toggle-btn',
         '.filters-inline button', '.rarity-strip-item',
-        '.cal-nav', '.quick-nav-pill',
+        '.cal-nav', '.quick-nav-pills',
         '.calendar-dropdown'
     ].join(',');
 
@@ -111,7 +111,7 @@
         '.view-toggle': 'button', '.view-toggle-captures': 'button',
         '.hm-tab': 'button', '.hm-year-btn': 'button', '.calendar-toggle-btn': 'button',
         '.filters-inline button': 'button', '.rarity-strip-item': 'button',
-        '.cal-nav': 'button', '.quick-nav-pill': 'button'
+        '.cal-nav': 'button', '.quick-nav-pills': 'button'
     };
 
     // `blurRadius` is the desired backdrop blur radius in CSS px, mirroring the

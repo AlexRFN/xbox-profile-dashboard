@@ -11,6 +11,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     initLiquidGlass();
     Press.init();
+    Segmented.init();   // before the GPU glass scan below: it adds the .seg track
     initNavPillTrack();
     initScrollNav();
     initCmdPalette();

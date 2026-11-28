@@ -501,3 +501,68 @@ th {
     color: var(--text-tertiary);
 }
 
+
+/* ========== Segmented controls (segmented.js) ========== */
+/* One control, one thumb. The thumb is a real element the script slides on a
+   spring (translate/width); the old ::before slider and every segment's own
+   active fill step aside so nothing reads as a separate button. */
+.seg {
+    position: relative;
+}
+.seg::before {
+    display: none !important;
+}
+.seg > .seg-thumb {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: var(--xbox-green);
+    border-radius: var(--radius-btn);
+    /* Lift/settle on the shared glass spring; motion along the track is JS. */
+    transition: scale 460ms var(--ease-lg-lift, cubic-bezier(0.2, 0.9, 0.3, 1)),
+                background-color 220ms ease-out, box-shadow 220ms ease-out, opacity 160ms ease-out;
+}
+.seg.seg-lifted > .seg-thumb {
+    scale: 1.08;
+    transition: scale 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                background-color 160ms ease-out, box-shadow 160ms ease-out, opacity 160ms ease-out;
+}
+.seg > button {
+    position: relative;
+    z-index: 1;
+}
+.seg > button.active,
+.seg > button.active:hover {
+    background: transparent !important;
+    border-color: transparent !important;
+}
+.seg > button.seg-over {
+    color: #fff;
+}
+
+/* Timeline ranges: the pills join one track instead of floating as separate
+   bordered buttons. */
+.quick-nav-pills.seg {
+    gap: 2px;
+    padding: 3px;
+    width: fit-content;
+    max-width: 100%;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-pill);
+}
+.quick-nav-pills.seg > .quick-nav-pill {
+    border-color: transparent;
+    background: transparent;
+}
+.quick-nav-pills.seg > .quick-nav-pill:not(.active):hover {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .seg > .seg-thumb,
+    .seg.seg-lifted > .seg-thumb { transition: none; scale: none; }
+}

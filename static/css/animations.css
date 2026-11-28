@@ -467,30 +467,42 @@ a.outline.reveal-item            { --reveal-intensity: 0.95; --reveal-mid: 0.55;
 }
 
 /* ========== Press light (press.js) ========== */
-/* The touch point catches light: a soft radial highlight inside the pressed
-   element's own shape, centred where the pointer went down. Content gets a
-   faint wash; glass a brighter, additive glint (light entering the slab). */
-/* !important: the light is an injected overlay and must never join the
-   element's layout. Rules like `.lightbox .reveal-item > span { position:
-   relative }` outrank a single class; the span then became a flex item and
-   shoved the icon ~4px left for as long as the button was held. */
+/* The touch point catches light. .press-light is a clip layer in the pressed
+   element's own shape; .press-light-dot is one round gradient inside it that
+   press.js places (translate), blooms and fades (scale, opacity) — compositor
+   properties only, so it glides after the pointer without repainting.
+   Content gets a faint wash; glass a brighter, additive glint.
+   !important on the clip's geometry: it is an injected overlay and must never
+   join the element's layout. Rules like `.lightbox .reveal-item > span
+   { position: relative }` outrank a single class; the span then became a flex
+   item and shoved the icon ~4px left for as long as the button was held. */
 .press-light {
     position: absolute !important;
     inset: 0 !important;
     margin: 0 !important;
     border-radius: inherit;
+    overflow: hidden;
     pointer-events: none;
     z-index: 1;
-    opacity: 0;
-    background: radial-gradient(circle at var(--px) var(--py),
-        rgba(255, 255, 255, var(--pa, 0.07)) 0%,
-        rgba(255, 255, 255, calc(var(--pa, 0.07) * 0.35)) 38%,
-        rgba(255, 255, 255, 0) 72%);
 }
-.press-light--glass {
+.press-light-dot {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border-radius: 50%;
+    opacity: 0;
+    will-change: translate, scale, opacity;
+    background: radial-gradient(circle,
+        rgba(255, 255, 255, var(--pa, 0.065)) 0%,
+        rgba(255, 255, 255, calc(var(--pa, 0.065) * 0.45)) 22%,
+        rgba(255, 255, 255, calc(var(--pa, 0.065) * 0.12)) 45%,
+        rgba(255, 255, 255, 0) 68%);
+}
+.press-light--glass .press-light-dot {
     mix-blend-mode: plus-lighter;
-    background: radial-gradient(circle at var(--px) var(--py),
-        rgba(255, 255, 255, var(--pa, 0.2)) 0%,
-        rgba(220, 255, 240, calc(var(--pa, 0.2) * 0.4)) 34%,
-        rgba(255, 255, 255, 0) 70%);
+    background: radial-gradient(circle,
+        rgba(255, 255, 255, var(--pa, 0.17)) 0%,
+        rgba(225, 255, 240, calc(var(--pa, 0.17) * 0.45)) 22%,
+        rgba(255, 255, 255, calc(var(--pa, 0.17) * 0.12)) 45%,
+        rgba(255, 255, 255, 0) 68%);
 }

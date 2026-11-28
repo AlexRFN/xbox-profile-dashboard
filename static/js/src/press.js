@@ -37,7 +37,7 @@ const Press = (() => {
     // Text inputs and drag surfaces keep native behaviour; whole-page scrims
     // and the nav pill (a container, its links press individually) never press.
     const SKIP = 'input, textarea, select, [contenteditable], [data-no-press], .nav-pill, .cmd-backdrop, :disabled, [aria-disabled="true"]';
-    const MIN_HOLD = 90;          // ms a press is held at minimum, even for a flick of a click
+    const MIN_HOLD = 110;         // ms a press is held at minimum, even for a flick of a click
     const DT = 1 / 120;           // spring integration step (s)
 
     const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -46,14 +46,18 @@ const Press = (() => {
     const rubber = (x, max) => (max <= 0 ? 0 : max * Math.tanh(x / max));
 
     // ---- Material, per element ------------------------------------------------
+    // Tuned for restraint: the press-in never overshoots (ζ ≥ 0.86 — a press
+    // that bounces on the way *in* reads as a toy), the release settles with
+    // one soft overshoot on glass (ζ 0.68) and almost none on content (ζ 0.8).
+    // Glass swells ≤10%, content sinks ≤4%.
     function materialOf(el, r) {
         const glass = el.matches('[data-liquid="capsule"]');
         const sum = r.width + r.height;
         return glass
-            ? { glass: true, depth: 1 + clamp(15 / sum, 0.035, 0.14), lean: 0.30, stretch: 0.55,
-                pressK: 620, pressZ: 0.78, relK: 260, relZ: 0.5, light: 0.22, lens: 1.35 }
-            : { glass: false, depth: 1 - clamp(11 / sum, 0.007, 0.055), lean: 0.06, stretch: 0,
-                pressK: 900, pressZ: 0.9, relK: 380, relZ: 0.62, light: el.matches('tr') ? 0 : 0.07, lens: 1 };
+            ? { glass: true, depth: 1 + clamp(12 / sum, 0.03, 0.10), lean: 0.22, stretch: 0.45,
+                pressK: 520, pressZ: 0.86, relK: 300, relZ: 0.68, light: 0.17, lens: 1.22 }
+            : { glass: false, depth: 1 - clamp(9 / sum, 0.006, 0.04), lean: 0.05, stretch: 0,
+                pressK: 700, pressZ: 0.95, relK: 420, relZ: 0.8, light: el.matches('tr') ? 0 : 0.065, lens: 1 };
     }
 
     // ---- Spring state --------------------------------------------------------
@@ -78,30 +82,52 @@ const Press = (() => {
     const fmtTrans = (s) => s.tx.toFixed(2) + 'px ' + s.ty.toFixed(2) + 'px';
 
     // ---- Touch light -----------------------------------------------------------
-    // A soft radial highlight centred on the pointer, inside the element's shape.
+    // A soft spot of light inside the element's shape. Structure: a clip layer
+    // (inset 0, the element's radius, overflow hidden) holding one round
+    // gradient "dot" placed by `translate` — so it can follow the pointer and
+    // grow/fade by `scale`/`opacity`, all compositor work, never a repaint of
+    // the gradient. It blooms out from the touch point on press, trails the
+    // pointer while held (eased, so it glides rather than sticks), and on
+    // release widens as it fades, like light spreading out of the glass.
     // Not for table rows (a <span> in a <tr> is invalid table structure).
-    function makeLight(el, m, x, y) {
+    function makeLight(el, m, x, y, w, h) {
         if (!m.light || el.matches('tr, img, svg')) return null;
         const cs = getComputedStyle(el);
-        const g = document.createElement('span');
-        g.className = 'press-light' + (m.glass ? ' press-light--glass' : '');
-        g.setAttribute('aria-hidden', 'true');
-        g.style.setProperty('--px', x + 'px');
-        g.style.setProperty('--py', y + 'px');
-        g.style.setProperty('--pa', String(m.light));
+        const clip = document.createElement('span');
+        clip.className = 'press-light' + (m.glass ? ' press-light--glass' : '');
+        clip.setAttribute('aria-hidden', 'true');
+        const dot = document.createElement('span');
+        dot.className = 'press-light-dot';
+        // Big enough to wash the whole control from any touch point, but the
+        // falloff keeps the bright core about finger-sized.
+        const D = Math.round(clamp(Math.max(w, h) * 1.5, 56, 420));
+        dot.style.cssText = `width:${D}px;height:${D}px;margin:${-D / 2}px 0 0 ${-D / 2}px;--pa:${m.light}`;
+        dot.style.translate = x.toFixed(1) + 'px ' + y.toFixed(1) + 'px';
+        clip.appendChild(dot);
         let restorePos = null;
         if (cs.position === 'static') { restorePos = el.style.position; el.style.position = 'relative'; }
-        el.appendChild(g);
-        g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out', fill: 'forwards' });
-        return { g, restorePos };
+        el.appendChild(clip);
+        dot.animate([{ opacity: 0, scale: 0.35 }, { opacity: 1, scale: 1 }],
+            { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' });
+        return { clip, dot, restorePos, x, y, tx: x, ty: y };
+    }
+    // Ease the light toward where the pointer is now (called from the press tick).
+    function trailLight(light, dt) {
+        const k = 1 - Math.exp(-dt / 0.06);   // ~60ms time constant: glides, keeps up
+        light.x += (light.tx - light.x) * k;
+        light.y += (light.ty - light.y) * k;
+        light.dot.style.translate = light.x.toFixed(1) + 'px ' + light.y.toFixed(1) + 'px';
     }
     function dropLight(el, light) {
         if (!light) return;
-        const { g, restorePos } = light;
-        const a = g.animate([{ opacity: getComputedStyle(g).opacity }, { opacity: 0 }],
-            { duration: 420, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'forwards' });
+        const { clip, dot, restorePos } = light;
+        const cs = getComputedStyle(dot);
+        const a = dot.animate([
+            { opacity: cs.opacity, scale: cs.scale === 'none' ? 1 : cs.scale },
+            { opacity: 0, scale: 1.35 },
+        ], { duration: 520, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)', fill: 'forwards' });
         a.onfinish = () => {
-            g.remove();
+            clip.remove();
             if (restorePos !== null && !el.querySelector('.press-light')) el.style.position = restorePos;
         };
     }
@@ -151,8 +177,8 @@ const Press = (() => {
         const m = materialOf(el, { width: w, height: h });
         Object.assign(rec, {
             m, w, h, x0: e.clientX, y0: e.clientY, pointerId: e.pointerId,
-            held: true, t0: performance.now(), dx: 0, dy: 0, red, gen: rec.gen + 1,
-            light: makeLight(el, m, lx, ly),
+            held: true, t0: performance.now(), dx: 0, dy: 0, red, gen: rec.gen + 1, lx, ly,
+            light: makeLight(el, m, lx, ly, w, h),
             lensH: m.glass && window.LiquidGlass ? LiquidGlass.get(el) : null,
         });
         // The scale origin is only chosen from rest: moving it while the element
@@ -204,6 +230,13 @@ const Press = (() => {
             for (let i = 0; i < n; i++) step(rec.s, t, rec.m.pressK, rec.m.pressZ, dt / n);
             rec.el.style.scale = fmtScale(rec.s);
             rec.el.style.translate = fmtTrans(rec.s);
+            if (rec.light && rec.held) {
+                // Where the pointer is in the element's own box now: it moved by
+                // (dx, dy) on screen while the element itself leaned by (tx, ty).
+                rec.light.tx = clamp(rec.lx + (rec.dx - rec.s.tx) / rec.s.sx, 0, rec.w);
+                rec.light.ty = clamp(rec.ly + (rec.dy - rec.s.ty) / rec.s.sy, 0, rec.h);
+                trailLight(rec.light, dt);
+            }
             if (rec.lensH) {
                 const k = 1 + (rec.m.lens - 1) * clamp((rec.s.sx - 1) / (rec.m.depth - 1 || 1), 0, 1.2);
                 rec.lensH.setStrength(k);
@@ -295,7 +328,7 @@ const Press = (() => {
         if (rec.raf) cancelAnimationFrame(rec.raf);
         if (rec.anim) rec.anim.cancel();
         rec.raf = 0; rec.anim = null;
-        if (rec.light) { rec.light.g.remove(); if (rec.light.restorePos !== null) el.style.position = rec.light.restorePos; }
+        if (rec.light) { rec.light.clip.remove(); if (rec.light.restorePos !== null) el.style.position = rec.light.restorePos; }
         if (rec.lensH) rec.lensH.setStrength(1);
         el.style.scale = '';
         el.style.translate = '';

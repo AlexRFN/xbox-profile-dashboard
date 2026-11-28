@@ -444,3 +444,15 @@
         animation: none;
     }
 }
+
+/* ---------- Segmented thumb ---------- */
+/* A tinted lens like the nav selection: clearer while it travels (--seg-speed)
+   and while lifted under the finger, filled back in at rest. */
+.liquid-glass .seg > .seg-thumb[data-liquid] {
+    background-color: rgba(0, 210, 106, calc(0.34 - 0.16 * var(--seg-speed, 0)));
+    box-shadow: 0 0 16px rgba(0, 210, 106, 0.18), 0 4px 12px -6px rgba(0, 0, 0, 0.5);
+}
+.liquid-glass .seg.seg-lifted > .seg-thumb[data-liquid] {
+    background-color: rgba(0, 210, 106, 0.16);
+    box-shadow: 0 0 22px rgba(0, 210, 106, 0.26), 0 10px 22px -10px rgba(0, 0, 0, 0.6);
+}
