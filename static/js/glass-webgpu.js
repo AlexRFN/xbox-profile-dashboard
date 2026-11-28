@@ -1349,7 +1349,10 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             if (el.closest('[aria-hidden="true"]')) continue;
             // Liquid Glass chrome (liquid.js) owns this element's material via a DOM
             // backdrop refraction filter — drawing GPU glass under it would double it.
-            if (_liquidChrome && el.hasAttribute('data-liquid')) continue;
+            // Controls *inside* a liquid bar/panel are skipped too: no glass on glass
+            // (they'd render as canvas pills seen blurred through the parent's lens);
+            // liquid.css gives them a flat tinted fill instead.
+            if (_liquidChrome && el.closest('[data-liquid]')) continue;
             var idx = _cachedEls.length;
             // Style-derived statics come from the per-element memo (see
             // _elStatics) — only elements never seen before pay getComputedStyle.

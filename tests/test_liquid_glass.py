@@ -35,7 +35,7 @@ def test_first_paint_gate_is_in_head():
 def test_gpu_renderer_skips_liquid_elements():
     # Without this, an element gets GPU glass *and* DOM refraction stacked.
     src = _read("static/js/glass-webgpu.js")
-    assert "hasAttribute('data-liquid')" in src, "glass-webgpu.js no longer skips [data-liquid] elements"
+    assert "el.closest('[data-liquid]')" in src, "glass-webgpu.js no longer skips [data-liquid] subtrees"
 
 
 def test_nav_bar_is_not_a_backdrop_root_in_liquid_mode():

@@ -142,12 +142,14 @@
 }
 
 /* ---------- Command palette ---------- */
-/* Lighter scrim than the acrylic fallback: the panel now refracts the real page,
-   so the page has to stay visible enough to be worth bending. */
+/* Dim-only scrim (shared by the command palette and the shortcuts overlay). The
+   panel refracts the real page, so the page must stay *sharp* to be worth bending:
+   even a nominal blur(1.5px) scrim measured as a ~4px smear in Chromium, which
+   left the lens nothing but mush to refract. Apple's sheets dim, they don't blur. */
 .liquid-glass .cmd-backdrop {
-    background: rgba(0, 0, 0, 0.38);
-    backdrop-filter: blur(1.5px);
-    -webkit-backdrop-filter: blur(1.5px);
+    background: rgba(0, 0, 0, 0.46);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
 }
 .liquid-glass .cmd-panel {
     background: rgba(14, 15, 21, 0.30);
@@ -168,6 +170,43 @@
     pointer-events: none;
     background: rgba(14, 15, 21, 0.30);
     box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.75);
+}
+
+/* ---------- Toasts, captures selection bar ---------- */
+.liquid-glass .toast[data-liquid],
+.liquid-glass .captures-select-bar[data-liquid] {
+    background: rgba(14, 15, 21, 0.34);
+    box-shadow:
+        0 18px 40px -14px rgba(0, 0, 0, 0.7),
+        0 2px 6px -2px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- Calendar dropdown, shortcuts overlay ---------- */
+/* Both used a near-opaque scrim (0.72) for legibility; the panel preset's frost +
+   tone carries legibility now, so the fill can drop and let the lens show. */
+.liquid-glass .calendar-dropdown[data-liquid],
+.liquid-glass .shortcuts-panel[data-liquid] {
+    background: rgba(12, 13, 18, 0.40);
+    box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.75);
+}
+
+/* ---------- Controls inside a liquid bar/panel ---------- */
+/* No glass on glass: the GPU renderer skips these (they sit inside a lens), so
+   instead of a transparent "GPU will draw me" surface they get a flat tinted
+   fill — the HIG's treatment for controls hosted on a glass container. */
+.liquid-glass [data-liquid] :is(button.outline, button.secondary, [role="button"].outline,
+                                 [role="button"].secondary, select, .cal-nav) {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: none;
+}
+.liquid-glass [data-liquid] :is(button.outline, button.secondary, [role="button"].outline,
+                                 [role="button"].secondary, select, .cal-nav):hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+.liquid-glass .cmd-panel[data-liquid] input[type="search"] {
+    background: transparent;
+    box-shadow: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -57,7 +57,7 @@
    from assistive tech and the glass renderer (which skips aria-hidden subtrees,
    so its outline buttons don't render as orphan glass pills). toggleSelectMode
    flips it together with .is-open. #}
-<div id="captures-select-bar" class="captures-select-bar" aria-hidden="true">
+<div id="captures-select-bar" class="captures-select-bar" data-liquid="bar" aria-hidden="true">
     <span id="select-count">0 selected</span>
     <button class="outline" onclick="selectAllCaptures()">Select All</button>
     <button class="outline" onclick="clearCaptureSelection()">Clear</button>

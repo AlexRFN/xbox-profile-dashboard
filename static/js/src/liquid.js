@@ -46,6 +46,8 @@ const LiquidGlass = (() => {
         capsule: { bezel: 14, thickness: 16, ior: 1.5, blur: 1.4, saturate: 1.55, tone: 0.86, spec: 1.0 },
         // Sliding selection indicator: near-clear magnifier.
         lens:    { bezel: 12, thickness: 26, ior: 1.5, blur: 0.3, saturate: 1.25, tone: 1.08, spec: 1.15 },
+        // Floating bars with body text (toasts, captures selection bar): mid frost.
+        bar:     { bezel: 16, thickness: 20, ior: 1.5, blur: 4,   saturate: 1.6,  tone: 0.72, spec: 0.95 },
         // Large floating panels (command palette): heavier frost so text stays legible.
         panel:   { bezel: 22, thickness: 30, ior: 1.5, blur: 9,   saturate: 1.7,  tone: 0.62, spec: 0.85 },
     };

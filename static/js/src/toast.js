@@ -54,6 +54,11 @@ function _showToast(message, type = 'info') {
     toast.appendChild(close);
 
     container.appendChild(toast);
+    // Floating notification = navigation-layer glass: refract the live page.
+    if (window.LiquidGlass && LiquidGlass.supported) {
+        toast.setAttribute('data-liquid', 'bar');
+        LiquidGlass.attach(toast, 'bar');
+    }
 
     // Trigger reflow then animate in
     toast.offsetHeight;
@@ -70,5 +75,9 @@ function _dismissToast(toast) {
     clearTimeout(toast._timeout);
     toast.classList.remove('show');
     toast.classList.add('exit');
-    setTimeout(() => toast.remove(), TOAST_DISMISS_ANIM_MS);
+    setTimeout(() => {
+        const lens = window.LiquidGlass && LiquidGlass.get(toast);
+        if (lens) lens.destroy();   // drop its SVG filter + observer with the node
+        toast.remove();
+    }, TOAST_DISMISS_ANIM_MS);
 }
