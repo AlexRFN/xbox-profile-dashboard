@@ -17,11 +17,12 @@
  */
 
 :root {
-    /* Underdamped springs baked to linear() (ζ 0.55 / 0.75). Interactive
-       releases use these so presses settle with a single soft overshoot. */
-    --ease-lg-lift: linear(0, 0.079, 0.2629, 0.4851, 0.6985, 0.8754, 1.0035, 1.0827, 1.1198, 1.1253, 1.1104, 1.085, 1.0568, 1.0309, 1.0103, 0.996, 0.9877, 0.9843, 0.9845, 0.9869, 0.9903, 0.9938, 0.9969, 0.9993, 1.0009, 1.0017, 1.002, 1.0019, 1);
+    /* Underdamped springs baked to linear(). lift: ζ 0.72 — one ~4% overshoot,
+       enough to feel physical without the toy-like 12% bounce it replaced.
+       soft: ζ 0.75. */
+    --ease-lg-lift: linear(0, 0.0669, 0.2182, 0.3981, 0.5721, 0.7216, 0.8392, 0.9245, 0.9814, 1.0155, 1.0327, 1.0383, 1.0367, 1.0314, 1.0246, 1.0178, 1.0118, 1.007, 1.0035, 1.0011, 0.9996, 0.9988, 0.9985, 0.9986, 0.9987, 0.999, 1);
     --ease-lg-soft: linear(0, 0.0653, 0.2121, 0.3862, 0.5547, 0.7, 0.8153, 0.9006, 0.9592, 0.9962, 1.0169, 1.0263, 1.0283, 1.0261, 1.0218, 1.0168, 1.0121, 1.0081, 1.0049, 1.0026, 1.001, 1, 0.9995, 0.9992, 1);
-    --dur-lg-lift: 560ms;
+    --dur-lg-lift: 500ms;
     --dur-lg-press: 140ms;
 }
 
@@ -40,36 +41,49 @@
     display: none;
 }
 
-/* Scroll-edge effect: a soft dim + whisper of blur that fades out below the
-   capsules. Sits at z-index -1 inside the nav's stacking context, so it paints
-   *before* the capsules and they refract it — content stays visible through it. */
+/* Scroll-edge effect ("soft" style): a gentle dim that fades out below the
+   capsules. Dim only, no blur — the capsules refract what's under them, and a
+   blurred edge would leave them nothing sharp to bend (Chromium's backdrop blur
+   also renders noticeably heavier than its nominal radius). Sits at z-index -1
+   in the nav's stacking context, so it paints before the capsules. */
 .liquid-glass .nav-blur-down {
     top: 0;
-    bottom: -22px;
+    bottom: -26px;
     height: auto;
     background: linear-gradient(to bottom,
-        rgba(4, 5, 9, 0.58) 0%,
-        rgba(4, 5, 9, 0.30) 55%,
+        rgba(4, 5, 9, 0.46) 0%,
+        rgba(4, 5, 9, 0.22) 50%,
+        rgba(4, 5, 9, 0.07) 78%,
         rgba(4, 5, 9, 0) 100%);
-    backdrop-filter: blur(2.5px);
-    -webkit-backdrop-filter: blur(2.5px);
-    mask: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
-    -webkit-mask: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    mask: none;
+    -webkit-mask: none;
 }
 
 /* ---------- Shared capsule material ---------- */
+/* The fill is a whisper — the lens, tone and rim do the work. The shadow is a
+   soft contact shadow plus a wider ambient one, so capsules float rather than
+   sit in a hole. */
 .liquid-glass [data-liquid] {
-    background: rgba(255, 255, 255, 0.028);
+    background: rgba(255, 255, 255, 0.022);
     border-color: transparent;
     box-shadow:
-        0 10px 24px -10px rgba(0, 0, 0, 0.6),
-        0 2px 6px -2px rgba(0, 0, 0, 0.35);
+        0 12px 28px -12px rgba(0, 0, 0, 0.55),
+        0 2px 5px -2px rgba(0, 0, 0, 0.3);
 }
 
-/* Until liquid.js binds the element's filter (deferred script), fall back to
-   acrylic so the first paint never shows naked, unreadable controls. */
+/* Until liquid.js binds the element's filter (deferred script), use a CSS
+   approximation of the same material (light frost, same saturate/tone) so the
+   switch to the real lens is a refinement, not a visible change of look. */
 .liquid-glass [data-liquid]:not([data-liquid-on]) {
-    backdrop-filter: blur(12px) saturate(1.6) brightness(0.85);
+    backdrop-filter: blur(1.6px) saturate(1.5) brightness(0.92);
+}
+.liquid-glass [data-liquid="bar"]:not([data-liquid-on]) {
+    backdrop-filter: blur(3.5px) saturate(1.55) brightness(0.78);
+}
+.liquid-glass [data-liquid="panel"]:not([data-liquid-on]) {
+    backdrop-filter: blur(8px) saturate(1.65) brightness(0.66);
 }
 
 /* Press: snap up fast, release on a spring. The destination state owns the
@@ -98,9 +112,18 @@
         background var(--dur-lg-press) ease-out;
 }
 
-/* ---------- Nav pill + jelly selection ---------- */
+/* ---------- Nav pill + selection ---------- */
 .liquid-glass .nav-pill {
     background: rgba(255, 255, 255, 0.022);
+}
+/* Labels on glass get a faint dark halo — the legibility backstop for the rare
+   frame where the knee curve alone isn't enough (white-hot art directly under a
+   label). Invisible over dark content. */
+.liquid-glass .nav-link,
+.liquid-glass .nav-gamertag,
+.liquid-glass .rate-limit-badge,
+.liquid-glass .nav-search-btn {
+    text-shadow: 0 0 8px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 /* The selection indicator is driven by LiquidMotion.edgeSpring (nav.js), never
@@ -159,17 +182,23 @@
 }
 
 /* Morph: while LiquidGlass.morph() grows a lens out of the search capsule
-   (cmd-palette.js), the real panel waits invisible and fades its content in
-   over the ghost as it lands. */
-.cmd-palette.lg-morphing .cmd-panel {
+   (cmd-palette.js) the ghost alone carries the glass — the real panel drops its
+   lens (inline), fill and shadow, so nothing stacks. The ghost's fill and shadow
+   match the panel's exactly, so the same-frame handoff on landing is invisible. */
+.cmd-palette.lg-morphing .cmd-panel,
+.liquid-glass .cmd-palette.lg-morphing .cmd-panel {
     animation: none;
+    background: transparent;
+    box-shadow: none;
 }
 .lg-morph-ghost {
     position: fixed;
     z-index: 1;
     pointer-events: none;
     background: rgba(14, 15, 21, 0.30);
-    box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.75);
+    box-shadow:
+        0 30px 80px -20px rgba(0, 0, 0, 0.75),
+        0 0 60px rgba(0, 210, 106, 0.05);
 }
 
 /* ---------- Toasts, captures selection bar ---------- */

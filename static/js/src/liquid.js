@@ -33,23 +33,35 @@ const LiquidGlass = (() => {
     const NS = 'http://www.w3.org/2000/svg';
     const SS = 2;                 // corner-tile supersample (map texels per CSS px)
     const SLOPE_MAX = 12.0;       // ≈ tan(85°) — matches SLOPE_ENCODE_MAX in glass-core
-    const LIGHT = (() => {        // fixed key light, upper-left, slightly above
-        const x = -0.55, y = -0.83, l = Math.hypot(x, y);
+    // Key light: overhead, a touch to the left — the way Apple lights its glass.
+    // The top rim catches it, the bottom rim gets a dimmer bounce, the flanks stay
+    // dark. (A uniform ring reads as a drawn stroke, not as an edge catching light.)
+    const LIGHT = (() => {
+        const x = -0.26, y = -0.97, l = Math.hypot(x, y);
         return [x / l, y / l];
     })();
 
-    // Optical presets. thickness = slab height the refracted ray travels through
-    // (px) — the main "how much does it bend" dial. bezel = width of the curved
-    // rim band (px). blur = backdrop Gaussian σ before lensing (legibility).
+    // Optical presets.
+    //   thickness — slab height the refracted ray travels through (px) at a 40px
+    //               reference size; scaled with the element's short side so small
+    //               chips bend gently and big sheets bend more, as real glass does.
+    //   bezel     — width of the curved rim band (px).
+    //   blur      — backdrop Gaussian σ before lensing (legibility).
+    //   tone      — brightness of the transmitted image (<1 dims for legibility).
+    //   knee      — highlight compression above 35% luminance (1 = none). Glass
+    //               over a bright screenshot must dim far more than over the dark
+    //               aurora; a soft-knee curve does that per pixel, so labels stay
+    //               legible on light content without muddying dark content.
+    //   ca        — chromatic aberration: R/B displacement = (1 ± ca) × G.
     const PRESETS = {
         // Nav pill / chips / small buttons: crisp lensing, light frost.
-        capsule: { bezel: 14, thickness: 16, ior: 1.5, blur: 1.4, saturate: 1.55, tone: 0.86, spec: 1.0 },
+        capsule: { bezel: 12, thickness: 9,  ior: 1.5, blur: 1.6, saturate: 1.5,  tone: 0.92, knee: 0.42, spec: 1.0,  ca: 0.16 },
         // Sliding selection indicator: near-clear magnifier.
-        lens:    { bezel: 12, thickness: 26, ior: 1.5, blur: 0.3, saturate: 1.25, tone: 1.08, spec: 1.15 },
+        lens:    { bezel: 11, thickness: 13, ior: 1.5, blur: 0.4, saturate: 1.25, tone: 1.04, knee: 0.7,  spec: 1.1,  ca: 0.2 },
         // Floating bars with body text (toasts, captures selection bar): mid frost.
-        bar:     { bezel: 16, thickness: 20, ior: 1.5, blur: 4,   saturate: 1.6,  tone: 0.72, spec: 0.95 },
+        bar:     { bezel: 14, thickness: 11, ior: 1.5, blur: 3.5, saturate: 1.55, tone: 0.82, knee: 0.4,  spec: 0.95, ca: 0.12 },
         // Large floating panels (command palette): heavier frost so text stays legible.
-        panel:   { bezel: 22, thickness: 30, ior: 1.5, blur: 9,   saturate: 1.7,  tone: 0.62, spec: 0.85 },
+        panel:   { bezel: 20, thickness: 14, ior: 1.5, blur: 8,   saturate: 1.65, tone: 0.7,  knee: 0.45, spec: 0.9,  ca: 0.08 },
     };
 
     function detect() {
@@ -76,6 +88,8 @@ const LiquidGlass = (() => {
     if (!supported) root.classList.remove('liquid-glass');
     else root.classList.add('liquid-glass');
 
+    const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
     // ------------------------------------------------------------------ optics
     // Inward sample offset (px) at distance d from the edge. Convex-squircle rim
     // (liquid-dom profile): slope from vertical at the edge to flat at the bezel;
@@ -93,22 +107,26 @@ const LiquidGlass = (() => {
         const rOut = c * nOut;
         const rz = -eta + c * nz;
         const profH = Math.sqrt(Math.sqrt(inside));        // squircle height 0→1
-        const height = o.thickness + profH * o.bezel * 0.5;
+        const height = o.thickness + profH * o.bezel * 0.35;
         return (-rOut / Math.max(-rz, 1e-4)) * height;      // positive = inward
     }
 
-    // Specular alpha at distance d with outward normal (nx, ny): a ~1px rim lit
-    // by the key light, a dimmer antipodal kick (light passing through the slab
-    // and catching the far rim — the signature Liquid Glass double highlight),
-    // and a faint bezel sheen that sells thickness.
+    // Specular alpha at distance d (px inside the edge) with outward normal n.
+    //   gleam — a crisp ~1px line just inside the edge, strong where the rim faces
+    //           the light, a dim bounce on the opposite rim, almost nothing on the
+    //           flanks. This is what makes the edge read as *lit glass*.
+    //   sheen — a soft falloff across the bezel (the curved slab glowing with
+    //           internal reflection), weighted toward the lit side for volume.
     function specAt(d, nx, ny, o) {
         if (d < 0) return 0;
         const ndl = nx * LIGHT[0] + ny * LIGHT[1];
-        const rim = Math.exp(-(d * d) / (2 * 0.75 * 0.75));
-        const key = Math.pow(Math.max(ndl, 0), 2.2);
-        const back = Math.pow(Math.max(-ndl, 0), 3.0) * 0.45;
-        const sheen = d < o.bezel ? (1 - d / o.bezel) * (1 - d / o.bezel) * 0.07 : 0;
-        return Math.min(1, (rim * (0.16 + 0.7 * key + back) + sheen) * o.spec);
+        const key = Math.pow(Math.max(ndl, 0), 1.6);
+        const bounce = Math.pow(Math.max(-ndl, 0), 2.4) * 0.38;
+        const g = d - 0.55;
+        const gleam = Math.exp(-(g * g) / (2 * 0.5 * 0.5));
+        const t = Math.min(d / o.bezel, 1);
+        const sheen = (1 - t) * (1 - t) * 0.085 * (0.3 + 0.7 * key);
+        return clamp((gleam * (0.035 + 0.8 * key + bounce) + sheen) * o.spec, 0, 1);
     }
 
     // Corner geometry (top-left corner, element coords, corner circle centre at
@@ -121,6 +139,18 @@ const LiquidGlass = (() => {
             return [r - L, -qx / L, -qy / L];
         }
         return qx > qy ? [r - qx, -1, 0] : [r - qy, 0, -1];
+    }
+
+    // The tile profile for an element of size w×h. Integer radius/corner and a
+    // 0.1-step thickness scale keep the cache small; the same function serves
+    // live layout and a morph's pinned profile, so a morph that lands on its
+    // target produces the *identical* tiles the target element uses.
+    function profileFor(o, w, h, cssRadius) {
+        const r = Math.floor(Math.min(cssRadius, w / 2, h / 2));
+        const c = Math.floor(Math.min(Math.max(r, o.bezel), w / 2, h / 2));
+        const k = Math.round(clamp(Math.min(w, h) / 40, 0.7, 1.8) * 10) / 10;
+        const oo = Object.assign({}, o, { bezel: Math.min(o.bezel, Math.max(c, 1)), thickness: o.thickness * k });
+        return { r, c, oo, key: c + '|' + r + '|' + k };
     }
 
     const _tileCache = new Map();
@@ -155,8 +185,8 @@ const LiquidGlass = (() => {
         const scale = Math.max(1, maxBend * 2 * 1.02);
 
         const n = Math.max(1, Math.round(c * SS));
-        // Top-left corner fields, sampled at texel centres.
-        const cdx = new Float32Array(n * n), cdy = new Float32Array(n * n), csp = new Float32Array(n * n);
+        // Top-left corner displacement field, sampled at texel centres.
+        const cdx = new Float32Array(n * n), cdy = new Float32Array(n * n);
         for (let j = 0; j < n; j++) {
             for (let i = 0; i < n; i++) {
                 const [d, nx, ny] = cornerSample((i + 0.5) / SS, (j + 0.5) / SS, r);
@@ -164,7 +194,6 @@ const LiquidGlass = (() => {
                 const k = j * n + i;
                 cdx[k] = -nx * m;            // inward = −outward normal
                 cdy[k] = -ny * m;
-                csp[k] = d > 0 ? specAt(d, nx, ny, o) : 0;
             }
         }
         const enc = (v) => Math.max(0, Math.min(255, Math.round(255 * (0.5 + v / scale))));
@@ -254,6 +283,11 @@ const LiquidGlass = (() => {
 
     const SLICES = ['t', 'b', 'l', 'r', 'tl', 'tr', 'bl', 'br'];  // edges first, corners on top
 
+    // frost → lens (per-channel when ca > 0) → saturate → tone → + specular.
+    // Chromatic aberration: the R and B channels are displaced (1 ± ca)× as far as
+    // G, isolated with colour matrices and summed back with arithmetic composites,
+    // so text and edges crossing the rim pick up the faint prismatic fringe of a
+    // real lens instead of a clean digital warp.
     function buildFilter(id, o) {
         const f = mk('filter', {
             id, x: 0, y: 0, width: 1, height: 1,
@@ -272,14 +306,38 @@ const LiquidGlass = (() => {
         f.appendChild(mapMerge);
 
         f.appendChild(mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.blur, edgeMode: 'duplicate', result: 'frost' }));
-        const disp = mk('feDisplacementMap', { in: 'frost', in2: 'map', scale: 1, xChannelSelector: 'R', yChannelSelector: 'G', result: 'lens' });
-        f.appendChild(disp);
+        const disps = [];   // [{node, k}] — scale = base × strength × k
+        const dmap = (result, k) => {
+            const n = mk('feDisplacementMap', { in: 'frost', in2: 'map', scale: 1, xChannelSelector: 'R', yChannelSelector: 'G', result });
+            f.appendChild(n);
+            disps.push({ node: n, k });
+        };
+        if (o.ca > 0) {
+            dmap('lr', 1 + o.ca);
+            dmap('lg', 1);
+            dmap('lb', 1 - o.ca);
+            f.appendChild(mk('feColorMatrix', { in: 'lr', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cr' }));
+            f.appendChild(mk('feColorMatrix', { in: 'lg', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cg' }));
+            f.appendChild(mk('feColorMatrix', { in: 'lb', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0', result: 'cb' }));
+            f.appendChild(mk('feComposite', { in: 'cr', in2: 'cg', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'crg' }));
+            f.appendChild(mk('feComposite', { in: 'crg', in2: 'cb', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'lens' }));
+        } else {
+            dmap('lens', 1);
+        }
         f.appendChild(mk('feColorMatrix', { in: 'lens', type: 'saturate', values: o.saturate, result: 'sat' }));
-        // Tone: scale toward a dark neutral so light labels stay legible over
-        // bright content without the milky white fog of a flat tint.
+        // Tone: linear to 35%, then a soft knee that compresses highlights (see
+        // PRESETS.knee) — dark content passes nearly untouched, a white screenshot
+        // behind the glass drops to ~60% so light labels on it stay legible. No
+        // flat tint, so there's no milky fog over dark content.
+        const KNEE_AT = 0.35, N = 12, table = [];
+        for (let i = 0; i <= N; i++) {
+            const x = i / N;
+            const y = x <= KNEE_AT ? x : KNEE_AT + (x - KNEE_AT) * o.knee;
+            table.push(clamp(y * o.tone, 0, 1).toFixed(4));
+        }
         const ct = mk('feComponentTransfer', { in: 'sat', result: 'tone' });
         for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) {
-            ct.appendChild(mk(ch, { type: 'linear', slope: o.tone, intercept: o.tone > 1 ? 0 : 0.012 }));
+            ct.appendChild(mk(ch, { type: 'table', tableValues: table.join(' ') }));
         }
         f.appendChild(ct);
         for (const s of SLICES) {
@@ -291,7 +349,7 @@ const LiquidGlass = (() => {
         for (const s of SLICES) out.appendChild(mk('feMergeNode', { in: 's_' + s }));
         f.appendChild(out);
         svgRoot().appendChild(f);
-        return { f, imgs, disp };
+        return { f, imgs, disps };
     }
 
     function setRect(e, x, y, w, h) {
@@ -319,6 +377,8 @@ const LiquidGlass = (() => {
             el, o, id, fx,
             w: 0, h: 0, key: '',
             cssRadius: radiusOf(el),
+            // A pinned profile ({r, c, oo, key}) — set by morph() so growing through
+            // dozens of sizes never regenerates tiles mid-flight.
             lock: null,
             layout(w, hgt) {
                 w = Math.round(w * 2) / 2;
@@ -326,23 +386,17 @@ const LiquidGlass = (() => {
                 if (w <= 0 || hgt <= 0) return;
                 if (w === this.w && hgt === this.h) return;
                 this.w = w; this.h = hgt;
-                // Integer radius/corner sizes keep the tile cache small when an
-                // element grows through many sizes (a morph from a 26px capsule).
-                let r = Math.floor(Math.min(this.cssRadius, w / 2, hgt / 2));
-                let c = Math.floor(Math.min(Math.max(r, o.bezel), w / 2, hgt / 2));
-                // A morph pins one tile profile for its whole flight so growing
-                // through dozens of sizes never regenerates (≈2ms each) mid-animation.
-                if (this.lock) { r = this.lock.r; c = this.lock.c; }
-                const oo = c < o.bezel ? Object.assign({}, o, { bezel: c }) : o;
-                const tiles = tilesFor(c, r, oo);
-                const key = c + '|' + r;
-                if (key !== this.key) {
-                    this.key = key;
+                const p = this.lock || profileFor(o, w, hgt, this.cssRadius);
+                const c = p.c;
+                if (p.key !== this.key) {
+                    this.key = p.key;
+                    const tiles = tilesFor(p.c, p.r, p.oo);
                     for (const s of SLICES) {
                         fx.imgs.disp[s].setAttribute('href', tiles[s].disp);
                         fx.imgs.spec[s].setAttribute('href', tiles[s].spec);
                     }
                     this.baseScale = tiles.scale;
+                    this._appliedScale = -1;
                     this.applyStrength();
                 }
                 fx.f.setAttribute('width', w);
@@ -368,16 +422,16 @@ const LiquidGlass = (() => {
                     setRect(im.br, w - c, hgt - c, c, c);
                 }
             },
-            // Lens strength multiplier (0..1+). Animating it is one attribute
-            // write per frame — used to "materialize" glass and to intensify the
-            // nav selection lens only while it travels.
+            // Lens strength multiplier (0..1+). Animating it is a few attribute
+            // writes per frame — used to intensify the nav selection lens only
+            // while it travels.
             strength: 1, baseScale: 1, _appliedScale: -1,
             setStrength(k) { this.strength = k; this.applyStrength(); },
             applyStrength() {
                 const sc = Math.round(this.baseScale * this.strength * 100) / 100;
                 if (sc === this._appliedScale) return;
                 this._appliedScale = sc;
-                fx.disp.setAttribute('scale', sc);
+                for (const d of fx.disps) d.node.setAttribute('scale', (sc * d.k).toFixed(2));
             },
             refreshRadius() { this.cssRadius = radiusOf(el); this.w = 0; },
             destroy() {
@@ -433,13 +487,20 @@ const LiquidGlass = (() => {
     const get = (el) => _handles.get(el) || null;
 
     // Morph: grow a lens out of one rect into another (or back), the Liquid Glass
-    // "control becomes a sheet" transition. A ghost element carries its own filter;
-    // every frame its box is a spring sample, so the rim, bevel and refraction stay
-    // physically shaped the whole way (the nine-slice map just re-lays out).
+    // "control becomes a sheet" transition. A ghost element carries the glass for
+    // the whole flight; every frame its box is a spring sample and the nine-slice
+    // map just re-lays out.
+    //
+    // Seamless handoff: the ghost's tile profile is pinned to the *large* end
+    // (the sheet), computed with the same profileFor() the sheet itself uses, so
+    // when the ghost lands it renders pixel-identically to the real element and
+    // the caller can swap them in the same frame without a pop.
+    //
     // Width leads height (stiffer x/w springs): the glass widens first, then pours
     // downward — reads as liquid rather than a scaled rectangle.
-    //   opts: { from, to: DOMRect-like, fromRadius, toRadius, preset, parent,
-    //           onProgress(p) — p≈0→1 along the height, may overshoot }
+    //   opts: { from, to: DOMRect-like, fromRadius, toRadius, preset, parent, before,
+    //           onProgress(p, ghost) — p≈0→1 along the height (may overshoot);
+    //           the caller crossfades content and the ghost itself from it }
     // Returns { done: Promise<boolean finished>, cancel() }.
     function morph(opts) {
         const ghost = document.createElement('div');
@@ -451,9 +512,8 @@ const LiquidGlass = (() => {
             vx: 0, vy: 0, vw: 0, vh: 0, vr: 0,
         };
         const tgt = { x: t.left, y: t.top, w: t.width, h: t.height, r: opts.toRadius };
-        const K = { x: 420, w: 420, y: 260, h: 260, r: 300 };
-        const Z = { x: 0.80, w: 0.78, y: 0.86, h: 0.80, r: 0.9 };
-        const H = 1 / 250;
+        const K = { x: 380, w: 380, y: 250, h: 250, r: 300 };
+        const Z = { x: 0.86, w: 0.84, y: 0.9, h: 0.86, r: 0.95 };
         let raf = 0, last = 0, settled = false, handle = null, resolve;
         const done = new Promise((res) => { resolve = res; });
 
@@ -462,28 +522,25 @@ const LiquidGlass = (() => {
             ghost.style.top = st.y + 'px';
             ghost.style.width = Math.max(1, st.w) + 'px';
             ghost.style.height = Math.max(1, st.h) + 'px';
-            const r = Math.max(0, Math.round(st.r));
-            ghost.style.borderRadius = r + 'px';
-            if (handle) {
-                handle.cssRadius = r;
-                handle.layout(Math.max(1, st.w), Math.max(1, st.h));
-            }
+            ghost.style.borderRadius = Math.max(0, st.r) + 'px';
+            if (handle) handle.layout(Math.max(1, st.w), Math.max(1, st.h));
             if (opts.onProgress) {
                 const span = tgt.h - f.height;
-                opts.onProgress(Math.abs(span) < 1 ? 1 : (st.h - f.height) / span);
+                opts.onProgress(Math.abs(span) < 1 ? 1 : (st.h - f.height) / span, ghost);
             }
         }
         function tick(now) {
             const dt = Math.min(0.05, last ? (now - last) / 1000 : 1 / 60);
             last = now;
+            const steps = Math.max(1, Math.ceil(dt / 0.004)), hs = dt / steps;
             let moving = false;
             for (const k of ['x', 'y', 'w', 'h', 'r']) {
                 const vk = 'v' + k, kk = K[k], c = 2 * Math.sqrt(kk) * Z[k];
-                for (let a = 0; a < dt; a += H) {
-                    st[vk] += (kk * (tgt[k] - st[k]) - c * st[vk]) * H;
-                    st[k] += st[vk] * H;
+                for (let i = 0; i < steps; i++) {
+                    st[vk] += (kk * (tgt[k] - st[k]) - c * st[vk]) * hs;
+                    st[k] += st[vk] * hs;
                 }
-                if (Math.abs(tgt[k] - st[k]) > 0.3 || Math.abs(st[vk]) > 2) moving = true;
+                if (Math.abs(tgt[k] - st[k]) > 0.25 || Math.abs(st[vk]) > 2) moving = true;
             }
             if (!moving) { for (const k in tgt) st[k] = tgt[k]; settled = true; }
             apply();
@@ -491,21 +548,20 @@ const LiquidGlass = (() => {
             raf = requestAnimationFrame(tick);
         }
 
-        (opts.parent || document.body).appendChild(ghost);
-        apply();
+        // Insert *before* `opts.before` (the real element) so the ghost paints
+        // beneath it at equal z-index — the content fading in must sit on top of
+        // the glass, never under it.
+        (opts.parent || document.body).insertBefore(ghost, opts.before || null);
         if (supported) {
             handle = attach(ghost, opts.preset || 'panel');
             if (handle) {
-                // Lock to the profile that fits the *smaller* end of the morph.
-                const small = f.width * f.height < t.width * t.height ? f : t;
-                const lr = Math.floor(Math.min(opts.fromRadius, opts.toRadius, small.height / 2, small.width / 2));
-                const lc = Math.floor(Math.min(Math.max(lr, handle.o.bezel), small.width / 2, small.height / 2));
-                handle.lock = { r: lr, c: lc };
-                handle.cssRadius = Math.round(st.r);
+                const big = f.width * f.height >= t.width * t.height ? f : t;
+                const bigR = big === f ? opts.fromRadius : opts.toRadius;
+                handle.lock = profileFor(handle.o, Math.round(big.width * 2) / 2, Math.round(big.height * 2) / 2, bigR);
                 handle.w = 0;
-                handle.layout(st.w, st.h);
             }
         }
+        apply();
         raf = requestAnimationFrame(tick);
         return {
             done,
@@ -525,48 +581,62 @@ const LiquidGlass = (() => {
 window.LiquidGlass = LiquidGlass;
 
 // ─── Motion primitives ───────────────────────────────────────────────────────
-// Critically-tuned springs integrated per frame (semi-implicit Euler, fixed
-// 4ms substeps so feel is identical at 60/120/144Hz). Interruptible: retarget
-// at any time and velocity carries through — the thing CSS transitions can't do.
+// Springs integrated per frame (semi-implicit Euler, substeps ≤4ms that sum to
+// the real frame time, so feel is identical at 60/120/144Hz). Interruptible:
+// retarget at any time and velocity carries through — the thing CSS transitions
+// can't do.
 const LiquidMotion = (() => {
     const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    // Two-edge "jelly" capsule: leading edge on a stiff spring, trailing edge on a
-    // soft one, so a moving selection stretches toward its destination and then
-    // snaps back to shape — volume-preserving squash/stretch without transforms.
+    // Selection capsule. Position and width each ride their own spring; while
+    // the capsule travels it stretches along the motion in proportion to its
+    // speed (capped), with the stretch biased toward the leading side, then
+    // relaxes back to its exact target shape. Reads as a liquid droplet sliding,
+    // without the rubber-band overshoot of independently sprung edges.
     function edgeSpring(onFrame) {
-        const s = { l: 0, r: 0, vl: 0, vr: 0, tl: 0, tr: 0, raf: 0, last: 0, init: false };
-        const STIFF_LEAD = 640, STIFF_TRAIL = 230;
-        const DAMP_LEAD = 2 * Math.sqrt(STIFF_LEAD) * 0.74;   // ζ≈0.74 — one soft overshoot
-        const DAMP_TRAIL = 2 * Math.sqrt(STIFF_TRAIL) * 0.92;
-        const H = 1 / 250;
+        const s = { c: 0, w: 0, vc: 0, vw: 0, tc: 0, tw: 0, raf: 0, last: 0, init: false };
+        const KC = 430, ZC = 0.84;       // position: quick, one faint overshoot
+        const KW = 380, ZW = 0.95;       // width: settles without wobble
+        const STRETCH = 0.016;           // px of stretch per px/s of speed
+        const STRETCH_MAX = 0.42;        // ≤42% of the width
 
+        function emit() {
+            const sp = Math.abs(s.vc);
+            const stretch = Math.min(sp * STRETCH, s.w * STRETCH_MAX);
+            const dir = s.vc > 0 ? 1 : -1;
+            const w = s.w + stretch;
+            const x = s.c - w / 2 + dir * stretch * 0.3;
+            onFrame(x, w, sp);
+        }
         function tick(t) {
             const dt = Math.min(0.05, s.last ? (t - s.last) / 1000 : 1 / 60);
             s.last = t;
-            const movingRight = (s.tl + s.tr) > (s.l + s.r);
-            const kL = movingRight ? STIFF_TRAIL : STIFF_LEAD, cL = movingRight ? DAMP_TRAIL : DAMP_LEAD;
-            const kR = movingRight ? STIFF_LEAD : STIFF_TRAIL, cR = movingRight ? DAMP_LEAD : DAMP_TRAIL;
-            for (let acc = 0; acc < dt; acc += H) {
-                s.vl += (kL * (s.tl - s.l) - cL * s.vl) * H; s.l += s.vl * H;
-                s.vr += (kR * (s.tr - s.r) - cR * s.vr) * H; s.r += s.vr * H;
+            const steps = Math.max(1, Math.ceil(dt / 0.004)), hs = dt / steps;
+            const dc = 2 * Math.sqrt(KC) * ZC, dw = 2 * Math.sqrt(KW) * ZW;
+            for (let i = 0; i < steps; i++) {
+                s.vc += (KC * (s.tc - s.c) - dc * s.vc) * hs; s.c += s.vc * hs;
+                s.vw += (KW * (s.tw - s.w) - dw * s.vw) * hs; s.w += s.vw * hs;
             }
-            const done = Math.abs(s.tl - s.l) < 0.05 && Math.abs(s.tr - s.r) < 0.05 &&
-                Math.abs(s.vl) < 0.5 && Math.abs(s.vr) < 0.5;
-            if (done) { s.l = s.tl; s.r = s.tr; s.vl = s.vr = 0; }
-            onFrame(s.l, s.r - s.l, Math.abs(s.vl) + Math.abs(s.vr));
+            const done = Math.abs(s.tc - s.c) < 0.05 && Math.abs(s.tw - s.w) < 0.05 &&
+                Math.abs(s.vc) < 1 && Math.abs(s.vw) < 1;
+            if (done) { s.c = s.tc; s.w = s.tw; s.vc = s.vw = 0; }
+            emit();
             if (done) { s.raf = 0; s.last = 0; return; }
             s.raf = requestAnimationFrame(tick);
         }
 
         return {
             to(x, w, animate) {
-                s.tl = x; s.tr = x + w;
+                const tc = x + w / 2;
+                // A snap request for the target we're already flying to (htmx
+                // settle, ResizeObserver) must not cut the flight short.
+                if (!animate && s.raf && Math.abs(tc - s.tc) < 0.5 && Math.abs(w - s.tw) < 0.5) return;
+                s.tc = tc; s.tw = w;
                 if (!animate || !s.init || reduced()) {
                     if (s.raf) cancelAnimationFrame(s.raf);
                     s.raf = 0; s.last = 0; s.init = true;
-                    s.l = s.tl; s.r = s.tr; s.vl = s.vr = 0;
-                    onFrame(s.l, s.r - s.l, 0);
+                    s.c = s.tc; s.w = s.tw; s.vc = s.vw = 0;
+                    emit();
                     return;
                 }
                 if (!s.raf) s.raf = requestAnimationFrame(tick);

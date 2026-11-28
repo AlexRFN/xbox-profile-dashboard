@@ -97,6 +97,18 @@ function _cmdRadius(el, rect) {
     return Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, rect.height / 2, rect.width / 2);
 }
 
+const _clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+// While a morph flies, the ghost alone carries the glass: the real panel drops
+// its own lens and fill (.lg-morphing + backdropFilter none) so the two never
+// stack into a double frost. The ghost's tile profile is pinned to the panel's
+// own (LiquidGlass.morph), so the moment it lands both render identically and
+// the swap below happens in the same frame — no pop.
+function _cmdPanelLens(panel, on) {
+    const h = window.LiquidGlass && LiquidGlass.get(panel);
+    if (h) panel.style.backdropFilter = on ? 'url(#' + h.id + ')' : 'none';
+}
+
 function _cmdMorphOpen(el) {
     const src = _cmdMorphSource();
     const panel = el.querySelector('.cmd-panel');
@@ -107,24 +119,31 @@ function _cmdMorphOpen(el) {
     // −12px) would otherwise be what getBoundingClientRect measures.
     el.classList.add('lg-morphing');
     const to = panel.getBoundingClientRect();
+    _cmdPanelLens(panel, false);
     panel.style.opacity = '0';
-    src.btn.style.opacity = '0';
     _cmdMorph = LiquidGlass.morph({
         from: src.rect, to,
         fromRadius: _cmdRadius(src.btn, src.rect),
         toRadius: _cmdRadius(panel, to),
-        preset: 'panel', parent: el,
-        onProgress(p) {
-            // Content only appears once the ghost nearly covers its final
-            // footprint — earlier, text floats outside the moving glass.
-            panel.style.opacity = String(Math.max(0, Math.min(1, (p - 0.8) / 0.2)));
+        preset: 'panel', parent: el, before: panel,
+        onProgress(p, ghost) {
+            // Small end: the search capsule hands its material to the ghost over
+            // the first fifth of the flight instead of being swapped in one frame.
+            const a = _clamp01(p / 0.2);
+            ghost.style.opacity = String(a);
+            src.btn.style.opacity = String(1 - a);
+            // Content appears only once the ghost nearly covers its footprint —
+            // earlier, text would float outside the moving glass.
+            panel.style.opacity = String(_clamp01((p - 0.75) / 0.25));
         },
     });
-    _cmdMorph.done.then(() => {
-        if (gen !== _cmdMorphGen) return;
+    _cmdMorph.done.then((finished) => {
+        if (gen !== _cmdMorphGen || !finished) return;
         _cmdMorph = null;
         el.classList.remove('lg-morphing');
+        _cmdPanelLens(panel, true);
         panel.style.opacity = '';
+        src.btn.style.opacity = '0';          // the button "became" the panel
     });
 }
 
@@ -137,14 +156,21 @@ function _cmdMorphClose(el) {
     const gen = ++_cmdMorphGen;
     const from = panel.getBoundingClientRect();
     el.classList.add('lg-morphing');
+    _cmdPanelLens(panel, false);
     el.style.pointerEvents = 'none';          // closing: clicks fall through to the page
-    panel.style.opacity = '0';
-    if (backdrop) backdrop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
+    if (backdrop) backdrop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-out', fill: 'forwards' });
     _cmdMorph = LiquidGlass.morph({
         from, to: src.rect,
         fromRadius: _cmdRadius(panel, from),
         toRadius: _cmdRadius(src.btn, src.rect),
-        preset: 'panel', parent: el,
+        preset: 'panel', parent: el, before: panel,
+        onProgress(p, ghost) {
+            panel.style.opacity = String(1 - _clamp01(p / 0.22));   // content leaves first
+            // Small end: the ghost hands its material back to the search capsule.
+            const b = _clamp01((p - 0.78) / 0.22);
+            ghost.style.opacity = String(1 - b);
+            src.btn.style.opacity = String(b);
+        },
     });
     _cmdMorph.done.then((finished) => {
         if (gen !== _cmdMorphGen) return;     // reopened mid-close: open path owns cleanup
@@ -154,6 +180,7 @@ function _cmdMorphClose(el) {
         el.style.display = 'none';
         el.style.pointerEvents = '';
         el.classList.remove('lg-morphing');
+        _cmdPanelLens(panel, true);
         panel.style.opacity = '';
         if (backdrop) backdrop.getAnimations().forEach((a) => a.cancel());
         if (window.invalidateGlassRects) window.invalidateGlassRects();
