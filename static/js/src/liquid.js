@@ -65,20 +65,26 @@ const LiquidGlass = (() => {
     //               aurora; a soft-knee curve does that per pixel, so labels stay
     //               legible on light content without muddying dark content.
     //   specWhite — share of the rim light that is plain white vs. backdrop colour.
-    //   ca        — chromatic aberration: R/B displacement = (1 ± ca) × G.
+    //   ca        — chromatic aberration: R/B displacement = (1 ± ca) × G. Only
+    //               on frosted bars/sheets, where the blur turns it into a soft
+    //               prismatic hint. On capsules the rim is near-sharp, so even
+    //               7% split a hard white/black edge behind a lightbox button
+    //               into a crisp blue/cyan crescent (isolated by A/B: gone with
+    //               ca 0, unchanged with the specular off). 0 also skips the
+    //               per-channel path entirely (two fewer displacement passes).
     const PRESETS = {
         // Nav pill / chips / small buttons. Apple's "regular" toolbar glass is
         // frostier than it first looks: with less blur, big display type
         // scrolling underneath (the profile hero title) collides with the
         // labels. The bend still reads at the rim through the frost.
-        capsule: { bezel: 15, thickness: 26, ior: 1.5, blur: 3.2, rimBlur: 0.35, rimGain: 3.2, saturate: 1.5,  tone: 0.9,  knee: 0.32, spec: 1.0,  specWhite: 0.3,  ca: 0.2 },
+        capsule: { bezel: 15, thickness: 26, ior: 1.5, blur: 3.2, rimBlur: 0.35, rimGain: 3.2, saturate: 1.5,  tone: 0.9,  knee: 0.32, spec: 1.0,  specWhite: 0.3,  ca: 0 },
         // Sliding selection indicator: a magnifier, but frosted enough that big
         // type passing behind it never fights the green label on top.
-        lens:    { bezel: 12, thickness: 26, ior: 1.5, blur: 2.6, rimBlur: 0.3,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0.22 },
+        lens:    { bezel: 12, thickness: 26, ior: 1.5, blur: 2.6, rimBlur: 0.3,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0 },
         // Floating bars with body text (toasts, captures selection bar): mid frost.
-        bar:     { bezel: 17, thickness: 24, ior: 1.5, blur: 3.5, rimBlur: 3.5,  rimGain: 2.2, saturate: 1.55, tone: 0.82, knee: 0.4,  spec: 0.95, specWhite: 0.3,  ca: 0.16 },
+        bar:     { bezel: 17, thickness: 24, ior: 1.5, blur: 3.5, rimBlur: 3.5,  rimGain: 2.2, saturate: 1.55, tone: 0.82, knee: 0.4,  spec: 0.95, specWhite: 0.3,  ca: 0.05 },
         // Large floating panels (command palette): heavier frost so text stays legible.
-        panel:   { bezel: 24, thickness: 30, ior: 1.5, blur: 8,   rimBlur: 8,    rimGain: 1.3, saturate: 1.65, tone: 0.7,  knee: 0.45, spec: 0.9,  specWhite: 0.25, ca: 0.12 },
+        panel:   { bezel: 24, thickness: 30, ior: 1.5, blur: 8,   rimBlur: 8,    rimGain: 1.3, saturate: 1.65, tone: 0.7,  knee: 0.45, spec: 0.9,  specWhite: 0.25, ca: 0.05 },
     };
 
     function detect() {
@@ -409,16 +415,20 @@ const LiquidGlass = (() => {
         // Frosted body.
         f.appendChild(mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.blur, edgeMode: 'duplicate', result: 'frost' }));
         dmap('frost', 'lensFrost', 1);
-        // Crisp rim, per-channel (chromatic aberration).
+        // Rim lens (per-channel when ca > 0 — chromatic aberration).
         f.appendChild(mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.rimBlur, edgeMode: 'duplicate', result: 'crisp' }));
-        dmap('crisp', 'lr', 1 + o.ca);
-        dmap('crisp', 'lg', 1);
-        dmap('crisp', 'lb', 1 - o.ca);
-        f.appendChild(mk('feColorMatrix', { in: 'lr', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cr' }));
-        f.appendChild(mk('feColorMatrix', { in: 'lg', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cg' }));
-        f.appendChild(mk('feColorMatrix', { in: 'lb', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0', result: 'cb' }));
-        f.appendChild(mk('feComposite', { in: 'cr', in2: 'cg', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'crg' }));
-        f.appendChild(mk('feComposite', { in: 'crg', in2: 'cb', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'lensCrisp' }));
+        if (o.ca > 0) {
+            dmap('crisp', 'lr', 1 + o.ca);
+            dmap('crisp', 'lg', 1);
+            dmap('crisp', 'lb', 1 - o.ca);
+            f.appendChild(mk('feColorMatrix', { in: 'lr', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cr' }));
+            f.appendChild(mk('feColorMatrix', { in: 'lg', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cg' }));
+            f.appendChild(mk('feColorMatrix', { in: 'lb', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0', result: 'cb' }));
+            f.appendChild(mk('feComposite', { in: 'cr', in2: 'cg', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'crg' }));
+            f.appendChild(mk('feComposite', { in: 'crg', in2: 'cb', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'lensCrisp' }));
+        } else {
+            dmap('crisp', 'lensCrisp', 1);
+        }
         // Bezel mask from the bend magnitude.
         const fold = mk('feComponentTransfer', { in: 'map', result: 'mabs' });
         fold.appendChild(mk('feFuncR', { type: 'table', tableValues: '1 0 1' }));
