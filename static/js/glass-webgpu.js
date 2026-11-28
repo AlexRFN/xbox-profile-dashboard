@@ -538,7 +538,13 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // ====================================================================
     // Pipelines
     // ====================================================================
-    var halfResFormat = 'rgba8unorm';
+    // Aurora + blur pyramid run in rgba16float: an 8-bit pyramid re-quantizes at
+    // every downsample/Gaussian step, which is what produced the stepped banding in
+    // the dark aurora falloff seen through glass. At quarter-res the extra bandwidth
+    // is negligible (~64K texels at 1536×674). The full-res art backdrop stays 8-bit
+    // (backdropFormat) — it is sampled once, sharp, and is the big target.
+    var halfResFormat = 'rgba16float';
+    var backdropFormat = 'rgba8unorm';
 
     // Shader modules are cheap to create synchronously; pipeline compilation is the
     // expensive GPU JIT step — kick all four off in parallel via createRenderPipelineAsync
@@ -749,7 +755,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         // Full-res screen-space backdrop target (art panels sample this sharp).
         texBackdrop = device.createTexture({
             size: [vpW, vpH],
-            format: halfResFormat,
+            format: backdropFormat,
             usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
         });
         viewBackdrop = texBackdrop.createView();
@@ -1332,6 +1338,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         // Over MAX_CACHED (deep infinite scroll), keep the candidates nearest
         // the viewport instead of the first 512 in document order — otherwise
         // every row/card below ~page 9 silently renders without glass.
+        var _liquidChrome = document.documentElement.classList.contains('liquid-glass');
         var els = core.selectCacheWindow(document.querySelectorAll(GLASS_SEL), MAX_CACHED);
         for (var i = 0; i < els.length && _cachedEls.length < MAX_CACHED; i++) {
             var el = els[i];
@@ -1340,6 +1347,9 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             // aria-hidden subtrees are invisible-but-laid-out UI (e.g. the closed
             // captures select bar) — drawing glass for them produces orphan pills.
             if (el.closest('[aria-hidden="true"]')) continue;
+            // Liquid Glass chrome (liquid.js) owns this element's material via a DOM
+            // backdrop refraction filter — drawing GPU glass under it would double it.
+            if (_liquidChrome && el.hasAttribute('data-liquid')) continue;
             var idx = _cachedEls.length;
             // Style-derived statics come from the per-element memo (see
             // _elStatics) — only elements never seen before pay getComputedStyle.
@@ -2102,7 +2112,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 module: backdropModule,
                 entryPoint: 'fs',
                 targets: [{
-                    format: halfResFormat,
+                    format: backdropFormat,
                     blend: {
                         // Pre-multiplied alpha — color already includes alpha factor
                         color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },

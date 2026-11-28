@@ -303,18 +303,12 @@
         REVEAL_EDGE_PROX_PX:          { type: 'float', value: 4.0 },
         REVEAL_RIM_SIGMA:             { type: 'float', value: 2000.0 },
 
-        // Ambient breathing on panel-local UVs.
-        BREATH_AMOUNT:                { type: 'float', value: 0.07 },
-        BREATH_SPATIAL_SCALE:         { type: 'float', value: 0.012 },
-        BREATH_TIME_SCALE:            { type: 'float', value: 0.45 },
-
-        // Multi-layer caustic interference.
-        CAUSTIC_INTENSITY:            { type: 'float', value: 0.04 },
-        CAUSTIC_SPATIAL_SCALE:        { type: 'float', value: 0.005 },
-        CAUSTIC_TIME_SCALE:           { type: 'float', value: 0.35 },
-        CAUSTIC_THRESHOLD:            { type: 'float', value: 0.8 },
-
-        GRAIN_INTENSITY:              { type: 'float', value: 0.04 },
+        // Surface grain. Kept deliberately faint: Liquid Glass reads as a clean
+        // optical material, not frosted plastic. The blur pyramid is rgba16float
+        // and the blit dithers, so grain is no longer needed to hide banding —
+        // it only adds a touch of tooth. (The old time-driven "breathing" and
+        // caustic-interference layers were removed: a lens shouldn't pulse.)
+        GRAIN_INTENSITY:              { type: 'float', value: 0.015 },
 
         // Shared math constants used in the FS body (luminance weights, IGN hash).
         LUMA_WEIGHTS:                 { type: 'vec3',  value: [0.2126, 0.7152, 0.0722] },
@@ -903,39 +897,13 @@
         {
             name: 'ambient',
             wgsl: `
-    // === Ambient surface life ===
-    // Low-frequency breathing (~±7%, ~3.5s cycle) so the surface feels alive
-    // instead of printed. Two decorrelated sines on panel-local space.
-    let breathPos = localPos * BREATH_SPATIAL_SCALE;
-    let breathTime = uniforms.time * BREATH_TIME_SCALE;
-    let breath = sin(breathPos.x + breathPos.y + breathTime) * 0.5
-               + sin(breathPos.x - breathPos.y * 0.7 + breathTime * 0.65 + 1.3) * 0.5;
-    col *= 1.0 + breath * BREATH_AMOUNT;
-    // Multi-layer caustic interference — light through thick glass.
-    let st = screenPos * CAUSTIC_SPATIAL_SCALE;
-    let t_s = uniforms.time * CAUSTIC_TIME_SCALE;
-    let c1 = sin(dot(st, vec2f(1.0, 0.7)) + t_s);
-    let c2 = sin(dot(st, vec2f(-0.8, 1.1)) + t_s * 1.3 + 2.1);
-    let c3 = sin(dot(st, vec2f(0.6, -0.9)) * 1.8 + t_s * 0.7 + 4.3);
-    let causticBright = max(c1 + c2 + c3 - CAUSTIC_THRESHOLD, 0.0);
-    col += col * causticBright * CAUSTIC_INTENSITY;
-    // Surface grain (Interleaved Gradient Noise).
+    // === Surface grain (Interleaved Gradient Noise) ===
+    // Static and faint — the material must not shimmer or pulse.
     let grain = fract(IGN_HASH * fract(dot(screenPos, IGN_DOT)));
     col += col * (grain - 0.5) * GRAIN_INTENSITY;
 `,
             glsl: `
-  // === Ambient surface life ===
-  vec2 breathPos=vLocalPos*BREATH_SPATIAL_SCALE;
-  float breathTime=uTime*BREATH_TIME_SCALE;
-  float breath=sin(breathPos.x+breathPos.y+breathTime)*0.5+sin(breathPos.x-breathPos.y*0.7+breathTime*0.65+1.3)*0.5;
-  col*=1.0+breath*BREATH_AMOUNT;
-  vec2 st=gl_FragCoord.xy*CAUSTIC_SPATIAL_SCALE;
-  float t_s=uTime*CAUSTIC_TIME_SCALE;
-  float c1=sin(dot(st,vec2(1.0,0.7))+t_s);
-  float c2=sin(dot(st,vec2(-0.8,1.1))+t_s*1.3+2.1);
-  float c3=sin(dot(st,vec2(0.6,-0.9))*1.8+t_s*0.7+4.3);
-  float causticBright=max(c1+c2+c3-CAUSTIC_THRESHOLD,0.0);
-  col+=col*causticBright*CAUSTIC_INTENSITY;
+  // === Surface grain (Interleaved Gradient Noise) ===
   float grain=fract(IGN_HASH*fract(dot(gl_FragCoord.xy,IGN_DOT)));
   col+=col*(grain-0.5)*GRAIN_INTENSITY;
 `
