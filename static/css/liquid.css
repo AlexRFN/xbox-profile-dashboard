@@ -41,24 +41,63 @@
     display: none;
 }
 
-/* Scroll-edge effect ("soft" style): a gentle dim that fades out below the
-   capsules. Dim only, no blur — the capsules refract what's under them, and a
-   blurred edge would leave them nothing sharp to bend (Chromium's backdrop blur
-   also renders noticeably heavier than its nominal radius). Sits at z-index -1
-   in the nav's stacking context, so it paints before the capsules. */
+/* Scroll-edge effect: a true *progressive* blur — four stacked backdrop-blur
+   layers of rising strength (they compound: ~0.75 → ~6px at the very top),
+   each masked to fade out lower down, so content melts into the top edge
+   instead of meeting a hard band. The two heavy layers are confined to the
+   top fifth/third — behind the capsule row the blur is ~1-2px, so the crisp
+   rim lens still has real detail to bend. A light dim on top keeps labels legible.
+   Sits at z-index -1 in the nav's stacking context, so it paints before the
+   capsules — they refract this softened edge, the way toolbar glass sits on
+   Apple's scroll-edge effect. The layers are siblings, never ancestors, of
+   the capsules (an ancestor with backdrop-filter would be a Backdrop Root). */
 .liquid-glass .nav-blur-down {
     top: 0;
-    bottom: -26px;
+    bottom: -34px;
     height: auto;
-    background: linear-gradient(to bottom,
-        rgba(4, 5, 9, 0.46) 0%,
-        rgba(4, 5, 9, 0.22) 50%,
-        rgba(4, 5, 9, 0.07) 78%,
-        rgba(4, 5, 9, 0) 100%);
+    background: none;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     mask: none;
     -webkit-mask: none;
+}
+.liquid-glass .nav-blur-down > span,
+.liquid-glass .nav-blur-down > .nav-blur-gradient {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.liquid-glass .nav-blur-down > span:nth-child(1) {
+    backdrop-filter: blur(0.75px);
+    -webkit-backdrop-filter: blur(0.75px);
+    mask: linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
+    -webkit-mask: linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
+}
+.liquid-glass .nav-blur-down > span:nth-child(2) {
+    backdrop-filter: blur(1.5px);
+    -webkit-backdrop-filter: blur(1.5px);
+    mask: linear-gradient(to bottom, #000 0%, #000 42%, transparent 78%);
+    -webkit-mask: linear-gradient(to bottom, #000 0%, #000 42%, transparent 78%);
+}
+.liquid-glass .nav-blur-down > span:nth-child(3) {
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    mask: linear-gradient(to bottom, #000 0%, #000 8%, transparent 36%);
+    -webkit-mask: linear-gradient(to bottom, #000 0%, #000 8%, transparent 36%);
+}
+.liquid-glass .nav-blur-down > span:nth-child(4) {
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    mask: linear-gradient(to bottom, #000 0%, transparent 20%);
+    -webkit-mask: linear-gradient(to bottom, #000 0%, transparent 20%);
+}
+.liquid-glass .nav-blur-down > .nav-blur-gradient {
+    background: linear-gradient(to bottom,
+        rgba(4, 5, 9, 0.40) 0%,
+        rgba(4, 5, 9, 0.18) 50%,
+        rgba(4, 5, 9, 0.05) 78%,
+        rgba(4, 5, 9, 0) 100%);
 }
 
 /* ---------- Shared capsule material ---------- */
