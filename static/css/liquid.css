@@ -209,6 +209,24 @@
     box-shadow: none;
 }
 
+/* Increased contrast: Apple's answer is frostier, more opaque glass with a
+   defined edge — legibility over spectacle. The lens still bends at the rim,
+   but the fill carries the text. (prefers-reduced-transparency disables the
+   liquid layer entirely — see liquid.js detect().) */
+@media (prefers-contrast: more) {
+    .liquid-glass [data-liquid] {
+        background: rgba(10, 11, 16, 0.78);
+        border-color: rgba(255, 255, 255, 0.38);
+    }
+    .liquid-glass .nav-pill-track {
+        background: rgba(0, 210, 106, 0.28);
+        border-color: rgba(140, 255, 200, 0.7);
+    }
+    .liquid-glass .cmd-backdrop {
+        background: rgba(0, 0, 0, 0.7);
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .liquid-glass [data-liquid="capsule"]:not(.nav-pill) {
         transition: opacity var(--dur-normal) linear, background var(--dur-fast) linear;
