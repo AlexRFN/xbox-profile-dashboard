@@ -85,7 +85,10 @@ const LiquidGlass = (() => {
         // labels. The bend still reads at the rim through the frost.
         // Tone 1 (was 0.9): glass passes light, it doesn't smoke it — the dim
         // read as dark plastic. Legibility over bright art is the knee's job.
-        capsule: { bezel: 15, thickness: 26, ior: 1.5, blur: 3.2, rimBlur: 0.35, rimGain: 3.2, saturate: 1.6,  tone: 1.0,  knee: 0.4,  spec: 1.0,  specWhite: 0.3,  ca: 0 },
+        // specWhite 0.42: over near-black (the lightbox surround) a glint
+        // taken mostly from the backdrop came out dim grey; more white keeps
+        // the rim crisp there while bright content still sets its colour.
+        capsule: { bezel: 15, thickness: 26, ior: 1.5, blur: 3.2, rimBlur: 0.35, rimGain: 3.2, saturate: 1.6,  tone: 1.0,  knee: 0.4,  spec: 1.0,  specWhite: 0.42, ca: 0 },
         // Sliding selection indicator: a magnifier, but frosted enough that big
         // type passing behind it never fights the green label on top.
         lens:    { bezel: 12, thickness: 26, ior: 1.5, blur: 2.6, rimBlur: 0.3,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0 },

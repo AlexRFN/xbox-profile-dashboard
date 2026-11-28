@@ -216,8 +216,10 @@
    in the app for a lens. (The .lightbox carries its own backdrop-filter, so it
    is the Backdrop Root for these buttons: they refract the lightbox's content,
    which is exactly the image beneath them.) */
+/* Low fill: over the lightbox's black surround a 5% white disc read as grey
+   plastic. Dark glass with a lit rim is the look; hover still lifts it. */
 .liquid-glass .lightbox [data-liquid] {
-    background-color: rgba(255, 255, 255, 0.05);
+    background-color: rgba(255, 255, 255, 0.022);
     box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.55);
 }
 .liquid-glass .lightbox [data-liquid]:hover {
@@ -308,6 +310,18 @@
 }
 .liquid-glass .toast[data-liquid].show {
     transform: none;
+}
+/* Countdown: a fine rounded line inside the glass, clear of the corner curves
+   and lifted off the rim. Full-width at the very bottom, the corner radius cut
+   its ends and it read as a flat stripe pasted across the glass's edge. */
+.liquid-glass .toast[data-liquid]::after {
+    left: 24px;
+    right: 24px;
+    width: auto;
+    bottom: 6px;
+    height: 2px;
+    border-radius: 1px;
+    opacity: 0.75;
 }
 .liquid-glass .toast[data-liquid].exit {
     opacity: 0;
