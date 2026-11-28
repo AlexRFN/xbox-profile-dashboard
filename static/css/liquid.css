@@ -93,10 +93,12 @@
     -webkit-mask: linear-gradient(to bottom, #000 0%, transparent 20%);
 }
 .liquid-glass .nav-blur-down > .nav-blur-gradient {
+    /* Lighter than it was (0.40 at the top): the capsules refract this strip,
+       so a heavy dim here made every one of them read as smoked plastic. */
     background: linear-gradient(to bottom,
-        rgba(4, 5, 9, 0.40) 0%,
-        rgba(4, 5, 9, 0.18) 50%,
-        rgba(4, 5, 9, 0.05) 78%,
+        rgba(4, 5, 9, 0.24) 0%,
+        rgba(4, 5, 9, 0.10) 50%,
+        rgba(4, 5, 9, 0.03) 78%,
         rgba(4, 5, 9, 0) 100%);
 }
 
@@ -114,8 +116,12 @@
 /* The fill is a whisper — the lens, tone and rim do the work. The shadow is a
    soft contact shadow plus a wider ambient one, so capsules float rather than
    sit in a hole. */
+/* The fill carries a faint top-down sheen: light entering the slab from above
+   gives the body volume, so over dark content the glass still reads as a lit
+   object instead of a flat dark shape. Kept under ~5% so it never turns milky. */
 .liquid-glass [data-liquid] {
-    background: rgba(255, 255, 255, 0.022);
+    background-color: rgba(255, 255, 255, 0.01);
+    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.004) 55%, rgba(255, 255, 255, 0.012));
     border-color: transparent;
     box-shadow:
         0 12px 28px -12px rgba(0, 0, 0, 0.55),
@@ -146,10 +152,10 @@
         color var(--dur-fast) var(--ease-effect);
 }
 .liquid-glass [data-liquid="capsule"]:not(.nav-pill):hover {
-    background: rgba(255, 255, 255, 0.06);
+    background-color: rgba(255, 255, 255, 0.06);
 }
 .liquid-glass [data-liquid="capsule"]:not(.nav-pill):active {
-    background: rgba(255, 255, 255, 0.09);
+    background-color: rgba(255, 255, 255, 0.09);
     transition:
         transform var(--dur-lg-lift) var(--ease-lg-lift),
         opacity var(--dur-normal) var(--ease-effect),
@@ -158,7 +164,7 @@
 
 /* ---------- Nav pill + selection ---------- */
 .liquid-glass .nav-pill {
-    background: rgba(255, 255, 255, 0.022);
+    background-color: rgba(255, 255, 255, 0.022);
 }
 /* Labels on glass get a faint dark halo — the legibility backstop for the rare
    frame where the knee curve alone isn't enough (white-hot art directly under a
@@ -184,7 +190,9 @@
    in as it settles. */
 .liquid-glass .nav-pill-track {
     background: rgba(0, 210, 106, calc(0.15 - 0.10 * var(--pill-speed, 0)));
-    border-color: rgba(140, 255, 200, calc(0.20 + 0.15 * var(--pill-speed, 0)));
+    /* No drawn stroke: the lens's own rim light (liquid.js) defines its edge;
+       a border on top read as a sticker outline around the glass. */
+    border-color: transparent;
     box-shadow:
         0 0 calc(14px + 10px * var(--pill-speed, 0)) rgba(0, 210, 106, 0.22),
         inset 0 1px 0 rgba(255, 255, 255, 0.08);
@@ -193,14 +201,14 @@
 /* ---------- Back to top ---------- */
 /* Materializes on a spring (scale up from 0.82) rather than sliding a solid disc. */
 .liquid-glass .back-to-top {
-    background: rgba(255, 255, 255, 0.03);
+    background-color: rgba(255, 255, 255, 0.03);
     transform: translateY(0.6rem) scale(0.82);
 }
 .liquid-glass .back-to-top.visible {
     transform: none;
 }
 .liquid-glass .back-to-top:hover {
-    background: rgba(255, 255, 255, 0.07);
+    background-color: rgba(255, 255, 255, 0.07);
 }
 
 /* ---------- Lightbox controls ---------- */
@@ -209,11 +217,11 @@
    is the Backdrop Root for these buttons: they refract the lightbox's content,
    which is exactly the image beneath them.) */
 .liquid-glass .lightbox [data-liquid] {
-    background: rgba(255, 255, 255, 0.05);
+    background-color: rgba(255, 255, 255, 0.05);
     box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.55);
 }
 .liquid-glass .lightbox [data-liquid]:hover {
-    background: rgba(255, 255, 255, 0.10);
+    background-color: rgba(255, 255, 255, 0.10);
 }
 
 /* ---------- Command palette ---------- */
@@ -227,7 +235,7 @@
     -webkit-backdrop-filter: none;
 }
 .liquid-glass .cmd-panel {
-    background: rgba(14, 15, 21, 0.30);
+    background-color: rgba(14, 15, 21, 0.30);
     box-shadow:
         0 30px 80px -20px rgba(0, 0, 0, 0.75),
         0 0 60px rgba(0, 210, 106, 0.05);
@@ -282,7 +290,7 @@
 
 .liquid-glass .toast[data-liquid],
 .liquid-glass .captures-select-bar[data-liquid] {
-    background: rgba(14, 15, 21, 0.34);
+    background-color: rgba(14, 15, 21, 0.34);
     box-shadow:
         0 18px 40px -14px rgba(0, 0, 0, 0.7),
         0 2px 6px -2px rgba(0, 0, 0, 0.35);
@@ -330,7 +338,7 @@
    tone carries legibility now, so the fill can drop and let the lens show. */
 .liquid-glass .calendar-dropdown[data-liquid],
 .liquid-glass .shortcuts-panel[data-liquid] {
-    background: rgba(12, 13, 18, 0.40);
+    background-color: rgba(12, 13, 18, 0.40);
     box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.75);
 }
 
@@ -370,9 +378,16 @@
                                  [role="button"].secondary, select, .cal-nav):hover {
     background: rgba(255, 255, 255, 0.12);
 }
-.liquid-glass .cmd-panel[data-liquid] input[type="search"] {
-    background: transparent;
-    box-shadow: none;
+/* The palette's field is a soft recess in the sheet, not a form outline: the
+   site-wide green focus ring (base.css) was a 1px stroke + glow drawn on the
+   glass. The field is always focused while the palette is open, so the caret
+   (green) carries focus; a faint inset fill shapes the field. */
+.liquid-glass .cmd-panel[data-liquid] input[type="search"],
+.liquid-glass .cmd-panel[data-liquid] input[type="search"]:focus {
+    background: rgba(255, 255, 255, 0.045);
+    border-color: transparent;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+    caret-color: var(--xbox-green);
 }
 
 /* Increased contrast: Apple's answer is frostier, more opaque glass with a

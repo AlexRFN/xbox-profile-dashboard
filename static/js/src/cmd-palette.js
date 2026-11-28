@@ -124,7 +124,10 @@ function _cmdPanelLens(panel, on) {
 function _cmdGhostSkin(ghost, look, capBg) {
     const r = Math.round(_lerp(capBg[0], 14, look)), g = Math.round(_lerp(capBg[1], 15, look));
     const b = Math.round(_lerp(capBg[2], 21, look)), a = _lerp(capBg[3], 0.30, look);
-    ghost.style.background = `rgba(${r},${g},${b},${a.toFixed(3)})`;
+    // Same top-down sheen as every [data-liquid] surface (liquid.css), so both
+    // ends of the flight match the real control.
+    ghost.style.backgroundColor = `rgba(${r},${g},${b},${a.toFixed(3)})`;
+    ghost.style.backgroundImage = 'linear-gradient(to bottom, rgba(255,255,255,0.045), rgba(255,255,255,0.004) 55%, rgba(255,255,255,0.012))';
     ghost.style.boxShadow =
         `0 ${_lerp(12, 30, look).toFixed(1)}px ${_lerp(28, 80, look).toFixed(1)}px ${_lerp(-12, -20, look).toFixed(1)}px rgba(0,0,0,${_lerp(0.55, 0.75, look).toFixed(3)}),` +
         `0 ${_lerp(2, 0, look).toFixed(1)}px ${_lerp(5, 60, look).toFixed(1)}px ${_lerp(-2, 0, look).toFixed(1)}px rgba(${look > 0.5 ? '0,210,106' : '0,0,0'},${(look > 0.5 ? 0.05 * (look - 0.5) * 2 : 0.3 * (1 - look * 2)).toFixed(3)})`;

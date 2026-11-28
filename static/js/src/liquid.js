@@ -38,11 +38,14 @@ const LiquidGlass = (() => {
     const SS = 3;                 // tile resolution (texels per CSS px)
     const AA = 3;                 // specular mask: AA×AA box-filter sub-samples near the rim
     const SLOPE_MAX = 12.0;       // ≈ tan(85°) — matches SLOPE_ENCODE_MAX in glass-core
-    // Key light: overhead, a touch to the left — the way Apple lights its glass.
-    // The top rim catches it, the bottom rim gets a dimmer bounce, the flanks stay
-    // dark. (A uniform ring reads as a drawn stroke, not as an edge catching light.)
+    // Key light from the upper left, ~50° — the way Apple lights its glass. With
+    // a sharp falloff (specAt) the light pools on the top-left curve and, as a
+    // bounce through the slab, on the bottom-right one; the long straight edges
+    // only glow faintly. A near-overhead light (the previous one) lit the whole
+    // top *and* bottom edge of a wide capsule evenly — on a nav pill that read
+    // as a drawn outline, not as glass catching light.
     const LIGHT = (() => {
-        const x = -0.26, y = -0.97, l = Math.hypot(x, y);
+        const x = -0.62, y = -0.78, l = Math.hypot(x, y);
         return [x / l, y / l];
     })();
 
@@ -80,12 +83,14 @@ const LiquidGlass = (() => {
         // frostier than it first looks: with less blur, big display type
         // scrolling underneath (the profile hero title) collides with the
         // labels. The bend still reads at the rim through the frost.
-        capsule: { bezel: 15, thickness: 26, ior: 1.5, blur: 3.2, rimBlur: 0.35, rimGain: 3.2, saturate: 1.5,  tone: 0.9,  knee: 0.32, spec: 1.0,  specWhite: 0.3,  ca: 0 },
+        // Tone 1 (was 0.9): glass passes light, it doesn't smoke it — the dim
+        // read as dark plastic. Legibility over bright art is the knee's job.
+        capsule: { bezel: 15, thickness: 26, ior: 1.5, blur: 3.2, rimBlur: 0.35, rimGain: 3.2, saturate: 1.6,  tone: 1.0,  knee: 0.4,  spec: 1.0,  specWhite: 0.3,  ca: 0 },
         // Sliding selection indicator: a magnifier, but frosted enough that big
         // type passing behind it never fights the green label on top.
         lens:    { bezel: 12, thickness: 26, ior: 1.5, blur: 2.6, rimBlur: 0.3,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0 },
         // Floating bars with body text (toasts, captures selection bar): mid frost.
-        bar:     { bezel: 17, thickness: 24, ior: 1.5, blur: 3.5, rimBlur: 3.5,  rimGain: 2.2, saturate: 1.55, tone: 0.82, knee: 0.4,  spec: 0.95, specWhite: 0.3,  ca: 0.05 },
+        bar:     { bezel: 17, thickness: 24, ior: 1.5, blur: 3.5, rimBlur: 3.5,  rimGain: 2.2, saturate: 1.6,  tone: 0.9,  knee: 0.42, spec: 0.95, specWhite: 0.3,  ca: 0.05 },
         // Large floating panels (command palette): heavier frost so text stays legible.
         panel:   { bezel: 24, thickness: 30, ior: 1.5, blur: 8,   rimBlur: 8,    rimGain: 1.3, saturate: 1.65, tone: 0.7,  knee: 0.45, spec: 0.9,  specWhite: 0.25, ca: 0.05 },
     };
@@ -152,16 +157,21 @@ const LiquidGlass = (() => {
     //           internal reflection), weighted toward the lit side for volume.
     // Callers area-average this over AA x AA sub-samples, so d <= 0 (outside the
     // shape) contributes coverage 0 and the boundary is properly filtered.
+    //   gleam - the hairline: concentrated where the rim faces the light (key,
+    //           a high power so it pools on the corner curve) and, dimmer, on
+    //           the opposite corner (the bounce through the slab).
+    //   sheen - a soft band a few px deep inside the rim, weighted the same
+    //           way — the curved slab glowing, which gives the edge volume.
     function specAt(d, nx, ny, o) {
         if (d <= 0) return 0;
         const ndl = nx * LIGHT[0] + ny * LIGHT[1];
-        const key = Math.pow(Math.max(ndl, 0), 1.6);
-        const bounce = Math.pow(Math.max(-ndl, 0), 2.4) * 0.38;
+        const key = Math.pow(Math.max(ndl, 0), 4);
+        const bounce = Math.pow(Math.max(-ndl, 0), 5) * 0.55;
         const g = d - 0.8;
-        const gleam = Math.exp(-(g * g) / (2 * 0.55 * 0.55));
-        const t = Math.min(d / o.bezel, 1);
-        const sheen = (1 - t) * (1 - t) * 0.085 * (0.3 + 0.7 * key);
-        return clamp((gleam * (0.035 + 0.8 * key + bounce) + sheen) * o.spec, 0, 1);
+        const gleam = Math.exp(-(g * g) / (2 * 0.6 * 0.6));
+        const t = Math.min(d / (o.bezel * 0.6), 1);
+        const sheen = (1 - t) * (1 - t) * 0.16 * (0.12 + key + 0.6 * bounce);
+        return clamp((gleam * (0.05 + 0.9 * key + bounce) + sheen) * o.spec, 0, 1);
     }
 
     // Corner geometry (top-left corner, element coords, corner circle centre at
