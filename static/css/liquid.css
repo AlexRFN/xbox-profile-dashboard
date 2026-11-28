@@ -216,6 +216,43 @@
         0 2px 6px -2px rgba(0, 0, 0, 0.35);
 }
 
+/* Toasts materialize where they live instead of sliding in from off-screen:
+   a short drop from the nav with a scale-up, released on the lift spring.
+   They leave by shrinking up and fading — quick, accelerating, no spring. */
+.liquid-glass .toast[data-liquid] {
+    transform: translateY(-12px) scale(0.92);
+    transform-origin: top right;
+    transition:
+        transform var(--dur-lg-lift) var(--ease-lg-lift),
+        opacity 220ms ease-out;
+}
+.liquid-glass .toast[data-liquid].show {
+    transform: none;
+}
+.liquid-glass .toast[data-liquid].exit {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.94);
+    transition:
+        transform 220ms cubic-bezier(0.4, 0, 1, 1),
+        opacity 200ms ease-in;
+}
+
+/* Selection bar: rises a little and scales up into place on the lift spring
+   (the old full-height slide read as a solid block, not glass appearing). */
+.liquid-glass .captures-select-bar[data-liquid] {
+    transform: translate(-50%, 18px) scale(0.9);
+    transform-origin: 50% 100%;
+    transition:
+        opacity 180ms ease-in,
+        transform 220ms cubic-bezier(0.4, 0, 1, 1);
+}
+.liquid-glass .captures-select-bar[data-liquid].is-open {
+    transform: translate(-50%, 0) scale(1);
+    transition:
+        opacity 240ms ease-out,
+        transform var(--dur-lg-lift) var(--ease-lg-lift);
+}
+
 /* ---------- Calendar dropdown, shortcuts overlay ---------- */
 /* Both used a near-opaque scrim (0.72) for legibility; the panel preset's frost +
    tone carries legibility now, so the fill can drop and let the lens show. */
@@ -223,6 +260,22 @@
 .liquid-glass .shortcuts-panel[data-liquid] {
     background: rgba(12, 13, 18, 0.40);
     box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.75);
+}
+
+/* Both appear by toggling display, which used to make them pop in. A keyframe
+   on the element itself restarts on every show: a short drop + scale-up on the
+   lift spring (opacity's overshoot clamps at 1; the transform keeps its settle). */
+@keyframes lg-materialize {
+    from { opacity: 0; transform: translateY(-6px) scale(0.94); }
+    to   { opacity: 1; transform: none; }
+}
+.liquid-glass .calendar-dropdown[data-liquid].open {
+    transform-origin: top right;
+    animation: lg-materialize var(--dur-lg-lift) var(--ease-lg-lift) both;
+}
+.liquid-glass .shortcuts-panel[data-liquid] {
+    transform-origin: 50% 40%;
+    animation: lg-materialize var(--dur-lg-lift) var(--ease-lg-lift) both;
 }
 
 /* ---------- Controls inside a liquid bar/panel ---------- */
@@ -233,7 +286,8 @@
                                  [role="button"].secondary, select, .cal-nav) {
     background: rgba(255, 255, 255, 0.07);
     border: 1px solid rgba(255, 255, 255, 0.10);
-    box-shadow: none;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    color: rgba(255, 255, 255, 0.86);   /* tertiary grey on a fill read as disabled */
 }
 .liquid-glass [data-liquid] :is(button.outline, button.secondary, [role="button"].outline,
                                  [role="button"].secondary, select, .cal-nav):hover {
@@ -270,7 +324,21 @@
         scale: none;
     }
     .liquid-glass .back-to-top,
-    .liquid-glass .back-to-top.visible {
+    .liquid-glass .back-to-top.visible,
+    .liquid-glass .toast[data-liquid],
+    .liquid-glass .toast[data-liquid].exit {
         transform: none;
+    }
+    .liquid-glass .toast[data-liquid] {
+        transition: opacity 200ms linear;
+    }
+    .liquid-glass .captures-select-bar[data-liquid],
+    .liquid-glass .captures-select-bar[data-liquid].is-open {
+        transform: translateX(-50%);
+        transition: opacity 200ms linear;
+    }
+    .liquid-glass .calendar-dropdown[data-liquid].open,
+    .liquid-glass .shortcuts-panel[data-liquid] {
+        animation: none;
     }
 }
