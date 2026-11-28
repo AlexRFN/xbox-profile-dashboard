@@ -31,8 +31,11 @@
 
 const LiquidGlass = (() => {
     const NS = 'http://www.w3.org/2000/svg';
-    const SSD = 2;                // displacement tile resolution (texels per CSS px) — smooth field
-    const SS = 3;                 // specular mask resolution — the fine gleam needs more
+    // One tile set carries both fields: R,G = displacement, B = specular mask.
+    // (Separate spec tiles cost 8 more feImage passes + a merge in every filter,
+    // re-run on every composited frame — measured as the bulk of the filter's
+    // GPU time.) 3 texels/CSS px: the fine gleam needs it; the bend is smooth.
+    const SS = 3;                 // tile resolution (texels per CSS px)
     const AA = 3;                 // specular mask: AA×AA box-filter sub-samples near the rim
     const SLOPE_MAX = 12.0;       // ≈ tan(85°) — matches SLOPE_ENCODE_MAX in glass-core
     // Key light: overhead, a touch to the left — the way Apple lights its glass.
@@ -195,7 +198,7 @@ const LiquidGlass = (() => {
     // stale tiles automatically — nothing to remember to bump.
     const _codeSig = (() => {
         const src = bendAt.toString() + specAt.toString() + cornerSample.toString() +
-            '|' + SSD + '|' + SS + '|' + AA + '|' + LIGHT.join(',');
+            tilePixels.toString() + '|' + SS + '|' + AA + '|' + LIGHT.join(',');
         let h = 2166136261;
         for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
         return (h >>> 0).toString(36);
@@ -227,93 +230,53 @@ const LiquidGlass = (() => {
         }, 1200);
     }
 
-    // One scratch canvas + context for every tile encode. Creating a fresh 2D
-    // context per tile (16 per profile) was a large share of tile-build time;
-    // resizing resets the bitmap but keeps the context. CPU-backed: a GPU canvas
-    // pays a readback stall per toDataURL — measured ~1.1ms vs ~0.12ms per tile
-    // encode on an AMD iGPU.
-    let _scratch = null, _scratchCtx = null;
-    function canvasURL(w, h, fill) {
-        if (!_scratch) {
-            _scratch = document.createElement('canvas');
-            _scratchCtx = _scratch.getContext('2d', { willReadFrequently: true });
-        }
-        _scratch.width = w; _scratch.height = h;
-        const img = _scratchCtx.createImageData(w, h);
-        fill(img.data);
-        _scratchCtx.putImageData(img, 0, 0);
-        return _scratch.toDataURL('image/png');
-    }
-
-    // Build (or fetch) the 8 displacement + 8 specular tiles for a profile.
-    function tilesFor(c, r, o) {
-        const key = [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SSD, SS, AA].map((v) => v.toFixed(2)).join('|');
-        const hit = _tileCache.get(key);
-        if (hit) return hit;
-        const stored = tileStore()[key];
-        if (stored) { _tileCache.set(key, stored); return stored; }
-
-        // Displacement scale: feDisplacementMap offset = scale * (C - 0.5).
+    // Pixels for one profile's 8 nine-slice tiles. Pure (reads only its
+    // arguments and the optics functions/constants), so the same source runs
+    // in the tile worker — see _worker below — and, as a fallback, here.
+    //   R,G  displacement: feDisplacementMap offset = scale × (C − ½)
+    //   B    specular mask (where the rim catches light; colour comes from the
+    //        backdrop in the filter)
+    //   A    255 — tiles are opaque so overlapping slices never blend
+    function tilePixels(c, r, o) {
         let maxBend = 0;
         for (let d = 0; d < o.bezel; d += 0.25) maxBend = Math.max(maxBend, bendAt(d, o));
         const scale = Math.max(1, maxBend * 2 * 1.02);
-
-        const nd = Math.max(1, Math.round(c * SSD));   // displacement tile texels
-        const n = Math.max(1, Math.round(c * SS));     // specular tile texels
-        // Top-left corner displacement field, sampled at texel centres.
-        const cdx = new Float32Array(nd * nd), cdy = new Float32Array(nd * nd);
-        for (let j = 0; j < nd; j++) {
-            for (let i = 0; i < nd; i++) {
-                const [d, nx, ny] = cornerSample((i + 0.5) / SSD, (j + 0.5) / SSD, r);
-                const m = d > 0 ? bendAt(d, o) : 0;
-                const k = j * nd + i;
-                cdx[k] = -nx * m;            // inward = −outward normal
-                cdy[k] = -ny * m;
-            }
-        }
         const enc = (v) => Math.max(0, Math.min(255, Math.round(255 * (0.5 + v / scale))));
+        const n = Math.max(1, Math.round(c * SS));
+        const inv = 1 / (AA * AA);
 
         // Mirrored corners: flipping an axis negates that axis's displacement and
         // normal component. Spec is re-evaluated from the mirrored normal because
         // the light direction is not symmetric.
         function corner(flipX, flipY) {
-            const disp = canvasURL(nd, nd, (px) => {
-                for (let j = 0; j < nd; j++) for (let i = 0; i < nd; i++) {
-                    const si = flipX ? nd - 1 - i : i, sj = flipY ? nd - 1 - j : j;
-                    const k = sj * nd + si, p = (j * nd + i) * 4;
-                    px[p] = enc(flipX ? -cdx[k] : cdx[k]);
-                    px[p + 1] = enc(flipY ? -cdy[k] : cdy[k]);
-                    px[p + 2] = 128; px[p + 3] = 255;
-                }
-            });
-            const spec = canvasURL(n, n, (px) => {
-                const inv = 1 / (AA * AA);
-                for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-                    const si = flipX ? n - 1 - i : i, sj = flipY ? n - 1 - j : j;
-                    // Area-average the mask over the texel (box filter): curved
-                    // rims and the shape boundary resolve without stair-steps.
-                    // Only the thin gleam ring near the boundary has detail worth
-                    // supersampling; the bezel sheen is smooth, one sample is exact.
-                    const [dc, ncx, ncy] = cornerSample((si + 0.5) / SS, (sj + 0.5) / SS, r);
-                    let a;
-                    if (dc < -0.25) {
-                        a = 0;                       // texel wholly outside the shape
-                    } else if (dc > 2.6) {
-                        a = specAt(dc, flipX ? -ncx : ncx, flipY ? -ncy : ncy, o);
-                    } else {
-                        let acc = 0;
-                        for (let sy = 0; sy < AA; sy++) for (let sx = 0; sx < AA; sx++) {
-                            const [d, nx, ny] = cornerSample((si + (sx + 0.5) / AA) / SS, (sj + (sy + 0.5) / AA) / SS, r);
-                            acc += specAt(d, flipX ? -nx : nx, flipY ? -ny : ny, o);
-                        }
-                        a = acc * inv;
+            const px = new Uint8ClampedArray(n * n * 4);
+            for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+                const si = flipX ? n - 1 - i : i, sj = flipY ? n - 1 - j : j;
+                const fx = flipX ? -1 : 1, fy = flipY ? -1 : 1;
+                const [dc, ncx, ncy] = cornerSample((si + 0.5) / SS, (sj + 0.5) / SS, r);
+                const m = dc > 0 ? bendAt(dc, o) : 0;
+                // Specular: area-average the mask over the texel (box filter) so
+                // curved rims and the boundary resolve without stair-steps. Only
+                // the thin gleam ring near the boundary has detail worth
+                // supersampling; the bezel sheen is smooth, one sample is exact.
+                let a;
+                if (dc < -0.25) a = 0;
+                else if (dc > 2.6) a = specAt(dc, fx * ncx, fy * ncy, o);
+                else {
+                    let acc = 0;
+                    for (let sy = 0; sy < AA; sy++) for (let sx = 0; sx < AA; sx++) {
+                        const [d, nx, ny] = cornerSample((si + (sx + 0.5) / AA) / SS, (sj + (sy + 0.5) / AA) / SS, r);
+                        acc += specAt(d, fx * nx, fy * ny, o);
                     }
-                    const p = (j * n + i) * 4;
-                    px[p] = px[p + 1] = px[p + 2] = 255;
-                    px[p + 3] = Math.round(clamp(a, 0, 1) * 255);
+                    a = acc * inv;
                 }
-            });
-            return { disp, spec };
+                const p = (j * n + i) * 4;
+                px[p] = enc(-fx * ncx * m);          // inward = −outward normal
+                px[p + 1] = enc(-fy * ncy * m);
+                px[p + 2] = Math.round(clamp(a, 0, 1) * 255);
+                px[p + 3] = 255;
+            }
+            return { w: n, h: n, px };
         }
 
         // Edge strips: 1 texel along the edge, n texels across it.
@@ -321,38 +284,129 @@ const LiquidGlass = (() => {
         function edge(axis, far) {
             const nx = axis === 'h' ? (far ? 1 : -1) : 0;
             const ny = axis === 'v' ? (far ? 1 : -1) : 0;
-            const dw = axis === 'h' ? nd : 1, dh = axis === 'v' ? nd : 1;
-            const disp = canvasURL(dw, dh, (px) => {
-                for (let t = 0; t < nd; t++) {
-                    const d = far ? (nd - t - 0.5) / SSD : (t + 0.5) / SSD;
-                    const m = bendAt(d, o), p = t * 4;
-                    px[p] = enc(-nx * m); px[p + 1] = enc(-ny * m); px[p + 2] = 128; px[p + 3] = 255;
+            const px = new Uint8ClampedArray(n * 4);
+            for (let t = 0; t < n; t++) {
+                const d = far ? (n - t - 0.5) / SS : (t + 0.5) / SS;
+                const m = bendAt(d, o);
+                let acc = 0;   // area-average the gleam across the strip's thickness
+                for (let k = 0; k < AA; k++) {
+                    acc += specAt(far ? (n - t - (k + 0.5) / AA) / SS : (t + (k + 0.5) / AA) / SS, nx, ny, o);
                 }
-            });
-            const w = axis === 'h' ? n : 1, h = axis === 'v' ? n : 1;
-            const spec = canvasURL(w, h, (px) => {
-                for (let t = 0; t < n; t++) {
-                    let acc = 0;   // area-average across the strip's thickness
-                    for (let k = 0; k < AA; k++) {
-                        const d = far ? (n - t - (k + 0.5) / AA) / SS : (t + (k + 0.5) / AA) / SS;
-                        acc += specAt(d, nx, ny, o);
-                    }
-                    const p = t * 4;
-                    px[p] = px[p + 1] = px[p + 2] = 255; px[p + 3] = Math.round(clamp(acc / AA, 0, 1) * 255);
-                }
-            });
-            return { disp, spec };
+                const p = t * 4;
+                px[p] = enc(-nx * m); px[p + 1] = enc(-ny * m);
+                px[p + 2] = Math.round(clamp(acc / AA, 0, 1) * 255); px[p + 3] = 255;
+            }
+            return axis === 'h' ? { w: n, h: 1, px } : { w: 1, h: n, px };
         }
 
-        const tiles = {
+        return {
             scale,
             tl: corner(false, false), tr: corner(true, false),
             bl: corner(false, true),  br: corner(true, true),
             t: edge('v', false), b: edge('v', true),
             l: edge('h', false), r: edge('h', true),
         };
+    }
+
+    // ---- Tile worker. Building a profile is ~1-3ms of maths plus 8 PNG
+    // encodes; a page's first-ever load needs ~8 profiles, which used to be a
+    // ~190ms main-thread freeze right in the load path. The worker runs the very
+    // same functions (their source is shipped to it), so its output is
+    // bit-identical. Elements whose tiles are still cooking wear the CSS
+    // fallback material and switch to the lens the frame their tiles land.
+    let _worker = null, _workerDead = false;
+    const _waiting = new Map();          // key → [callbacks]
+    function worker() {
+        if (_worker || _workerDead) return _worker;
+        try {
+            if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') throw 0;
+            const src = [
+                'const SS=' + SS + ',AA=' + AA + ',SLOPE_MAX=' + SLOPE_MAX + ',LIGHT=[' + LIGHT.join(',') + '];',
+                'const clamp=' + clamp.toString() + ';',
+                bendAt.toString(), specAt.toString(), cornerSample.toString(), tilePixels.toString(),
+                // One OffscreenCanvas per tile size is cheap and lets the encodes
+                // of a profile run concurrently.
+                `const SL=['t','b','l','r','tl','tr','bl','br'];
+                const rd=new FileReaderSync();
+                onmessage=async(e)=>{const{key,c,r,o}=e.data;try{
+                  const t=tilePixels(c,r,o),out={scale:t.scale};
+                  await Promise.all(SL.map(async(s)=>{const{w,h,px}=t[s];
+                    const cv=new OffscreenCanvas(w,h),cx=cv.getContext('2d');
+                    cx.putImageData(new ImageData(px,w,h),0,0);
+                    out[s]=rd.readAsDataURL(await cv.convertToBlob({type:'image/png'}));}));
+                  postMessage({key,tiles:out});
+                }catch(err){postMessage({key,error:String(err)});}};`,
+            ].join('\n');
+            _worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+            _worker.onmessage = (e) => {
+                const { key, tiles } = e.data;
+                const job = _waiting.get(key);
+                _waiting.delete(key);
+                if (!tiles) { failWorker(); if (job) finish(key, buildSync(job.args), job.cbs); return; }
+                finish(key, tiles, job ? job.cbs : []);
+            };
+            _worker.onerror = failWorker;
+        } catch (_) {
+            _workerDead = true; _worker = null;
+        }
+        return _worker;
+    }
+    // The worker can't run (CSP, OOM, unsupported encode): everything still
+    // waiting is built here instead, and later requests skip the worker.
+    function failWorker() {
+        _workerDead = true;
+        if (_worker) { try { _worker.terminate(); } catch (_) { /* gone */ } }
+        _worker = null;
+        const jobs = [..._waiting];
+        _waiting.clear();
+        for (const [key, job] of jobs) finish(key, buildSync(job.args), job.cbs);
+    }
+    function finish(key, tiles, cbs) {
         _tileCache.set(key, tiles);
         persistTiles(key, tiles);
+        for (const cb of cbs) cb(tiles);
+    }
+    const buildSync = (args) => encodeSync(tilePixels(args[0], args[1], args[2]));
+
+    // Synchronous fallback (no OffscreenCanvas / worker failed): encode here.
+    let _scratch = null, _scratchCtx = null;
+    function encodeSync(t) {
+        if (!_scratch) {
+            _scratch = document.createElement('canvas');
+            _scratchCtx = _scratch.getContext('2d', { willReadFrequently: true });
+        }
+        const out = { scale: t.scale };
+        for (const s of SLICES) {
+            const { w, h, px } = t[s];
+            _scratch.width = w; _scratch.height = h;
+            _scratchCtx.putImageData(new ImageData(px, w, h), 0, 0);
+            out[s] = _scratch.toDataURL('image/png');
+        }
+        return out;
+    }
+
+    const tileKey = (c, r, o) =>
+        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA].map((v) => v.toFixed(2)).join('|');
+
+    // Tiles for a profile: returned immediately when cached (memory or
+    // localStorage); otherwise null, and `cb(tiles)` fires when the worker
+    // delivers them. `sync` forces an immediate main-thread build.
+    function tilesFor(c, r, o, cb, sync) {
+        const key = tileKey(c, r, o);
+        const hit = _tileCache.get(key);
+        if (hit) return hit;
+        const stored = tileStore()[key];
+        if (stored) { _tileCache.set(key, stored); return stored; }
+        const w = !sync && worker();
+        if (w) {
+            const job = _waiting.get(key);
+            if (job) { if (cb) job.cbs.push(cb); return null; }
+            _waiting.set(key, { args: [c, r, o], cbs: cb ? [cb] : [] });
+            w.postMessage({ key, c, r, o });
+            return null;
+        }
+        const tiles = buildSync([c, r, o]);
+        finish(key, tiles, []);
         return tiles;
     }
 
@@ -390,11 +444,16 @@ const LiquidGlass = (() => {
             filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse',
             'color-interpolation-filters': 'sRGB',
         });
-        const imgs = { disp: {}, spec: {} };
-        f.appendChild(mk('feFlood', { 'flood-color': '#808080', result: 'zero' }));
+        // Every primitive here re-runs on every composited frame in which the
+        // backdrop changes (scrolling, anything animating behind the glass), so
+        // the graph is kept as short as the look allows: ~22 steps for a
+        // capsule, down from ~37.
+        const imgs = {};
+        // Neutral map: R,G = ½ (no bend), B = 0 (no specular) for the interior.
+        f.appendChild(mk('feFlood', { 'flood-color': '#808000', result: 'zero' }));
         for (const s of SLICES) {
-            imgs.disp[s] = mk('feImage', { preserveAspectRatio: 'none', result: 'd_' + s });
-            f.appendChild(imgs.disp[s]);
+            imgs[s] = mk('feImage', { preserveAspectRatio: 'none', result: 'd_' + s });
+            f.appendChild(imgs[s]);
         }
         const mapMerge = mk('feMerge', { result: 'map' });
         mapMerge.appendChild(mk('feMergeNode', { in: 'zero' }));
@@ -415,30 +474,43 @@ const LiquidGlass = (() => {
         // Frosted body.
         f.appendChild(mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.blur, edgeMode: 'duplicate', result: 'frost' }));
         dmap('frost', 'lensFrost', 1);
-        // Rim lens (per-channel when ca > 0 — chromatic aberration).
-        f.appendChild(mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.rimBlur, edgeMode: 'duplicate', result: 'crisp' }));
-        if (o.ca > 0) {
-            dmap('crisp', 'lr', 1 + o.ca);
-            dmap('crisp', 'lg', 1);
-            dmap('crisp', 'lb', 1 - o.ca);
-            f.appendChild(mk('feColorMatrix', { in: 'lr', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cr' }));
-            f.appendChild(mk('feColorMatrix', { in: 'lg', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cg' }));
-            f.appendChild(mk('feColorMatrix', { in: 'lb', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0', result: 'cb' }));
-            f.appendChild(mk('feComposite', { in: 'cr', in2: 'cg', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'crg' }));
-            f.appendChild(mk('feComposite', { in: 'crg', in2: 'cb', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'lensCrisp' }));
-        } else {
-            dmap('crisp', 'lensCrisp', 1);
+        // Bars and sheets frost the rim like the body (see PRESETS), so their
+        // "crisp" source *is* the frost — no second blur — and without
+        // chromatic aberration the rim path would reproduce the body exactly,
+        // so it is skipped altogether.
+        const oneBlur = Math.abs(o.rimBlur - o.blur) < 0.01;
+        let lensOut = 'lensFrost';
+        if (!oneBlur || o.ca > 0) {
+            let crisp = 'frost';
+            if (!oneBlur) {
+                f.appendChild(mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.rimBlur, edgeMode: 'duplicate', result: 'crisp' }));
+                crisp = 'crisp';
+            }
+            if (o.ca > 0) {
+                dmap(crisp, 'lr', 1 + o.ca);
+                if (!oneBlur) dmap(crisp, 'lg', 1);
+                dmap(crisp, 'lb', 1 - o.ca);
+                // R from lr, G from lg (= lensFrost when the blurs match), B from lb.
+                f.appendChild(mk('feColorMatrix', { in: 'lr', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cr' }));
+                f.appendChild(mk('feColorMatrix', { in: oneBlur ? 'lensFrost' : 'lg', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cg' }));
+                f.appendChild(mk('feColorMatrix', { in: 'lb', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0', result: 'cb' }));
+                f.appendChild(mk('feComposite', { in: 'cr', in2: 'cg', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'crg' }));
+                f.appendChild(mk('feComposite', { in: 'crg', in2: 'cb', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'lensCrisp' }));
+            } else {
+                dmap(crisp, 'lensCrisp', 1);
+            }
+            // Bezel mask from the bend magnitude.
+            const fold = mk('feComponentTransfer', { in: 'map', result: 'mabs' });
+            fold.appendChild(mk('feFuncR', { type: 'table', tableValues: '1 0 1' }));
+            fold.appendChild(mk('feFuncG', { type: 'table', tableValues: '1 0 1' }));
+            fold.appendChild(mk('feFuncB', { type: 'discrete', tableValues: '0' }));
+            f.appendChild(fold);
+            f.appendChild(mk('feColorMatrix', { in: 'mabs', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ' + o.rimGain + ' ' + o.rimGain + ' 0 0 -0.02', result: 'rimMask' }));
+            f.appendChild(mk('feComposite', { in: 'lensCrisp', in2: 'rimMask', operator: 'in', result: 'rimPart' }));
+            f.appendChild(mk('feComposite', { in: 'rimPart', in2: 'lensFrost', operator: 'over', result: 'lens' }));
+            lensOut = 'lens';
         }
-        // Bezel mask from the bend magnitude.
-        const fold = mk('feComponentTransfer', { in: 'map', result: 'mabs' });
-        fold.appendChild(mk('feFuncR', { type: 'table', tableValues: '1 0 1' }));
-        fold.appendChild(mk('feFuncG', { type: 'table', tableValues: '1 0 1' }));
-        fold.appendChild(mk('feFuncB', { type: 'discrete', tableValues: '0' }));
-        f.appendChild(fold);
-        f.appendChild(mk('feColorMatrix', { in: 'mabs', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ' + o.rimGain + ' ' + o.rimGain + ' 0 0 -0.02', result: 'rimMask' }));
-        f.appendChild(mk('feComposite', { in: 'lensCrisp', in2: 'rimMask', operator: 'in', result: 'rimPart' }));
-        f.appendChild(mk('feComposite', { in: 'rimPart', in2: 'lensFrost', operator: 'over', result: 'lens' }));
-        f.appendChild(mk('feColorMatrix', { in: 'lens', type: 'saturate', values: o.saturate, result: 'sat' }));
+        f.appendChild(mk('feColorMatrix', { in: lensOut, type: 'saturate', values: o.saturate, result: 'sat' }));
         // Tone: linear to 35%, then a soft knee that compresses highlights (see
         // PRESETS.knee) — dark content passes nearly untouched, a white screenshot
         // behind the glass drops to ~60% so light labels on it stay legible. No
@@ -455,29 +527,21 @@ const LiquidGlass = (() => {
         }
         f.appendChild(ct);
         // ---- Specular: light that takes its colour from what is behind the glass.
-        // The tiles are only an alpha mask (where the rim catches light). The light
-        // itself is the backdrop, heavily blurred (the rim gathers light from a
-        // wide area), saturated and lifted toward bright, then mixed with a touch
-        // of white so it still reads as a glint over near-black content. That
-        // colour is cut out by the mask and screen-blended onto the glass (the way
-        // light adds), so a green card behind the rim gives a green glint and a
+        // The map's B channel is only a mask (where the rim catches light). The
+        // light itself is the refracted, frosted backdrop, saturated harder and
+        // lifted toward bright, with a share of white folded into the same curve
+        // (gamma(x)·(1−w) + w) so it still reads as a glint over near-black
+        // content. Cut out by the mask and screen-blended onto the glass (the way
+        // light adds): a green card behind the rim gives a green glint and a
         // white screenshot a white one.
-        for (const s of SLICES) {
-            imgs.spec[s] = mk('feImage', { preserveAspectRatio: 'none', result: 's_' + s });
-            f.appendChild(imgs.spec[s]);
-        }
-        const maskMerge = mk('feMerge', { result: 'specMask' });
-        for (const s of SLICES) maskMerge.appendChild(mk('feMergeNode', { in: 's_' + s }));
-        f.appendChild(maskMerge);
-        f.appendChild(mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.blur + 6, edgeMode: 'duplicate', result: 'glowSrc' }));
-        f.appendChild(mk('feColorMatrix', { in: 'glowSrc', type: 'saturate', values: 2.1, result: 'glowSat' }));
-        const lift = mk('feComponentTransfer', { in: 'glowSat', result: 'glowLift' });
+        f.appendChild(mk('feColorMatrix', { in: 'map', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0', result: 'specMask' }));
+        f.appendChild(mk('feColorMatrix', { in: 'sat', type: 'saturate', values: 1.6, result: 'glowSat' }));
+        const sw = o.specWhite;
+        const lift = mk('feComponentTransfer', { in: 'glowSat', result: 'rimColor' });
         for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) {
-            lift.appendChild(mk(ch, { type: 'gamma', amplitude: 1.25, exponent: 0.55, offset: 0.06 }));
+            lift.appendChild(mk(ch, { type: 'gamma', amplitude: (1.25 * (1 - sw)).toFixed(4), exponent: 0.55, offset: (0.06 * (1 - sw) + sw).toFixed(4) }));
         }
         f.appendChild(lift);
-        f.appendChild(mk('feFlood', { 'flood-color': '#ffffff', result: 'white' }));
-        f.appendChild(mk('feComposite', { in: 'glowLift', in2: 'white', operator: 'arithmetic', k1: 0, k2: 1 - o.specWhite, k3: o.specWhite, k4: 0, result: 'rimColor' }));
         f.appendChild(mk('feComposite', { in: 'rimColor', in2: 'specMask', operator: 'in', result: 'rimLight' }));
         f.appendChild(mk('feBlend', { in: 'rimLight', in2: 'tone', mode: 'screen' }));
         svgRoot().appendChild(f);
@@ -519,41 +583,57 @@ const LiquidGlass = (() => {
                 if (w === this.w && hgt === this.h) return;
                 this.w = w; this.h = hgt;
                 const p = this.lock || profileFor(o, w, hgt, this.cssRadius);
-                const c = p.c;
                 if (p.key !== this.key) {
                     this.key = p.key;
-                    const tiles = tilesFor(p.c, p.r, p.oo);
-                    for (const s of SLICES) {
-                        fx.imgs.disp[s].setAttribute('href', tiles[s].disp);
-                        fx.imgs.spec[s].setAttribute('href', tiles[s].spec);
-                    }
-                    this.baseScale = tiles.scale;
-                    this._appliedScale = -1;
-                    this.applyStrength();
+                    const tiles = tilesFor(p.c, p.r, p.oo, (t) => {
+                        // Still the profile this element wants? (It may have
+                        // resized again while the worker was busy.)
+                        if (this.key === p.key && _handles.get(el) === this) this.applyTiles(t, p);
+                    }, this.lock && this.lock.sync);
+                    if (tiles) this.applyTiles(tiles, p);
+                    else if (!this.c) return;   // nothing to lay out until the first tiles land
                 }
-                fx.f.setAttribute('width', w);
-                fx.f.setAttribute('height', hgt);
-                // Displacement tiles are opaque, so edges may overlap corners by
-                // 1px (corners merge on top) — that hides the bilinear seam where
-                // tiles meet, which would otherwise read the neutral flood. Spec
-                // tiles are alpha: overlap would double the rim into bright seams,
-                // so they abut exactly. A zero-length edge (capsule ends) is
-                // dropped entirely rather than drawn as a 2px stub.
-                const ew = w - 2 * c, eh = hgt - 2 * c;
-                for (const kind of ['disp', 'spec']) {
-                    const im = fx.imgs[kind];
-                    const ov = kind === 'disp' ? 1 : 0;
-                    const ewo = ew > 0.01 ? ew + 2 * ov : 0, eho = eh > 0.01 ? eh + 2 * ov : 0;
-                    setRect(im.t, c - ov, 0, ewo, c);
-                    setRect(im.b, c - ov, hgt - c, ewo, c);
-                    setRect(im.l, 0, c - ov, c, eho);
-                    setRect(im.r, w - c, c - ov, c, eho);
-                    setRect(im.tl, 0, 0, c, c);
-                    setRect(im.tr, w - c, 0, c, c);
-                    setRect(im.bl, 0, hgt - c, c, c);
-                    setRect(im.br, w - c, hgt - c, c, c);
+                this.place();
+            },
+            // Swap in a profile's tiles. The first set also switches the element
+            // from the CSS fallback material to the lens.
+            applyTiles(tiles, p) {
+                for (const s of SLICES) fx.imgs[s].setAttribute('href', tiles[s]);
+                this.c = p.c;
+                this.baseScale = tiles.scale;
+                this._appliedScale = -1;
+                this.applyStrength();
+                this.place();
+                if (!this.live) {
+                    this.live = true;
+                    el.style.backdropFilter = 'url(#' + id + ')';
+                    el.setAttribute('data-liquid-on', '');
                 }
             },
+            // Lay the nine slices out for the current size (a handful of attribute
+            // writes — cheap enough for every frame of a spring).
+            place() {
+                const c = this.c, w = this.w, hgt = this.h;
+                if (!c || !w) return;
+                fx.f.setAttribute('width', w);
+                fx.f.setAttribute('height', hgt);
+                // Tiles are opaque, so edges overlap corners by 1px (corners merge
+                // on top) — that hides the bilinear seam where tiles meet, which
+                // would otherwise read the neutral flood. A zero-length edge
+                // (capsule ends) is dropped rather than drawn as a 2px stub.
+                const im = fx.imgs, ov = 1;
+                const ew = w - 2 * c, eh = hgt - 2 * c;
+                const ewo = ew > 0.01 ? ew + 2 * ov : 0, eho = eh > 0.01 ? eh + 2 * ov : 0;
+                setRect(im.t, c - ov, 0, ewo, c);
+                setRect(im.b, c - ov, hgt - c, ewo, c);
+                setRect(im.l, 0, c - ov, c, eho);
+                setRect(im.r, w - c, c - ov, c, eho);
+                setRect(im.tl, 0, 0, c, c);
+                setRect(im.tr, w - c, 0, c, c);
+                setRect(im.bl, 0, hgt - c, c, c);
+                setRect(im.br, w - c, hgt - c, c, c);
+            },
+            c: 0, live: false,
             // Lens strength multiplier (0..1+). Animating it is a few attribute
             // writes per frame — used to intensify the nav selection lens only
             // while it travels.
@@ -577,8 +657,6 @@ const LiquidGlass = (() => {
         _handles.set(el, h);
         const rect = el.getBoundingClientRect();
         h.layout(el.offsetWidth || rect.width, el.offsetHeight || rect.height);
-        el.style.backdropFilter = 'url(#' + id + ')';
-        el.setAttribute('data-liquid-on', '');
         if (!_ro) {
             _ro = new ResizeObserver((entries) => {
                 for (const en of entries) {
@@ -708,6 +786,7 @@ const LiquidGlass = (() => {
                 const big = f.width * f.height >= t.width * t.height ? f : t;
                 const bigR = big === f ? opts.fromRadius : opts.toRadius;
                 handle.lock = profileFor(handle.o, Math.round(big.width * 2) / 2, Math.round(big.height * 2) / 2, bigR);
+                handle.lock.sync = true;   // a ghost can't wait for the worker: it's on screen now
                 handle.w = 0;
             }
         }

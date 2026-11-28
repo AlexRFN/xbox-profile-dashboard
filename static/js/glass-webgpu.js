@@ -946,10 +946,15 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         n.y = Math.max(SOFT_MIN, Math.min(SOFT_MAX, n.y));
     });
 
+    // True while any blob still visibly moves. With the drift clock stopped
+    // (see AURORA_AWAKE_MS) the springs settle onto fixed targets, and once
+    // they have, the aurora is a still image and needs no more frames.
+    var _nodesMoving = true;
     function updatePhysics(ts) {
         var dtRatio = _frameDt * 60;
         var dampingDt = Math.pow(DAMPING, dtRatio);
         var maxSpd = MAX_SPEED * dtRatio;
+        var vmax = 0;
         for (var i = 0; i < nodes.length; i++) {
             var n = nodes[i];
             var tx = n.ax + Math.sin((ts * n.freqX * TAU) + n.phaseX) * n.ampX;
@@ -964,7 +969,10 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             if (n.x > SOFT_MAX) { n.x = SOFT_MAX; n.vx = -Math.abs(n.vx) * 0.55; }
             if (n.y < SOFT_MIN) { n.y = SOFT_MIN; n.vy = Math.abs(n.vy) * 0.55; }
             if (n.y > SOFT_MAX) { n.y = SOFT_MAX; n.vy = -Math.abs(n.vy) * 0.55; }
+            vmax = Math.max(vmax, Math.abs(n.vx), Math.abs(n.vy));
         }
+        // ~1e-5/frame of a unit-square canvas is far below a pixel per second.
+        _nodesMoving = vmax > 1e-5;
     }
 
     // ====================================================================
@@ -2004,6 +2012,27 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // "pauses then accelerates" artifact when the main thread drops frames during SPA nav.
     var _simTime = 0;
 
+    // ---- Ambient drift only while the user is active.
+    // The aurora used to wander forever, so the canvas changed every other frame
+    // even on an untouched page — and every [data-liquid] control's SVG backdrop
+    // filter (liquid.js) re-ran on every one of those frames, because its
+    // backdrop had changed. Measured idle on the profile page: 60 frames/s and
+    // ~830ms of GPU-process time per second; with the canvas still, ~0.
+    // Now the drift clock eases to a stop AURORA_AWAKE_MS after the last real
+    // input (scroll, key, click, touch, navigation — not bare mouse movement),
+    // the blobs settle, and the loop stops presenting frames. Input eases the
+    // drift back in, so it never visibly starts or stops.
+    var AURORA_AWAKE_MS = 5000;
+    var _lastActive = performance.now();
+    var _drift = 1;                       // 0..1 multiplier on the drift clock
+    function wakeAurora() { _lastActive = performance.now(); }
+    ['wheel', 'keydown', 'pointerdown', 'touchstart'].forEach(function (ev) {
+        window.addEventListener(ev, wakeAurora, { passive: true, capture: true });
+    });
+    document.addEventListener('htmx:afterSwap', wakeAurora);
+    window.addEventListener('resize', wakeAurora);
+    window.wakeAurora = wakeAurora;
+
     function frame(t) {
         if (!reduced) requestAnimationFrame(frame);
         if (document.hidden) return; // rAF barely fires here anyway — belt and braces
@@ -2027,18 +2056,31 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         _frameDt = _prevFrameTime ? Math.min((t - _prevFrameTime) * 0.001, 0.1) : 0.016;
         _prevFrameTime = t;
         _time = t * 0.001;
-        _simTime += _frameDt;  // advances by at most 100ms per frame — never wall-clock jumps
+
+        // Scrolling counts as activity (Lenis owns wheel → scroll, so read its value).
+        var lenisNow = window.lenis;
+        var syNow = lenisNow ? lenisNow.scroll : _cachedScrollY;
+        if (syNow !== _lastRenderScrollY) _lastActive = performance.now();
+        var awake = performance.now() - _lastActive < AURORA_AWAKE_MS;
+        // Ease in quickly on input, out slowly at rest (time constants in s).
+        _drift += ((awake ? 1 : 0) - _drift) * (1 - Math.exp(-_frameDt / (awake ? 0.4 : 1.1)));
+        if (!awake && _drift < 0.002) _drift = 0;
+        _simTime += _frameDt * _drift;  // ≤100ms per frame — never wall-clock jumps
 
         resizeTargets();
-        updatePhysics(_simTime);
+        var auroraLive = _drift > 0 || _nodesMoving;
+        if (auroraLive) updatePhysics(_simTime);
 
         // Determine aurora parity before any early-return so the counter stays accurate.
-        // When a backdrop is active, force aurora every frame: the backdrop draw runs
-        // inside the aurora block and tracks the panel's scroll position, so a
-        // half-rate aurora produces visible lag where the glass panel moves at full
-        // rate but the refracted image inside still references the previous frame's
-        // RT_BLUR.
-        var doAurora = (_auroraFrame++ & 1) === 0 || _backdropDrawCount > 0;
+        // When a backdrop panel *moves* (scroll, entrance), run the aurora block
+        // every frame: the backdrop draw lives inside it and tracks the panel's
+        // position, so a half-rate aurora produces visible lag where the glass
+        // panel moves at full rate but the refracted image inside still
+        // references the previous frame's RT_BLUR. A panel at rest is fine at the
+        // drift's 30Hz, and a still aurora needs no pass at all.
+        var parity = (_auroraFrame++ & 1) === 0;
+        var doAurora = (auroraLive && parity) ||
+            (_backdropDrawCount > 0 && (_anyAnimating || syNow !== _lastRenderScrollY));
 
         // Cooldown: skip heavy layout work for a few frames after DOM changes
         if (_layoutCooldown > 0) { _layoutCooldown--; render(doAurora, _cachedScrollY); return; }
