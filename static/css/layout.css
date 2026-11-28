@@ -188,10 +188,14 @@
     font-size: 0.82rem;
     letter-spacing: 0.03em;
     color: var(--xbox-green);
-    text-shadow: 0 0 20px var(--xbox-green-glow);
+    /* Static glow (the former 2.5s infinite pulse's midpoint). text-shadow can't
+       animate on the compositor, so the pulse dirtied style + repainted the nav —
+       and re-ran the selection lens's backdrop filter — every frame, forever.
+       Measured idle on the profile page: 236 → 140ms/s main-thread busy, 60 → 0
+       style recalcs/s with it gone. */
+    text-shadow: 0 0 24px rgba(0, 210, 106, 0.5), 0 0 6px rgba(0, 255, 128, 0.22);
     line-height: 1.5;
     flex-shrink: 0;
-    animation: nav-glow-pulse 2.5s var(--ease-effect) infinite;
 }
 
 .nav-link {
@@ -220,15 +224,6 @@
     background: transparent;
 }
 
-/* Glow pulse on the overlay text inside the pill track */
-@keyframes nav-glow-pulse {
-    0%, 100% {
-        text-shadow: 0 0 20px var(--xbox-green-glow);
-    }
-    50% {
-        text-shadow: 0 0 28px rgba(0, 210, 106, 0.6), 0 0 8px rgba(0, 255, 128, 0.4);
-    }
-}
 
 /* Right zone: Utilities */
 .nav-right {

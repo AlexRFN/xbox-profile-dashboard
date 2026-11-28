@@ -619,7 +619,7 @@ function initScrollNav() {
     // synchronously at init time forces layout if styles are dirty.
     requestAnimationFrame(() => check(window.scrollY));
 
-    // Scroll-idle gate for always-visible nav animations (nav-liquid-sweep, nav-glow-pulse).
+    // Scroll-idle gate for always-visible nav animations (nav-liquid-sweep; the old nav-glow-pulse is now a static glow).
     // Adds is-scrolling on the nav while scrolling; removes after 200ms idle. CSS pauses
     // the persistent loops while present — the user's eye is on scrolling content, not the nav.
     // The class goes on the nav element, NOT <html>: a root class change invalidates

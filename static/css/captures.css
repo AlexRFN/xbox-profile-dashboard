@@ -547,6 +547,12 @@ body.select-mode main {
     to { transform: rotate(360deg); }
 }
 
+/* The overlay lives in the DOM for the whole captures session; don't keep the
+   compositor spinning a hidden spinner. */
+.lightbox:not(.active) .lightbox-spinner {
+    animation-play-state: paused;
+}
+
 .lightbox-prev,
 .lightbox-next {
     position: absolute;

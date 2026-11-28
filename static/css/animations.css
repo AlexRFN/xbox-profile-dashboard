@@ -340,8 +340,7 @@ a.outline.reveal-item            { --reveal-intensity: 0.95; --reveal-mid: 0.55;
    invalidates style for the whole document (measured ~4ms recalc on a 50-row
    library page, twice per scroll stop/start), while on the nav it only
    invalidates the nav's ~30-element subtree. */
-.xbox-nav.is-scrolling::before,
-.xbox-nav.is-scrolling .nav-pill-glow span {
+.xbox-nav.is-scrolling::before {
     animation-play-state: paused;
 }
 
