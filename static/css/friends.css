@@ -184,8 +184,6 @@
     background: rgba(0, 210, 106, 0.2);
     color: var(--xbox-green);
     border: 1px solid rgba(0, 210, 106, 0.45);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
 }
 
 @media (max-width: 600px) {

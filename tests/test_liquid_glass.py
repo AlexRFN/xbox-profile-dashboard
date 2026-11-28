@@ -56,3 +56,36 @@ def test_chrome_controls_are_marked_liquid(client):
         'class="back-to-top" data-liquid="capsule"',
     ):
         assert needle in html, f"missing liquid hook: {needle}"
+
+
+# ── Perf guards ──────────────────────────────────────────────────────────────
+# Each of these was a measured regression; none shows up as a visual bug.
+
+
+def test_specular_mask_shares_the_displacement_tiles():
+    # Specular lives in the map's B channel. A second set of 8 feImages + merge
+    # in every filter re-ran on every composited frame (~470ms/s of GPU idle time).
+    src = _read("static/js/src/liquid.js")
+    assert "imgs.spec" not in src
+    assert "'flood-color': '#808000'" in src, "neutral map must carry B=0 (no specular)"
+
+
+def test_tiles_build_off_the_main_thread():
+    # First-load tile builds were a ~190ms main-thread freeze before the worker.
+    src = _read("static/js/src/liquid.js")
+    assert "new Worker(" in src and "convertToBlob" in src
+
+
+def test_aurora_rests_when_idle():
+    # A perpetually drifting aurora re-ran every liquid backdrop filter 60x/s on
+    # an untouched page (~830ms/s GPU). It must ease to rest without input.
+    src = _read("static/js/glass-webgpu.js")
+    assert "AURORA_AWAKE_MS" in src and "_nodesMoving" in src
+
+
+def test_profile_content_cards_have_no_ungated_backdrop_blur():
+    # ~70 cards each re-blurring every scroll frame dropped 23/300 frames.
+    css = _read("static/css/profile.css")
+    for sel in (".completed-game-card {", ".playing-game-card {"):
+        block = css.split("\n" + sel, 1)[1].split("}", 1)[0]
+        assert "backdrop-filter" not in block, f"{sel} blurs its backdrop outside the fallback gate"

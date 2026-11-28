@@ -325,6 +325,9 @@ document.addEventListener('DOMContentLoaded', () => {
     requestAnimationFrame(_refreshScrollRevealHeights);
 });
 
+const ROW_REENTER_MS = 420;
+const ROW_EXIT_MS = 240;
+
 function initRowScrollReveal(scope) {
     // Disconnect before the early return so stale observers don't hold library DOM
     // nodes alive when navigating away from the library to a non-library page.
@@ -356,6 +359,17 @@ function initRowScrollReveal(scope) {
     // phase instead — no forced reflow.
     const queue = (window.__rowMutationQueue = window.__rowMutationQueue || []);
 
+    // Re-reveals are quicker than a row's first entrance, and the hide on exit
+    // quicker still (the row is leaving under the header or the bottom fade).
+    // Every running CSS transition is re-applied on the main thread each frame,
+    // even composited ones, and each costs a restyle of its row: at the
+    // default 820ms a fast scroll deep in the library kept ~27 rows in flight,
+    // ~10ms of style recalc per frame — 91 of 191 frames dropped.
+    const setRevealDur = (el, ms) => {
+        const v = ms + 'ms';
+        if (el.style.transitionDuration !== v) el.style.transitionDuration = v;
+    };
+
     _rowEntryObs = new IntersectionObserver((entries) => {
         // Read the viewport-dependent midpoint now (the entry has the rect already),
         // but defer all writes. Capture rect locally since entry pools get reused.
@@ -373,7 +387,7 @@ function initRowScrollReveal(scope) {
             queue.push(() => {
                 if (el.style.transitionDelay !== '0ms') el.style.transitionDelay = '0ms';
                 setRevealTop(el, wantTop);
-                if (!el.classList.contains('animate-in')) el.classList.add('animate-in');
+                if (!el.classList.contains('animate-in')) { setRevealDur(el, ROW_REENTER_MS); el.classList.add('animate-in'); }
             });
         }
     }, { threshold: 0.05, rootMargin: `-${topInset}px 0px 0px 0px` });
@@ -391,7 +405,7 @@ function initRowScrollReveal(scope) {
                     queue.push(() => {
                         if (el.style.transitionDelay !== '0ms') el.style.transitionDelay = '0ms';
                         setRevealTop(el, wantTop);
-                        if (!el.classList.contains('animate-in')) el.classList.add('animate-in');
+                        if (!el.classList.contains('animate-in')) { setRevealDur(el, ROW_REENTER_MS); el.classList.add('animate-in'); }
                     });
                 }
             } else if (cl.contains('animate-in')) {
@@ -402,6 +416,7 @@ function initRowScrollReveal(scope) {
                     }
                     if (el.dataset.revealed !== '1') el.dataset.revealed = '1';
                     setRevealTop(el, wantTop);
+                    setRevealDur(el, ROW_EXIT_MS);
                     cl.remove('animate-in');
                 });
             }

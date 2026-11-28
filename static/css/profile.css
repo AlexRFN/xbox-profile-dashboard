@@ -127,6 +127,17 @@
     gap: 0.75rem;
 }
 
+/* Content rows sit on a GPU glass panel, so in glass-refract mode they get a
+   flat tint only. Their own backdrop blur was glass-on-glass, and ~70 of them
+   re-blurring every scroll frame dropped 23 of 300 frames on the profile page
+   (0 without). The blur stays for the no-WebGPU fallback, where no panel
+   frosts behind them. */
+html:not(.glass-refract) .playing-game-card,
+html:not(.glass-refract) .completed-game-card {
+    backdrop-filter: blur(var(--glass-blur-radius)) saturate(var(--glass-sat-surface)) brightness(var(--glass-brightness));
+    -webkit-backdrop-filter: blur(var(--glass-blur-radius)) saturate(var(--glass-sat-surface)) brightness(var(--glass-brightness));
+}
+
 .playing-game-card {
     display: flex;
     gap: 0.75rem;
@@ -135,8 +146,6 @@
     align-items: center;
     border: 1px solid transparent;
     background: rgba(16, 185, 129, 0.05);
-    backdrop-filter: blur(var(--glass-blur-radius)) saturate(var(--glass-sat-surface)) brightness(var(--glass-brightness));
-    -webkit-backdrop-filter: blur(var(--glass-blur-radius)) saturate(var(--glass-sat-surface)) brightness(var(--glass-brightness));
     text-decoration: none;
     color: inherit;
     transition: background var(--dur-fast) var(--ease-effect), border-color var(--dur-fast) var(--ease-effect), box-shadow var(--dur-normal) var(--ease-effect);
@@ -215,8 +224,6 @@
     align-items: center;
     border: 1px solid transparent;
     background: var(--xbox-green-subtle);
-    backdrop-filter: blur(var(--glass-blur-radius)) saturate(1.35) brightness(1.10);
-    -webkit-backdrop-filter: blur(var(--glass-blur-radius)) saturate(1.35) brightness(1.10);
     text-decoration: none;
     color: inherit;
     transition: background var(--dur-fast) var(--ease-effect), border-color var(--dur-fast) var(--ease-effect), box-shadow var(--dur-normal) var(--ease-effect);
