@@ -538,9 +538,6 @@ th {
     background: transparent !important;
     border-color: transparent !important;
 }
-.seg > button.seg-over {
-    color: #fff;
-}
 
 /* Timeline ranges: the pills join one track instead of floating as separate
    bordered buttons. */
@@ -565,4 +562,19 @@ th {
 @media (prefers-reduced-motion: reduce) {
     .seg > .seg-thumb,
     .seg.seg-lifted > .seg-thumb { transition: none; scale: none; }
+}
+/* Segments never glow individually (segmented.js opts them out of reveal.js;
+   this covers any reveal init that ran first). */
+.seg > .reveal-item {
+    --reveal-intensity: 0;
+    --reveal-border-peak: 0;
+}
+/* Label colour follows the thumb: segmented.js writes --seg-c per segment
+   (resting colour → white by how much of the segment the thumb covers). */
+.seg > button {
+    color: var(--seg-c, inherit) !important;
+    transition: none;
+}
+.seg > button:not(.active):hover {
+    filter: brightness(1.3);
 }

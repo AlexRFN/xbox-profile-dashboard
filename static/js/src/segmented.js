@@ -26,20 +26,43 @@ const Segmented = (() => {
 
     function setup(g) {
         if (_live.has(g) || !items(g).length || !window.LiquidMotion) return;
+        // The control's resting label colour, read before .seg's colour rule applies.
+        const off = items(g).find((b) => !b.classList.contains('active')) || items(g)[0];
+        const offRGB = (getComputedStyle(off).color.match(/[\d.]+/g) || [160, 160, 170]).slice(0, 3).map(Number);
         g.classList.add('seg');
         const thumb = document.createElement('span');
         thumb.className = 'seg-thumb';
         thumb.setAttribute('aria-hidden', 'true');
         g.insertBefore(thumb, g.firstChild);
-        items(g).forEach((b) => b.setAttribute('data-no-press', ''));
+        items(g).forEach((b) => {
+            b.setAttribute('data-no-press', '');
+            // No per-segment hover glow either (reveal.js skips initialised
+            // items): a lit border around one segment splits the track back
+            // into separate buttons.
+            b.dataset.revealInit = '1';
+        });
+        adoptEntrance(g);
         if (window.LiquidGlass && LiquidGlass.supported) {
             thumb.setAttribute('data-liquid', 'lens');
             LiquidGlass.attach(thumb, 'lens');
         }
         const st = { g, thumb, drag: null, lastActive: null };
-        st.spring = LiquidMotion.edgeSpring((x, w, speed) => {
+        // Labels light up as the thumb passes over them (--seg-cover = share of
+        // the segment the thumb covers), not the instant the class flips — a
+        // label turning white before the thumb has even left the old one is
+        // what made the control read as separate buttons.
+        st.spring =LiquidMotion.edgeSpring((x, w, speed) => {
             thumb.style.translate = x.toFixed(2) + 'px 0';
             thumb.style.width = w.toFixed(2) + 'px';
+            for (const b of items(g)) {
+                const l = b.offsetLeft, bw = b.offsetWidth || 1;
+                const f = Math.max(0, Math.min(x + w, l + bw) - Math.max(x, l)) / bw;
+                const k = f > 0.995 ? 1 : f < 0.005 ? 0 : f;
+                // Mixed here, not with CSS color-mix(calc(max(...))): Chromium
+                // resolved that to color(srgb NaN ...) for fractional values.
+                const c = 'rgb(' + offRGB.map((o) => Math.round(o + (255 - o) * k)).join(',') + ')';
+                if (b.style.getPropertyValue('--seg-c') !== c) b.style.setProperty('--seg-c', c);
+            }
             // The lens reads clearer while it travels, like the nav selection.
             g.style.setProperty('--seg-speed', Math.min(1, speed / 900).toFixed(3));
             const lens = window.LiquidGlass && LiquidGlass.get(thumb);
@@ -53,6 +76,33 @@ const Segmented = (() => {
         }).observe(g, { subtree: true, attributes: true, attributeFilter: ['class'] });
         new ResizeObserver(() => { if (!st.drag) place(st, false); }).observe(g);
         g.addEventListener('pointerdown', (e) => down(st, e));
+    }
+
+    // Segments that each drop in on their own (timeline pills carry anim-drop)
+    // leave the thumb sitting alone in place while its label is still falling
+    // in from above — measured: at 150ms the active pill was 30px up at
+    // opacity 0, the thumb already parked and opaque. The control enters as
+    // one piece instead: the segments lose their entrance and the group takes
+    // it (thumb included). If the segments have already arrived (a late scan
+    // after navigation), there's nothing to hand over and nothing re-animates.
+    function adoptEntrance(g) {
+        const dropping = items(g).filter((b) => b.classList.contains('anim-drop'));
+        if (!dropping.length) return;
+        // Pending = not revealed yet, *or* revealed but still on its way in
+        // (the page entrance often adds animate-in before this runs).
+        const pending = dropping.some((b) => !b.classList.contains('animate-in') ||
+            parseFloat(getComputedStyle(b).opacity) < 0.98);
+        dropping.forEach((b) => b.classList.remove('anim-drop', 'animate-in'));
+        if (!pending || g.classList.contains('anim-drop')) return;
+        // Jump to the hidden start state (anim-drop carries a transition, so
+        // adding it to a visible element would *fade toward* hidden and the
+        // reveal two frames later would just reverse that — no drop at all),
+        // then release the transition and play the entrance.
+        g.style.transition = 'none';
+        g.classList.add('anim-drop');
+        void g.offsetWidth;
+        g.style.transition = '';
+        requestAnimationFrame(() => requestAnimationFrame(() => g.classList.add('animate-in')));
     }
 
     // Park the thumb on the active segment (vertical box set directly; the
