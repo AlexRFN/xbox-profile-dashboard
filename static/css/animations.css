@@ -470,9 +470,14 @@ a.outline.reveal-item            { --reveal-intensity: 0.95; --reveal-mid: 0.55;
 /* The touch point catches light: a soft radial highlight inside the pressed
    element's own shape, centred where the pointer went down. Content gets a
    faint wash; glass a brighter, additive glint (light entering the slab). */
+/* !important: the light is an injected overlay and must never join the
+   element's layout. Rules like `.lightbox .reveal-item > span { position:
+   relative }` outrank a single class; the span then became a flex item and
+   shoved the icon ~4px left for as long as the button was held. */
 .press-light {
-    position: absolute;
-    inset: 0;
+    position: absolute !important;
+    inset: 0 !important;
+    margin: 0 !important;
     border-radius: inherit;
     pointer-events: none;
     z-index: 1;

@@ -116,12 +116,11 @@
 /* The fill is a whisper — the lens, tone and rim do the work. The shadow is a
    soft contact shadow plus a wider ambient one, so capsules float rather than
    sit in a hole. */
-/* The fill carries a faint top-down sheen: light entering the slab from above
-   gives the body volume, so over dark content the glass still reads as a lit
-   object instead of a flat dark shape. Kept under ~5% so it never turns milky. */
+/* No white sheen in the fill: a top-down highlight gradient on every surface
+   read as a white tint over all the glass. The glass's colour comes from what
+   is behind it; the rim light alone gives it volume. */
 .liquid-glass [data-liquid] {
-    background-color: rgba(255, 255, 255, 0.01);
-    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.004) 55%, rgba(255, 255, 255, 0.012));
+    background-color: rgba(255, 255, 255, 0.012);
     border-color: transparent;
     box-shadow:
         0 12px 28px -12px rgba(0, 0, 0, 0.55),
