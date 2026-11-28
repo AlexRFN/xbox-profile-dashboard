@@ -1555,6 +1555,15 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             // arithmetically each frame (no per-frame getBoundingClientRect).
             var rLeft, rTop, rWidth, rHeight;
             var stickyArith = _cachedSticky[i] && !_animActive[i] && !isExiting && !freshRead;
+            // PERF NOTE (measured 2026-11-28): DevTools' "Forced reflow" insight pins
+            // ~490ms on this getBoundingClientRect across two tab switches. That is
+            // misattribution, not waste: this is merely the *first* reader in each
+            // frame of style/layout the browser computes before paint anyway (CSS
+            // entrance keyframes + count-up text dirty style every frame). A controlled
+            // A/B over the same 3.6s window with the glass loop paused: Layout 158 vs
+            // 170ms (no change), style 625 vs 538ms (+87ms ≈ 0.4ms/frame, transitions
+            // only). Don't "fix" this by having the renderer re-implement CSS motion
+            // in JS — there's <0.5ms/frame to win and a lot of correctness to lose.
             if (!stickyArith && (freshRead || isExiting || _animActive[i] || _cachedStickyAnc[i] || !_rectFresh[i])) {
                 var rect = _cachedEls[i].getBoundingClientRect();
                 rLeft = rect.left; rTop = rect.top; rWidth = rect.width; rHeight = rect.height;
