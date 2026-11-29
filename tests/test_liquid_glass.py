@@ -134,13 +134,19 @@ def test_heatmap_mode_is_one_glass_track():
     assert "'.hm-seg'" in core and "'.hm-tab'" not in core, "segments must not be separate GPU glass panels"
 
 
-def test_displacement_is_supersampled():
-    # Chromium's feDisplacementMap point-samples (measured: a 0.64px shift moves
-    # a hard edge by exactly 1px). Single-sampled, the bent rim stair-steps and
-    # crawls as content scrolls; the jittered 2x2 average is the anti-aliasing.
+def test_filter_cost_stays_flat():
+    # Measured: every filter primitive is a render pass re-run each frame the
+    # backdrop moves (~0.05-0.08ms per element). 4x supersampling plus a
+    # supersampled dispersion path took the nav to ~24ms GPU/frame (20fps).
+    # Anti-aliasing now comes free from frosting *after* the displacement; the
+    # lens's lifted-only paths live in a twin filter worn only while lifted.
     src = _read("static/js/src/liquid.js")
-    assert "const displace = (src, result, k = 1)" in src and "nodes.jit" in src
-    assert "displace('frost', 'lensFrost')" in src
+    assert "displace('SourceGraphic', 'bent')" in src and "in: 'bent', stdDeviation" in src
+    for preset in ("capsule:", "lens:", "bar:", "panel:"):
+        line = src.split(preset, 1)[1].splitlines()[0]
+        assert "ss: 1" in line, f"{preset} must not supersample (GPU cost)"
+    assert "fxRest" in src and "setLifted(on)" in src
+    assert "const worn = ()" in src, "per-frame writes must touch only the filter in use"
 
 
 def test_rim_fold_is_kept_but_regularised():

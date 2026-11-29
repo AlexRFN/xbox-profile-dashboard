@@ -61,9 +61,9 @@ const LiquidGlass = (() => {
     //               sheets bend more. ~26px is where content visibly bends and
     //               slides at the edge.
     //   ior       — index of refraction of the slab.
-    //   ss        — sub-samples for the crisp rim (feDisplacementMap is point-
-    //               sampled; 4 jittered samples averaged = a box filter). Only
-    //               presets whose rim shows sharp content need it.
+    //   ss        — displacement sub-samples (4 = jittered box filter). 1 everywhere:
+    //               the frost blur runs *after* the displacement and anti-aliases
+    //               it for free; 4× measured ~2× the GPU cost of the whole nav.
     //   blur      — frost σ for the body of the glass (legibility).
     //   rimBlur   — σ for the bezel band. Equal to `blur` everywhere: frost is
     //               the surface of the pane, so the rim bends the *same* frosted
@@ -91,11 +91,11 @@ const LiquidGlass = (() => {
         // bend. Label legibility over busy art is the job of the knee and the
         // labels' own dark halo (liquid.css), not of fogging the glass.
         // Tone 1: glass passes light, it doesn't smoke it.
-        capsule: { bezel: 15, thickness: 26, ior: 1.5, ss: 4, blur: 1.1, rimBlur: 1.1,  rimGain: 3.2, saturate: 1.6,  tone: 1.0,  knee: 0.4,  spec: 1.0,  specWhite: 0.3,  ca: 0 },
+        capsule: { bezel: 15, thickness: 26, ior: 1.5, ss: 1, blur: 1.1, rimBlur: 1.1,  rimGain: 3.2, saturate: 1.6,  tone: 1.0,  knee: 0.4,  spec: 1.0,  specWhite: 0.3,  ca: 0 },
         // Sliding selection indicator: the clearest glass in the app — a magnifier.
-        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 4, caLive: 1, lift: { mag: 2.2, fall: 1.4 }, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0 },
+        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 1, caLive: 1, lift: { mag: 2.2, fall: 1.4 }, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0 },
         // Floating bars with body text (toasts, captures selection bar): light frost.
-        bar:     { bezel: 17, thickness: 24, ior: 1.5, ss: 4, blur: 1.6, rimBlur: 1.6,  rimGain: 2.2, saturate: 1.6,  tone: 0.9,  knee: 0.42, spec: 0.95, specWhite: 0.3,  ca: 0.05 },
+        bar:     { bezel: 17, thickness: 24, ior: 1.5, ss: 1, blur: 1.6, rimBlur: 1.6,  rimGain: 2.2, saturate: 1.6,  tone: 0.9,  knee: 0.42, spec: 0.95, specWhite: 0.3,  ca: 0.05 },
         // Large floating panels (command palette): the most frost, since
         // lists of text sit on it — still half what it was (8px read as fog).
         panel:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4,   rimBlur: 4,    rimGain: 1.3, saturate: 1.65, tone: 0.7,  knee: 0.45, spec: 0.9,  specWhite: 0.25, ca: 0.05 },
@@ -654,51 +654,34 @@ const LiquidGlass = (() => {
             avg(result + '_a', result + '_b', result);
             return made;
         };
-        // Frosted body.
-        nodes.frost = mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.blur, edgeMode: 'duplicate', result: 'frost' });
+        // Refract, THEN frost. The frost blur after the (point-sampled)
+        // displacement is the anti-aliasing: it reconstructs the stair-stepped
+        // bend in screen space, so the rim needs no supersampled passes — which
+        // measured as the bulk of the GPU cost: every filter primitive is a
+        // render pass re-run on every frame the backdrop moves (≈0.05-0.08ms
+        // each per element), and 4× supersampling plus a supersampled
+        // dispersion path took the nav to ~24ms of GPU per frame (vs 7.7 without).
+        // It is also the evener material: frost on the pane's surface, the same
+        // everywhere in screen space, however hard the rim bends behind it.
+        displace('SourceGraphic', 'bent');
+        nodes.frost = mk('feGaussianBlur', { in: 'bent', stdDeviation: o.blur, edgeMode: 'duplicate', result: 'lensFrost' });
         f.appendChild(nodes.frost);
-        displace('frost', 'lensFrost');
-        // Bars and sheets frost the rim like the body (see PRESETS), so their
-        // "crisp" source *is* the frost — no second blur — and without
-        // chromatic aberration the rim path would reproduce the body exactly,
-        // so it is skipped altogether.
-        const oneBlur = !full && Math.abs(o.rimBlur - o.blur) < 0.01;
         // caLive: the dispersion path is built even at ca 0 so it can be ramped
-        // live (the lifted selection drop — see setDispersion). At ca 0 the three
-        // channels displace identically and the result equals the plain lens.
+        // live (the lifted selection drop — see setDispersion).
         const withCA = full || o.ca > 0 || !!o.caLive;
         let lensOut = 'lensFrost';
-        if (!oneBlur || withCA) {
-            let crisp = 'frost';
-            if (!oneBlur) {
-                nodes.crisp = mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.rimBlur, edgeMode: 'duplicate', result: 'crisp' });
-                f.appendChild(nodes.crisp);
-                crisp = 'crisp';
-            }
-            if (withCA) {
-                // Supersampled like the body (point-sampled fringes stair-step).
-                nodes.caR = displace(crisp, 'lr', 1 + o.ca);
-                if (!oneBlur) displace(crisp, 'lg');
-                nodes.caB = displace(crisp, 'lb', 1 - o.ca);
-                // R from lr, G from lg (= lensFrost when the blurs match), B from lb.
-                f.appendChild(mk('feColorMatrix', { in: 'lr', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cr' }));
-                f.appendChild(mk('feColorMatrix', { in: oneBlur ? 'lensFrost' : 'lg', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cg' }));
-                f.appendChild(mk('feColorMatrix', { in: 'lb', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0', result: 'cb' }));
-                f.appendChild(mk('feComposite', { in: 'cr', in2: 'cg', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'crg' }));
-                f.appendChild(mk('feComposite', { in: 'crg', in2: 'cb', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'lensCrisp' }));
-            } else {
-                displace(crisp, 'lensCrisp');
-            }
-            // Bezel mask from the bend magnitude.
-            const fold = mk('feComponentTransfer', { in: 'map', result: 'mabs' });
-            fold.appendChild(mk('feFuncR', { type: 'table', tableValues: '1 0 1' }));
-            fold.appendChild(mk('feFuncG', { type: 'table', tableValues: '1 0 1' }));
-            fold.appendChild(mk('feFuncB', { type: 'discrete', tableValues: '0' }));
-            f.appendChild(fold);
-            nodes.rimMask = mk('feColorMatrix', { in: 'mabs', type: 'matrix', values: rimGainRow(o.rimGain), result: 'rimMask' });
-            f.appendChild(nodes.rimMask);
-            f.appendChild(mk('feComposite', { in: 'lensCrisp', in2: 'rimMask', operator: 'in', result: 'rimPart' }));
-            f.appendChild(mk('feComposite', { in: 'rimPart', in2: 'lensFrost', operator: 'over', result: 'lens' }));
+        if (withCA) {
+            // Dispersion as a small *extra* bend of the already-refracted image:
+            // R pushed a further +ca of the local bend, B −ca, G as is. Two
+            // passes, and no rim mask needed — the extra bend is proportional to
+            // the bend itself, so the middle of the pane (no bend) stays clean.
+            nodes.caR = [dmap('lensFrost', 'lr', o.ca)];
+            nodes.caB = [dmap('lensFrost', 'lb', -o.ca)];
+            f.appendChild(mk('feColorMatrix', { in: 'lr', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cr' }));
+            f.appendChild(mk('feColorMatrix', { in: 'lensFrost', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cg' }));
+            f.appendChild(mk('feColorMatrix', { in: 'lb', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0', result: 'cb' }));
+            f.appendChild(mk('feComposite', { in: 'cr', in2: 'cg', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'crg' }));
+            f.appendChild(mk('feComposite', { in: 'crg', in2: 'cb', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'lens' }));
             lensOut = 'lens';
         }
         nodes.sat = mk('feColorMatrix', { in: lensOut, type: 'saturate', values: o.saturate, result: 'sat' });
@@ -757,8 +740,23 @@ const LiquidGlass = (() => {
         const o = Object.assign({}, PRESETS[presetName] || PRESETS.capsule);
         const id = 'lg-' + (++_seq);
         const fx = buildFilter(id, o, full);
+        // A lens with lifted-only paths (dispersion, the magnifier profile)
+        // also gets a light twin without them, worn at rest: an unreferenced
+        // filter costs nothing, but a referenced one re-runs every primitive
+        // on every frame the backdrop moves — and parked, those paths are
+        // exact no-ops (dispersion 0, mix 0) that measured ~17 of the lens's
+        // 36 steps. setLifted swaps the reference; at the swap the two render
+        // identically, so it never pops.
+        const fxRest = !full && (o.caLive || o.lift)
+            ? buildFilter(id + '-rest', Object.assign({}, o, { caLive: 0, lift: null }), false) : null;
+        const fxs = fxRest ? [fx, fxRest] : [fx];
+        const ref = (lifted) => 'url(#' + (lifted || !fxRest ? id : id + '-rest') + ')';
+        // Per-frame work (spring-driven layout, lens strength) touches only the
+        // filter being worn — every SVG filter attribute write rebuilds that
+        // filter on the main thread. The other is synced when it is swapped in.
+        const worn = () => (!fxRest ? fxs : [h.lifted ? fx : fxRest]);
         const h = {
-            el, o, id, fx,
+            el, o, id, fx, fxRest, lifted: false,
             w: 0, h: 0, key: '',
             cssRadius: radiusOf(el),
             // A pinned profile ({r, c, oo, key}) — set by morph() so growing through
@@ -786,26 +784,31 @@ const LiquidGlass = (() => {
             // Swap in a profile's tiles. The first set also switches the element
             // from the CSS fallback material to the lens.
             applyTiles(tiles, p) {
-                for (const s of SLICES) fx.imgs[s].setAttribute('href', tiles[s]);
-                if (fx.imgs2 && tiles.alt) for (const s of SLICES) fx.imgs2[s].setAttribute('href', tiles.alt[s]);
+                for (const x of fxs) {
+                    for (const s of SLICES) x.imgs[s].setAttribute('href', tiles[s]);
+                    if (x.imgs2 && tiles.alt) for (const s of SLICES) x.imgs2[s].setAttribute('href', tiles.alt[s]);
+                }
                 this.c = p.c;
                 this.baseScale = tiles.scale;
                 this._appliedScale = -1;
                 this.applyStrength();
-                this.place();
+                this.place(true);
                 if (!this.live) {
                     this.live = true;
-                    el.style.backdropFilter = 'url(#' + id + ')';
+                    el.style.backdropFilter = ref(this.lifted);
                     el.setAttribute('data-liquid-on', '');
                 }
             },
             // Lay the nine slices out for the current size (a handful of attribute
             // writes — cheap enough for every frame of a spring).
-            place() {
+            place(all) {
                 const c = this.c, w = this.w, hgt = this.h;
                 if (!c || !w) return;
-                fx.f.setAttribute('width', w);
-                fx.f.setAttribute('height', hgt);
+                const set = all ? fxs : worn();
+                for (const x of set) {
+                    x.f.setAttribute('width', w);
+                    x.f.setAttribute('height', hgt);
+                }
                 // Tiles are opaque and every border is covered twice: edges
                 // overlap corners by 1px, corners overlap each other by TILE_OV
                 // (their tiles are built that much larger) — no anti-aliased tile
@@ -814,7 +817,7 @@ const LiquidGlass = (() => {
                 const ov = 1, co = c + TILE_OV;
                 const ew = w - 2 * c, eh = hgt - 2 * c;
                 const ewo = ew > 0.01 ? ew + 2 * ov : 0, eho = eh > 0.01 ? eh + 2 * ov : 0;
-                for (const im of fx.imgs2 ? [fx.imgs, fx.imgs2] : [fx.imgs]) {
+                for (const im of set.flatMap((x) => (x.imgs2 ? [x.imgs, x.imgs2] : [x.imgs]))) {
                     setRect(im.t, c - ov, 0, ewo, c);
                     setRect(im.b, c - ov, hgt - c, ewo, c);
                     setRect(im.l, 0, c - ov, c, eho);
@@ -836,6 +839,17 @@ const LiquidGlass = (() => {
                 mx.setAttribute('k3', q.toFixed(3));
             },
             _mix: 0,
+            // Wear the full filter (lifted) or its light twin (rest).
+            setLifted(on) {
+                on = !!on;
+                if (!fxRest || on === this.lifted) return;
+                this.lifted = on;
+                // Bring the filter being swapped in up to date first.
+                this.place();
+                this._appliedScale = -1;
+                this.applyStrength();
+                if (this.live) el.style.backdropFilter = ref(on);
+            },
             c: 0, live: false,
             // Lens strength multiplier (0..1+). Animating it is a few attribute
             // writes per frame — used to intensify the nav selection lens only
@@ -846,7 +860,7 @@ const LiquidGlass = (() => {
                 const sc = Math.round(this.baseScale * this.strength * 100) / 100;
                 if (sc === this._appliedScale) return;
                 this._appliedScale = sc;
-                for (const d of fx.disps) d.node.setAttribute('scale', (sc * d.k).toFixed(2));
+                for (const x of worn()) for (const d of x.disps) d.node.setAttribute('scale', (sc * d.k).toFixed(2));
                 // Supersample jitter: offsets are in device px, expressed in map units.
                 if (fx.nodes.jit) {
                     const step = sc > 0 ? (1 / (window.devicePixelRatio || 1)) / sc : 0;
@@ -862,35 +876,41 @@ const LiquidGlass = (() => {
             // the capsule's material and a sheet-sized one the sheet's.
             blendLook(a, b, t) {
                 const L = (k) => a[k] + (b[k] - a[k]) * t;
-                const n = fx.nodes;
-                n.frost.setAttribute('stdDeviation', L('blur').toFixed(3));
-                if (n.crisp) n.crisp.setAttribute('stdDeviation', L('rimBlur').toFixed(3));
-                if (n.rimMask) n.rimMask.setAttribute('values', rimGainRow(L('rimGain').toFixed(3)));
-                n.sat.setAttribute('values', L('saturate').toFixed(3));
                 const look = { tone: L('tone'), knee: L('knee'), specWhite: L('specWhite') };
                 const tt = toneTable(look);
-                for (const fn of n.tone) fn.setAttribute('tableValues', tt);
-                for (const fn of n.lift) { fn.setAttribute('amplitude', liftAmp(look)); fn.setAttribute('offset', liftOff(look)); }
-                if (n.caR) this.setDispersion(L('ca'));
+                for (const x of fxs) {
+                    const n = x.nodes;
+                    n.frost.setAttribute('stdDeviation', L('blur').toFixed(3));
+                    if (n.crisp) n.crisp.setAttribute('stdDeviation', L('rimBlur').toFixed(3));
+                    if (n.rimMask) n.rimMask.setAttribute('values', rimGainRow(L('rimGain').toFixed(3)));
+                    n.sat.setAttribute('values', L('saturate').toFixed(3));
+                    for (const fn of n.tone) fn.setAttribute('tableValues', tt);
+                    for (const fn of n.lift) { fn.setAttribute('amplitude', liftAmp(look)); fn.setAttribute('offset', liftOff(look)); }
+                }
+                if (fx.nodes.caR) this.setDispersion(L('ca'));
             },
             // Chromatic dispersion: R bends (1 + ca)× as far as G, B (1 − ca)×.
             // Only shows in the rim band (the dispersion path is masked there).
             setDispersion(ca) {
                 const n = fx.nodes;
                 if (!n.caR) return;
-                const q = Math.round(ca * 400) / 400;
+                // Coarse steps, and only the two dispersion nodes are touched:
+                // every SVG filter attribute write rebuilds and repaints the
+                // filter on the main thread, and a per-frame dispersion change
+                // through applyStrength (all displacements, both filters) was
+                // most of a drag frame's JS + layerize time.
+                const q = Math.round(ca * 100) / 100;
                 if (q === this._ca) return;
                 this._ca = q;
-                for (const e of n.caR) e.k = 1 + q;
-                for (const e of n.caB) e.k = 1 - q;
-                this._appliedScale = -1;
-                this.applyStrength();
+                const sc = this._appliedScale > 0 ? this._appliedScale : Math.round(this.baseScale * this.strength * 100) / 100;
+                for (const e of n.caR) { e.k = q; e.node.setAttribute('scale', (sc * q).toFixed(2)); }   // extra bend on top of the lens (see buildFilter)
+                for (const e of n.caB) { e.k = -q; e.node.setAttribute('scale', (-sc * q).toFixed(2)); }
             },
             _ca: -1,
             refreshRadius() { this.cssRadius = radiusOf(el); this.w = 0; },
             destroy() {
                 if (_ro) _ro.unobserve(el);
-                fx.f.remove();
+                for (const x of fxs) x.f.remove();
                 el.style.backdropFilter = '';
                 el.removeAttribute('data-liquid-on');
                 _handles.delete(el);

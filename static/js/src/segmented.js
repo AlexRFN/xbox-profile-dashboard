@@ -207,6 +207,9 @@ const Segmented = (() => {
                 lens.blendLook(lk.base, lk.lifted, lc);
                 st.lookT = lc;
             }
+            // The full lens filter only while picked up (its lifted-only paths
+            // are no-ops at rest); the light twin otherwise.
+            if (lens.setLifted) lens.setLifted(lift > 0.002 || st.lift.target === 1);
             // After blendLook (which resets dispersion to the look's own 0).
             if (lens.setDispersion && !reduced()) lens.setDispersion(DISP_LIFT * lc + DISP_TRAVEL * travel * lc);
             // Lifted, the rim turns from the parked fold into a magnifier, so
