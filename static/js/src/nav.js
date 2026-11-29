@@ -411,6 +411,15 @@ function _reinitMain(main) {
     main.querySelectorAll('.animate-in:not(.anim-persist)').forEach(el => el.classList.remove('animate-in'));
     _lightboxDirty = true;
 
+    // Segmented controls turn their plain button row into a fit-width rounded
+    // track. Do it here, in the swap task, before the GPU prewarm measures the
+    // page and before the first paint, the same order as a full load (init.js).
+    // Waiting for htmx:afterSettle was wrong twice over: on a real htmx request
+    // the full-width row was visible (and measured as GPU glass) for ~140ms,
+    // and preload.js's cache-hit / back-forward swaps dispatch only a synthetic
+    // afterSwap, so the control was never set up and stayed a full-width slab.
+    if (window.Segmented) Segmented.scan(main);
+
     // Re-initialize page modules in priority order:
     //   This frame: glass resume + prewarm, then entrance direction + scroll animations
     //   Next rAF:   reveal highlight + blurhash + ambient glow

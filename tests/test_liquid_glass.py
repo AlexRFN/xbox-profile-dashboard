@@ -89,3 +89,15 @@ def test_profile_content_cards_have_no_ungated_backdrop_blur():
     for sel in (".completed-game-card {", ".playing-game-card {"):
         block = css.split("\n" + sel, 1)[1].split("}", 1)[0]
         assert "backdrop-filter" not in block, f"{sel} blurs its backdrop outside the fallback gate"
+
+
+def test_segmented_controls_set_up_in_the_spa_swap():
+    # preload.js cache-hit and back/forward swaps dispatch only a synthetic
+    # htmx:afterSwap (no afterSettle), so a Segmented scan tied to afterSettle
+    # never ran: the timeline range bar stayed a full-width GPU glass slab. It
+    # must run in _reinitMain, before the GPU prewarm measures the new page.
+    src = _read("static/js/src/nav.js")
+    body = src.split("function _reinitMain(main)", 1)[1]
+    scan = body.find("Segmented.scan(main)")
+    assert scan != -1, "_reinitMain must set up segmented controls"
+    assert scan < body.find("prewarmGlassPanels()"), "segmented setup must precede the GPU prewarm"
