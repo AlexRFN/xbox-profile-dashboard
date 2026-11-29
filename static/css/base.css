@@ -503,45 +503,96 @@ th {
 
 
 /* ========== Segmented controls (segmented.js) ========== */
-/* One control, one thumb. The thumb is a real element the script slides on a
-   spring (translate/width); the old ::before slider and every segment's own
-   active fill step aside so nothing reads as a separate button. */
+/* One control, one thumb — the main nav, the library/captures view switches,
+   the timeline ranges and the Gaming Activity mode all share this look.
+   The thumb is a real element the script slides on a spring (translate/width)
+   and lifts on a spring (scale); the old ::before slider and every segment's
+   own active fill step aside so nothing reads as a separate button. */
 .seg {
     position: relative;
 }
+/* Paint containment would clip the lifted drop at the track's edge. */
+.seg.seg {
+    contain: layout style;
+}
 .seg::before {
     display: none !important;
+}
+.seg-ctl {
+    -webkit-user-select: none;
+    user-select: none;
+}
+/* The selected segment is a drag handle; elsewhere a horizontal swipe still
+   scrolls (the narrow-screen nav pill). */
+.seg-ctl > .active {
+    touch-action: pan-y;
 }
 .seg > .seg-thumb {
     position: absolute;
     left: 0;
     top: 0;
-    z-index: 0;
+    /* Above the labels: the lens refracts them, and the green copy inside it
+       (.seg-glow) is what colours the selected label. */
+    z-index: 2;
     pointer-events: none;
-    background: var(--xbox-green);
+    overflow: hidden;
     border-radius: var(--radius-btn);
-    /* Lift/settle on the shared glass spring; motion along the track is JS. */
-    transition: scale 460ms var(--ease-lg-lift, cubic-bezier(0.2, 0.9, 0.3, 1)),
-                background-color 220ms ease-out, box-shadow 220ms ease-out, opacity 160ms ease-out;
+    /* Fallback material (no liquid glass): the nav track's tinted capsule. */
+    background: rgba(0, 210, 106, calc(0.14 * (1 - 0.6 * var(--seg-lift, 0))));
+    box-shadow: inset 0 0 0 1px rgba(0, 210, 106, 0.2), 0 0 16px var(--xbox-green-glow);
+    /* scale (lift) and translate/width (travel) are written per frame by the
+       springs — no CSS transition may smooth them into lag. */
+    transition: opacity 160ms ease-out;
 }
-.seg.seg-lifted > .seg-thumb {
-    scale: 1.08;
-    transition: scale 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                background-color 160ms ease-out, box-shadow 160ms ease-out, opacity 160ms ease-out;
+.seg-glow {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+}
+/* The copy of each segment inside the thumb: identical box and label, in green. */
+.seg-glow > .seg-ghost {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    color: var(--xbox-green);
+    text-shadow: 0 0 18px rgba(0, 210, 106, 0.5), 0 0 6px rgba(0, 255, 128, 0.22);
 }
 .seg > button {
     position: relative;
     z-index: 1;
+    transition: none;
 }
-.seg > button.active,
-.seg > button.active:hover {
+.seg > button,
+.seg > button:hover {
     background: transparent !important;
     border-color: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+/* Under the thumb the label keeps the control's resting colour — the green
+   comes from the copy inside the thumb, so the colour hands over exactly at
+   the thumb's edge as it slides. */
+.seg > button.active {
+    color: var(--seg-off, inherit) !important;
+}
+.seg > button:not(.active):hover {
+    filter: brightness(1.3);
+}
+/* Real labels are cut away under the thumb (segmented.js sets the window per
+   frame) — inside it only the green copy shows, so a word never reads twice. */
+.seg-ctl > .seg-cut {
+    -webkit-mask-image: linear-gradient(90deg, #000 var(--seg-a), transparent var(--seg-a), transparent var(--seg-b), #000 var(--seg-b));
+    mask-image: linear-gradient(90deg, #000 var(--seg-a), transparent var(--seg-a), transparent var(--seg-b), #000 var(--seg-b));
 }
 
-/* Timeline ranges: the pills join one track instead of floating as separate
-   bordered buttons. */
-.quick-nav-pills.seg {
+/* Timeline ranges and Gaming Activity: the pills join one track instead of
+   floating as separate bordered buttons. */
+.quick-nav-pills.seg,
+.hm-seg {
     gap: 2px;
     padding: 3px;
     width: fit-content;
@@ -549,32 +600,18 @@ th {
     border: 1px solid var(--glass-border);
     border-radius: var(--radius-pill);
 }
-.quick-nav-pills.seg > .quick-nav-pill {
-    border-color: transparent;
-    background: transparent;
+.hm-seg {
+    display: flex;
+    align-items: center;
+    position: relative;
 }
 .quick-nav-pills.seg > .quick-nav-pill:not(.active):hover {
-    background: transparent;
-    border-color: transparent;
     color: var(--text-primary);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .seg > .seg-thumb,
-    .seg.seg-lifted > .seg-thumb { transition: none; scale: none; }
-}
 /* Segments never glow individually (segmented.js opts them out of reveal.js;
    this covers any reveal init that ran first). */
 .seg > .reveal-item {
     --reveal-intensity: 0;
     --reveal-border-peak: 0;
-}
-/* Label colour follows the thumb: segmented.js writes --seg-c per segment
-   (resting colour → white by how much of the segment the thumb covers). */
-.seg > button {
-    color: var(--seg-c, inherit) !important;
-    transition: none;
-}
-.seg > button:not(.active):hover {
-    filter: brightness(1.3);
 }

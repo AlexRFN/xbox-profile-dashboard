@@ -101,3 +101,34 @@ def test_segmented_controls_set_up_in_the_spa_swap():
     scan = body.find("Segmented.scan(main)")
     assert scan != -1, "_reinitMain must set up segmented controls"
     assert scan < body.find("prewarmGlassPanels()"), "segmented setup must precede the GPU prewarm"
+
+
+def test_nav_is_a_segmented_control():
+    # One engine for every pick-one control: the nav binds into segmented.js
+    # (drag, lift, keys) instead of running its own spring.
+    nav = _read("static/js/src/nav.js")
+    assert "Segmented.bind(pill" in nav
+    assert "LiquidMotion.edgeSpring(" not in nav, "the nav must not grow a second selection engine"
+
+
+def test_segment_label_copies_are_not_buttons():
+    # Copies of the labels inside the thumb that reuse the segments' classes
+    # matched every selector aimed at the real buttons (GPU glass panels, page
+    # scripts' querySelector) — a test grabbed the copy instead of the button.
+    src = _read("static/js/src/segmented.js")
+    assert "document.createElement('span')" in src and "seg-ghost" in src
+    assert "b.cloneNode(true)" not in src
+
+
+def test_real_labels_are_cut_under_the_thumb():
+    # Without the cut-out the lens bends (and a lifted drop magnifies) the
+    # white label under the green copy, and the word reads twice.
+    css = _read("static/css/base.css")
+    assert ".seg-ctl > .seg-cut" in css and "mask-image" in css.split(".seg-ctl > .seg-cut", 1)[1].split("}", 1)[0]
+
+
+def test_heatmap_mode_is_one_glass_track():
+    tpl = _read("templates/heatmap_content.html")
+    assert 'class="hm-seg"' in tpl and "data-seg-key" in tpl
+    core = _read("static/js/glass-core.js")
+    assert "'.hm-seg'" in core and "'.hm-tab'" not in core, "segments must not be separate GPU glass panels"

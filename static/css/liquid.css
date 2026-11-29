@@ -176,25 +176,38 @@
 }
 /* Labels on glass sit one step brighter than on solid chrome — the glass
    dims what's behind it, so secondary grey would sink into it. */
-.liquid-glass .nav-link:not(.active) {
+/* Every tab, the selected one included: the selected label is cut away under
+   the thumb (segmented.js), and whatever part of it the thumb uncovers while
+   dragged must match its neighbours. */
+.liquid-glass .nav-link {
     color: rgba(236, 240, 245, 0.8);
 }
 .liquid-glass .nav-link:not(.active):hover {
     color: rgba(255, 255, 255, 0.96);
 }
 
-/* The selection indicator is driven by LiquidMotion.edgeSpring (nav.js), never
-   by a CSS transition. --pill-speed (0→1) rises while it travels: the green
-   fill thins out so the moving capsule reads as a clearer lens, then fills back
-   in as it settles. */
-.liquid-glass .nav-pill-track {
-    background: rgba(0, 210, 106, calc(0.15 - 0.10 * var(--pill-speed, 0)));
+/* Selection thumbs — the nav's and every segmented control's (segmented.js)
+   — are one material, driven per frame by springs, never CSS transitions:
+   --seg-speed (0→1) rises while the thumb travels: the green fill thins so the
+   moving capsule reads as a clearer lens, then fills back in as it settles.
+   --seg-lift (0→1) is the press: the drop is picked up off the bar — tint
+   clears, it casts a soft shadow, the rim catches more light. */
+.liquid-glass .nav-pill-track,
+.liquid-glass .seg > .seg-thumb[data-liquid] {
+    background: rgba(0, 210, 106, calc((0.15 - 0.10 * var(--seg-speed, 0)) * (1 - 0.8 * var(--seg-lift, 0))));
     /* No drawn stroke: the lens's own rim light (liquid.js) defines its edge;
        a border on top read as a sticker outline around the glass. */
     border-color: transparent;
     box-shadow:
-        0 0 calc(14px + 10px * var(--pill-speed, 0)) rgba(0, 210, 106, 0.22),
-        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        0 0 calc(14px + 10px * var(--seg-speed, 0)) rgba(0, 210, 106, calc(0.22 * (1 - 0.5 * var(--seg-lift, 0)))),
+        0 calc(8px * var(--seg-lift, 0)) calc(20px * var(--seg-lift, 0)) -8px rgba(0, 0, 0, calc(0.55 * var(--seg-lift, 0))),
+        inset 0 1px 0 rgba(255, 255, 255, calc(0.08 + 0.1 * var(--seg-lift, 0)));
+}
+/* The selected label under a lifted drop dims a touch, so the bent backdrop
+   reads through it. */
+.liquid-glass .nav-pill-glow,
+.liquid-glass .seg-glow {
+    opacity: calc(1 - 0.25 * var(--seg-lift, 0));
 }
 
 /* ---------- Back to top ---------- */
@@ -412,7 +425,8 @@
         background: rgba(10, 11, 16, 0.78);
         border-color: rgba(255, 255, 255, 0.38);
     }
-    .liquid-glass .nav-pill-track {
+    .liquid-glass .nav-pill-track,
+    .liquid-glass .seg > .seg-thumb[data-liquid] {
         background: rgba(0, 210, 106, 0.28);
         border-color: rgba(140, 255, 200, 0.7);
     }
@@ -445,14 +459,3 @@
     }
 }
 
-/* ---------- Segmented thumb ---------- */
-/* A tinted lens like the nav selection: clearer while it travels (--seg-speed)
-   and while lifted under the finger, filled back in at rest. */
-.liquid-glass .seg > .seg-thumb[data-liquid] {
-    background-color: rgba(0, 210, 106, calc(0.34 - 0.16 * var(--seg-speed, 0)));
-    box-shadow: 0 0 16px rgba(0, 210, 106, 0.18), 0 4px 12px -6px rgba(0, 0, 0, 0.5);
-}
-.liquid-glass .seg.seg-lifted > .seg-thumb[data-liquid] {
-    background-color: rgba(0, 210, 106, 0.16);
-    box-shadow: 0 0 22px rgba(0, 210, 106, 0.26), 0 10px 22px -10px rgba(0, 0, 0, 0.6);
-}

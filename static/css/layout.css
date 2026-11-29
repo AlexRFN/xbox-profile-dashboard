@@ -215,9 +215,10 @@
     line-height: 1.5;
 }
 
+/* No per-tab hover fill: a lit box around one tab splits the pill back into
+   separate buttons. The label brightens; the control stays one piece. */
 .nav-link:hover {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.04);
 }
 
 .nav-link.active {

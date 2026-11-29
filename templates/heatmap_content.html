@@ -6,25 +6,30 @@
         Gaming Activity
     </h4>
     <div class="heatmap-nav">
-        <button class="hm-tab hm-rolling-btn{% if heatmap_mode == 'rolling' %} active{% endif %}"
-                hx-get="/api/heatmap?year=rolling" hx-target="#heatmap-content" hx-swap="innerHTML"
-                title="Recent activity">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5">
-                <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
-            </svg>
-        </button>
-        <div class="hm-year-group">
-            {% set yr = heatmap_year or heatmap_max_year %}
-            <button class="hm-year-btn"
-                    {% if yr <= heatmap_min_year %}disabled{% else %}
-                    hx-get="/api/heatmap?year={{ yr - 1 }}" hx-target="#heatmap-content" hx-swap="innerHTML"{% endif %}>
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 18l-6-6 6-6"/></svg>
+        {% set yr = heatmap_year or heatmap_max_year %}
+        {# One segmented control (segmented.js): recent ↔ year. data-seg-instant
+           moves the selection on the tap; data-seg-key lets the re-rendered
+           control continue the slide its predecessor started. #}
+        <div class="hm-seg" data-seg-key="heatmap-mode" data-seg-instant>
+            <button class="hm-tab hm-rolling-btn{% if heatmap_mode == 'rolling' %} active{% endif %}"
+                    hx-get="/api/heatmap?year=rolling" hx-target="#heatmap-content" hx-swap="innerHTML"
+                    title="Recent activity" aria-label="Recent activity">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
+                </svg>
             </button>
             <button class="hm-tab hm-year-label{% if heatmap_mode == 'year' %} active{% endif %}"
                     hx-get="/api/heatmap?year={{ yr }}" hx-target="#heatmap-content" hx-swap="innerHTML">
                 {{ yr }}
             </button>
-            <button class="hm-year-btn"
+        </div>
+        <div class="hm-year-group">
+            <button class="hm-year-btn" aria-label="Previous year"
+                    {% if yr <= heatmap_min_year %}disabled{% else %}
+                    hx-get="/api/heatmap?year={{ yr - 1 }}" hx-target="#heatmap-content" hx-swap="innerHTML"{% endif %}>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <button class="hm-year-btn" aria-label="Next year"
                     {% if yr >= heatmap_max_year %}disabled{% else %}
                     hx-get="/api/heatmap?year={{ yr + 1 }}" hx-target="#heatmap-content" hx-swap="innerHTML"{% endif %}>
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 18l6-6-6-6"/></svg>

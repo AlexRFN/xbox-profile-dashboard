@@ -75,24 +75,34 @@ let _lastPillAnimate = null;
 function _invalidatePillCache() { _lastPillEl = null; }
 
 let _pillSpring = null;
-const PILL_LENS_REST = 0.18;   // lens strength while the selection is parked
 function _pillSpringFor(track) {
     if (_pillSpring && _pillSpring.track === track) return _pillSpring;
-    let lastSpeed = -1;
-    const sp = LiquidMotion.edgeSpring((x, w, speed) => {
-        track.style.setProperty('--pill-x', x.toFixed(2) + 'px');
-        track.style.setProperty('--pill-w', w.toFixed(2) + 'px');
-        // Edge speed (px/s) → 0..1 "in flight" signal for the lens styling.
-        const s = Math.round(Math.min(1, speed / 2400) * 100) / 100;
-        if (s !== lastSpeed) {
-            lastSpeed = s;
-            track.style.setProperty('--pill-speed', s);
-            // At rest the selection is a quiet tinted capsule; in flight it
-            // becomes a full-strength magnifying lens over the labels it crosses.
-            const lens = window.LiquidGlass && LiquidGlass.get(track);
-            if (lens) lens.setStrength(PILL_LENS_REST + (1 - PILL_LENS_REST) * Math.min(1, s * 1.6));
-        }
+    const pill = track.closest('.nav-pill');
+    const links = () => [...pill.querySelectorAll(':scope > .nav-link')];
+    // The nav is one of the app's segmented controls (segmented.js): same lens,
+    // same lift, same drag, same keys. This file keeps what is nav-specific —
+    // placement (first-paint park, cross-tab slide, narrow-screen centring)
+    // and navigating on select.
+    const ctl = Segmented.bind(pill, {
+        nav: true,
+        thumb: track,
+        items: links,
+        active: () => pill.querySelector(':scope > .nav-link.active'),
+        write(x, w) {
+            track.style.setProperty('--pill-x', x.toFixed(2) + 'px');
+            track.style.setProperty('--pill-w', w.toFixed(2) + 'px');
+        },
+        place(animate) {
+            // The thumb was dragged off its cached spot: re-place for real.
+            _invalidatePillCache();
+            const a = pill.querySelector(':scope > .nav-link.active');
+            if (a) _positionPill(a, animate);
+        },
+        // Released over another tab: navigate there (htmx:confirm slides the
+        // thumb on from where the drag left it).
+        select: (link) => link.click(),
     });
+    const sp = ctl.spring;
     // Seed from the first-paint position (inline script in _shell_nav_open.html
     // parks the track — possibly at the FROM link for a cross-tab slide).
     const px = parseFloat(track.style.getPropertyValue('--pill-x'));
@@ -571,6 +581,10 @@ function initNavPillTrack() {
     const pill = document.querySelector('.nav-pill');
     if (!pill) return;
     _bindHistoryNavSync();
+    // Bind the shared control now (not on first placement) so a drag works
+    // from the first frame.
+    const navTrack = document.getElementById('nav-pill-track');
+    if (navTrack) _pillSpringFor(navTrack);
 
     const fromPath = sessionStorage.getItem('pill-from-path');
     sessionStorage.removeItem('pill-from-path');

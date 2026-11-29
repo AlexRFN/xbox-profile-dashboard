@@ -70,7 +70,7 @@
         'input[type="search"]', 'select',
         '.tracking-form select', '.tracking-form textarea', '.tracking-form input[type="date"]',
         '.view-toggle', '.view-toggle-captures',
-        '.hm-tab', '.hm-year-btn', '.calendar-toggle-btn',
+        '.hm-seg', '.hm-year-btn', '.calendar-toggle-btn',
         '.filters-inline button', '.rarity-strip-item',
         '.cal-nav', '.quick-nav-pills',
         '.calendar-dropdown'
@@ -87,7 +87,7 @@
         'input[type="search"]', 'select',
         '.tracking-form select', '.tracking-form textarea', '.tracking-form input[type="date"]',
         '.view-toggle', '.view-toggle-captures',
-        '.hm-tab', '.hm-year-btn', '.calendar-toggle-btn',
+        '.hm-seg', '.hm-year-btn', '.calendar-toggle-btn',
         '.filters-inline button', '.cal-nav', '.quick-nav-pill'
     ].join(',');
 
@@ -109,7 +109,7 @@
         '.tracking-form select': 'control', '.tracking-form textarea': 'control', '.tracking-form input[type="date"]': 'control',
         'input[type="search"]': 'button', 'select': 'button',
         '.view-toggle': 'button', '.view-toggle-captures': 'button',
-        '.hm-tab': 'button', '.hm-year-btn': 'button', '.calendar-toggle-btn': 'button',
+        '.hm-seg': 'button', '.hm-year-btn': 'button', '.calendar-toggle-btn': 'button',
         '.filters-inline button': 'button', '.rarity-strip-item': 'button',
         '.cal-nav': 'button', '.quick-nav-pills': 'button'
     };

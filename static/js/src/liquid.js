@@ -961,6 +961,15 @@ const LiquidMotion = (() => {
                 if (!s.raf) s.raf = requestAnimationFrame(tick);
             },
             get running() { return !!s.raf; },
+            // Hand-over between two springs (a control re-rendered by an htmx
+            // swap continues the flight its predecessor was in, velocity included).
+            state() { return s.init ? { c: s.c, w: s.w, vc: s.vc, vw: s.vw } : null; },
+            seed(st) {
+                if (!st) return;
+                s.c = st.c; s.w = st.w; s.vc = st.vc; s.vw = st.vw; s.init = true;
+                emit();
+            },
+            stop() { if (s.raf) cancelAnimationFrame(s.raf); s.raf = 0; s.last = 0; },
         };
     }
 
