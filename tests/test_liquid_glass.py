@@ -167,7 +167,7 @@ def test_corner_tiles_overlap_and_continue_past_the_arc():
     # silhouette pixels sample half-bent positions (a noisy outline).
     src = _read("static/js/src/liquid.js")
     assert "TILE_OV" in src and "co = c + TILE_OV" in src
-    assert "bendAt(Math.max(dc, 0), o)" in src
+    assert "bend(Math.max(dc, 0))" in src
 
 
 def test_nav_pill_is_not_a_backdrop_root(client):
@@ -187,3 +187,13 @@ def test_lifted_drop_disperses_and_bends_harder():
     assert "setDispersion(ca)" in lq and "caLive: 1" in lq
     seg = _read("static/js/src/segmented.js")
     assert "lens.setDispersion(" in seg and "LIFT_BEND" in seg
+
+
+def test_lifted_drop_outgrows_the_bar_and_magnifies_it():
+    # Lifted, the drop inflates past the bar (uniformly, so it stays a capsule)
+    # and blends to a magnifying profile whose edge offset is shallow enough
+    # that the bar's own edge, a few px inside the drop, stays visible.
+    seg = _read("static/js/src/segmented.js")
+    assert "LIFT_OVER" in seg and "setProfileMix(" in seg and "LABEL_MAG" in seg
+    lq = _read("static/js/src/liquid.js")
+    assert "function bendMag(" in lq and "setProfileMix(t)" in lq and "out.alt = set()" in lq

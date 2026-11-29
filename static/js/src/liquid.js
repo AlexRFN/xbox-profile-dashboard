@@ -93,7 +93,7 @@ const LiquidGlass = (() => {
         // Tone 1: glass passes light, it doesn't smoke it.
         capsule: { bezel: 15, thickness: 26, ior: 1.5, ss: 4, blur: 1.1, rimBlur: 1.1,  rimGain: 3.2, saturate: 1.6,  tone: 1.0,  knee: 0.4,  spec: 1.0,  specWhite: 0.3,  ca: 0 },
         // Sliding selection indicator: the clearest glass in the app — a magnifier.
-        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 4, caLive: 1, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0 },
+        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 4, caLive: 1, lift: { mag: 2.2, fall: 1.4 }, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0 },
         // Floating bars with body text (toasts, captures selection bar): light frost.
         bar:     { bezel: 17, thickness: 24, ior: 1.5, ss: 4, blur: 1.6, rimBlur: 1.6,  rimGain: 2.2, saturate: 1.6,  tone: 0.9,  knee: 0.42, spec: 0.95, specWhite: 0.3,  ca: 0.05 },
         // Large floating panels (command palette): the most frost, since
@@ -190,6 +190,23 @@ const LiquidGlass = (() => {
         return i0 >= L.length - 1 ? L[L.length - 1] : L[i0] * (1 - f) + L[i0 + 1] * f;
     }
 
+    // The lifted drop's profile: a pure magnifier (it never folds). Parked, the
+    // selection lens uses the physical fold above, which shows content from
+    // ~12px in at its rim; lifted — bigger, stronger — that fold reached so far
+    // inward that the bar's own edge, a few px inside the drop, was never
+    // sampled at all and simply vanished inside it. A magnifying rim shows
+    // everything beneath it, swelling toward the edge, so the bar's outline
+    // bends along the drop's curve. ds/dd = 1 − (1 − 1/mag)·q^fall ≥ 1/mag.
+    // Any inward lens hides the band [0, m(0)) beneath its own rim, so m(0)
+    // (×strength×the drop's lift scale) must stay under the gap between the
+    // drop's edge and the bar's (≈6px on the nav): mag 2.2 puts the bar's edge
+    // ~3px inside the drop's rim, magnified ~1.8×.
+    function bendMag(d, o) {
+        if (d >= o.bezel || d < 0) return 0;
+        const q = 1 - d / o.bezel, L = o.lift;
+        return o.bezel * (1 - 1 / L.mag) * Math.pow(q, L.fall + 1) / (L.fall + 1);
+    }
+
     // Specular *mask* (0..1) at distance d (px inside the edge), outward normal n.
     // It only says where light lands. The colour comes from the live backdrop in
     // the filter (see buildFilter), so the rim glints with what is behind it.
@@ -251,7 +268,7 @@ const LiquidGlass = (() => {
     // own source plus the resolution constants: changing the maths invalidates
     // stale tiles automatically — nothing to remember to bump.
     const _codeSig = (() => {
-        const src = bendPhys.toString() + bendAt.toString() + specAt.toString() + cornerSample.toString() +
+        const src = bendPhys.toString() + bendAt.toString() + bendMag.toString() + specAt.toString() + cornerSample.toString() +
             tilePixels.toString() + '|' + SS + '|' + AA + '|' + TILE_OV + '|' + LIGHT.join(',');
         let h = 2166136261;
         for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -292,8 +309,15 @@ const LiquidGlass = (() => {
     //        backdrop in the filter)
     //   A    255 — tiles are opaque so overlapping slices never blend
     function tilePixels(c, r, o) {
+        // With o.lift a second set (the lifted profile) is built alongside,
+        // encoded on the SAME scale so the filter can blend the two maps
+        // linearly (a displacement field mixes exactly; encodings with
+        // different scales would not).
         let maxBend = 0;
-        for (let d = 0; d < o.bezel; d += 0.25) maxBend = Math.max(maxBend, bendAt(d, o));
+        for (let d = 0; d < o.bezel; d += 0.25) {
+            maxBend = Math.max(maxBend, bendAt(d, o));
+            if (o.lift) maxBend = Math.max(maxBend, bendMag(d, o));
+        }
         const scale = Math.max(1, maxBend * 2 * 1.02);
         const enc = (v) => Math.max(0, Math.min(255, Math.round(255 * (0.5 + v / scale))));
         const n = Math.max(1, Math.round(c * SS));
@@ -311,6 +335,7 @@ const LiquidGlass = (() => {
         // Mirrored corners: flipping an axis negates that axis's displacement and
         // normal component. Spec is re-evaluated from the mirrored normal because
         // the light direction is not symmetric.
+        let bend = (d) => bendAt(d, o);
         function corner(flipX, flipY) {
             const px = new Uint8ClampedArray(nc * nc * 4);
             for (let j = 0; j < nc; j++) for (let i = 0; i < nc; i++) {
@@ -322,7 +347,7 @@ const LiquidGlass = (() => {
                 // step right on the silhouette made the edge pixels sample
                 // half-bent positions — a noisy, aliased outline. Those pixels
                 // are clipped by the border-radius anyway.
-                const m = bendAt(Math.max(dc, 0), o);
+                const m = bend(Math.max(dc, 0));
                 // Specular: area-average the mask over the texel (box filter) so
                 // curved rims and the boundary resolve without stair-steps. Only
                 // the thin gleam ring near the boundary has detail worth
@@ -355,7 +380,7 @@ const LiquidGlass = (() => {
             const px = new Uint8ClampedArray(n * 4);
             for (let t = 0; t < n; t++) {
                 const d = far ? (n - t - 0.5) / SS : (t + 0.5) / SS;
-                const m = bendAt(d, o);
+                const m = bend(d);
                 let acc = 0;   // area-average the gleam across the strip's thickness
                 for (let k = 0; k < AA; k++) {
                     acc += specAt(far ? (n - t - (k + 0.5) / AA) / SS : (t + (k + 0.5) / AA) / SS, nx, ny, o);
@@ -367,13 +392,18 @@ const LiquidGlass = (() => {
             return axis === 'h' ? { w: n, h: 1, px } : { w: 1, h: n, px };
         }
 
-        return {
-            scale,
+        const set = () => ({
             tl: corner(false, false), tr: corner(true, false),
             bl: corner(false, true),  br: corner(true, true),
             t: edge('v', false), b: edge('v', true),
             l: edge('h', false), r: edge('h', true),
-        };
+        });
+        const out = Object.assign({ scale }, set());
+        if (o.lift) {
+            bend = (d) => bendMag(d, o);
+            out.alt = set();
+        }
+        return out;
     }
 
     // ---- Tile worker. Building a profile is ~1-3ms of maths plus 8 PNG
@@ -391,17 +421,19 @@ const LiquidGlass = (() => {
             const src = [
                 'const SS=' + SS + ',AA=' + AA + ',TILE_OV=' + TILE_OV + ',SLOPE_MAX=' + SLOPE_MAX + ',SQUEEZE_MAX=' + SQUEEZE_MAX + ',LIGHT=[' + LIGHT.join(',') + '];',
                 'const clamp=' + clamp.toString() + ';',
-                bendPhys.toString(), bendAt.toString(), specAt.toString(), cornerSample.toString(), tilePixels.toString(),
+                bendPhys.toString(), bendAt.toString(), bendMag.toString(), specAt.toString(), cornerSample.toString(), tilePixels.toString(),
                 // One OffscreenCanvas per tile size is cheap and lets the encodes
                 // of a profile run concurrently.
                 `const SL=['t','b','l','r','tl','tr','bl','br'];
                 const rd=new FileReaderSync();
                 onmessage=async(e)=>{const{key,c,r,o}=e.data;try{
                   const t=tilePixels(c,r,o),out={scale:t.scale};
-                  await Promise.all(SL.map(async(s)=>{const{w,h,px}=t[s];
+                  const encSet=(src,dst)=>Promise.all(SL.map(async(s)=>{const{w,h,px}=src[s];
                     const cv=new OffscreenCanvas(w,h),cx=cv.getContext('2d');
                     cx.putImageData(new ImageData(px,w,h),0,0);
-                    out[s]=rd.readAsDataURL(await cv.convertToBlob({type:'image/png'}));}));
+                    dst[s]=rd.readAsDataURL(await cv.convertToBlob({type:'image/png'}));}));
+                  await encSet(t,out);
+                  if(t.alt){out.alt={};await encSet(t.alt,out.alt);}
                   postMessage({key,tiles:out});
                 }catch(err){postMessage({key,error:String(err)});}};`,
             ].join('\n');
@@ -443,18 +475,24 @@ const LiquidGlass = (() => {
             _scratch = document.createElement('canvas');
             _scratchCtx = _scratch.getContext('2d', { willReadFrequently: true });
         }
-        const out = { scale: t.scale };
-        for (const s of SLICES) {
-            const { w, h, px } = t[s];
-            _scratch.width = w; _scratch.height = h;
-            _scratchCtx.putImageData(new ImageData(px, w, h), 0, 0);
-            out[s] = _scratch.toDataURL('image/png');
-        }
+        const encSet = (src) => {
+            const res = {};
+            for (const s of SLICES) {
+                const { w, h, px } = src[s];
+                _scratch.width = w; _scratch.height = h;
+                _scratchCtx.putImageData(new ImageData(px, w, h), 0, 0);
+                res[s] = _scratch.toDataURL('image/png');
+            }
+            return res;
+        };
+        const out = Object.assign({ scale: t.scale }, encSet(t));
+        if (t.alt) out.alt = encSet(t.alt);
         return out;
     }
 
     const tileKey = (c, r, o) =>
-        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA, SQUEEZE_MAX].map((v) => v.toFixed(2)).join('|');
+        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA, SQUEEZE_MAX,
+            o.lift ? o.lift.mag : 0, o.lift ? o.lift.fall : 0].map((v) => v.toFixed(2)).join('|');
 
     // Tiles for a profile: returned immediately when cached (memory or
     // localStorage); otherwise null, and `cb(tiles)` fires when the worker
@@ -543,10 +581,27 @@ const LiquidGlass = (() => {
             imgs[s] = mk('feImage', { preserveAspectRatio: 'none', result: 'd_' + s });
             f.appendChild(imgs[s]);
         }
-        const mapMerge = mk('feMerge', { result: 'map' });
+        const mapMerge = mk('feMerge', { result: o.lift ? 'map0' : 'map' });
         mapMerge.appendChild(mk('feMergeNode', { in: 'zero' }));
         for (const s of SLICES) mapMerge.appendChild(mk('feMergeNode', { in: 'd_' + s }));
         f.appendChild(mapMerge);
+        // Lifted profile (o.lift): a second tile set, mixed with the first by
+        // setProfileMix — both encoded on one scale, so the mix is exact.
+        let imgs2 = null;
+        const mixNodes = {};
+        if (o.lift) {
+            imgs2 = {};
+            for (const s of SLICES) {
+                imgs2[s] = mk('feImage', { preserveAspectRatio: 'none', result: 'e_' + s });
+                f.appendChild(imgs2[s]);
+            }
+            const m2 = mk('feMerge', { result: 'map1' });
+            m2.appendChild(mk('feMergeNode', { in: 'zero' }));
+            for (const s of SLICES) m2.appendChild(mk('feMergeNode', { in: 'e_' + s }));
+            f.appendChild(m2);
+            mixNodes.mix = mk('feComposite', { in: 'map0', in2: 'map1', operator: 'arithmetic', k1: 0, k2: 1, k3: 0, k4: 0, result: 'map' });
+            f.appendChild(mixNodes.mix);
+        }
 
         // Two lens paths, as real glass reads: a *crisp* refraction in the curved
         // bezel band (with chromatic fringing) over a *frosted* body. The bezel
@@ -677,7 +732,8 @@ const LiquidGlass = (() => {
         f.appendChild(mk('feComposite', { in: 'rimColor', in2: 'specMask', operator: 'in', result: 'rimLight' }));
         f.appendChild(mk('feBlend', { in: 'rimLight', in2: 'tone', mode: 'screen' }));
         svgRoot().appendChild(f);
-        return { f, imgs, disps, nodes };
+        nodes.mix = mixNodes.mix || null;
+        return { f, imgs, imgs2, disps, nodes };
     }
 
     function setRect(e, x, y, w, h) {
@@ -731,6 +787,7 @@ const LiquidGlass = (() => {
             // from the CSS fallback material to the lens.
             applyTiles(tiles, p) {
                 for (const s of SLICES) fx.imgs[s].setAttribute('href', tiles[s]);
+                if (fx.imgs2 && tiles.alt) for (const s of SLICES) fx.imgs2[s].setAttribute('href', tiles.alt[s]);
                 this.c = p.c;
                 this.baseScale = tiles.scale;
                 this._appliedScale = -1;
@@ -754,18 +811,31 @@ const LiquidGlass = (() => {
                 // (their tiles are built that much larger) — no anti-aliased tile
                 // border ever reads the neutral flood beneath. A zero-length edge
                 // (capsule ends) is dropped rather than drawn as a 2px stub.
-                const im = fx.imgs, ov = 1, co = c + TILE_OV;
+                const ov = 1, co = c + TILE_OV;
                 const ew = w - 2 * c, eh = hgt - 2 * c;
                 const ewo = ew > 0.01 ? ew + 2 * ov : 0, eho = eh > 0.01 ? eh + 2 * ov : 0;
-                setRect(im.t, c - ov, 0, ewo, c);
-                setRect(im.b, c - ov, hgt - c, ewo, c);
-                setRect(im.l, 0, c - ov, c, eho);
-                setRect(im.r, w - c, c - ov, c, eho);
-                setRect(im.tl, 0, 0, co, co);
-                setRect(im.tr, w - co, 0, co, co);
-                setRect(im.bl, 0, hgt - co, co, co);
-                setRect(im.br, w - co, hgt - co, co, co);
+                for (const im of fx.imgs2 ? [fx.imgs, fx.imgs2] : [fx.imgs]) {
+                    setRect(im.t, c - ov, 0, ewo, c);
+                    setRect(im.b, c - ov, hgt - c, ewo, c);
+                    setRect(im.l, 0, c - ov, c, eho);
+                    setRect(im.r, w - c, c - ov, c, eho);
+                    setRect(im.tl, 0, 0, co, co);
+                    setRect(im.tr, w - co, 0, co, co);
+                    setRect(im.bl, 0, hgt - co, co, co);
+                    setRect(im.br, w - co, hgt - co, co, co);
+                }
             },
+            // 0 = the preset's own (fold) profile, 1 = its lifted (magnifier) one.
+            setProfileMix(t) {
+                const mx = fx.nodes.mix;
+                if (!mx) return;
+                const q = Math.round(clamp(t, 0, 1) * 200) / 200;
+                if (q === this._mix) return;
+                this._mix = q;
+                mx.setAttribute('k2', (1 - q).toFixed(3));
+                mx.setAttribute('k3', q.toFixed(3));
+            },
+            _mix: 0,
             c: 0, live: false,
             // Lens strength multiplier (0..1+). Animating it is a few attribute
             // writes per frame — used to intensify the nav selection lens only

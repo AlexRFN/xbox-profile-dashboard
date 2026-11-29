@@ -75,6 +75,11 @@ let _lastPillAnimate = null;
 function _invalidatePillCache() { _lastPillEl = null; }
 
 let _pillSpring = null;
+let _pillInsetPx = null;   // --nav-pill-inset, read once (tokens.css)
+function _pillInset() {
+    if (_pillInsetPx === null) _pillInsetPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-pill-inset')) || 2;
+    return _pillInsetPx;
+}
 function _pillSpringFor(track) {
     if (_pillSpring && _pillSpring.track === track) return _pillSpring;
     const pill = track.closest('.nav-pill');
@@ -101,6 +106,10 @@ function _pillSpringFor(track) {
         // Released over another tab: navigate there (htmx:confirm slides the
         // thumb on from where the drag left it).
         select: (link) => link.click(),
+        // The green label overlay counter-slides inside the track
+        // (left: inset − --pill-x); the drop's centre in its coordinates.
+        glow: () => track.querySelector('.nav-pill-glow'),
+        glowOrigin: (lx, lw, h) => [lx + lw / 2 - 1 - _pillInset(), h / 2 - 1],
     });
     const sp = ctl.spring;
     // Seed from the first-paint position (inline script in _shell_nav_open.html

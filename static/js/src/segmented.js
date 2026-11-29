@@ -35,15 +35,28 @@ const Segmented = (() => {
     const _byKey = new Map();         // data-seg-key → controller (hand-over across re-renders)
 
     const LENS_REST = 0.18;           // lens strength while the thumb is parked
-    // Picked up, the drop is a thicker lens than anything else on the bar:
-    // its own bend rises past the parked maximum (a higher refraction ratio,
-    // in this drop only — the track around it is untouched) and its rim
-    // disperses, red and blue pulling apart, more as it is dragged faster.
-    const LIFT_BEND = 1.35;           // lens strength at full lift
+    // Picked up, the drop is a stronger lens than anything else on the bar:
+    // its bend rises from the parked 0.18 to full strength on its lifted
+    // (magnifier) profile — a different refraction in this drop only, the
+    // track around it is untouched — and its rim disperses, red and blue
+    // pulling apart, more as it is dragged faster. Not past 1: the magnifier's
+    // edge offset must stay under the drop-to-bar gap or the bar's own edge
+    // vanishes inside the drop (liquid.js bendMag).
+    const LIFT_BEND = 1.0;            // lens strength at full lift
     const DISP_LIFT = 0.12;           // dispersion at full lift (R/B = 1 ± this × G)
     const DISP_TRAVEL = 0.05;         // extra dispersion at full travel speed
     const SPEED_FULL = 1800;          // px/s at which a travelling thumb is a full lens
-    const GROW_X = 5, GROW_Y = 4.5;   // px the lifted drop grows past the thumb on each side (capped by size)
+    // Picked up, the drop outgrows the bar: LIFT_OVER × the bar's height. It
+    // inflates by the same px on every side (uniform scale + a narrower layout
+    // width), so it stays a true capsule — scaling y more than x would squash
+    // its round ends into ellipses — and its tile profile never changes
+    // mid-gesture. Extending past the bar, its rim bends and folds the bar's
+    // own edge (it refracts the bar's glass beneath it), as Apple's does.
+    const LIFT_OVER = 1.3;
+    // The label copy inside the drop scales with it; counter-scaled so the
+    // selected label reads magnified this much — not by the drop's whole
+    // inflation, which grew it past the drop's own edges.
+    const LABEL_MAG = 0.14;
     const MIN_HOLD = 140;             // ms a tap keeps the drop lifted at minimum
     const LIFT_IN = { k: 640, z: 0.8 };    // quick pick-up, the faintest overshoot
     const LIFT_OUT = { k: 230, z: 0.46 };  // set-down: one soft wobble
@@ -82,7 +95,6 @@ const Segmented = (() => {
             st.x = x;
             st.w = w;
             st.speed = speed;
-            o.write(x, w);
             render(st);
         });
         _live.set(g, st);
@@ -109,7 +121,7 @@ const Segmented = (() => {
         (g.parentElement || g).addEventListener('keydown', () => { st.touchedAt = performance.now(); }, true);
         // Re-measure the thumb and the segments' boxes (label cut-outs) when
         // the control's layout changes or the web font lands.
-        const remeasure = () => { st.h = 0; st.boxes = null; if (st.x !== undefined) render(st); };
+        const remeasure = () => { st.h = 0; st.S = 0; st.boxes = null; if (st.x !== undefined) render(st); };
         new ResizeObserver(remeasure).observe(g);
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(remeasure);
         return st;
@@ -150,14 +162,39 @@ const Segmented = (() => {
         const travel = Math.min(1, (st.speed / SPEED_FULL) * 1.6);
         if (!st.h) st.h = th.offsetHeight;
         const w = st.w || th.offsetWidth, h = st.h;
-        let scale = '';
-        if (!reduced() && w > 0 && h > 0 && Math.abs(l) > 0.0005) {
-            const sx = 1 + (2 * Math.min(GROW_X, w * 0.1) / w) * l;
-            const sy = 1 + (2 * Math.min(GROW_Y, h * 0.17) / h) * l;
-            scale = sx.toFixed(4) + ' ' + sy.toFixed(4);
+        if (!st.S && h > 0) st.S = clamp(LIFT_OVER * st.g.offsetHeight / h, 1.1, 1.8);
+        // Uniform scale (dips a touch below 1 in the set-down wobble) and the
+        // layout box that makes the *visual* box w + 2·grow by h + 2·grow.
+        const lift = reduced() || !(h > 0) ? 0 : l;
+        const sc = 1 + ((st.S || 1) - 1) * lift;
+        const grow = (sc - 1) * h / 2;
+        if (st.x !== undefined && w > 0) {
+            const lw = Math.max(1, (w + 2 * grow) / sc);
+            const lx = st.x + (w - lw) / 2;
+            const box = lx.toFixed(2) + ' ' + lw.toFixed(2);
+            if (box !== st.boxStr) { st.boxStr = box; st.o.write(lx, lw); }
         }
+        const scale = Math.abs(sc - 1) > 0.0005 ? sc.toFixed(4) : '';
         if (scale !== st.scaleStr) { st.scaleStr = scale; th.style.scale = scale; }
-        cut(st, w > 0 && !reduced() ? Math.min(GROW_X, w * 0.1) * l : 0);
+        const gl = st.o.glow && st.o.glow();
+        if (gl && st.x !== undefined && w > 0) {
+            const k = (1 + LABEL_MAG * lift) / sc;
+            const ks = scale ? k.toFixed(4) : '';
+            if (ks !== st.glowStr) {
+                st.glowStr = ks;
+                gl.style.scale = ks;
+                if (ks) {
+                    const lw = (w + 2 * grow) / sc, lx = st.x + (w - lw) / 2;
+                    const [ox, oy] = st.o.glowOrigin(lx, lw, h);
+                    gl.style.transformOrigin = ox.toFixed(2) + 'px ' + oy.toFixed(2) + 'px';
+                }
+            } else if (ks) {
+                const lw = (w + 2 * grow) / sc, lx = st.x + (w - lw) / 2;
+                const [ox, oy] = st.o.glowOrigin(lx, lw, h);
+                gl.style.transformOrigin = ox.toFixed(2) + 'px ' + oy.toFixed(2) + 'px';
+            }
+        }
+        cut(st, grow);
         const sp = Math.min(1, st.speed / SPEED_FULL).toFixed(2);
         if (sp !== st.speedStr) { st.speedStr = sp; th.style.setProperty('--seg-speed', sp); }
         const ls = lc.toFixed(3);
@@ -172,6 +209,10 @@ const Segmented = (() => {
             }
             // After blendLook (which resets dispersion to the look's own 0).
             if (lens.setDispersion && !reduced()) lens.setDispersion(DISP_LIFT * lc + DISP_TRAVEL * travel * lc);
+            // Lifted, the rim turns from the parked fold into a magnifier, so
+            // the bar's own edge under the drop bends along it instead of
+            // vanishing (liquid.js bendMag).
+            if (lens.setProfileMix) lens.setProfileMix(lc);
         }
     }
 
@@ -355,6 +396,8 @@ const Segmented = (() => {
                 if (st.glow) st.glow.style.translate = (-x).toFixed(2) + 'px ' + (-(st.top || 0)) + 'px';
             },
             place: (animate) => place(st, animate),
+            glow: () => st.glow,
+            glowOrigin: (lx, lw, h) => [lx + lw / 2, (st.top || 0) + h / 2],
             select(b) {
                 // Server-rendered toggles (heatmap) re-render on the response;
                 // move the selection now so the drop slides on the tap, not
@@ -411,6 +454,7 @@ const Segmented = (() => {
         itemsOf(g).forEach((b) => b.setAttribute('aria-pressed', b === activeOf(g) ? 'true' : 'false'));
         new ResizeObserver(() => {
             st.h = 0;
+            st.S = 0;
             st.boxes = null;
             layoutGlow(st);
             if (!st.drag) place(st, false);
@@ -471,6 +515,7 @@ const Segmented = (() => {
         const top = a.offsetTop, h = a.offsetHeight;
         const rowChanged = st.top !== undefined && Math.abs(st.top - top) > 2;
         st.top = top;
+        if (st.h !== h) st.S = 0;
         st.h = h;
         st.thumb.style.top = top + 'px';
         st.thumb.style.height = h + 'px';
