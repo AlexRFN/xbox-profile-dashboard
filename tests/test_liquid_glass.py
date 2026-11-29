@@ -158,3 +158,13 @@ def test_nav_capsules_refract_the_raw_page():
     css = _read("static/css/liquid.css")
     assert css.count("var(--edge-holes") >= 5
     assert "function initScrollEdgeHoles()" in _read("static/js/src/liquid.js")
+
+
+def test_corner_tiles_overlap_and_continue_past_the_arc():
+    # Capsule ends: two corner tiles met edge to edge with no strip between,
+    # and their anti-aliased borders let the neutral flood through (a seam).
+    # Outside the arc the bend must be continued, not zeroed, or the
+    # silhouette pixels sample half-bent positions (a noisy outline).
+    src = _read("static/js/src/liquid.js")
+    assert "TILE_OV" in src and "co = c + TILE_OV" in src
+    assert "bendAt(Math.max(dc, 0), o)" in src

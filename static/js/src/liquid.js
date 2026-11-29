@@ -38,6 +38,9 @@ const LiquidGlass = (() => {
     // GPU time.) 3 texels/CSS px: the fine gleam needs it; the bend is smooth.
     const SS = 3;                 // tile resolution (texels per CSS px)
     const AA = 3;                 // specular mask: AA×AA box-filter sub-samples near the rim
+    // Corner tiles extend this far (CSS px) past their quadrant on the inner
+    // sides, so neighbouring tiles always overlap (see place()).
+    const TILE_OV = 1;
     // Key light from the upper left, ~50° — the way Apple lights its glass. With
     // a sharp falloff (specAt) the light pools on the top-left curve and, as a
     // bounce through the slab, on the bottom-right one; the long straight edges
@@ -249,7 +252,7 @@ const LiquidGlass = (() => {
     // stale tiles automatically — nothing to remember to bump.
     const _codeSig = (() => {
         const src = bendPhys.toString() + bendAt.toString() + specAt.toString() + cornerSample.toString() +
-            tilePixels.toString() + '|' + SS + '|' + AA + '|' + LIGHT.join(',');
+            tilePixels.toString() + '|' + SS + '|' + AA + '|' + TILE_OV + '|' + LIGHT.join(',');
         let h = 2166136261;
         for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
         return (h >>> 0).toString(36);
@@ -294,18 +297,32 @@ const LiquidGlass = (() => {
         const scale = Math.max(1, maxBend * 2 * 1.02);
         const enc = (v) => Math.max(0, Math.min(255, Math.round(255 * (0.5 + v / scale))));
         const n = Math.max(1, Math.round(c * SS));
+        // Corners carry TILE_OV extra px on their two inner sides: on a capsule
+        // the two corners at each end meet edge to edge with no strip between
+        // them, and two anti-aliased tile borders on a fractional device pixel
+        // let the neutral flood through — a hairline with no bend and no rim
+        // light across the middle of each end (a cross through a round button).
+        // cornerSample is exact past the quadrant (it continues the straight
+        // edge, which is where the arc's normal is heading), so the overlap
+        // carries the right values.
+        const nc = Math.max(1, Math.round((c + TILE_OV) * SS));
         const inv = 1 / (AA * AA);
 
         // Mirrored corners: flipping an axis negates that axis's displacement and
         // normal component. Spec is re-evaluated from the mirrored normal because
         // the light direction is not symmetric.
         function corner(flipX, flipY) {
-            const px = new Uint8ClampedArray(n * n * 4);
-            for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-                const si = flipX ? n - 1 - i : i, sj = flipY ? n - 1 - j : j;
+            const px = new Uint8ClampedArray(nc * nc * 4);
+            for (let j = 0; j < nc; j++) for (let i = 0; i < nc; i++) {
+                const si = flipX ? nc - 1 - i : i, sj = flipY ? nc - 1 - j : j;
                 const fx = flipX ? -1 : 1, fy = flipY ? -1 : 1;
                 const [dc, ncx, ncy] = cornerSample((si + 0.5) / SS, (sj + 0.5) / SS, r);
-                const m = dc > 0 ? bendAt(dc, o) : 0;
+                // Outside the arc the edge's bend is *continued*, not dropped to
+                // zero: the map is bilinearly scaled, and a full-bend → no-bend
+                // step right on the silhouette made the edge pixels sample
+                // half-bent positions — a noisy, aliased outline. Those pixels
+                // are clipped by the border-radius anyway.
+                const m = bendAt(Math.max(dc, 0), o);
                 // Specular: area-average the mask over the texel (box filter) so
                 // curved rims and the boundary resolve without stair-steps. Only
                 // the thin gleam ring near the boundary has detail worth
@@ -321,13 +338,13 @@ const LiquidGlass = (() => {
                     }
                     a = acc * inv;
                 }
-                const p = (j * n + i) * 4;
+                const p = (j * nc + i) * 4;
                 px[p] = enc(-fx * ncx * m);          // inward = −outward normal
                 px[p + 1] = enc(-fy * ncy * m);
                 px[p + 2] = Math.round(clamp(a, 0, 1) * 255);
                 px[p + 3] = 255;
             }
-            return { w: n, h: n, px };
+            return { w: nc, h: nc, px };
         }
 
         // Edge strips: 1 texel along the edge, n texels across it.
@@ -372,7 +389,7 @@ const LiquidGlass = (() => {
         try {
             if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') throw 0;
             const src = [
-                'const SS=' + SS + ',AA=' + AA + ',SLOPE_MAX=' + SLOPE_MAX + ',SQUEEZE_MAX=' + SQUEEZE_MAX + ',LIGHT=[' + LIGHT.join(',') + '];',
+                'const SS=' + SS + ',AA=' + AA + ',TILE_OV=' + TILE_OV + ',SLOPE_MAX=' + SLOPE_MAX + ',SQUEEZE_MAX=' + SQUEEZE_MAX + ',LIGHT=[' + LIGHT.join(',') + '];',
                 'const clamp=' + clamp.toString() + ';',
                 bendPhys.toString(), bendAt.toString(), specAt.toString(), cornerSample.toString(), tilePixels.toString(),
                 // One OffscreenCanvas per tile size is cheap and lets the encodes
@@ -547,18 +564,20 @@ const LiquidGlass = (() => {
         // moves a hard edge by exactly 1px, no grey). Through a magnifying rim
         // over near-clear glass that turns every edge behind it into
         // stair-steps that crawl as content scrolls. With o.ss > 1 a
-        // displacement runs four times, its map nudged by ½ device px in x, y
-        // and both (intercepts track the live scale — applyStrength), and the
-        // four are averaged: a 2×2 box filter. The ¼px mean bias is far below
-        // what the eye can place. The nudged maps are built once and shared.
-        const J = [[0, 0], [1, 0], [0, 1], [1, 1]];
+        // displacement runs four times, each with its map nudged by a sub-pixel
+        // offset (intercepts track the live scale — applyStrength), and the
+        // four are averaged: a box filter over one device pixel. The nudged
+        // maps are built once and shared.
+        // Rotated-grid offsets (device px): four distinct x *and* y positions,
+        // so near-horizontal edges — capsule rims, text baselines — resolve in
+        // four steps, where an ordered 2×2 grid gives two. Zero mean: no bias.
+        const J = [[-0.375, -0.125], [0.125, -0.375], [0.375, 0.125], [-0.125, 0.375]];
         let jitMaps = null;
         const displace = (src, result) => {
             if (!(o.ss > 1)) { dmap(src, result, 1); return; }
             if (!jitMaps) {
                 nodes.jit = [];
                 jitMaps = J.map(([jx, jy], i) => {
-                    if (!jx && !jy) return 'map';
                     const m = 'jm' + i;
                     const ct = mk('feComponentTransfer', { in: 'map', result: m });
                     const fr = mk('feFuncR', { type: 'linear', slope: 1, intercept: 0 });
@@ -724,21 +743,22 @@ const LiquidGlass = (() => {
                 if (!c || !w) return;
                 fx.f.setAttribute('width', w);
                 fx.f.setAttribute('height', hgt);
-                // Tiles are opaque, so edges overlap corners by 1px (corners merge
-                // on top) — that hides the bilinear seam where tiles meet, which
-                // would otherwise read the neutral flood. A zero-length edge
+                // Tiles are opaque and every border is covered twice: edges
+                // overlap corners by 1px, corners overlap each other by TILE_OV
+                // (their tiles are built that much larger) — no anti-aliased tile
+                // border ever reads the neutral flood beneath. A zero-length edge
                 // (capsule ends) is dropped rather than drawn as a 2px stub.
-                const im = fx.imgs, ov = 1;
+                const im = fx.imgs, ov = 1, co = c + TILE_OV;
                 const ew = w - 2 * c, eh = hgt - 2 * c;
                 const ewo = ew > 0.01 ? ew + 2 * ov : 0, eho = eh > 0.01 ? eh + 2 * ov : 0;
                 setRect(im.t, c - ov, 0, ewo, c);
                 setRect(im.b, c - ov, hgt - c, ewo, c);
                 setRect(im.l, 0, c - ov, c, eho);
                 setRect(im.r, w - c, c - ov, c, eho);
-                setRect(im.tl, 0, 0, c, c);
-                setRect(im.tr, w - c, 0, c, c);
-                setRect(im.bl, 0, hgt - c, c, c);
-                setRect(im.br, w - c, hgt - c, c, c);
+                setRect(im.tl, 0, 0, co, co);
+                setRect(im.tr, w - co, 0, co, co);
+                setRect(im.bl, 0, hgt - co, co, co);
+                setRect(im.br, w - co, hgt - co, co, co);
             },
             c: 0, live: false,
             // Lens strength multiplier (0..1+). Animating it is a few attribute
@@ -751,9 +771,9 @@ const LiquidGlass = (() => {
                 if (sc === this._appliedScale) return;
                 this._appliedScale = sc;
                 for (const d of fx.disps) d.node.setAttribute('scale', (sc * d.k).toFixed(2));
-                // Supersample jitter: ½ device px, expressed in map units.
+                // Supersample jitter: offsets are in device px, expressed in map units.
                 if (fx.nodes.jit) {
-                    const step = sc > 0 ? (0.5 / (window.devicePixelRatio || 1)) / sc : 0;
+                    const step = sc > 0 ? (1 / (window.devicePixelRatio || 1)) / sc : 0;
                     for (const j of fx.nodes.jit) {
                         j.fr.setAttribute('intercept', (j.jx * step).toFixed(5));
                         j.fg.setAttribute('intercept', (j.jy * step).toFixed(5));
