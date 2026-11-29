@@ -132,3 +132,29 @@ def test_heatmap_mode_is_one_glass_track():
     assert 'class="hm-seg"' in tpl and "data-seg-key" in tpl
     core = _read("static/js/glass-core.js")
     assert "'.hm-seg'" in core and "'.hm-tab'" not in core, "segments must not be separate GPU glass panels"
+
+
+def test_displacement_is_supersampled():
+    # Chromium's feDisplacementMap point-samples (measured: a 0.64px shift moves
+    # a hard edge by exactly 1px). Single-sampled, the bent rim stair-steps and
+    # crawls as content scrolls; the jittered 2x2 average is the anti-aliasing.
+    src = _read("static/js/src/liquid.js")
+    assert "const displace = (src, result)" in src and "nodes.jit" in src
+    assert "displace('frost', 'lensFrost')" in src
+
+
+def test_rim_fold_is_kept_but_regularised():
+    # The fold (backdrop wrapping round the edge) IS the glass look — removing
+    # it made the rim read as flat. What is regularised: a smooth slope clamp
+    # and a cap on how hard the fold may squeeze the backdrop.
+    src = _read("static/js/src/liquid.js")
+    assert "function bendPhys(" in src and "SQUEEZE_MAX" in src
+    assert "SLOPE_MAX * Math.tanh(" in src, "the slope clamp must stay smooth (hard min drew a line on the edge)"
+
+
+def test_nav_capsules_refract_the_raw_page():
+    # The scroll-edge blur/dim is cut away under each capsule, so the capsules
+    # never refract a pre-blurred copy of the page.
+    css = _read("static/css/liquid.css")
+    assert css.count("var(--edge-holes") >= 5
+    assert "function initScrollEdgeHoles()" in _read("static/js/src/liquid.js")

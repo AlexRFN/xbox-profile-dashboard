@@ -42,15 +42,14 @@
 }
 
 /* Scroll-edge effect: a true *progressive* blur — four stacked backdrop-blur
-   layers of rising strength (they compound: ~0.75 → ~6px at the very top),
-   each masked to fade out lower down, so content melts into the top edge
-   instead of meeting a hard band. The two heavy layers are confined to the
-   top fifth/third — behind the capsule row the blur is ~1-2px, so the crisp
-   rim lens still has real detail to bend. A light dim on top keeps labels legible.
-   Sits at z-index -1 in the nav's stacking context, so it paints before the
-   capsules — they refract this softened edge, the way toolbar glass sits on
-   Apple's scroll-edge effect. The layers are siblings, never ancestors, of
-   the capsules (an ancestor with backdrop-filter would be a Backdrop Root). */
+   layers of rising strength, each masked to fade out lower down, so content
+   melts into the top edge instead of meeting a hard band (~0.75 → ~6px at
+   the very top).
+   Every layer is cut away under each capsule (--edge-holes, a mask with one
+   rounded hole per capsule, built by liquid.js initScrollEdgeHoles): the
+   capsules refract the page as it is and apply their own optics, never a
+   pre-blurred copy. The layers are siblings, never ancestors, of the capsules
+   (an ancestor with backdrop-filter would be a Backdrop Root). */
 .liquid-glass .nav-blur-down {
     top: 0;
     bottom: -34px;
@@ -71,30 +70,40 @@
 .liquid-glass .nav-blur-down > span:nth-child(1) {
     backdrop-filter: blur(0.75px);
     -webkit-backdrop-filter: blur(0.75px);
-    mask: linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
-    -webkit-mask: linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
+    -webkit-mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
+    mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
 }
 .liquid-glass .nav-blur-down > span:nth-child(2) {
     backdrop-filter: blur(1.5px);
     -webkit-backdrop-filter: blur(1.5px);
-    mask: linear-gradient(to bottom, #000 0%, #000 42%, transparent 78%);
-    -webkit-mask: linear-gradient(to bottom, #000 0%, #000 42%, transparent 78%);
+    -webkit-mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 42%, transparent 78%);
+    mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 42%, transparent 78%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
 }
 .liquid-glass .nav-blur-down > span:nth-child(3) {
     backdrop-filter: blur(3px);
     -webkit-backdrop-filter: blur(3px);
-    mask: linear-gradient(to bottom, #000 0%, #000 8%, transparent 36%);
-    -webkit-mask: linear-gradient(to bottom, #000 0%, #000 8%, transparent 36%);
+    -webkit-mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 8%, transparent 36%);
+    mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 8%, transparent 36%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
 }
 .liquid-glass .nav-blur-down > span:nth-child(4) {
     backdrop-filter: blur(5px);
     -webkit-backdrop-filter: blur(5px);
-    mask: linear-gradient(to bottom, #000 0%, transparent 20%);
-    -webkit-mask: linear-gradient(to bottom, #000 0%, transparent 20%);
+    -webkit-mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, transparent 20%);
+    mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, transparent 20%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
 }
 .liquid-glass .nav-blur-down > .nav-blur-gradient {
-    /* Lighter than it was (0.40 at the top): the capsules refract this strip,
-       so a heavy dim here made every one of them read as smoked plastic. */
+    /* Lighter than it was (0.40 at the top). Cut away under the capsules like
+       the blur layers: the capsules see the page, not this dim. */
+    -webkit-mask: var(--edge-holes, linear-gradient(#000, #000));
+    mask: var(--edge-holes, linear-gradient(#000, #000));
     background: linear-gradient(to bottom,
         rgba(4, 5, 9, 0.24) 0%,
         rgba(4, 5, 9, 0.10) 50%,
@@ -131,13 +140,13 @@
    approximation of the same material (light frost, same saturate/tone) so the
    switch to the real lens is a refinement, not a visible change of look. */
 .liquid-glass [data-liquid]:not([data-liquid-on]) {
-    backdrop-filter: blur(3.2px) saturate(1.5) brightness(0.82);
+    backdrop-filter: blur(1.1px) saturate(1.5) brightness(0.9);
 }
 .liquid-glass [data-liquid="bar"]:not([data-liquid-on]) {
-    backdrop-filter: blur(3.5px) saturate(1.55) brightness(0.78);
+    backdrop-filter: blur(1.6px) saturate(1.55) brightness(0.82);
 }
 .liquid-glass [data-liquid="panel"]:not([data-liquid-on]) {
-    backdrop-filter: blur(8px) saturate(1.65) brightness(0.66);
+    backdrop-filter: blur(4px) saturate(1.65) brightness(0.7);
 }
 
 /* Press (swell, gel stretch, touch light) is press.js, which drives the

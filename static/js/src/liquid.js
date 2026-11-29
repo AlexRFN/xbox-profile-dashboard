@@ -9,9 +9,10 @@
 //   scrolls underneath. The only way to sample the composited DOM behind an
 //   element is the compositor's own backdrop, so this module drives
 //   `backdrop-filter: url(#svg-filter)` with an feDisplacementMap whose map is
-//   generated from the same convex-squircle bevel profile + Snell refraction the
-//   WebGPU shader uses (see glass-core.js `refraction` stage). Chromium-only;
-//   every other engine keeps the existing CSS acrylic (no class, no change).
+//   generated from a fold-free magnifying rim profile (see bendAt) and
+//   supersampled where the rim shows sharp content, because Chromium's
+//   feDisplacementMap point-samples. Chromium-only; every other engine keeps
+//   the existing CSS acrylic (no class, no change).
 //
 // NINE-SLICE MAPS
 //   A rounded rect's displacement field is fully described by four corner tiles
@@ -37,33 +38,35 @@ const LiquidGlass = (() => {
     // GPU time.) 3 texels/CSS px: the fine gleam needs it; the bend is smooth.
     const SS = 3;                 // tile resolution (texels per CSS px)
     const AA = 3;                 // specular mask: AA×AA box-filter sub-samples near the rim
-    const SLOPE_MAX = 12.0;       // ≈ tan(85°) — matches SLOPE_ENCODE_MAX in glass-core
     // Key light from the upper left, ~50° — the way Apple lights its glass. With
     // a sharp falloff (specAt) the light pools on the top-left curve and, as a
     // bounce through the slab, on the bottom-right one; the long straight edges
     // only glow faintly. A near-overhead light (the previous one) lit the whole
     // top *and* bottom edge of a wide capsule evenly — on a nav pill that read
     // as a drawn outline, not as glass catching light.
+    const SLOPE_MAX = 12.0;       // ≈ tan(85°) — the rim's steepest slope (smooth-clamped)
+    const SQUEEZE_MAX = 2.6;      // the fold may compress the backdrop at most this much
     const LIGHT = (() => {
         const x = -0.62, y = -0.78, l = Math.hypot(x, y);
         return [x / l, y / l];
     })();
 
     // Optical presets.
+    //   bezel     — width of the curved rim band (px).
     //   thickness — slab height the refracted ray travels through (px) at a 40px
     //               reference size; scaled with the element's short side so big
-    //               sheets bend more. Measured, not guessed: at 9-13px the bend on
-    //               a 38px pill changed the rim by ~1/255 on average — invisible.
-    //               ~26px is where content visibly bends and slides at the edge.
-    //   bezel     — width of the curved rim band (px).
+    //               sheets bend more. ~26px is where content visibly bends and
+    //               slides at the edge.
+    //   ior       — index of refraction of the slab.
+    //   ss        — sub-samples for the crisp rim (feDisplacementMap is point-
+    //               sampled; 4 jittered samples averaged = a box filter). Only
+    //               presets whose rim shows sharp content need it.
     //   blur      — frost σ for the body of the glass (legibility).
-    //   rimBlur   — σ for the bezel band, kept near-sharp so the refraction at the
-    //               edge reads crisply through an otherwise frosted pane.
-    //               Only small capsules use a crisper rim than body (it is what
-    //               makes their bend visible at all). Bars and sheets use ONE
-    //               blur for both: there the edge must bend the *same* frosted
-    //               image the body shows, or the rim reads as a sharper border
-    //               strip pasted onto frost instead of one material curving.
+    //   rimBlur   — σ for the bezel band. Equal to `blur` everywhere: frost is
+    //               the surface of the pane, so the rim bends the *same* frosted
+    //               image the body shows. A crisper rim (the old capsule look)
+    //               read as a sharp strip glued around a frosted middle. Equal
+    //               blurs also skip the rim path entirely (fewer filter passes).
     //   rimGain   — how fast the bezel band hands over to the body.
     //   tone      — brightness of the transmitted image (<1 dims for legibility).
     //   knee      — highlight compression above 35% luminance (1 = none). Glass
@@ -79,20 +82,20 @@ const LiquidGlass = (() => {
     //               ca 0, unchanged with the specular off). 0 also skips the
     //               per-channel path entirely (two fewer displacement passes).
     const PRESETS = {
-        // Nav pill / chips / small buttons. Apple's "regular" toolbar glass is
-        // frostier than it first looks: with less blur, big display type
-        // scrolling underneath (the profile hero title) collides with the
-        // labels. The bend still reads at the rim through the frost.
-        // Tone 1 (was 0.9): glass passes light, it doesn't smoke it — the dim
-        // read as dark plastic. Legibility over bright art is the knee's job.
-        capsule: { bezel: 15, thickness: 26, ior: 1.5, blur: 3.2, rimBlur: 0.35, rimGain: 3.2, saturate: 1.6,  tone: 1.0,  knee: 0.4,  spec: 1.0,  specWhite: 0.3,  ca: 0 },
-        // Sliding selection indicator: a magnifier, but frosted enough that big
-        // type passing behind it never fights the green label on top.
-        lens:    { bezel: 12, thickness: 26, ior: 1.5, blur: 2.6, rimBlur: 0.3,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0 },
-        // Floating bars with body text (toasts, captures selection bar): mid frost.
-        bar:     { bezel: 17, thickness: 24, ior: 1.5, blur: 3.5, rimBlur: 3.5,  rimGain: 2.2, saturate: 1.6,  tone: 0.9,  knee: 0.42, spec: 0.95, specWhite: 0.3,  ca: 0.05 },
-        // Large floating panels (command palette): heavier frost so text stays legible.
-        panel:   { bezel: 24, thickness: 30, ior: 1.5, blur: 8,   rimBlur: 8,    rimGain: 1.3, saturate: 1.65, tone: 0.7,  knee: 0.45, spec: 0.9,  specWhite: 0.25, ca: 0.05 },
+        // Nav pill / chips / small buttons. Near-clear: Liquid Glass reads as
+        // glass because you see *through* it and the rim bends what you see.
+        // At 3.2px of frost the pane read as fog or plastic and buried the
+        // bend. Label legibility over busy art is the job of the knee and the
+        // labels' own dark halo (liquid.css), not of fogging the glass.
+        // Tone 1: glass passes light, it doesn't smoke it.
+        capsule: { bezel: 15, thickness: 26, ior: 1.5, ss: 4, blur: 1.1, rimBlur: 1.1,  rimGain: 3.2, saturate: 1.6,  tone: 1.0,  knee: 0.4,  spec: 1.0,  specWhite: 0.3,  ca: 0 },
+        // Sliding selection indicator: the clearest glass in the app — a magnifier.
+        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 4, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0 },
+        // Floating bars with body text (toasts, captures selection bar): light frost.
+        bar:     { bezel: 17, thickness: 24, ior: 1.5, ss: 4, blur: 1.6, rimBlur: 1.6,  rimGain: 2.2, saturate: 1.6,  tone: 0.9,  knee: 0.42, spec: 0.95, specWhite: 0.3,  ca: 0.05 },
+        // Large floating panels (command palette): the most frost, since
+        // lists of text sit on it — still half what it was (8px read as fog).
+        panel:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4,   rimBlur: 4,    rimGain: 1.3, saturate: 1.65, tone: 0.7,  knee: 0.45, spec: 0.9,  specWhite: 0.25, ca: 0.05 },
     };
 
     function detect() {
@@ -125,11 +128,23 @@ const LiquidGlass = (() => {
     // Inward sample offset (px) at distance d from the edge. Convex-squircle rim
     // (liquid-dom profile): slope from vertical at the edge to flat at the bezel;
     // refract a straight-down ray at IOR and project it through the local slab.
-    function bendAt(d, o) {
-        if (d >= o.bezel || d < 0) return 0;
+    // This is the bend that makes the rim read as thick glass: near the edge
+    // the backdrop wraps around and folds into a compressed, mirrored band —
+    // what a real glass edge (and Apple's) shows. Kept as physics; only its
+    // two numerical defects are removed (bendAt):
+    //   - the hard slope clamp made a kink in the outermost half pixel (ds/dd
+    //     jumped +2.3 → −0.5), drawn as a hard line right on the edge — now a
+    //     smooth (tanh) clamp;
+    //   - on large shapes the fold squeezed the backdrop up to 8.7× (palette),
+    //     far past what any sampling can resolve — it shimmered. The squeeze
+    //     is capped (|ds/dd| ≤ SQUEEZE_MAX) by integrating the clamped
+    //     derivative inward-out, so the shape of the fold is kept exactly
+    //     where it is well-behaved (the nav pill's −0.8 is untouched).
+    function bendPhys(d, o) {
         const u = 1 - d / o.bezel;
         const inside = Math.max(1 - u * u * u * u, 1e-4);
-        const slope = Math.min((2 * u * u * u) / Math.sqrt(inside), SLOPE_MAX);
+        const raw = (2 * u * u * u) / Math.sqrt(inside);
+        const slope = SLOPE_MAX * Math.tanh(raw / SLOPE_MAX);
         const nl = Math.hypot(slope, 1);
         const nOut = slope / nl, nz = 1 / nl;
         const eta = 1 / o.ior;
@@ -144,6 +159,32 @@ const LiquidGlass = (() => {
         // side the rim would show a mirrored copy of the far edge, not a bend.
         // Soft-clamped (tanh) so the profile stays smooth up to the cap.
         return o.maxBend ? o.maxBend * Math.tanh(m / o.maxBend) : m;
+    }
+    function bendAt(d, o) {
+        if (d >= o.bezel || d < 0) return 0;
+        let L = o._bendLut;
+        if (!L) {
+            // s(d) = d + m(d) sampled finely; walk from the flat interior
+            // (s = d at the bezel) toward the edge, clamping each step's
+            // slope to ±SQUEEZE_MAX.
+            const N = 600, hstep = o.bezel / N;
+            L = new Float64Array(N + 1);
+            let sPrev = o.bezel, rawPrev = o.bezel;
+            L[N] = 0;
+            for (let i = N - 1; i >= 0; i--) {
+                const di = i * hstep;
+                const raw = di + bendPhys(di, o);
+                const lim = SQUEEZE_MAX * hstep;
+                const ds = Math.max(-lim, Math.min(lim, rawPrev - raw));
+                const si = sPrev - ds;
+                L[i] = si - di;
+                sPrev = si;
+                rawPrev = raw;
+            }
+            o._bendLut = L;
+        }
+        const x = (d / o.bezel) * (L.length - 1), i0 = Math.floor(x), f = x - i0;
+        return i0 >= L.length - 1 ? L[L.length - 1] : L[i0] * (1 - f) + L[i0 + 1] * f;
     }
 
     // Specular *mask* (0..1) at distance d (px inside the edge), outward normal n.
@@ -207,7 +248,7 @@ const LiquidGlass = (() => {
     // own source plus the resolution constants: changing the maths invalidates
     // stale tiles automatically — nothing to remember to bump.
     const _codeSig = (() => {
-        const src = bendAt.toString() + specAt.toString() + cornerSample.toString() +
+        const src = bendPhys.toString() + bendAt.toString() + specAt.toString() + cornerSample.toString() +
             tilePixels.toString() + '|' + SS + '|' + AA + '|' + LIGHT.join(',');
         let h = 2166136261;
         for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -331,9 +372,9 @@ const LiquidGlass = (() => {
         try {
             if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') throw 0;
             const src = [
-                'const SS=' + SS + ',AA=' + AA + ',SLOPE_MAX=' + SLOPE_MAX + ',LIGHT=[' + LIGHT.join(',') + '];',
+                'const SS=' + SS + ',AA=' + AA + ',SLOPE_MAX=' + SLOPE_MAX + ',SQUEEZE_MAX=' + SQUEEZE_MAX + ',LIGHT=[' + LIGHT.join(',') + '];',
                 'const clamp=' + clamp.toString() + ';',
-                bendAt.toString(), specAt.toString(), cornerSample.toString(), tilePixels.toString(),
+                bendPhys.toString(), bendAt.toString(), specAt.toString(), cornerSample.toString(), tilePixels.toString(),
                 // One OffscreenCanvas per tile size is cheap and lets the encodes
                 // of a profile run concurrently.
                 `const SL=['t','b','l','r','tl','tr','bl','br'];
@@ -396,7 +437,7 @@ const LiquidGlass = (() => {
     }
 
     const tileKey = (c, r, o) =>
-        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA].map((v) => v.toFixed(2)).join('|');
+        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA, SQUEEZE_MAX].map((v) => v.toFixed(2)).join('|');
 
     // Tiles for a profile: returned immediately when cached (memory or
     // localStorage); otherwise null, and `cb(tiles)` fires when the worker
@@ -496,16 +537,49 @@ const LiquidGlass = (() => {
         // bend magnitude, folded with a V-shaped table and summed into alpha —
         // so it hugs every shape exactly with no extra tiles.
         const disps = [];   // [{node, k}] — scale = base × strength × k
-        const dmap = (src, result, k) => {
-            const n = mk('feDisplacementMap', { in: src, in2: 'map', scale: 1, xChannelSelector: 'R', yChannelSelector: 'G', result });
+        const dmap = (src, result, k, map) => {
+            const n = mk('feDisplacementMap', { in: src, in2: map || 'map', scale: 1, xChannelSelector: 'R', yChannelSelector: 'G', result });
             f.appendChild(n);
             disps.push({ node: n, k });
         };
         const nodes = {};   // nodes a look blend rewrites (see blendLook)
+        // feDisplacementMap point-samples (Chromium, measured: a 0.64px shift
+        // moves a hard edge by exactly 1px, no grey). Through a magnifying rim
+        // over near-clear glass that turns every edge behind it into
+        // stair-steps that crawl as content scrolls. With o.ss > 1 a
+        // displacement runs four times, its map nudged by ½ device px in x, y
+        // and both (intercepts track the live scale — applyStrength), and the
+        // four are averaged: a 2×2 box filter. The ¼px mean bias is far below
+        // what the eye can place. The nudged maps are built once and shared.
+        const J = [[0, 0], [1, 0], [0, 1], [1, 1]];
+        let jitMaps = null;
+        const displace = (src, result) => {
+            if (!(o.ss > 1)) { dmap(src, result, 1); return; }
+            if (!jitMaps) {
+                nodes.jit = [];
+                jitMaps = J.map(([jx, jy], i) => {
+                    if (!jx && !jy) return 'map';
+                    const m = 'jm' + i;
+                    const ct = mk('feComponentTransfer', { in: 'map', result: m });
+                    const fr = mk('feFuncR', { type: 'linear', slope: 1, intercept: 0 });
+                    const fg = mk('feFuncG', { type: 'linear', slope: 1, intercept: 0 });
+                    ct.appendChild(fr);
+                    ct.appendChild(fg);
+                    f.appendChild(ct);
+                    nodes.jit.push({ fr, fg, jx, jy });
+                    return m;
+                });
+            }
+            jitMaps.forEach((m, i) => dmap(src, result + '_' + i, 1, m));
+            const avg = (a, b, r) => f.appendChild(mk('feComposite', { in: a, in2: b, operator: 'arithmetic', k1: 0, k2: 0.5, k3: 0.5, k4: 0, result: r }));
+            avg(result + '_0', result + '_1', result + '_a');
+            avg(result + '_2', result + '_3', result + '_b');
+            avg(result + '_a', result + '_b', result);
+        };
         // Frosted body.
         nodes.frost = mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.blur, edgeMode: 'duplicate', result: 'frost' });
         f.appendChild(nodes.frost);
-        dmap('frost', 'lensFrost', 1);
+        displace('frost', 'lensFrost');
         // Bars and sheets frost the rim like the body (see PRESETS), so their
         // "crisp" source *is* the frost — no second blur — and without
         // chromatic aberration the rim path would reproduce the body exactly,
@@ -533,7 +607,7 @@ const LiquidGlass = (() => {
                 f.appendChild(mk('feComposite', { in: 'cr', in2: 'cg', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'crg' }));
                 f.appendChild(mk('feComposite', { in: 'crg', in2: 'cb', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'lensCrisp' }));
             } else {
-                dmap(crisp, 'lensCrisp', 1);
+                displace(crisp, 'lensCrisp');
             }
             // Bezel mask from the bend magnitude.
             const fold = mk('feComponentTransfer', { in: 'map', result: 'mabs' });
@@ -677,6 +751,14 @@ const LiquidGlass = (() => {
                 if (sc === this._appliedScale) return;
                 this._appliedScale = sc;
                 for (const d of fx.disps) d.node.setAttribute('scale', (sc * d.k).toFixed(2));
+                // Supersample jitter: ½ device px, expressed in map units.
+                if (fx.nodes.jit) {
+                    const step = sc > 0 ? (0.5 / (window.devicePixelRatio || 1)) / sc : 0;
+                    for (const j of fx.nodes.jit) {
+                        j.fr.setAttribute('intercept', (j.jx * step).toFixed(5));
+                        j.fg.setAttribute('intercept', (j.jy * step).toFixed(5));
+                    }
+                }
             },
             // Material somewhere between two presets (t 0 → a, 1 → b): frost,
             // rim, saturation, tone, specular and fringing. ~15 attribute writes;
@@ -762,6 +844,8 @@ const LiquidGlass = (() => {
             _resizeRaf = 0;
             for (const h of _handles.values()) {
                 h.refreshRadius();
+                h._appliedScale = -1;   // zoom changes the device-pixel jitter step
+                h.applyStrength();
                 h.layout(h.el.offsetWidth, h.el.offsetHeight);
             }
         });
@@ -977,13 +1061,59 @@ const LiquidMotion = (() => {
 })();
 window.LiquidMotion = LiquidMotion;
 
+// The nav's capsules refract the page *as it is*, not the scroll-edge effect
+// behind them: the progressive blur and its dim are cut away under each
+// capsule (a mask with one rounded hole per capsule), so each lens gets the
+// raw image and applies only its own optics. Elsewhere the scroll edge is
+// unchanged. Holes follow the capsules' layout (ResizeObserver + resize).
+function initScrollEdgeHoles() {
+    const edge = document.querySelector('.xbox-nav .nav-blur-down');
+    const nav = document.querySelector('.xbox-nav');
+    if (!edge || !nav) return;
+    // Top-level capsules only (the selection lens lives inside the pill).
+    const caps = () => [...nav.querySelectorAll('[data-liquid]')].filter((el) => !el.parentElement.closest('.xbox-nav [data-liquid]'));
+    let raf = 0;
+    const build = () => {
+        raf = 0;
+        const box = edge.getBoundingClientRect();
+        if (box.width < 1 || box.height < 1) return;
+        const W = Math.ceil(box.width), H = Math.ceil(box.height);
+        let holes = '';
+        for (const el of caps()) {
+            const r = el.getBoundingClientRect();
+            if (r.width < 1 || r.height < 1) continue;
+            const rad = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, r.width / 2, r.height / 2);
+            holes += '<rect x="' + (r.left - box.left).toFixed(2) + '" y="' + (r.top - box.top).toFixed(2) +
+                '" width="' + r.width.toFixed(2) + '" height="' + r.height.toFixed(2) + '" rx="' + rad.toFixed(2) + '" fill="black"/>';
+        }
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">' +
+            '<defs><mask id="h"><rect width="100%" height="100%" fill="white"/>' + holes + '</mask></defs>' +
+            '<rect width="100%" height="100%" fill="black" mask="url(#h)"/></svg>';
+        edge.style.setProperty('--edge-holes', 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")');
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(build); };
+    const ro = new ResizeObserver(queue);
+    ro.observe(edge);
+    caps().forEach((el) => ro.observe(el));
+    const inner = nav.querySelector('.nav-inner');
+    if (inner) ro.observe(inner);
+    window.addEventListener('resize', queue, { passive: true });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(queue);
+    queue();
+}
+
 function initLiquidGlass() {
     if (!LiquidGlass.supported) return;
     LiquidGlass.scan(document);
     // Content swapped into #main may carry its own [data-liquid] controls.
-    document.addEventListener('htmx:afterSettle', (e) => {
+    // afterSwap too: preload.js's cache-hit and back/forward swaps dispatch
+    // only a synthetic afterSwap, never afterSettle. (scan is idempotent.)
+    const rescanMain = (e) => {
         if (e.target && e.target.id === 'main') LiquidGlass.scan(e.target);
-    });
+    };
+    document.addEventListener('htmx:afterSwap', rescanMain);
+    document.addEventListener('htmx:afterSettle', rescanMain);
+    initScrollEdgeHoles();
     // Page overlays (captures lightbox) are injected into #spa-overlay-container
     // by SPA nav outside htmx's swap lifecycle — rescan when its children change.
     const overlays = document.getElementById('spa-overlay-container');
