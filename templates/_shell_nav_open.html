@@ -24,7 +24,11 @@
                 ('/friends', 'Friends'),
             ] %}
             {% set nav_active_path = '/library' if request.url.path.startswith('/game/') else request.url.path %}
-            <div class="nav-pill" data-liquid="capsule" data-active-path="{{ nav_active_path }}">
+            {# The pill's glass is its own layer, not the pill itself: an element with
+               a backdrop-filter is a Backdrop Root, and the selection drop inside it
+               could then refract only the pill's labels — never the page behind. #}
+            <div class="nav-pill" data-active-path="{{ nav_active_path }}">
+                <div class="nav-pill-glass" data-liquid="capsule" aria-hidden="true"></div>
                 <div class="nav-pill-track" id="nav-pill-track" data-liquid="lens">
                     <div class="nav-pill-glow" aria-hidden="true">
                         {% for href, label in nav_links %}<span>{{ label }}</span>{% endfor %}

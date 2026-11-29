@@ -585,6 +585,14 @@ function initNavPillTrack() {
     // from the first frame.
     const navTrack = document.getElementById('nav-pill-track');
     if (navTrack) _pillSpringFor(navTrack);
+    // Narrow screens scroll the pill sideways; its glass layer is an
+    // absolutely positioned child and would scroll away with the labels.
+    const pillGlass = pill.querySelector(':scope > .nav-pill-glass');
+    if (pillGlass) {
+        pill.addEventListener('scroll', () => {
+            pillGlass.style.translate = pill.scrollLeft ? pill.scrollLeft + 'px 0' : '';
+        }, { passive: true });
+    }
 
     const fromPath = sessionStorage.getItem('pill-from-path');
     sessionStorage.removeItem('pill-from-path');

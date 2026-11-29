@@ -35,6 +35,13 @@ const Segmented = (() => {
     const _byKey = new Map();         // data-seg-key → controller (hand-over across re-renders)
 
     const LENS_REST = 0.18;           // lens strength while the thumb is parked
+    // Picked up, the drop is a thicker lens than anything else on the bar:
+    // its own bend rises past the parked maximum (a higher refraction ratio,
+    // in this drop only — the track around it is untouched) and its rim
+    // disperses, red and blue pulling apart, more as it is dragged faster.
+    const LIFT_BEND = 1.35;           // lens strength at full lift
+    const DISP_LIFT = 0.12;           // dispersion at full lift (R/B = 1 ± this × G)
+    const DISP_TRAVEL = 0.05;         // extra dispersion at full travel speed
     const SPEED_FULL = 1800;          // px/s at which a travelling thumb is a full lens
     const GROW_X = 5, GROW_Y = 4.5;   // px the lifted drop grows past the thumb on each side (capped by size)
     const MIN_HOLD = 140;             // ms a tap keeps the drop lifted at minimum
@@ -157,12 +164,14 @@ const Segmented = (() => {
         if (ls !== st.liftStr) { st.liftStr = ls; th.style.setProperty('--seg-lift', ls); }
         const lens = window.LiquidGlass && LiquidGlass.get(th);
         if (lens) {
-            lens.setStrength(LENS_REST + (1 - LENS_REST) * Math.max(travel, lc));
+            lens.setStrength(Math.max(LENS_REST + (1 - LENS_REST) * travel, LENS_REST + (LIFT_BEND - LENS_REST) * lc));
             const lk = looks();
             if (lk && Math.abs(lc - st.lookT) > 0.004) {
                 lens.blendLook(lk.base, lk.lifted, lc);
                 st.lookT = lc;
             }
+            // After blendLook (which resets dispersion to the look's own 0).
+            if (lens.setDispersion && !reduced()) lens.setDispersion(DISP_LIFT * lc + DISP_TRAVEL * travel * lc);
         }
     }
 

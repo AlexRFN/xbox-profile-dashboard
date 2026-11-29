@@ -148,6 +148,11 @@
     gap: 0;
 }
 
+/* The pill's liquid glass layer (liquid.css); nothing outside liquid mode. */
+.nav-pill-glass {
+    display: none;
+}
+
 /* Sliding active indicator. CSS vars set by the inline first-paint script and,
    per frame, by the two-edge spring in nav.js (LiquidMotion.edgeSpring) — no CSS
    transition is involved, so motion is interruptible and velocity-preserving. */

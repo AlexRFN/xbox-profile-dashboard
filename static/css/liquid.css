@@ -152,17 +152,17 @@
 /* Press (swell, gel stretch, touch light) is press.js, which drives the
    individual `scale`/`translate` properties per frame — so neither may carry a
    CSS transition here, or every spring sample would be smoothed into lag. */
-.liquid-glass [data-liquid="capsule"]:not(.nav-pill) {
+.liquid-glass [data-liquid="capsule"]:not(.nav-pill-glass) {
     transition:
         transform var(--dur-lg-lift) var(--ease-lg-lift),
         opacity var(--dur-normal) var(--ease-effect),
         background var(--dur-fast) var(--ease-effect),
         color var(--dur-fast) var(--ease-effect);
 }
-.liquid-glass [data-liquid="capsule"]:not(.nav-pill):hover {
+.liquid-glass [data-liquid="capsule"]:not(.nav-pill-glass):hover {
     background-color: rgba(255, 255, 255, 0.06);
 }
-.liquid-glass [data-liquid="capsule"]:not(.nav-pill):active {
+.liquid-glass [data-liquid="capsule"]:not(.nav-pill-glass):active {
     background-color: rgba(255, 255, 255, 0.09);
     transition:
         transform var(--dur-lg-lift) var(--ease-lg-lift),
@@ -171,8 +171,21 @@
 }
 
 /* ---------- Nav pill + selection ---------- */
+/* The pill's glass lives on .nav-pill-glass, a layer under the labels — so
+   the pill is not a Backdrop Root and the selection drop above the labels
+   refracts what is really beneath it (the bar's glass and, through it, the
+   page), the way the lifted drop sits on top of Apple's tab bar. */
 .liquid-glass .nav-pill {
     background-color: rgba(255, 255, 255, 0.022);
+    border-color: transparent;
+}
+.liquid-glass .nav-pill-glass {
+    display: block;
+    position: absolute;
+    inset: 0;
+    border-radius: calc(var(--radius-btn) - 1px);
+    pointer-events: none;
+    z-index: 0;
 }
 /* Labels on glass get a faint dark halo — the legibility backstop for the rare
    frame where the knee curve alone isn't enough (white-hot art directly under a
@@ -445,7 +458,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .liquid-glass [data-liquid="capsule"]:not(.nav-pill) {
+    .liquid-glass [data-liquid="capsule"]:not(.nav-pill-glass) {
         transition: opacity var(--dur-normal) linear, background var(--dur-fast) linear;
     }
     .liquid-glass .back-to-top,

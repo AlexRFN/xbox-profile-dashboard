@@ -36,7 +36,7 @@ const Press = (() => {
     ].join(',');
     // Text inputs and drag surfaces keep native behaviour; whole-page scrims
     // and the nav pill (a container, its links press individually) never press.
-    const SKIP = 'input, textarea, select, [contenteditable], [data-no-press], .nav-pill, .cmd-backdrop, :disabled, [aria-disabled="true"]';
+    const SKIP = 'input, textarea, select, [contenteditable], [data-no-press], .nav-pill, .nav-pill-glass, .cmd-backdrop, :disabled, [aria-disabled="true"]';
     const MIN_HOLD = 110;         // ms a press is held at minimum, even for a flick of a click
     const DT = 1 / 120;           // spring integration step (s)
 

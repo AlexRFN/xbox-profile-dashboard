@@ -93,7 +93,7 @@ const LiquidGlass = (() => {
         // Tone 1: glass passes light, it doesn't smoke it.
         capsule: { bezel: 15, thickness: 26, ior: 1.5, ss: 4, blur: 1.1, rimBlur: 1.1,  rimGain: 3.2, saturate: 1.6,  tone: 1.0,  knee: 0.4,  spec: 1.0,  specWhite: 0.3,  ca: 0 },
         // Sliding selection indicator: the clearest glass in the app — a magnifier.
-        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 4, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0 },
+        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 4, caLive: 1, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0 },
         // Floating bars with body text (toasts, captures selection bar): light frost.
         bar:     { bezel: 17, thickness: 24, ior: 1.5, ss: 4, blur: 1.6, rimBlur: 1.6,  rimGain: 2.2, saturate: 1.6,  tone: 0.9,  knee: 0.42, spec: 0.95, specWhite: 0.3,  ca: 0.05 },
         // Large floating panels (command palette): the most frost, since
@@ -557,7 +557,9 @@ const LiquidGlass = (() => {
         const dmap = (src, result, k, map) => {
             const n = mk('feDisplacementMap', { in: src, in2: map || 'map', scale: 1, xChannelSelector: 'R', yChannelSelector: 'G', result });
             f.appendChild(n);
-            disps.push({ node: n, k });
+            const e = { node: n, k };
+            disps.push(e);
+            return e;
         };
         const nodes = {};   // nodes a look blend rewrites (see blendLook)
         // feDisplacementMap point-samples (Chromium, measured: a 0.64px shift
@@ -573,8 +575,9 @@ const LiquidGlass = (() => {
         // four steps, where an ordered 2×2 grid gives two. Zero mean: no bias.
         const J = [[-0.375, -0.125], [0.125, -0.375], [0.375, 0.125], [-0.125, 0.375]];
         let jitMaps = null;
-        const displace = (src, result) => {
-            if (!(o.ss > 1)) { dmap(src, result, 1); return; }
+        // Returns the displacement entries it made (dispersion retunes their k).
+        const displace = (src, result, k = 1) => {
+            if (!(o.ss > 1)) return [dmap(src, result, k)];
             if (!jitMaps) {
                 nodes.jit = [];
                 jitMaps = J.map(([jx, jy], i) => {
@@ -589,11 +592,12 @@ const LiquidGlass = (() => {
                     return m;
                 });
             }
-            jitMaps.forEach((m, i) => dmap(src, result + '_' + i, 1, m));
+            const made = jitMaps.map((m, i) => dmap(src, result + '_' + i, k, m));
             const avg = (a, b, r) => f.appendChild(mk('feComposite', { in: a, in2: b, operator: 'arithmetic', k1: 0, k2: 0.5, k3: 0.5, k4: 0, result: r }));
             avg(result + '_0', result + '_1', result + '_a');
             avg(result + '_2', result + '_3', result + '_b');
             avg(result + '_a', result + '_b', result);
+            return made;
         };
         // Frosted body.
         nodes.frost = mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: o.blur, edgeMode: 'duplicate', result: 'frost' });
@@ -604,7 +608,10 @@ const LiquidGlass = (() => {
         // chromatic aberration the rim path would reproduce the body exactly,
         // so it is skipped altogether.
         const oneBlur = !full && Math.abs(o.rimBlur - o.blur) < 0.01;
-        const withCA = full || o.ca > 0;
+        // caLive: the dispersion path is built even at ca 0 so it can be ramped
+        // live (the lifted selection drop — see setDispersion). At ca 0 the three
+        // channels displace identically and the result equals the plain lens.
+        const withCA = full || o.ca > 0 || !!o.caLive;
         let lensOut = 'lensFrost';
         if (!oneBlur || withCA) {
             let crisp = 'frost';
@@ -614,11 +621,10 @@ const LiquidGlass = (() => {
                 crisp = 'crisp';
             }
             if (withCA) {
-                dmap(crisp, 'lr', 1 + o.ca);
-                nodes.caR = disps[disps.length - 1];
-                if (!oneBlur) dmap(crisp, 'lg', 1);
-                dmap(crisp, 'lb', 1 - o.ca);
-                nodes.caB = disps[disps.length - 1];
+                // Supersampled like the body (point-sampled fringes stair-step).
+                nodes.caR = displace(crisp, 'lr', 1 + o.ca);
+                if (!oneBlur) displace(crisp, 'lg');
+                nodes.caB = displace(crisp, 'lb', 1 - o.ca);
                 // R from lr, G from lg (= lensFrost when the blurs match), B from lb.
                 f.appendChild(mk('feColorMatrix', { in: 'lr', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cr' }));
                 f.appendChild(mk('feColorMatrix', { in: oneBlur ? 'lensFrost' : 'lg', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cg' }));
@@ -795,13 +801,22 @@ const LiquidGlass = (() => {
                 const tt = toneTable(look);
                 for (const fn of n.tone) fn.setAttribute('tableValues', tt);
                 for (const fn of n.lift) { fn.setAttribute('amplitude', liftAmp(look)); fn.setAttribute('offset', liftOff(look)); }
-                if (n.caR) {
-                    const ca = L('ca');
-                    n.caR.k = 1 + ca; n.caB.k = 1 - ca;
-                    this._appliedScale = -1;
-                    this.applyStrength();
-                }
+                if (n.caR) this.setDispersion(L('ca'));
             },
+            // Chromatic dispersion: R bends (1 + ca)× as far as G, B (1 − ca)×.
+            // Only shows in the rim band (the dispersion path is masked there).
+            setDispersion(ca) {
+                const n = fx.nodes;
+                if (!n.caR) return;
+                const q = Math.round(ca * 400) / 400;
+                if (q === this._ca) return;
+                this._ca = q;
+                for (const e of n.caR) e.k = 1 + q;
+                for (const e of n.caB) e.k = 1 - q;
+                this._appliedScale = -1;
+                this.applyStrength();
+            },
+            _ca: -1,
             refreshRadius() { this.cssRadius = radiusOf(el); this.w = 0; },
             destroy() {
                 if (_ro) _ro.unobserve(el);
@@ -1090,8 +1105,11 @@ function initScrollEdgeHoles() {
     const edge = document.querySelector('.xbox-nav .nav-blur-down');
     const nav = document.querySelector('.xbox-nav');
     if (!edge || !nav) return;
-    // Top-level capsules only (the selection lens lives inside the pill).
-    const caps = () => [...nav.querySelectorAll('[data-liquid]')].filter((el) => !el.parentElement.closest('.xbox-nav [data-liquid]'));
+    // Top-level capsules only: the pill's glass layer, not the selection lens
+    // that rides inside the pill (it lifts *above* the pill's rim — a hole
+    // measured while it was lifted let the raw page show above the bar).
+    const caps = () => [...nav.querySelectorAll('[data-liquid]')].filter((el) =>
+        el.classList.contains('nav-pill-glass') || !el.closest('.nav-pill, .xbox-nav [data-liquid] [data-liquid]'));
     let raf = 0;
     const build = () => {
         raf = 0;
@@ -1100,11 +1118,15 @@ function initScrollEdgeHoles() {
         const W = Math.ceil(box.width), H = Math.ceil(box.height);
         let holes = '';
         for (const el of caps()) {
+            // Layout box, not the transformed one: a capsule caught mid-press
+            // (press.js swells it) must not leave a swollen hole behind.
             const r = el.getBoundingClientRect();
-            if (r.width < 1 || r.height < 1) continue;
-            const rad = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, r.width / 2, r.height / 2);
-            holes += '<rect x="' + (r.left - box.left).toFixed(2) + '" y="' + (r.top - box.top).toFixed(2) +
-                '" width="' + r.width.toFixed(2) + '" height="' + r.height.toFixed(2) + '" rx="' + rad.toFixed(2) + '" fill="black"/>';
+            const w = el.offsetWidth, h = el.offsetHeight;
+            if (w < 1 || h < 1) continue;
+            const x = r.left + r.width / 2 - w / 2 - box.left, y = r.top + r.height / 2 - h / 2 - box.top;
+            const rad = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w / 2, h / 2);
+            holes += '<rect x="' + x.toFixed(2) + '" y="' + y.toFixed(2) +
+                '" width="' + w + '" height="' + h + '" rx="' + rad.toFixed(2) + '" fill="black"/>';
         }
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">' +
             '<defs><mask id="h"><rect width="100%" height="100%" fill="white"/>' + holes + '</mask></defs>' +

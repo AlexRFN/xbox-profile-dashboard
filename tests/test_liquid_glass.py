@@ -49,7 +49,7 @@ def test_nav_bar_is_not_a_backdrop_root_in_liquid_mode():
 def test_chrome_controls_are_marked_liquid(client):
     html = client.get("/").text
     for needle in (
-        'class="nav-pill" data-liquid="capsule"',
+        'class="nav-pill-glass" data-liquid="capsule"',
         'id="nav-pill-track" data-liquid="lens"',
         'class="nav-search-btn" data-liquid="capsule"',
         'class="cmd-panel" data-liquid="panel"',
@@ -139,7 +139,7 @@ def test_displacement_is_supersampled():
     # a hard edge by exactly 1px). Single-sampled, the bent rim stair-steps and
     # crawls as content scrolls; the jittered 2x2 average is the anti-aliasing.
     src = _read("static/js/src/liquid.js")
-    assert "const displace = (src, result)" in src and "nodes.jit" in src
+    assert "const displace = (src, result, k = 1)" in src and "nodes.jit" in src
     assert "displace('frost', 'lensFrost')" in src
 
 
@@ -168,3 +168,22 @@ def test_corner_tiles_overlap_and_continue_past_the_arc():
     src = _read("static/js/src/liquid.js")
     assert "TILE_OV" in src and "co = c + TILE_OV" in src
     assert "bendAt(Math.max(dc, 0), o)" in src
+
+
+def test_nav_pill_is_not_a_backdrop_root(client):
+    # The pill's glass is a layer inside it: with the backdrop-filter on the
+    # pill itself, the selection drop could only refract the pill's labels
+    # (its lift, extra bend and dispersion showed nothing).
+    html = client.get("/").text
+    assert 'class="nav-pill" data-liquid' not in html
+    assert 'class="nav-pill-glass" data-liquid="capsule"' in html
+
+
+def test_lifted_drop_disperses_and_bends_harder():
+    # Held/dragged, the selection drop ramps chromatic dispersion and its own
+    # bend (refraction ratio) past the parked maximum; at rest both are zero
+    # extra. The lens preset builds the dispersion path even at ca 0.
+    lq = _read("static/js/src/liquid.js")
+    assert "setDispersion(ca)" in lq and "caLive: 1" in lq
+    seg = _read("static/js/src/segmented.js")
+    assert "lens.setDispersion(" in seg and "LIFT_BEND" in seg
