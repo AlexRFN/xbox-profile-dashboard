@@ -6,7 +6,7 @@ No React. No Node.js. Server-rendered HTML, htmx for SPA-like interactivity, and
 
 ## Features
 
-- **Library** — searchable, sortable, filterable game table with grid view and CSV/JSON export
+- **Library** — searchable, sortable, filterable game table with filter chips, grid view and CSV/JSON export
 - **Game Detail** — per-game achievement grid, hero image, and manual tracking (status, notes, rating, finish date)
 - **Timeline** — chronological gaming history combining achievement unlocks, completions, and first-played events
 - **Achievements** — paginated achievement browser with rarity tiers (Common / Rare / Epic / Legendary)
@@ -15,7 +15,7 @@ No React. No Node.js. Server-rendered HTML, htmx for SPA-like interactivity, and
 - **Activity heatmap** — GitHub-style calendar of your achievement unlocks, by month or year
 - **Background sync** — APScheduler syncs library (every 4h), game details (2h), and friends (30m)
 - **PWA** — installable, with service worker and manifest
-- **WebGPU glass renderer** — physically-based glass panels with Fresnel, chromatic aberration, and aurora background; CSS acrylic fallback where WebGPU is unavailable; Liquid Glass chrome that refracts the live page
+- **WebGPU glass renderer** — physically-based glass panels with Fresnel, chromatic aberration, and aurora background; CSS acrylic fallback where WebGPU is unavailable; iOS 27-style Liquid Glass chrome that refracts the live page
 
 ## Quick Start
 
@@ -143,6 +143,7 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
 ├── main.py              # FastAPI app, lifespan, middleware, router includes
 ├── config.py            # All policy constants (rate limits, concurrency, page sizes)
 ├── helpers.py           # Jinja2 filters, page_ctx(), CSS/JS bundle builder
+├── json_text.py         # Compact JSON text for the database and SSE (standard library)
 ├── xbox_api.py          # OpenXBL API client (httpx async, identity auto-resolve)
 ├── scheduler.py         # APScheduler background jobs
 ├── models.py            # Pydantic models (ApiError, TrackingUpdate, SyncResult)
@@ -162,9 +163,9 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
 ├── routers/             # One FastAPI router per domain (incl. img.py CDN proxy)
 ├── templates/           # ~35 Jinja2 templates (base, macros, pages, partials, _shell_* fragments)
 └── static/
-    ├── css/             # 17 source CSS files → bundle.css (built at startup)
+    ├── css/             # 20 source CSS files → bundle.css (built at startup)
     └── js/
-        ├── src/             # 18 JS modules → app.js (built at startup)
+        ├── src/             # 25 JS modules → app.js (built at startup)
         ├── glass-core.js    # Shared glass renderer core
         ├── glass-webgpu.js  # WebGPU renderer (primary)
         ├── charts.worker.js # Off-main-thread Chart.js
@@ -208,7 +209,7 @@ To add a column: add an `ALTER TABLE` entry to the `MIGRATIONS` list in `databas
 - **Tracking status:** Unset (gray) · Backlog (blue) · Playing (green) · Finished (purple) · Dropped (red)
 - **Themes:** light / dark / OLED — toggled via `data-theme` + `data-oled` attributes, persisted in `localStorage`
 - **Glass renderer:** WebGPU (`glass-webgpu.js`, CSS acrylic fallback) — slope-field refraction (IOR 1.5), Fresnel, adaptive Gaussian blur pyramid, chromatic aberration, edge reflection, aurora background
-- **Liquid Glass chrome:** `static/js/src/liquid.js` — floating nav/controls refract the live DOM via SVG `backdrop-filter` displacement maps (Chromium), with spring-driven motion and a search→palette morph
+- **Liquid Glass chrome:** `static/js/src/liquid.js` — floating nav/controls refract the live DOM via SVG `backdrop-filter` displacement maps (Chromium), lit from the top with a dark inner edge, spring-driven motion and a search→palette morph. Other browsers get a CSS material
 
 ## Credits
 
@@ -221,7 +222,7 @@ pip install pytest pytest-cov pytest-asyncio
 python -m pytest
 ```
 
-211 tests covering the sync orchestrator, change-detection logic, database layer, Jinja2 filters, and page routes. Coverage is intentionally concentrated at the orchestration layer (`sync/orchestrator.py` 98%) rather than spread uniformly across I/O boundary modules — thin API wrappers are tested via the smoke script instead.
+322 tests covering the sync orchestrator, change-detection logic, database layer, Jinja2 filters, and page routes. Coverage is intentionally concentrated at the orchestration layer (`sync/orchestrator.py` 98%) rather than spread uniformly across I/O boundary modules — thin API wrappers are tested via the smoke script instead.
 
 ```bash
 # Smoke test against a running server
@@ -232,7 +233,7 @@ python scripts/smoke_test.py https://myhost   # against a remote host
 ## Development
 
 ```bash
-# CSS hot-rebuild (watches 17 source CSS files, rebuilds bundle.css)
+# CSS hot-rebuild (watches 20 source CSS files, rebuilds bundle.css)
 XBOX_DEV=1 uvicorn main:app --reload --port 8000
 
 # Production
