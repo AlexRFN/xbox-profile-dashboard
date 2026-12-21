@@ -142,6 +142,8 @@ async def test_unified_sync_with_one_successful_game():
 
     finished = next(e for e in events if e["type"] == "finished")
     assert finished["games_updated"] == 1
+    assert finished.get("ok", True) is not False
+    assert finished["status"] == "success"
 
 
 @pytest.mark.asyncio
@@ -252,6 +254,8 @@ async def test_unified_sync_library_fetch_generic_exception():
     assert any(e["type"] == "finished" for e in events)
     finished = next(e for e in events if e["type"] == "finished")
     assert "connection refused" in finished["message"].lower() or finished["games_updated"] == 0
+    # The client keys its error state on this flag, not on the message text.
+    assert finished["ok"] is False
 
 
 @pytest.mark.asyncio

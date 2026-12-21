@@ -97,7 +97,7 @@ async def _guarded_sync(inner_gen, busy_payload: dict):
     """Wrap an SSE async generator with the sync-active mutex."""
     async with sync_guard("stream") as acquired:
         if not acquired:
-            yield _json({"type": "finished", **busy_payload})
+            yield _json({"type": "finished", "ok": False, **busy_payload})
             return
         async for item in inner_gen:
             yield item

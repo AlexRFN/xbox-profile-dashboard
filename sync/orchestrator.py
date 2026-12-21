@@ -93,6 +93,7 @@ async def _unified_sync_inner():
         yield _json(
             {
                 "type": "finished",
+                "ok": False,
                 "message": f"Not enough API budget ({total_budget} remaining). Try again later.",
                 "games_updated": 0,
                 "api_calls_used": 0,
@@ -114,13 +115,19 @@ async def _unified_sync_inner():
     except RateLimitExceeded as e:
         log.warning("Unified sync blocked by rate limit: %s", e)
         await update_sync_log(sync_id, "failed", error_message=str(e))
-        yield _json({"type": "finished", "message": str(e), "games_updated": 0, "api_calls_used": 0})
+        yield _json({"type": "finished", "ok": False, "message": str(e), "games_updated": 0, "api_calls_used": 0})
         return
     except Exception as e:
         log.error("Unified sync failed to fetch library: %s", e, exc_info=True)
         await update_sync_log(sync_id, "failed", error_message=str(e))
         yield _json(
-            {"type": "finished", "message": f"Failed to fetch library: {e}", "games_updated": 0, "api_calls_used": 0}
+            {
+                "type": "finished",
+                "ok": False,
+                "message": f"Failed to fetch library: {e}",
+                "games_updated": 0,
+                "api_calls_used": 0,
+            }
         )
         return
 
@@ -248,6 +255,7 @@ async def _unified_sync_inner():
     yield _json(
         {
             "type": "finished",
+            "status": status,
             "message": msg,
             "games_updated": total_games_updated,
             "screenshots_synced": total_screenshots,

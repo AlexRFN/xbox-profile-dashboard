@@ -226,18 +226,38 @@ async def get_games_with_achievements() -> list:
 
 async def get_near_completion_games(threshold: int = 80, limit: int = 10) -> list:
     # current/total achievements come straight off the games row (kept fresh by
-    # the title-history upsert and recalc_*_from_achievements) — no need to
-    # re-aggregate the whole achievements table per request.
+    # the title-history upsert and recalc_*_from_achievements).
+    #
+    # remaining_achievements: the API's totalAchievements can be 0 (or stale, below
+    # the unlocked count) even when the achievement list is stored, and
+    # total - current then read "-46 left". A valid API total (> 0 and not below
+    # the unlocked count) is used as is — the stored rows can include DLC the API
+    # total leaves out, so counting them would disagree with the Library's x/total.
+    # Otherwise the larger of the stored total and the stored rows; never below 0;
+    # NULL when neither knows a total.
     conn = await get_read_connection()
     cursor = await conn.execute(
         """
         SELECT name, title_id, display_image, blurhash, progress_percentage,
                current_gamerscore, total_gamerscore,
-               current_achievements, total_achievements
-        FROM games
-        WHERE progress_percentage >= ? AND progress_percentage < 100
+               current_achievements, total_achievements,
+               CASE WHEN known_total > 0 THEN MAX(known_total - current_achievements, 0) END
+                   AS remaining_achievements
+        FROM (
+            SELECT g.*,
+                   CASE
+                       WHEN g.total_achievements > 0
+                            AND g.total_achievements >= COALESCE(g.current_achievements, 0)
+                       THEN g.total_achievements
+                       ELSE MAX(COALESCE(g.total_achievements, 0),
+                                (SELECT COUNT(*) FROM achievements a WHERE a.title_id = g.title_id))
+                   END AS known_total
+            FROM games g
+            WHERE g.progress_percentage >= ? AND g.progress_percentage < 100
+            ORDER BY g.progress_percentage DESC
+            LIMIT ?
+        )
         ORDER BY progress_percentage DESC
-        LIMIT ?
     """,
         (threshold, limit),
     )

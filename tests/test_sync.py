@@ -169,6 +169,7 @@ async def test_unified_sync_exits_when_no_budget():
     data = orjson.loads(events[0])
     assert data["type"] == "finished"
     assert "budget" in data["message"].lower() or "remaining" in data["message"].lower()
+    assert data["ok"] is False
 
 
 # ---------------------------------------------------------------------------

@@ -98,6 +98,7 @@ async def _sync_screenshots_inner(max_api_calls: int = 0):
         yield _json(
             {
                 "type": "finished",
+                "ok": False,
                 "phase": "captures",
                 "message": str(e),
                 "total_screenshots": 0,
@@ -111,6 +112,7 @@ async def _sync_screenshots_inner(max_api_calls: int = 0):
         yield _json(
             {
                 "type": "finished",
+                "ok": False,
                 "phase": "captures",
                 "message": f"Failed: {e}",
                 "total_screenshots": 0,
