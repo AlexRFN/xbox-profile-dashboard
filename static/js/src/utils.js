@@ -47,8 +47,12 @@ document.body.addEventListener('htmx:beforeSwap', (evt) => {
 });
 
 // --- Shared perf guards for reveal + glass update batching ---
-const _revealFinePointer = window.matchMedia('(pointer: fine)').matches
-    || window.matchMedia('(any-pointer: fine)').matches;
+// Reveal highlights no longer follow the cursor (2026-12-14): no mousemove
+// listeners are attached, and the CSS glow keeps its default anchor off the
+// top-left corner — the same upper-left key light the GPU glass now uses.
+const _REVEAL_TRACK_CURSOR = false;
+const _revealFinePointer = _REVEAL_TRACK_CURSOR && (window.matchMedia('(pointer: fine)').matches
+    || window.matchMedia('(any-pointer: fine)').matches);
 let _revealScrollWatchInit = false;
 let _revealScrollSuppressUntil = 0;
 let _glassPanelsUpdateQueued = false;
@@ -106,9 +110,14 @@ document.addEventListener('error', (e) => {
     img.style.display = 'none';
 }, true);
 
-// --- Soft page refresh (full reload after sync operations) ---
+// --- Soft page refresh (after sync operations) ---
+// Swaps fresh content into <main> with the SPA exit/entrance (preload.js
+// refreshMain) instead of a full reload, which blanked the whole window.
 function softRefresh(delayMs = 0) {
-    setTimeout(() => location.reload(), delayMs);
+    setTimeout(() => {
+        if (typeof window.refreshMain === 'function') window.refreshMain();
+        else location.reload();
+    }, delayMs);
 }
 
 // --- Toggle slider helper ---

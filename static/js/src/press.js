@@ -38,6 +38,7 @@ const Press = (() => {
     // and the nav pill (a container, its links press individually) never press.
     const SKIP = 'input, textarea, select, [contenteditable], [data-no-press], .nav-pill, .nav-pill-glass, .cmd-backdrop, :disabled, [aria-disabled="true"]';
     const MIN_HOLD = 110;         // ms a press is held at minimum, even for a flick of a click
+    const HOLD_SLOP = 12;         // px around a held glass button where letting go still clicks it
     const DT = 1 / 120;           // spring integration step (s)
 
     const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -348,7 +349,30 @@ const Press = (() => {
     function onDown(e) {
         if (e.button !== 0 || e.isPrimary === false) return;
         const el = pressable(e.target);
-        if (el) begin(el, e);
+        if (!el) return;
+        begin(el, e);
+        if (el.matches('[data-liquid="capsule"]')) hold(el, e.pointerId);
+    }
+    // Stretched glass owns the pointer until it is let go. Uncaptured, dragging off
+    // a button hovered whatever was behind it, and the click of a release out there
+    // went to the common ancestor: in the screenshot viewer, the backdrop, which
+    // closes it. Let go away from the button, nothing is clicked (as on iOS).
+    let _held = null;
+    function hold(el, id) {
+        try { el.setPointerCapture(id); } catch (err) { return; }
+        _held = { el, id };
+    }
+    function letGo(e) {
+        const h = _held;
+        if (!h || e.pointerId !== h.id) return;
+        _held = null;
+        const r = h.el.getBoundingClientRect(), m = HOLD_SLOP;
+        const over = e.type === 'pointerup' && e.clientX > r.left - m && e.clientX < r.right + m &&
+            e.clientY > r.top - m && e.clientY < r.bottom + m;
+        if (over) return;
+        const eat = (c) => { c.preventDefault(); c.stopImmediatePropagation(); };
+        window.addEventListener('click', eat, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener('click', eat, { capture: true }), 0);
     }
     function onMove(e) {
         const rec = _cur;
@@ -357,6 +381,7 @@ const Press = (() => {
         rec.dy = e.clientY - rec.y0;
     }
     function onUp(e) {
+        letGo(e);
         const rec = _cur;
         if (rec && (e.pointerId === rec.pointerId || e.type === 'blur')) release(rec);
     }
@@ -377,6 +402,8 @@ const Press = (() => {
         document.addEventListener('pointerup', onUp, { passive: true, capture: true });
         document.addEventListener('pointercancel', onUp, { passive: true, capture: true });
         document.addEventListener('keydown', onKey, { capture: true });
+        // A held glass link stretches; it is not dragged out as a URL.
+        document.addEventListener('dragstart', (e) => { if (_held) e.preventDefault(); }, true);
         window.addEventListener('blur', onUp);
     }
 

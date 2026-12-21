@@ -52,7 +52,13 @@
     var BACKDROP_PREBLUR_PX = 4;
     var BACKDROP_BRIGHTNESS = 1.0;
     var BACKDROP_SATURATE = 1.0;
-    var BACKDROP_MAX_TEXTURES = 16;
+    var BACKDROP_MAX_TEXTURES = 16;     // backdrop draws per frame (uniform pool size)
+    // Textures kept resident. Above the draw cap so the images just outside the
+    // viewport (prefetched for scrolling) fit beside the visible ones.
+    var BACKDROP_CACHE_TEXTURES = 32;
+    // A texture drawn or prefetched within this window is never evicted: evicting
+    // one that is still wanted only reloads it on the next frame.
+    var BACKDROP_KEEP_MS = 1000;
 
     // ====================================================================
     // Panel selectors
@@ -737,33 +743,47 @@
     }
 
     // ====================================================================
-    // Backdrop image cache (URL-keyed + refcounted + LRU).
+    // Backdrop image cache (URL-keyed + LRU, loaded on demand).
     //
     // Driver supplies texture create/destroy callbacks; the rest is shared.
     // Returns a per-driver instance — drivers never share GPU texture handles.
     //
+    // bindPanel only records a panel's URL. Images load when the driver asks
+    // for them with want(url) — for panels on or near the screen — never for
+    // every panel in the page: a timeline of 50 completion cards once bound 50
+    // URLs against a 16-texture cache, every new texture was evicted on arrival
+    // (it was the only unpinned entry), and each arrival rebuilt the layout,
+    // which re-requested the evicted images — 200-500 texture builds a second
+    // for as long as anything moved.
+    //
     // driver.createTexture(canvas, w, h, url) → texHandle
     // driver.destroyTexture(texHandle)
-    // driver.onImageLoaded()  // called when an async image finishes; driver
-    //                            typically flips its _layoutDirty flag.
+    // driver.onImageLoaded()  // called when an async image finishes; the
+    //                            driver only needs to draw a frame (the draw
+    //                            list looks textures up by URL every frame).
     // ====================================================================
     function createBackdropManager(driver) {
-        var cache = new Map();    // url → { tex, lastUsed, refs, aspect }
+        var cache = new Map();    // url → { tex, lastUsed, aspect }
         var pending = new Map();  // url → { promise }
         var failed = new Set();   // urls that failed to load (CORS, 404) — never retry
         var cachedUrl = new Array(MAX_CACHED);
 
-        function evictLRU() {
-            if (cache.size <= BACKDROP_MAX_TEXTURES) return;
-            var oldestUrl = null, oldestT = Infinity;
-            cache.forEach(function (entry, url) {
-                if (entry.refs > 0) return;
-                if (entry.lastUsed < oldestT) { oldestT = entry.lastUsed; oldestUrl = url; }
-            });
-            if (!oldestUrl) return;
-            var victim = cache.get(oldestUrl);
-            if (victim.tex) driver.destroyTexture(victim.tex);
-            cache.delete(oldestUrl);
+        // Drop least-recently-wanted textures down to the cap. Never the one just
+        // added, never one wanted within BACKDROP_KEEP_MS; if everything is still
+        // wanted the cache runs over the cap until some of it scrolls away.
+        function evictLRU(keepUrl) {
+            var keepAfter = performance.now() - BACKDROP_KEEP_MS;
+            while (cache.size > BACKDROP_CACHE_TEXTURES) {
+                var oldestUrl = null, oldestT = keepAfter;
+                cache.forEach(function (entry, url) {
+                    if (url === keepUrl) return;
+                    if (entry.lastUsed < oldestT) { oldestT = entry.lastUsed; oldestUrl = url; }
+                });
+                if (!oldestUrl) return;
+                var victim = cache.get(oldestUrl);
+                if (victim.tex) driver.destroyTexture(victim.tex);
+                cache.delete(oldestUrl);
+            }
         }
 
         function loadImage(url) {
@@ -815,10 +835,10 @@
                     cctx.filter = 'blur(' + BACKDROP_PREBLUR_PX + 'px) brightness(' + BACKDROP_BRIGHTNESS + ') saturate(' + BACKDROP_SATURATE + ')';
                     cctx.drawImage(img, 0, 0, tw, th);
                     var tex = driver.createTexture(canvas, tw, th, url);
-                    var entry = { tex: tex, lastUsed: performance.now(), refs: 0, aspect: tw / th };
+                    var entry = { tex: tex, lastUsed: performance.now(), aspect: tw / th };
                     cache.set(url, entry);
                     pending.delete(url);
-                    evictLRU();
+                    evictLRU(url);
                     if (driver.onImageLoaded) driver.onImageLoaded();
                     return entry;
                 })
@@ -837,27 +857,25 @@
             return new URL(raw, document.baseURI).href;
         }
 
+        var boundCount = 0;
         function bindPanel(idx, el) {
-            var url = resolveUrl(el);
-            var prev = cachedUrl[idx];
-            if (prev && prev !== url) {
-                var prevEntry = cache.get(prev);
-                if (prevEntry && prevEntry.refs > 0) prevEntry.refs--;
-            }
-            cachedUrl[idx] = url || undefined;
-            if (!url) return;
+            var url = resolveUrl(el) || undefined;
+            cachedUrl[idx] = url;
+            if (url) boundCount++;
+        }
+
+        // The panel showing `url` is on or near the screen: return its texture
+        // entry (marking it recently wanted), or start loading it and return null.
+        function want(url) {
             var entry = cache.get(url);
-            if (entry) {
-                if (prev !== url) entry.refs++;
-                entry.lastUsed = performance.now();
-            } else {
-                loadImage(url);
-            }
+            if (entry) { entry.lastUsed = performance.now(); return entry; }
+            loadImage(url);
+            return null;
         }
 
         function resetBindings() {
-            cache.forEach(function (entry) { entry.refs = 0; });
             for (var i = 0; i < MAX_CACHED; i++) cachedUrl[i] = undefined;
+            boundCount = 0;
             document.documentElement.classList.remove('glass-refract-bd-active');
         }
 
@@ -867,6 +885,8 @@
             failed: failed,
             cachedUrl: cachedUrl,
             bindPanel: bindPanel,
+            want: want,
+            hasBound: function () { return boundCount > 0; },
             resetBindings: resetBindings,
             getUrl: function (idx) { return cachedUrl[idx]; },
             getEntry: function (url) { return cache.get(url); }

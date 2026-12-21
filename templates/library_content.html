@@ -32,7 +32,7 @@
 </div>
 
 <!-- Filters -->
-<div class="filters-inline anim-stagger" id="filters">
+<div class="filters-inline anim-stagger" id="filters" data-filterbar>
     <input type="search" name="q" placeholder="Search games..."
            value="{{ q }}"
            class="library-filter-input anim-drop" style="--i: 0"
@@ -40,7 +40,7 @@
            hx-trigger="keyup changed delay:300ms"
            hx-target="#game-table-body"
            hx-include="#filters">
-    <select name="status"
+    <select name="status" data-fb="filter" data-fb-label="Status"
             class="library-filter-input anim-drop" style="--i: 1"
             hx-get="/api/library/table"
             hx-trigger="change"
@@ -51,7 +51,7 @@
         <option value="{{ s }}" {% if status_filter == s %}selected{% endif %}>{{ s | capitalize }}{% if status_counts and status_counts[s] %} ({{ status_counts[s] }}){% endif %}</option>
         {% endfor %}
     </select>
-    <select name="completion"
+    <select name="completion" data-fb="filter" data-fb-label="Completion"
             class="library-filter-input anim-drop" style="--i: 2"
             hx-get="/api/library/table"
             hx-trigger="change"
@@ -63,7 +63,7 @@
         <option value="51-99" {% if completion == "51-99" %}selected{% endif %}>51-99%</option>
         <option value="100" {% if completion == "100" %}selected{% endif %}>100%</option>
     </select>
-    <select name="platform"
+    <select name="platform" data-fb="filter" data-fb-label="Platform"
             class="library-filter-input anim-drop" style="--i: 3"
             hx-get="/api/library/table"
             hx-trigger="change"
@@ -74,7 +74,7 @@
         <option value="XboxOne" {% if platform == "XboxOne" %}selected{% endif %}>Xbox One</option>
         <option value="PC" {% if platform == "PC" %}selected{% endif %}>PC</option>
     </select>
-    <select name="gamepass"
+    <select name="gamepass" data-fb="filter" data-fb-label="Game Pass"
             class="library-filter-input anim-drop" style="--i: 4"
             hx-get="/api/library/table"
             hx-trigger="change"
@@ -84,7 +84,7 @@
         <option value="yes" {% if gamepass == "yes" %}selected{% endif %}>On Game Pass</option>
         <option value="no" {% if gamepass == "no" %}selected{% endif %}>Not on Game Pass</option>
     </select>
-    <select name="sort_by"
+    <select name="sort_by" data-fb="sort" data-fb-dir="sort_dir" data-fb-asc="name"
             class="library-filter-input anim-drop" style="--i: 5"
             hx-get="/api/library/table"
             hx-trigger="change"
@@ -96,7 +96,7 @@
         <option value="completion" {% if sort_by == "completion" %}selected{% endif %}>Completion %</option>
         <option value="playtime" {% if sort_by == "playtime" %}selected{% endif %}>Playtime</option>
     </select>
-    <select name="sort_dir"
+    <select name="sort_dir" data-fb="dir"
             class="library-filter-input anim-drop" style="--i: 6"
             hx-get="/api/library/table"
             hx-trigger="change"
@@ -120,7 +120,7 @@
 <div id="library-table-wrap" class="grid-rows">
     <table class="game-table">
         <thead>
-            <tr class="anim-drop">
+            <tr class="anim-drop" data-liquid="header">
                 <th></th>
                 <th>Game</th>
                 <th class="center">Gamerscore</th>

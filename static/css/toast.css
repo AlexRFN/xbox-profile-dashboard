@@ -19,8 +19,8 @@
     padding: 0.85rem 1.25rem;
     border-radius: var(--radius-lg);
     background: rgba(10, 10, 14, 0.55);
-    backdrop-filter: blur(var(--glass-blur-overlay)) saturate(var(--glass-sat-overlay)) brightness(var(--glass-brightness));
-    -webkit-backdrop-filter: blur(var(--glass-blur-overlay)) saturate(var(--glass-sat-overlay)) brightness(var(--glass-brightness));
+    backdrop-filter: blur(var(--glass-blur-overlay)) var(--satf-overlay, saturate(var(--glass-sat-overlay))) brightness(var(--glass-brightness));
+    -webkit-backdrop-filter: blur(var(--glass-blur-overlay)) var(--satf-overlay, saturate(var(--glass-sat-overlay))) brightness(var(--glass-brightness));
     color: var(--text-primary);
     font-size: 0.9rem;
     opacity: 0;

@@ -90,8 +90,15 @@
     inset: -2px;
     border-radius: 50%;
     background: rgba(0, 210, 106, 0.5);
-    animation: online-pulse 2s ease-in-out infinite;
+    opacity: 0.3;   /* the pulse's resting frame — no pop when it stops */
+    /* Twice on arrival, then again only while the card is hovered (see the
+       progress-bar shine in library.css: an endless pulse kept the page
+       drawing 60 frames a second at rest). The ring itself stays green. */
+    animation: online-pulse 2s ease-in-out 2;
     pointer-events: none;
+}
+.friend-card:hover .friend-status-ring.online::after {
+    animation-iteration-count: infinite;
 }
 
 .friend-status-ring.offline { background: var(--text-tertiary); }

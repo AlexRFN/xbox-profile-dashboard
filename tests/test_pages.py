@@ -5,6 +5,8 @@ seeded database. They check status codes and basic HTML structure, not the
 visual output.
 """
 
+import re
+
 import pytest
 
 import database as db
@@ -83,6 +85,36 @@ def test_library_with_filters(client):
     assert resp.status_code == 200
 
 
+def _filter_row(html: str, row_id: str) -> tuple[str, dict[str, str]]:
+    """The row's opening tag and {select name: select opening tag} for a filter row."""
+    m = re.search(rf'(<div[^>]*id="{row_id}"[^>]*>)(.*?)\n\s*</div>\s*\n', html, re.S)
+    assert m, f"#{row_id} not rendered"
+    selects = {s.group(1): s.group(0) for s in re.finditer(r'<select\s+name="(\w+)"[^>]*>', m.group(0))}
+    return m.group(1), selects
+
+
+def test_library_filter_row_declares_chip_roles(client):
+    """The chip row (filterbar.js) is driven by data-fb* roles on the native selects,
+    which must keep rendering with the restored value selected."""
+    resp = client.get("/library?status=playing&sort_by=name&sort_dir=asc")
+    assert resp.status_code == 200
+    row, sel = _filter_row(resp.text, "filters")
+    assert "data-filterbar" in row
+    for name, label in (
+        ("status", "Status"),
+        ("completion", "Completion"),
+        ("platform", "Platform"),
+        ("gamepass", "Game Pass"),
+    ):
+        assert 'data-fb="filter"' in sel[name], name
+        assert f'data-fb-label="{label}"' in sel[name], name
+    assert 'data-fb="sort"' in sel["sort_by"]
+    assert 'data-fb-dir="sort_dir"' in sel["sort_by"]
+    assert 'data-fb-asc="name"' in sel["sort_by"]
+    assert 'data-fb="dir"' in sel["sort_dir"]
+    assert 'value="playing" selected' in resp.text
+
+
 # ---------------------------------------------------------------------------
 # /game/{title_id}
 # ---------------------------------------------------------------------------
@@ -123,6 +155,20 @@ def test_timeline_with_filters(client):
     assert resp.status_code == 200
 
 
+def test_timeline_filter_row_declares_chip_roles(client):
+    """Events is a filter chip; the date pill + Clear button are gone (the Date chip and
+    Clear all are built by filterbar.js/timeline.js), the calendar stays."""
+    resp = client.get("/timeline?event_type=achievement&date_from=2024-05-01&date_to=2024-05-09")
+    assert resp.status_code == 200
+    row, sel = _filter_row(resp.text, "timeline-filters")
+    assert "data-filterbar" in row
+    assert 'data-fb="filter"' in sel["event_type"] and 'data-fb-label="Events"' in sel["event_type"]
+    assert 'class="filter-pill' not in resp.text
+    assert "clearTimelineFilters()" not in resp.text
+    assert 'id="timeline-date-from" value="2024-05-01"' in resp.text
+    assert 'id="calendar-dropdown"' in resp.text
+
+
 def test_timeline_date_param_compat(client):
     """Single ?date= param should be converted to date_from/date_to."""
     resp = client.get("/timeline?date=2024-05-15")
@@ -150,6 +196,52 @@ async def test_achievements_with_data(client):
 def test_achievements_with_filters(client):
     resp = client.get("/achievements?q=kill&rarity=Common&sort=date_desc")
     assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_almost_there_shows_remaining_from_stored_achievements(client):
+    """Xbox can report totalAchievements=0: 'Almost There' showed '-46 left'."""
+    await db.upsert_games_bulk(
+        [
+            {
+                "title_id": "NCP",
+                "name": "Zero Total",
+                "progress_percentage": 94,
+                "current_achievements": 2,
+                "total_achievements": 0,
+            }
+        ]
+    )
+    await db.upsert_achievements(
+        "NCP",
+        [
+            {"achievement_id": f"x{i}", "name": f"X{i}", "progress_state": "Achieved" if i < 2 else "NotStarted"}
+            for i in range(3)
+        ],
+    )
+    resp = client.get("/achievements")
+    assert resp.status_code == 200
+    left = re.findall(r'near-completion-remaining">\s*(-?\d+) left', resp.text)
+    assert left == ["1"]
+
+
+@pytest.mark.asyncio
+async def test_achievements_filter_row_declares_chip_roles(client):
+    """Rarity/Status/Game are filter chips (Game's menu searchable), Group a display
+    chip, Sort a plain sort chip (its options already carry their direction)."""
+    await db.upsert_games_bulk([_GAME])
+    await db.upsert_achievements("PG001", [_ACH])
+    resp = client.get("/achievements?game=PG001")
+    assert resp.status_code == 200
+    row, sel = _filter_row(resp.text, "ach-filters")
+    assert "data-filterbar" in row
+    for name, label in (("rarity", "Rarity"), ("status", "Status"), ("game", "Game")):
+        assert 'data-fb="filter"' in sel[name], name
+        assert f'data-fb-label="{label}"' in sel[name], name
+    assert "data-fb-search" in sel["game"]
+    assert 'data-fb="display"' in sel["group"] and 'data-fb-label="Group"' in sel["group"]
+    assert 'data-fb="sort"' in sel["sort"] and "data-fb-dir" not in sel["sort"]
+    assert 'value="PG001" selected' in resp.text
 
 
 # ---------------------------------------------------------------------------

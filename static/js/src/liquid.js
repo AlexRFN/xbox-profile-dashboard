@@ -32,27 +32,17 @@
 
 const LiquidGlass = (() => {
     const NS = 'http://www.w3.org/2000/svg';
-    // One tile set carries both fields: R,G = displacement, B = specular mask.
+    // One tile set carries both fields: R,G = displacement, B = rim plane.
     // (Separate spec tiles cost 8 more feImage passes + a merge in every filter,
     // re-run on every composited frame — measured as the bulk of the filter's
     // GPU time.) 3 texels/CSS px: the fine gleam needs it; the bend is smooth.
     const SS = 3;                 // tile resolution (texels per CSS px)
-    const AA = 3;                 // specular mask: AA×AA box-filter sub-samples near the rim
+    const AA = 3;                 // rim plane: AA×AA box-filter sub-samples near the rim
     // Corner tiles extend this far (CSS px) past their quadrant on the inner
     // sides, so neighbouring tiles always overlap (see place()).
     const TILE_OV = 1;
-    // Key light from the upper left, ~50° — the way Apple lights its glass. With
-    // a sharp falloff (specAt) the light pools on the top-left curve and, as a
-    // bounce through the slab, on the bottom-right one; the long straight edges
-    // only glow faintly. A near-overhead light (the previous one) lit the whole
-    // top *and* bottom edge of a wide capsule evenly — on a nav pill that read
-    // as a drawn outline, not as glass catching light.
     const SLOPE_MAX = 12.0;       // ≈ tan(85°) — the rim's steepest slope (smooth-clamped)
     const SQUEEZE_MAX = 2.6;      // the fold may compress the backdrop at most this much
-    const LIGHT = (() => {
-        const x = -0.62, y = -0.78, l = Math.hypot(x, y);
-        return [x / l, y / l];
-    })();
 
     // Optical presets.
     //   bezel     — width of the curved rim band (px).
@@ -61,7 +51,8 @@ const LiquidGlass = (() => {
     //               sheets bend more. ~26px is where content visibly bends and
     //               slides at the edge.
     //   ior       — index of refraction of the slab.
-    //   ss        — displacement sub-samples (4 = jittered box filter). 1 everywhere:
+    //   ss        — displacement sub-samples (4 = jittered box filter). 1 in every
+    //               preset (only a held lens gets 4, see LIFT_SS):
     //               the frost blur runs *after* the displacement and anti-aliases
     //               it for free; 4× measured ~2× the GPU cost of the whole nav.
     //   blur      — frost σ for the body of the glass (legibility).
@@ -76,7 +67,11 @@ const LiquidGlass = (() => {
     //               over a bright screenshot must dim far more than over the dark
     //               aurora; a soft-knee curve does that per pixel, so labels stay
     //               legible on light content without muddying dark content.
-    //   specWhite — share of the rim light that is plain white vs. backdrop colour.
+    //   spec      — strength of the rim light (lit from straight above, see specAt).
+    //   edge      — how dark the band just inside the rim light gets (0..1). Light
+    //               alone can't outline glass over bright content; dark next to
+    //               light reads over anything (iOS 27's darkened edge).
+    //   specWhite — white in the rim light, on top of the backdrop's own colour.
     //   ca        — chromatic aberration: R/B displacement = (1 ± ca) × G. Only
     //               on frosted bars/sheets, where the blur turns it into a soft
     //               prismatic hint. On capsules the rim is near-sharp, so even
@@ -91,15 +86,42 @@ const LiquidGlass = (() => {
         // bend. Label legibility over busy art is the job of the knee and the
         // labels' own dark halo (liquid.css), not of fogging the glass.
         // Tone 1: glass passes light, it doesn't smoke it.
-        capsule: { bezel: 15, thickness: 26, ior: 1.5, ss: 1, blur: 1.1, rimBlur: 1.1,  rimGain: 3.2, saturate: 1.6,  tone: 1.0,  knee: 0.4,  spec: 1.0,  specWhite: 0.3,  ca: 0 },
+        capsule: { bezel: 15, thickness: 26, ior: 1.5, ss: 1, blur: 1.1, rimBlur: 1.1,  rimGain: 3.2, saturate: 1.6,  tone: 1.0,  knee: 0.4,  spec: 1.7,  edge: 0.34, specWhite: 0.42,  ca: 0 },
         // Sliding selection indicator: the clearest glass in the app — a magnifier.
-        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 1, caLive: 1, lift: { mag: 2.2, fall: 1.4 }, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.1,  specWhite: 0.3,  ca: 0 },
+        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 1, caLive: 1, lift: { mag: 2.2, fall: 1.4 }, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.3,  tone: 0.98, knee: 0.42, spec: 1.8,  edge: 0.3, specWhite: 0.42,  ca: 0 },
         // Floating bars with body text (toasts, captures selection bar): light frost.
-        bar:     { bezel: 17, thickness: 24, ior: 1.5, ss: 1, blur: 1.6, rimBlur: 1.6,  rimGain: 2.2, saturate: 1.6,  tone: 0.9,  knee: 0.42, spec: 0.95, specWhite: 0.3,  ca: 0.05 },
+        bar:     { bezel: 17, thickness: 24, ior: 1.5, ss: 1, blur: 1.6, rimBlur: 1.6,  rimGain: 2.2, saturate: 1.6,  tone: 0.9,  knee: 0.42, spec: 1.65, edge: 0.34, specWhite: 0.42,  ca: 0.05 },
+        // Sticky section headers (timeline months, the library column header):
+        // the bar's optics with a little more frost and shade (3px, tone 0.78) —
+        // rows scroll right under small column labels, and at the bar's 1.6px a
+        // status pill behind "STATUS" read as part of the label. On sliced maps. A wide, short bar is almost all
+        // neutral interior; whole maps on two pinned month headers took the
+        // compositor from 3 to 9ms a frame while scrolling (44fps on the iGPU),
+        // sliced 5ms at 60fps. Scrolling re-sends a header's map every frame —
+        // the content under it moves — so it pays where a toast never does.
+        header:  { bezel: 17, thickness: 24, ior: 1.5, ss: 1, blur: 3,   rimBlur: 3,    rimGain: 2.2, saturate: 1.6,  tone: 0.78, knee: 0.42, spec: 1.65, edge: 0.34, specWhite: 0.42,  ca: 0.05, sliced: 1 },
         // Large floating panels (command palette): the most frost, since
         // lists of text sit on it — still half what it was (8px read as fog).
-        panel:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4,   rimBlur: 4,    rimGain: 1.3, saturate: 1.65, tone: 0.7,  knee: 0.45, spec: 0.9,  specWhite: 0.25, ca: 0.05 },
+        // sliced: a sheet's whole map is mostly neutral interior, and Chromium
+        // re-sends every map pixel to the compositor on every frame the page
+        // submits (a caret blink, a keystroke): the palette's whole maps were
+        // ~3.2M texels a frame, ~25ms of compositor time — 13fps while typing.
+        // Its nine-slice tiles carry ~1/27 of that: 60fps, same glass.
+        panel:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4,   rimBlur: 4,    rimGain: 1.3, saturate: 1.65, tone: 0.7,  knee: 0.45, spec: 1.6,  edge: 0.34, specWhite: 0.38, ca: 0.05, sliced: 1 },
+        // Modal sheets (command palette, shortcuts) — iOS Control Center: the
+        // page around the sheet is blurred by the overlay's scrim, which is cut
+        // away under the sheet (cmd-palette.js _cmdHole), so the sheet refracts
+        // the sharp page under a light frost and passes light rather than
+        // dimming it (tone ~1; the knee still tames a bright screenshot). Text
+        // contrast comes from the content modules on the sheet (liquid.css),
+        // not from fogging the glass: at frost 6 the sheet matched the blurred
+        // page around it and lost its edge.
+        sheet:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4.5, rimBlur: 4.5,    rimGain: 1.3, saturate: 1.5,  tone: 0.98, knee: 0.6,  spec: 1.7,  edge: 0.34, specWhite: 0.42,  ca: 0.05, sliced: 1 },
     };
+
+    // How strongly the rim light and dark edge follow the glass's own colour.
+    const RIM_TINT = 1.1;
+    const presetFor = (name) => PRESETS[name] || PRESETS.capsule;
 
     function detect() {
         try {
@@ -207,32 +229,33 @@ const LiquidGlass = (() => {
         return o.bezel * (1 - 1 / L.mag) * Math.pow(q, L.fall + 1) / (L.fall + 1);
     }
 
-    // Specular *mask* (0..1) at distance d (px inside the edge), outward normal n.
-    // It only says where light lands. The colour comes from the live backdrop in
-    // the filter (see buildFilter), so the rim glints with what is behind it.
-    //   gleam - a fine line just inside the edge: strong where the rim faces the
-    //           light, a dim bounce on the opposite rim, almost nothing on the
-    //           flanks. Centred ~0.8px in so it never sits on the clipped,
+    // Rim light minus dark edge (−1..1) at distance d (px inside the edge), outward
+    // normal n. It only says where; the colour comes from the live backdrop in the
+    // filter (see buildFilter), so the rim glints with what is behind it.
+    //   gleam - a fine line centred ~0.8px in, so it never sits on the clipped,
     //           anti-aliased boundary pixels (that is what made it look jagged).
-    //   sheen - a soft falloff across the bezel (the curved slab glowing with
-    //           internal reflection), weighted toward the lit side for volume.
+    //   sheen - a soft band inside it: the curved slab glowing, for volume.
+    //   dark  - the darkened edge: clear of the gleam's hairline (so the unlit
+    //           sides keep their outline), deepest right inside it, gone by
+    //           mid-bezel, a little lighter on the lit side.
+    // Lit from straight above, as iOS 27 is: the whole top rim catches the light and
+    // it fades round the ends; the bottom gets a faint bounce. Kept under full
+    // strength, and top well above bottom — an even ring of light reads as a drawn
+    // outline, not as glass catching light.
     // Callers area-average this over AA x AA sub-samples, so d <= 0 (outside the
-    // shape) contributes coverage 0 and the boundary is properly filtered.
-    //   gleam - the hairline: concentrated where the rim faces the light (key,
-    //           a high power so it pools on the corner curve) and, dimmer, on
-    //           the opposite corner (the bounce through the slab).
-    //   sheen - a soft band a few px deep inside the rim, weighted the same
-    //           way — the curved slab glowing, which gives the edge volume.
+    // shape) contributes 0 and the boundary is properly filtered.
     function specAt(d, nx, ny, o) {
         if (d <= 0) return 0;
-        const ndl = nx * LIGHT[0] + ny * LIGHT[1];
-        const key = Math.pow(Math.max(ndl, 0), 4);
-        const bounce = Math.pow(Math.max(-ndl, 0), 5) * 0.55;
+        const up = Math.max(-ny, 0);
+        const key = Math.pow(up, 2.2) * 0.45;
+        const bounce = Math.pow(Math.max(ny, 0), 3) * 0.13;
         const g = d - 0.8;
         const gleam = Math.exp(-(g * g) / (2 * 0.6 * 0.6));
         const t = Math.min(d / (o.bezel * 0.6), 1);
         const sheen = (1 - t) * (1 - t) * 0.16 * (0.12 + key + 0.6 * bounce);
-        return clamp((gleam * (0.05 + 0.9 * key + bounce) + sheen) * o.spec, 0, 1);
+        const light = clamp((gleam * (0.05 + 0.9 * key + bounce) + sheen) * o.spec, 0, 1);
+        const dark = o.edge * Math.exp(-d / (o.bezel * 0.3)) * (1 - 0.35 * up) * (1 - gleam);
+        return clamp(light - dark * (1 - light), -1, 1);
     }
 
     // Corner geometry (top-left corner, element coords, corner circle centre at
@@ -269,7 +292,8 @@ const LiquidGlass = (() => {
     // stale tiles automatically — nothing to remember to bump.
     const _codeSig = (() => {
         const src = bendPhys.toString() + bendAt.toString() + bendMag.toString() + specAt.toString() + cornerSample.toString() +
-            tilePixels.toString() + '|' + SS + '|' + AA + '|' + TILE_OV + '|' + LIGHT.join(',');
+            tilePixels.toString() + wholePixels.toString() + planeTree.toString() +
+            '|' + SS + '|' + AA + '|' + TILE_OV;
         let h = 2166136261;
         for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
         return (h >>> 0).toString(36);
@@ -305,9 +329,11 @@ const LiquidGlass = (() => {
     // arguments and the optics functions/constants), so the same source runs
     // in the tile worker — see _worker below — and, as a fallback, here.
     //   R,G  displacement: feDisplacementMap offset = scale × (C − ½)
-    //   B    specular mask (where the rim catches light; colour comes from the
+    //   B    rim plane, light − dark around ½ (see specAt; colour comes from the
     //        backdrop in the filter)
     //   A    255 — tiles are opaque so overlapping slices never blend
+    // (The filter does not read this RGBA directly: planeTree splits it into
+    // grey planes and buildFilter repacks them colour-proof — dx into alpha.)
     function tilePixels(c, r, o) {
         // With o.lift a second set (the lifted profile) is built alongside,
         // encoded on the SAME scale so the filter can blend the two maps
@@ -318,7 +344,11 @@ const LiquidGlass = (() => {
             maxBend = Math.max(maxBend, bendAt(d, o));
             if (o.lift) maxBend = Math.max(maxBend, bendMag(d, o));
         }
-        const scale = Math.max(1, maxBend * 2 * 1.02);
+        // ×4, not ×2: displacements use only the middle half of the code range,
+        // ¼..¾. dx ends up in the map's alpha and dy in its premultiplied grey,
+        // so dy's precision scales with alpha — keeping alpha ≥ ¼ keeps dy to
+        // ≥ 32 levels across the full bend even where dx is at its extreme.
+        const scale = Math.max(1, maxBend * 4 * 1.02);
         const enc = (v) => Math.max(0, Math.min(255, Math.round(255 * (0.5 + v / scale))));
         const n = Math.max(1, Math.round(c * SS));
         // Corners carry TILE_OV extra px on their two inner sides: on a capsule
@@ -331,6 +361,7 @@ const LiquidGlass = (() => {
         // carries the right values.
         const nc = Math.max(1, Math.round((c + TILE_OV) * SS));
         const inv = 1 / (AA * AA);
+        const encS = (a) => Math.round((0.5 + 0.5 * clamp(a, -1, 1)) * 255);
 
         // Mirrored corners: flipping an axis negates that axis's displacement and
         // normal component. Spec is re-evaluated from the mirrored normal because
@@ -366,7 +397,7 @@ const LiquidGlass = (() => {
                 const p = (j * nc + i) * 4;
                 px[p] = enc(-fx * ncx * m);          // inward = −outward normal
                 px[p + 1] = enc(-fy * ncy * m);
-                px[p + 2] = Math.round(clamp(a, 0, 1) * 255);
+                px[p + 2] = encS(a);
                 px[p + 3] = 255;
             }
             return { w: nc, h: nc, px };
@@ -387,7 +418,7 @@ const LiquidGlass = (() => {
                 }
                 const p = t * 4;
                 px[p] = enc(-nx * m); px[p + 1] = enc(-ny * m);
-                px[p + 2] = Math.round(clamp(acc / AA, 0, 1) * 255); px[p + 3] = 255;
+                px[p + 2] = encS(acc / AA); px[p + 3] = 255;
             }
             return axis === 'h' ? { w: n, h: 1, px } : { w: 1, h: n, px };
         }
@@ -406,6 +437,123 @@ const LiquidGlass = (() => {
         return out;
     }
 
+    // ---- Colour-proof encoding. Chromium colour-manages every image and colour
+    // constant in a filter into the *display's* colour space before the filter
+    // reads it. On a wide-gamut screen an RGB triple that means (dx, dy, spec)
+    // comes out mixed: measured on a P3-class OLED, a map asking for 25.5px moved
+    // 20px, and the neutral #808000 read back with B ≥ 0.1, so the specular mask
+    // was on across every pane (a milky fog). Only the grey axis survives any
+    // calibrated profile (white → white, grey → grey, up to a sub-level tone-curve
+    // difference), so each quantity ships as its own *grey* image — a plane.
+    // Repacking the planes into a coloured (R dx, G dy) map is NOT enough: once
+    // any feImage feeds a result, Chromium colour-converts that whole result as
+    // a colour when feDisplacementMap reads it — however many matrices,
+    // composites, blurs or offsets sit in between (measured: a pure dy of 16px
+    // also moved x by 3.2px, and a pure dx of 16px moved 13.6px — the
+    // reflection leaned a few degrees). Only maths-born maps (feFlood +
+    // transfers) escape, and only two things survive the conversion exactly:
+    // alpha, and a grey colour. So the map the displacement reads is
+    // (dy, dy, dy) with alpha dx, selected as A and G — see buildFilter.
+    //   x: R = dx   y: R = dy   s: R = rim plane (½ = neither light nor dark)
+    // Two layouts:
+    //   whole  — one image per plane covering the element (static glass): no
+    //            nine-slice merge, fewer filter steps than the old single tile set.
+    //   sliced — nine-slice tiles per plane (glass that resizes every frame: the
+    //            segmented lens, morph ghosts). x skips the top/bottom strips and
+    //            y the side strips — that component is zero there.
+    const XS = ['l', 'r', 'tl', 'tr', 'bl', 'br'];
+    const YS = ['t', 'b', 'tl', 'tr', 'bl', 'br'];
+
+    // The nine-slice tiles composed into one W×H texel map (SS texels / CSS px),
+    // exactly as place() lays them out, minus the overlaps (no AA seams here).
+    function wholePixels(t, W, H) {
+        const n = t.t.h, nc = t.tl.w;
+        const px = new Uint8ClampedArray(W * H * 4);
+        for (let i = 0; i < W * H; i++) { px[i * 4] = 128; px[i * 4 + 1] = 128; px[i * 4 + 2] = 128; px[i * 4 + 3] = 255; }
+        const put = (X, Y, src, si) => {
+            if (X < 0 || Y < 0 || X >= W || Y >= H) return;
+            const p = (Y * W + X) * 4;
+            px[p] = src[si]; px[p + 1] = src[si + 1]; px[p + 2] = src[si + 2];
+        };
+        for (let X = n; X < W - n; X++) for (let j = 0; j < n; j++) { put(X, j, t.t.px, j * 4); put(X, H - n + j, t.b.px, j * 4); }
+        for (let Y = n; Y < H - n; Y++) for (let i = 0; i < n; i++) { put(i, Y, t.l.px, i * 4); put(W - n + i, Y, t.r.px, i * 4); }
+        // Corner tiles are nc ≥ n texels (their inner overlap); only the n×n
+        // quadrant at the element's own corner is used.
+        const k = nc - n;
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+            put(i, j, t.tl.px, (j * nc + i) * 4);
+            put(W - n + i, j, t.tr.px, (j * nc + k + i) * 4);
+            put(i, H - n + j, t.bl.px, ((k + j) * nc + i) * 4);
+            put(W - n + i, H - n + j, t.br.px, ((k + j) * nc + k + i) * 4);
+        }
+        return { w: W, h: H, px };
+    }
+
+    // tilePixels' RGBA (R,G = displacement, B = specular) → grey planes, in the
+    // whole (W given) or sliced layout. Leaves are {w, h, px}; encodeTree turns
+    // them into PNG data URLs.
+    function planeTree(t, W, H) {
+        const grey = (src, ch) => {
+            const m = src.w * src.h, px = new Uint8ClampedArray(m * 4);
+            for (let i = 0; i < m; i++) {
+                const v = src.px[i * 4 + ch];
+                px[i * 4] = v; px[i * 4 + 1] = v; px[i * 4 + 2] = v; px[i * 4 + 3] = 255;
+            }
+            return { w: src.w, h: src.h, px };
+        };
+        // Whole maps are built at SS and then resampled down to 1.5 texels/CSS
+        // px. Chromium re-processes a backdrop filter's feImage pixels on every
+        // frame the backdrop moves — measured while scrolling, the nav pill's
+        // three SS=3 planes (431K px) cost ~2.5ms of compositor and ~4ms of main
+        // thread per frame; at 1.5 (~108K px) the glass is indistinguishable
+        // (mean |Δ| ≈ 1 level on real content). The planes stay separate greys:
+        // dx carried in an image's own alpha, or in a coloured image, broke
+        // (edge coverage / colour conversion — see buildFilter's pack).
+        // Area-weighted resample to round(size / k) texels: every output texel
+        // spans the same width of the element. (A plain k×k box with a partial
+        // last block put the rim's most extreme row in a full-size bottom texel
+        // and visibly pushed the bottom fold.)
+        const box = (src, ch, k) => {
+            const w = Math.max(1, Math.round(src.w / k)), h = Math.max(1, Math.round(src.h / k));
+            const fx = src.w / w, fy = src.h / h;
+            const span = (i, f, n) => {   // [[sourceIndex, weight]...] for output texel i
+                const a = i * f, b = Math.min(n, (i + 1) * f), out = [];
+                for (let s = Math.floor(a); s < b; s++) out.push([s, Math.min(b, s + 1) - Math.max(a, s)]);
+                return out;
+            };
+            const tmp = new Float32Array(w * src.h);
+            for (let i = 0; i < w; i++) {
+                const sp = span(i, fx, src.w);
+                for (let y = 0; y < src.h; y++) {
+                    let acc = 0, wt = 0;
+                    for (const [s, c] of sp) { acc += c * src.px[(y * src.w + s) * 4 + ch]; wt += c; }
+                    tmp[y * w + i] = acc / wt;
+                }
+            }
+            const px = new Uint8ClampedArray(w * h * 4);
+            for (let j = 0; j < h; j++) {
+                const sp = span(j, fy, src.h);
+                for (let i = 0; i < w; i++) {
+                    let acc = 0, wt = 0;
+                    for (const [s, c] of sp) { acc += c * tmp[s * w + i]; wt += c; }
+                    const v = Math.round(acc / wt), p = (j * w + i) * 4;
+                    px[p] = v; px[p + 1] = v; px[p + 2] = v; px[p + 3] = 255;
+                }
+            }
+            return { w, h, px };
+        };
+        if (W) {
+            const all = wholePixels(t, W, H);
+            const k = SS / 1.5;
+            return { scale: t.scale, x: box(all, 0, k), y: box(all, 1, k), s: box(all, 2, k) };
+        }
+        const pick = (set, names, ch) => { const o = {}; for (const s of names) o[s] = grey(set[s], ch); return o; };
+        const out = { scale: t.scale, x: pick(t, XS, 0), y: pick(t, YS, 1), s: pick(t, SLICES, 2) };
+        // The lifted profile only changes the bend; the rim plane is shared.
+        if (t.alt) out.alt = { x: pick(t.alt, XS, 0), y: pick(t.alt, YS, 1) };
+        return out;
+    }
+
     // ---- Tile worker. Building a profile is ~1-3ms of maths plus 8 PNG
     // encodes; a page's first-ever load needs ~8 profiles, which used to be a
     // ~190ms main-thread freeze right in the load path. The worker runs the very
@@ -419,22 +567,41 @@ const LiquidGlass = (() => {
         try {
             if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') throw 0;
             const src = [
-                'const SS=' + SS + ',AA=' + AA + ',TILE_OV=' + TILE_OV + ',SLOPE_MAX=' + SLOPE_MAX + ',SQUEEZE_MAX=' + SQUEEZE_MAX + ',LIGHT=[' + LIGHT.join(',') + '];',
+                'const SS=' + SS + ',AA=' + AA + ',TILE_OV=' + TILE_OV + ',SLOPE_MAX=' + SLOPE_MAX + ',SQUEEZE_MAX=' + SQUEEZE_MAX + ';',
                 'const clamp=' + clamp.toString() + ';',
+                'const SLICES=' + JSON.stringify(SLICES) + ',XS=' + JSON.stringify(XS) + ',YS=' + JSON.stringify(YS) + ';',
                 bendPhys.toString(), bendAt.toString(), bendMag.toString(), specAt.toString(), cornerSample.toString(), tilePixels.toString(),
-                // One OffscreenCanvas per tile size is cheap and lets the encodes
-                // of a profile run concurrently.
-                `const SL=['t','b','l','r','tl','tr','bl','br'];
-                const rd=new FileReaderSync();
-                onmessage=async(e)=>{const{key,c,r,o}=e.data;try{
-                  const t=tilePixels(c,r,o),out={scale:t.scale};
-                  const encSet=(src,dst)=>Promise.all(SL.map(async(s)=>{const{w,h,px}=src[s];
-                    const cv=new OffscreenCanvas(w,h),cx=cv.getContext('2d');
-                    cx.putImageData(new ImageData(px,w,h),0,0);
-                    dst[s]=rd.readAsDataURL(await cv.convertToBlob({type:'image/png'}));}));
-                  await encSet(t,out);
-                  if(t.alt){out.alt={};await encSet(t.alt,out.alt);}
-                  postMessage({key,tiles:out});
+                wholePixels.toString(), planeTree.toString(),
+                // One OffscreenCanvas per image is cheap and lets the encodes
+                // run concurrently. A profile's pixels are kept for the whole
+                // maps of every size an element of that profile takes.
+                // PNGs are written here (8-bit grey, deflated by the native
+                // CompressionStream) rather than by convertToBlob: Chromium
+                // parks that encode while a page is loading, so finished maps
+                // sat ~1s and glass showed up at ~1.6s on a first visit.
+                `const rd=new FileReaderSync(),px=new Map();
+                const CRC=new Int32Array(256).map((_,i)=>{for(let k=0;k<8;k++)i=i&1?(i>>>1)^0xEDB88320:i>>>1;return i;});
+                const chunk=(type,data)=>{
+                  const b=new Uint8Array(data.length+12),v=new DataView(b.buffer);v.setUint32(0,data.length);
+                  for(let i=0;i<4;i++)b[4+i]=type.charCodeAt(i);
+                  b.set(data,8);let c=-1;for(let i=4;i<8+data.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);
+                  v.setUint32(8+data.length,~c>>>0);return b;};
+                const greyPng=async(n)=>{
+                  const raw=new Uint8Array((n.w+1)*n.h);
+                  for(let y=0,o=0,p=0;y<n.h;y++){raw[o++]=0;for(let x=0;x<n.w;x++,p+=4)raw[o++]=n.px[p];}
+                  const z=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+                  const h=new Uint8Array(13),v=new DataView(h.buffer);v.setUint32(0,n.w);v.setUint32(4,n.h);h[8]=8;
+                  return new Blob([new Uint8Array([137,80,78,71,13,10,26,10]),chunk('IHDR',h),chunk('IDAT',z),chunk('IEND',new Uint8Array(0))],{type:'image/png'});};
+                const enc=async(n)=>{
+                  if(n&&n.px&&typeof CompressionStream!=='undefined')return rd.readAsDataURL(await greyPng(n));
+                  if(n&&n.px){const cv=new OffscreenCanvas(n.w,n.h);cv.getContext('2d').putImageData(new ImageData(n.px,n.w,n.h),0,0);
+                    return rd.readAsDataURL(await cv.convertToBlob({type:'image/png'}));}
+                  if(n&&typeof n==='object'){const o={};await Promise.all(Object.keys(n).map(async(k)=>{o[k]=await enc(n[k]);}));return o;}
+                  return n;};
+                onmessage=async(e)=>{const{key,pkey,c,r,o,W,H}=e.data;try{
+                  let t=px.get(pkey);
+                  if(!t){t=tilePixels(c,r,o);px.set(pkey,t);if(px.size>24)px.delete(px.keys().next().value);}
+                  postMessage({key,tiles:await enc(planeTree(t,W,H))});
                 }catch(err){postMessage({key,error:String(err)});}};`,
             ].join('\n');
             _worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
@@ -442,14 +609,35 @@ const LiquidGlass = (() => {
                 const { key, tiles } = e.data;
                 const job = _waiting.get(key);
                 _waiting.delete(key);
+                _building = false;
                 if (!tiles) { failWorker(); if (job) finish(key, buildSync(job.args), job.cbs); return; }
                 finish(key, tiles, job ? job.cbs : []);
+                pump();
             };
             _worker.onerror = failWorker;
         } catch (_) {
             _workerDead = true; _worker = null;
         }
         return _worker;
+    }
+    // One map at a time, start to finish, the most needed first. Posted all at
+    // once, every map's maths ran before the first encode, so all the glass waited
+    // for the last map — including maps for hidden lightbox buttons, and for sizes
+    // the page's fonts had already changed. cb.rank(): 2 on screen, 1 not, 0 stale.
+    let _building = false, _pumpQueued = false;
+    function pump() {
+        _pumpQueued = false;
+        if (_building || !_worker) return;
+        let best = null, bestRank = 0;
+        for (const [key, job] of _waiting) {
+            const rank = job.cbs.length ? Math.max(...job.cbs.map((cb) => (cb.rank ? cb.rank() : 1))) : 1;
+            if (!rank) { _waiting.delete(key); continue; }
+            if (rank > bestRank) { best = key; bestRank = rank; }
+        }
+        if (best === null) return;
+        const [c, r, o, W, H] = _waiting.get(best).args;
+        _building = true;
+        _worker.postMessage({ key: best, pkey: tileKey(c, r, o), c, r, o, W, H });
     }
     // The worker can't run (CSP, OOM, unsupported encode): everything still
     // waiting is built here instead, and later requests skip the worker.
@@ -463,42 +651,51 @@ const LiquidGlass = (() => {
     }
     function finish(key, tiles, cbs) {
         _tileCache.set(key, tiles);
+        // Whole maps are per size (a window resize mints new ones): bound it.
+        if (_tileCache.size > 96) _tileCache.delete(_tileCache.keys().next().value);
         persistTiles(key, tiles);
         for (const cb of cbs) cb(tiles);
     }
-    const buildSync = (args) => encodeSync(tilePixels(args[0], args[1], args[2]));
+    // args: [c, r, o, W, H] — W/H only for a whole map.
+    const _syncPx = new Map();
+    function buildSync(args) {
+        const pk = tileKey(args[0], args[1], args[2]);
+        let t = _syncPx.get(pk);
+        if (!t) { t = tilePixels(args[0], args[1], args[2]); _syncPx.set(pk, t); if (_syncPx.size > 8) _syncPx.delete(_syncPx.keys().next().value); }
+        return encodeSync(planeTree(t, args[3], args[4]));
+    }
 
     // Synchronous fallback (no OffscreenCanvas / worker failed): encode here.
     let _scratch = null, _scratchCtx = null;
-    function encodeSync(t) {
-        if (!_scratch) {
-            _scratch = document.createElement('canvas');
-            _scratchCtx = _scratch.getContext('2d', { willReadFrequently: true });
-        }
-        const encSet = (src) => {
-            const res = {};
-            for (const s of SLICES) {
-                const { w, h, px } = src[s];
-                _scratch.width = w; _scratch.height = h;
-                _scratchCtx.putImageData(new ImageData(px, w, h), 0, 0);
-                res[s] = _scratch.toDataURL('image/png');
+    function encodeSync(n) {
+        if (n && n.px) {
+            if (!_scratch) {
+                _scratch = document.createElement('canvas');
+                _scratchCtx = _scratch.getContext('2d', { willReadFrequently: true });
             }
-            return res;
-        };
-        const out = Object.assign({ scale: t.scale }, encSet(t));
-        if (t.alt) out.alt = encSet(t.alt);
-        return out;
+            _scratch.width = n.w; _scratch.height = n.h;
+            _scratchCtx.putImageData(new ImageData(n.px, n.w, n.h), 0, 0);
+            return _scratch.toDataURL('image/png');
+        }
+        if (n && typeof n === 'object') {
+            const o = {};
+            for (const k in n) o[k] = encodeSync(n[k]);
+            return o;
+        }
+        return n;
     }
 
     const tileKey = (c, r, o) =>
-        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA, SQUEEZE_MAX,
+        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA, SQUEEZE_MAX, o.edge,
             o.lift ? o.lift.mag : 0, o.lift ? o.lift.fall : 0].map((v) => v.toFixed(2)).join('|');
 
-    // Tiles for a profile: returned immediately when cached (memory or
-    // localStorage); otherwise null, and `cb(tiles)` fires when the worker
-    // delivers them. `sync` forces an immediate main-thread build.
-    function tilesFor(c, r, o, cb, sync) {
-        const key = tileKey(c, r, o);
+    // Planes for a profile — sliced tiles, or (W, H given) one whole W×H-texel
+    // map: returned immediately when cached (memory or localStorage); otherwise
+    // null, and `cb(tiles)` fires when the worker delivers them. `sync` forces
+    // an immediate main-thread build.
+    function tilesFor(c, r, o, cb, sync, W, H) {
+        const pkey = tileKey(c, r, o);
+        const key = W ? pkey + '|W' + W + 'x' + H : pkey;
         const hit = _tileCache.get(key);
         if (hit) return hit;
         const stored = tileStore()[key];
@@ -507,11 +704,12 @@ const LiquidGlass = (() => {
         if (w) {
             const job = _waiting.get(key);
             if (job) { if (cb) job.cbs.push(cb); return null; }
-            _waiting.set(key, { args: [c, r, o], cbs: cb ? [cb] : [] });
-            w.postMessage({ key, c, r, o });
+            _waiting.set(key, { args: [c, r, o, W, H], cbs: cb ? [cb] : [] });
+            // After the current task, so a whole scan is ranked together.
+            if (!_pumpQueued) { _pumpQueued = true; queueMicrotask(pump); }
             return null;
         }
-        const tiles = buildSync([c, r, o]);
+        const tiles = buildSync([c, r, o, W, H]);
         finish(key, tiles, []);
         return tiles;
     }
@@ -557,51 +755,135 @@ const LiquidGlass = (() => {
         }
         return table.join(' ');
     }
-    const liftAmp = (o) => (1.25 * (1 - o.specWhite)).toFixed(4);
-    const liftOff = (o) => (0.06 * (1 - o.specWhite) + o.specWhite).toFixed(4);
+    // The colour stage's last step — out = glass + (light − dark) × (RIM_TINT × glass
+    // + specWhite) — as feComposite arithmetic over the signed plane (½ = neither).
+    // soft: only the light, halved around ½ (see softRim).
+    const rimK = (o, soft) => (soft
+        ? { k1: RIM_TINT, k2: o.specWhite, k3: -RIM_TINT / 2, k4: 0.5 - o.specWhite / 2 }
+        : { k1: 2 * RIM_TINT, k2: 2 * o.specWhite, k3: 1 - RIM_TINT, k4: -o.specWhite });
     const rimGainRow = (g) => '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ' + g + ' ' + g + ' 0 0 -0.02';
 
     // `full` builds every optional path (crisp rim + chromatic aberration) even
     // when this preset would skip them, so a morph ghost can blend between
     // presets that differ in topology (see handle.blendLook).
-    function buildFilter(id, o, full) {
-        const f = mk('filter', {
-            id, x: 0, y: 0, width: 1, height: 1,
+    // `mode` — 'whole' or 'sliced' map layout (see planeTree), or 'group': one
+    // filter for several glass shapes (see group()), `grp` = [{x, y, w, h, tiles,
+    // k}] — each member's whole planes placed at its offset over the neutral
+    // flood, its codes rescaled by k (its map scale / the group's) so one
+    // displacement scale serves all of them.
+    //
+    // STAGES — one graph: a single <filter> without dispersion, three chained with it
+    //   (`backdrop-filter: url(#id-a) url(#id-b) url(#id-c)`):
+    //     a  lens        map → refract → frost
+    //     b  dispersion  (only with chromatic aberration) its own copy of the map
+    //     c  colour      saturate → tone → rim light, from stage b's output
+    //                    (without dispersion: the tail of stage a)
+    // Chromium sends a backdrop filter to the compositor as a *tree*: every
+    // result read by two primitives is written out (and run) once per reader,
+    // map images included, on every frame the page submits — the aurora
+    // drifting, a caret blinking, a scroll. In the one-graph version the
+    // rim light re-read the lens and the dispersion re-read the frost, so the
+    // palette panel shipped its three map planes 21 times a frame (~80ms of
+    // compositor time each repaint, measured). Across a stage boundary the
+    // previous stage arrives as SourceGraphic — a finished image, free to read
+    // any number of times. Same primitives, same order: pixel-identical
+    // (measured: 0 levels of difference on the panel, dispersion included).
+    function buildFilter(id, o, full, mode, grp) {
+        const stage = (sid) => mk('filter', {
+            id: sid, x: 0, y: 0, width: 1, height: 1,
             filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse',
             'color-interpolation-filters': 'sRGB',
         });
+        const fa = stage(id + '-a');
+        let f = fa;   // the stage the helpers below append to
         // Every primitive here re-runs on every composited frame in which the
         // backdrop changes (scrolling, anything animating behind the glass), so
-        // the graph is kept as short as the look allows: ~22 steps for a
-        // capsule, down from ~37.
-        const imgs = {};
-        // Neutral map: R,G = ½ (no bend), B = 0 (no specular) for the interior.
-        f.appendChild(mk('feFlood', { 'flood-color': '#808000', result: 'zero' }));
-        for (const s of SLICES) {
-            imgs[s] = mk('feImage', { preserveAspectRatio: 'none', result: 'd_' + s });
-            f.appendChild(imgs[s]);
-        }
-        const mapMerge = mk('feMerge', { result: o.lift ? 'map0' : 'map' });
-        mapMerge.appendChild(mk('feMergeNode', { in: 'zero' }));
-        for (const s of SLICES) mapMerge.appendChild(mk('feMergeNode', { in: 'd_' + s }));
-        f.appendChild(mapMerge);
-        // Lifted profile (o.lift): a second tile set, mixed with the first by
-        // setProfileMix — both encoded on one scale, so the mix is exact.
-        let imgs2 = null;
-        const mixNodes = {};
-        if (o.lift) {
-            imgs2 = {};
-            for (const s of SLICES) {
-                imgs2[s] = mk('feImage', { preserveAspectRatio: 'none', result: 'e_' + s });
-                f.appendChild(imgs2[s]);
+        // the graph is kept as short as the look allows: ~15 steps for a
+        // (whole-map) capsule, down from ~37.
+        // ---- The map: grey planes (see planeTree) repacked into 'map' =
+        // grey dy with alpha dx, read by feDisplacementMap as G and A: the only
+        // two things the display colour conversion leaves alone (see the
+        // colour-proof note above planeTree). The rim plane goes straight
+        // to the colour stage.
+        // Sliced planes sit on a neutral grey flood (a grey constant survives
+        // colour management like the tiles' own neutral texels do); so
+        // does the rim plane, where mid-grey means neither light nor dark.
+        // planes: every feImage, by the tile set it shows — {k: x|y|s, alt, els}
+        // (els: one element for a whole map, {slice: element} for sliced).
+        const planes = [];
+        const img = (result) => f.appendChild(mk('feImage', { preserveAspectRatio: 'none', result }));
+        const merge = (result, base, ins) => {
+            const m = mk('feMerge', { result });
+            if (base) m.appendChild(mk('feMergeNode', { in: base }));
+            for (const i of ins) m.appendChild(mk('feMergeNode', { in: i }));
+            f.appendChild(m);
+        };
+        // x plane's grey → alpha, the y plane made opaque grey, then cut 'in'
+        // that alpha: premultiplied (dy·dx, dy·dx, dy·dx, dx), which the
+        // displacement reads unpremultiplied as G = dy, A = dx.
+        // Both matrices read the planes' *unpremultiplied* grey and write a
+        // fixed alpha, so image coverage never reaches the map. It must not:
+        // the filter is pixel-snapped at the element's top-left, so its
+        // bottom/right edge rows are only partly covered by the feImage
+        // (~78% at DPR 1.25), and a y plane at 78% alpha cut 'in' dx gave
+        // A = 0.78·dx — a leftward bend of ~7px along the bottom row: the
+        // rim light dragged each colour ~10px right of where it belongs.
+        const pack = (x, y, result) => {
+            f.appendChild(mk('feColorMatrix', { in: x, type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0', result: x + 'A' }));
+            f.appendChild(mk('feColorMatrix', { in: y, type: 'matrix', values: '1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1', result: y + 'O' }));
+            return f.appendChild(mk('feComposite', { in: y + 'O', in2: x + 'A', operator: 'in', result }));
+        };
+        // Planes are opaque greys, so an arithmetic blend of two is exact (a
+        // blend of packed maps would not be: their grey is premultiplied by dx).
+        const mixPlanes = (a, b, result) => f.appendChild(mk('feComposite', { in: a, in2: b, operator: 'arithmetic', k1: 0, k2: 1, k3: 0, k4: 0, result }));
+        const sliceSet = (p, alt) => {
+            const x = {}, y = {};
+            for (const s of XS) x[s] = img(p + 'x_' + s);
+            for (const s of YS) y[s] = img(p + 'y_' + s);
+            planes.push({ k: 'x', alt, els: x }, { k: 'y', alt, els: y });
+            merge(p + 'mx', 'zero', XS.map((s) => p + 'x_' + s));
+            merge(p + 'my', 'zero', YS.map((s) => p + 'y_' + s));
+        };
+        const mixNodes = [];
+        // The displacement map, built into the current stage (a, and b again
+        // when there is dispersion — a stage can't read another stage's results).
+        // Member planes for a group: placed, hrefs set now (a group is rebuilt
+        // when its members' maps change), rescaled toward neutral when k < 1.
+        const groupPlane = (k, i, m) => {
+            const e = img('g' + k + i);
+            setRect(e, m.x, m.y, m.w, m.h);
+            e.setAttribute('href', m.tiles[k]);
+            if (k === 's' || Math.abs(m.k - 1) < 1e-3) return 'g' + k + i;
+            const ct = mk('feComponentTransfer', { in: 'g' + k + i, result: 'g' + k + i + 'k' });
+            for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) {
+                ct.appendChild(mk(ch, { type: 'linear', slope: m.k.toFixed(5), intercept: (0.5 * (1 - m.k)).toFixed(5) }));
             }
-            const m2 = mk('feMerge', { result: 'map1' });
-            m2.appendChild(mk('feMergeNode', { in: 'zero' }));
-            for (const s of SLICES) m2.appendChild(mk('feMergeNode', { in: 'e_' + s }));
-            f.appendChild(m2);
-            mixNodes.mix = mk('feComposite', { in: 'map0', in2: 'map1', operator: 'arithmetic', k1: 0, k2: 1, k3: 0, k4: 0, result: 'map' });
-            f.appendChild(mixNodes.mix);
-        }
+            f.appendChild(ct);
+            return 'g' + k + i + 'k';
+        };
+        const buildMap = () => {
+            if (mode === 'group') {
+                f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'zero' }));
+                merge('gmx', 'zero', grp.map((m, i) => groupPlane('x', i, m)));
+                merge('gmy', 'zero', grp.map((m, i) => groupPlane('y', i, m)));
+                pack('gmx', 'gmy', 'map');
+                return;
+            }
+            if (mode === 'whole') {
+                planes.push({ k: 'x', alt: false, els: img('px') }, { k: 'y', alt: false, els: img('py') });
+                pack('px', 'py', 'map');
+                return;
+            }
+            f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'zero' }));
+            sliceSet('a', false);
+            if (!o.lift) { pack('amx', 'amy', 'map'); return; }
+            // Lifted profile (o.lift): a second tile set, mixed with the first by
+            // setProfileMix — both encoded on one scale, so the mix is exact.
+            sliceSet('b', true);
+            mixNodes.push(mixPlanes('amx', 'bmx', 'mx'), mixPlanes('amy', 'bmy', 'my'));
+            pack('mx', 'my', 'map');
+        };
+        buildMap();
 
         // Two lens paths, as real glass reads: a *crisp* refraction in the curved
         // bezel band (with chromatic fringing) over a *frosted* body. The bezel
@@ -610,7 +892,7 @@ const LiquidGlass = (() => {
         // so it hugs every shape exactly with no extra tiles.
         const disps = [];   // [{node, k}] — scale = base × strength × k
         const dmap = (src, result, k, map) => {
-            const n = mk('feDisplacementMap', { in: src, in2: map || 'map', scale: 1, xChannelSelector: 'R', yChannelSelector: 'G', result });
+            const n = mk('feDisplacementMap', { in: src, in2: map || 'map', scale: 1, xChannelSelector: 'A', yChannelSelector: 'G', result });
             f.appendChild(n);
             const e = { node: n, k };
             disps.push(e);
@@ -637,13 +919,14 @@ const LiquidGlass = (() => {
                 nodes.jit = [];
                 jitMaps = J.map(([jx, jy], i) => {
                     const m = 'jm' + i;
+                    // x nudges alpha; y nudges R, G and B alike — the map's
+                    // grey must stay grey to stay out of colour conversion.
                     const ct = mk('feComponentTransfer', { in: 'map', result: m });
-                    const fr = mk('feFuncR', { type: 'linear', slope: 1, intercept: 0 });
-                    const fg = mk('feFuncG', { type: 'linear', slope: 1, intercept: 0 });
-                    ct.appendChild(fr);
-                    ct.appendChild(fg);
+                    const fa = mk('feFuncA', { type: 'linear', slope: 1, intercept: 0 });
+                    const fy = ['feFuncR', 'feFuncG', 'feFuncB'].map((ch) => mk(ch, { type: 'linear', slope: 1, intercept: 0 }));
+                    for (const fn of [...fy, fa]) ct.appendChild(fn);
                     f.appendChild(ct);
-                    nodes.jit.push({ fr, fg, jx, jy });
+                    nodes.jit.push({ fa, fy, jx, jy });
                     return m;
                 });
             }
@@ -669,22 +952,49 @@ const LiquidGlass = (() => {
         // caLive: the dispersion path is built even at ca 0 so it can be ramped
         // live (the lifted selection drop — see setDispersion).
         const withCA = full || o.ca > 0 || !!o.caLive;
-        let lensOut = 'lensFrost';
+        const stages = [fa];
         if (withCA) {
             // Dispersion as a small *extra* bend of the already-refracted image:
             // R pushed a further +ca of the local bend, B −ca, G as is. Two
             // passes, and no rim mask needed — the extra bend is proportional to
             // the bend itself, so the middle of the pane (no bend) stays clean.
-            nodes.caR = [dmap('lensFrost', 'lr', o.ca)];
-            nodes.caB = [dmap('lensFrost', 'lb', -o.ca)];
+            // Its own stage: the frosted lens arrives as SourceGraphic, so the
+            // three channel reads don't each re-run the lens (see STAGES).
+            f = stage(id + '-b');
+            stages.push(f);
+            buildMap();
+            nodes.caR = [dmap('SourceGraphic', 'lr', o.ca)];
+            nodes.caB = [dmap('SourceGraphic', 'lb', -o.ca)];
             f.appendChild(mk('feColorMatrix', { in: 'lr', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cr' }));
-            f.appendChild(mk('feColorMatrix', { in: 'lensFrost', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cg' }));
+            f.appendChild(mk('feColorMatrix', { in: 'SourceGraphic', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cg' }));
             f.appendChild(mk('feColorMatrix', { in: 'lb', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0', result: 'cb' }));
             f.appendChild(mk('feComposite', { in: 'cr', in2: 'cg', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'crg' }));
             f.appendChild(mk('feComposite', { in: 'crg', in2: 'cb', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'lens' }));
-            lensOut = 'lens';
+            // The colour split is point-sampled too, after the frost: without
+            // this its fringes are single coloured specks along the rim.
+            if (o.ss > 1) f.appendChild(mk('feGaussianBlur', { in: 'lens', stdDeviation: 0.35, edgeMode: 'duplicate', result: 'lensAA' }));
         }
-        nodes.sat = mk('feColorMatrix', { in: lensOut, type: 'saturate', values: o.saturate, result: 'sat' });
+        // ---- Colour stage: the lens (a, or b with dispersion) is SourceGraphic.
+        // Without dispersion every result is read once, so nothing is gained by
+        // a stage boundary: the colour steps join the lens filter.
+        const fc = withCA ? stage(id + '-c') : fa;
+        if (withCA) stages.push(fc);
+        f = fc;
+        if (mode === 'group') {
+            f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'noEdge' }));
+            merge('ps', 'noEdge', grp.map((m, i) => groupPlane('s', i, m)));
+        } else if (mode === 'whole') {
+            planes.push({ k: 's', alt: false, els: img('pr') });
+            // Opaque again where the last pixel row is only partly covered.
+            f.appendChild(mk('feColorMatrix', { in: 'pr', type: 'matrix', values: '1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1', result: 'ps' }));
+        } else {
+            const s = {};
+            for (const sl of SLICES) s[sl] = img('ps_' + sl);
+            planes.push({ k: 's', alt: false, els: s });
+            f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'noEdge' }));
+            merge('ps', 'noEdge', SLICES.map((sl) => 'ps_' + sl));
+        }
+        nodes.sat = mk('feColorMatrix', { in: withCA ? 'SourceGraphic' : 'lensFrost', type: 'saturate', values: o.saturate, result: 'sat' });
         f.appendChild(nodes.sat);
         const ct = mk('feComponentTransfer', { in: 'sat', result: 'tone' });
         nodes.tone = [];
@@ -694,30 +1004,63 @@ const LiquidGlass = (() => {
             ct.appendChild(fn);
         }
         f.appendChild(ct);
-        // ---- Specular: light that takes its colour from what is behind the glass.
-        // The map's B channel is only a mask (where the rim catches light). The
-        // light itself is the refracted, frosted backdrop, saturated harder and
-        // lifted toward bright, with a share of white folded into the same curve
-        // (gamma(x)·(1−w) + w) so it still reads as a glint over near-black
-        // content. Cut out by the mask and screen-blended onto the glass (the way
-        // light adds): a green card behind the rim gives a green glint and a
-        // white screenshot a white one.
-        f.appendChild(mk('feColorMatrix', { in: 'map', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0', result: 'specMask' }));
-        f.appendChild(mk('feColorMatrix', { in: 'sat', type: 'saturate', values: 1.6, result: 'glowSat' }));
-        const lift = mk('feComponentTransfer', { in: 'glowSat', result: 'rimColor' });
-        nodes.lift = [];
-        for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) {
-            const fn = mk(ch, { type: 'gamma', amplitude: liftAmp(o), exponent: 0.55, offset: liftOff(o) });
-            nodes.lift.push(fn);
-            lift.appendChild(fn);
+        // ---- Rim: light and dark edge, coloured by what is behind the glass (a
+        // green card gives a green glint, a white screenshot a white one). One step
+        // and one read of the signed plane: a second reader re-sends its images
+        // every frame (a separate dark layer took Ctrl+K's close from 17.3 to
+        // 20.3ms a frame).
+        // Held lens: the light takes its colour from a softened copy of the glass.
+        // Multiplied by the sharp one, a thin bright line squeezed into the corner
+        // burnt out in blobs as it passed under the glint. The light is signed, so
+        // it travels as ½ + light/2 between the two steps.
+        const softRim = o.ss > 1;
+        if (softRim) {
+            nodes.rimTint = mk('feGaussianBlur', { in: 'tone', stdDeviation: 0, edgeMode: 'duplicate', result: 'tint' });
+            f.appendChild(nodes.rimTint);
         }
-        f.appendChild(lift);
-        f.appendChild(mk('feComposite', { in: 'rimColor', in2: 'specMask', operator: 'in', result: 'rimLight' }));
-        f.appendChild(mk('feBlend', { in: 'rimLight', in2: 'tone', mode: 'screen' }));
-        svgRoot().appendChild(f);
-        nodes.mix = mixNodes.mix || null;
-        return { f, imgs, imgs2, disps, nodes };
+        nodes.rimSoft = softRim;
+        nodes.rim = mk('feComposite', Object.assign({ in: 'ps', in2: softRim ? 'tint' : 'tone', operator: 'arithmetic', result: softRim ? 'light' : 'lit' }, rimK(o, softRim)));
+        f.appendChild(nodes.rim);
+        if (softRim) f.appendChild(mk('feComposite', { in: 'tone', in2: 'light', operator: 'arithmetic', k1: 0, k2: 1, k3: 2, k4: -1, result: 'lit' }));
+        // Wide-gamut screens: the colour chain (frost onward) runs on sRGB
+        // numbers as designed, between a P3 → sRGB and an sRGB → P3 step
+        // (see gamut.js). Refraction is geometry, so it runs on the raw backdrop.
+        // P3 → sRGB sits in the lens stage (before the frost), sRGB → P3 at the
+        // end of the colour stage; between stages the image is passed as is
+        // (measured: the chain is pixel-identical to the one-graph filter).
+        fa._lgGamut = { frost: nodes.frost, fc, toS: null, toW: null };
+        setGamut(fa, !!(window.Gamut && Gamut.wide()));
+        const root = svgRoot();
+        for (const s of stages) root.appendChild(s);
+        nodes.mix = mixNodes.length ? mixNodes : null;
+        return {
+            f: stages, planes, disps, nodes, mode,
+            ref: stages.map((s) => 'url(#' + s.id + ')').join(' '),
+        };
     }
+
+    // Insert (wide) or take out (sRGB screen) the two conversion steps — out
+    // means out of the graph, not identity matrices: two fewer passes per frame.
+    // f is a lens stage (the one carrying _lgGamut); the output step goes at the
+    // end of its colour stage.
+    function setGamut(f, wide) {
+        const g = f._lgGamut;
+        if (!g) return;
+        if (wide) {
+            if (!g.toS) {
+                g.toS = Gamut.toSrgb({ in: 'bent', result: 'bentS' });
+                g.toW = Gamut.toDisplay({ in: 'lit' });
+            }
+            f.insertBefore(g.toS, g.frost);
+            g.frost.setAttribute('in', 'bentS');
+            g.fc.appendChild(g.toW);   // the last primitive is the filter's output
+        } else {
+            g.frost.setAttribute('in', 'bent');
+            if (g.toS) { g.toS.remove(); g.toW.remove(); }
+        }
+    }
+    // Window dragged to a screen of the other kind: rewire every filter.
+    if (window.Gamut) Gamut.onChange((wide) => { for (const f of svgRoot().querySelectorAll('filter')) setGamut(f, wide); });
 
     function setRect(e, x, y, w, h) {
         e.setAttribute('x', x);
@@ -728,18 +1071,28 @@ const LiquidGlass = (() => {
 
     // ------------------------------------------------------------------ handles
     const _handles = new Map();   // el → handle
-    let _ro = null;
+    let _ro = null, _io = null;
 
     function radiusOf(el) {
         const cs = getComputedStyle(el);
         return parseFloat(cs.borderTopLeftRadius) || 0;
     }
 
+    const LIFT_SS = 4;
+    const TINT_BLUR = 2.5;
     function attach(el, presetName, full) {
         if (!supported || !el || _handles.has(el)) return _handles.get(el) || null;
-        const o = Object.assign({}, PRESETS[presetName] || PRESETS.capsule);
+        const o = Object.assign({}, presetFor(presetName));
         const id = 'lg-' + (++_seq);
-        const fx = buildFilter(id, o, full);
+        // Glass that resizes every frame (the segmented lens travelling, morph
+        // ghosts) keeps the nine-slice layout — a resize is a few attribute
+        // writes. Everything else wears one whole map per size: fewer filter
+        // steps, rebuilt off-thread only when the element's size changes.
+        const mode = full || o.caLive || o.lift || o.sliced ? 'sliced' : 'whole';
+        // A lifted lens is nearly clear, so its frost no longer hides the
+        // point-sampled bend: straight lines behind it broke into stair-steps.
+        // Only the filter worn while held is supersampled; the rest twin is not.
+        const fx = buildFilter(id, o.lift ? Object.assign({}, o, { ss: LIFT_SS }) : o, full, mode);
         // A lens with lifted-only paths (dispersion, the magnifier profile)
         // also gets a light twin without them, worn at rest: an unreferenced
         // filter costs nothing, but a referenced one re-runs every primitive
@@ -747,14 +1100,19 @@ const LiquidGlass = (() => {
         // exact no-ops (dispersion 0, mix 0) that measured ~17 of the lens's
         // 36 steps. setLifted swaps the reference; at the swap the two render
         // identically, so it never pops.
+        // The twin wears the lens's own nine-slice tiles, so at rest it is the
+        // full filter minus its no-op paths — pixel for pixel. (It used to wear
+        // a whole map downsampled to 1.5 texels/px, which differed by up to ~18
+        // levels at the rim: the lens visibly changed 120ms after it settled.)
         const fxRest = !full && (o.caLive || o.lift)
-            ? buildFilter(id + '-rest', Object.assign({}, o, { caLive: 0, lift: null }), false) : null;
+            ? buildFilter(id + '-rest', Object.assign({}, o, { caLive: 0, lift: null }), false, 'sliced') : null;
         const fxs = fxRest ? [fx, fxRest] : [fx];
-        const ref = (lifted) => 'url(#' + (lifted || !fxRest ? id : id + '-rest') + ')';
+        const restOn = () => fxRest && !h.lifted && h.restReady;
+        const ref = () => (restOn() ? fxRest.ref : fx.ref);
         // Per-frame work (spring-driven layout, lens strength) touches only the
         // filter being worn — every SVG filter attribute write rebuilds that
         // filter on the main thread. The other is synced when it is swapped in.
-        const worn = () => (!fxRest ? fxs : [h.lifted ? fx : fxRest]);
+        const worn = () => (!fxRest ? fxs : [restOn() ? fxRest : fx]);
         const h = {
             el, o, id, fx, fxRest, lifted: false,
             w: 0, h: 0, key: '',
@@ -769,35 +1127,88 @@ const LiquidGlass = (() => {
                 if (w === this.w && hgt === this.h) return;
                 this.w = w; this.h = hgt;
                 const p = this.lock || profileFor(o, w, hgt, this.cssRadius);
-                if (p.key !== this.key) {
-                    this.key = p.key;
-                    const tiles = tilesFor(p.c, p.r, p.oo, (t) => {
-                        // Still the profile this element wants? (It may have
+                // A whole map is per size (in map texels); sliced tiles per profile.
+                const W = mode === 'whole' ? Math.max(1, Math.round(w * SS)) : 0;
+                const H = mode === 'whole' ? Math.max(1, Math.round(hgt * SS)) : 0;
+                const key = W ? p.key + '|' + W + 'x' + H : p.key;
+                if (key !== this.key) {
+                    this.key = key;
+                    const want = () => {
+                        // Still the map this element wants? (It may have
                         // resized again while the worker was busy.)
-                        if (this.key === p.key && _handles.get(el) === this) this.applyTiles(t, p);
-                    }, this.lock && this.lock.sync);
-                    if (tiles) this.applyTiles(tiles, p);
-                    else if (!this.c) return;   // nothing to lay out until the first tiles land
+                        const current = () => this.key === key && _handles.get(el) === this;
+                        const land = (t) => { if (current()) this.applyTiles(t, p); };
+                        land.rank = () => {
+                            if (!current()) return 0;
+                            const seen = !el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+                            const b = el.getBoundingClientRect();
+                            return seen && b.width > 0 && b.bottom > 0 && b.top < innerHeight ? 2 : 1;
+                        };
+                        const tiles = tilesFor(p.c, p.r, p.oo, land, this.lock && this.lock.sync, W, H);
+                        if (tiles) this.applyTiles(tiles, p);
+                        return tiles;
+                    };
+                    clearTimeout(this._wt);
+                    // A live whole map just stretches while its size is still
+                    // changing (a window drag) — only the size it settles on is built.
+                    if (W && this.live && !_tileCache.has(key)) this._wt = setTimeout(() => { if (this.key === key) want(); }, 120);
+                    else if (!want() && !this.c) return;   // nothing to lay out until the first map lands
                 }
                 this.place();
             },
+            _wt: 0,
+            // The rest twin shares the lens's tiles (applyTiles): ready with them.
+            restReady: false,
+            // Point the element at the filter it should wear now.
+            // Off-screen glass wears no filter (see _io below).
+            onScreen: true,
+            // Shown: see data-liquid-show below.
+            shown: true, _ht: 0,
+            // A member a group currently draws wears none of its own (see group()).
+            wear() {
+                if (!this.live) return;
+                if (this.held) { el.style.backdropFilter = 'none'; return; }
+                const g = _groupOf.get(el);
+                el.style.backdropFilter = this.onScreen && this.shown && !(g && g.draws(el)) ? ref() : 'none';
+            },
+            // Held: a morph ghost is standing in for this glass, so it wears none —
+            // whatever else calls wear() meanwhile (its tiles landing, the
+            // observer seeing it appear). Setting the style from outside was
+            // undone by those: the palette flew in under two panes of glass and
+            // visibly changed when the ghost left.
+            held: false,
+            hold(on) {
+                this.held = !!on;
+                if (on) el.style.backdropFilter = 'none';
+                else { this.onScreen = true; this.wear(); }
+            },
+            // The backdrop-filter value this glass wears now (its chained stages).
+            filterRef() { return ref(); },
             // Swap in a profile's tiles. The first set also switches the element
             // from the CSS fallback material to the lens.
             applyTiles(tiles, p) {
+                this.tiles = tiles;
                 for (const x of fxs) {
-                    for (const s of SLICES) x.imgs[s].setAttribute('href', tiles[s]);
-                    if (x.imgs2 && tiles.alt) for (const s of SLICES) x.imgs2[s].setAttribute('href', tiles.alt[s]);
+                    for (const p of x.planes) {
+                        const urls = p.alt ? tiles.alt && tiles.alt[p.k] : tiles[p.k];
+                        if (!urls) continue;
+                        if (mode === 'whole') p.els.setAttribute('href', urls);
+                        else for (const s in p.els) p.els[s].setAttribute('href', urls[s]);
+                    }
                 }
                 this.c = p.c;
+                this.restReady = !!fxRest;
                 this.baseScale = tiles.scale;
                 this._appliedScale = -1;
                 this.applyStrength();
                 this.place(true);
                 if (!this.live) {
                     this.live = true;
-                    el.style.backdropFilter = ref(this.lifted);
+                    this.wear();
                     el.setAttribute('data-liquid-on', '');
                 }
+                const g = _groupOf.get(el);
+                if (g) g.refresh();
             },
             // Lay the nine slices out for the current size (a handful of attribute
             // writes — cheap enough for every frame of a spring).
@@ -806,9 +1217,14 @@ const LiquidGlass = (() => {
                 if (!c || !w) return;
                 const set = all ? fxs : worn();
                 for (const x of set) {
-                    x.f.setAttribute('width', w);
-                    x.f.setAttribute('height', hgt);
+                    for (const st of x.f) {
+                        st.setAttribute('width', w);
+                        st.setAttribute('height', hgt);
+                    }
                 }
+                // Whole maps (static glass, a lens's rest twin) just cover the element.
+                for (const x of set) if (x.mode === 'whole') for (const p of x.planes) setRect(p.els, 0, 0, w, hgt);
+                if (!set.some((x) => x.mode !== 'whole')) return;
                 // Tiles are opaque and every border is covered twice: edges
                 // overlap corners by 1px, corners overlap each other by TILE_OV
                 // (their tiles are built that much larger) — no anti-aliased tile
@@ -817,15 +1233,15 @@ const LiquidGlass = (() => {
                 const ov = 1, co = c + TILE_OV;
                 const ew = w - 2 * c, eh = hgt - 2 * c;
                 const ewo = ew > 0.01 ? ew + 2 * ov : 0, eho = eh > 0.01 ? eh + 2 * ov : 0;
-                for (const im of set.flatMap((x) => (x.imgs2 ? [x.imgs, x.imgs2] : [x.imgs]))) {
-                    setRect(im.t, c - ov, 0, ewo, c);
-                    setRect(im.b, c - ov, hgt - c, ewo, c);
-                    setRect(im.l, 0, c - ov, c, eho);
-                    setRect(im.r, w - c, c - ov, c, eho);
-                    setRect(im.tl, 0, 0, co, co);
-                    setRect(im.tr, w - co, 0, co, co);
-                    setRect(im.bl, 0, hgt - co, co, co);
-                    setRect(im.br, w - co, hgt - co, co, co);
+                const R = {
+                    t: [c - ov, 0, ewo, c], b: [c - ov, hgt - c, ewo, c],
+                    l: [0, c - ov, c, eho], r: [w - c, c - ov, c, eho],
+                    tl: [0, 0, co, co], tr: [w - co, 0, co, co],
+                    bl: [0, hgt - co, co, co], br: [w - co, hgt - co, co, co],
+                };
+                for (const x of set) {
+                    if (x.mode === 'whole') continue;
+                    for (const p of x.planes) for (const s in p.els) setRect(p.els[s], ...R[s]);
                 }
             },
             // 0 = the preset's own (fold) profile, 1 = its lifted (magnifier) one.
@@ -835,8 +1251,10 @@ const LiquidGlass = (() => {
                 const q = Math.round(clamp(t, 0, 1) * 200) / 200;
                 if (q === this._mix) return;
                 this._mix = q;
-                mx.setAttribute('k2', (1 - q).toFixed(3));
-                mx.setAttribute('k3', q.toFixed(3));
+                for (const n of mx) {
+                    n.setAttribute('k2', (1 - q).toFixed(3));
+                    n.setAttribute('k3', q.toFixed(3));
+                }
             },
             _mix: 0,
             // Wear the full filter (lifted) or its light twin (rest).
@@ -848,7 +1266,7 @@ const LiquidGlass = (() => {
                 this.place();
                 this._appliedScale = -1;
                 this.applyStrength();
-                if (this.live) el.style.backdropFilter = ref(on);
+                this.wear();
             },
             c: 0, live: false,
             // Lens strength multiplier (0..1+). Animating it is a few attribute
@@ -865,8 +1283,8 @@ const LiquidGlass = (() => {
                 if (fx.nodes.jit) {
                     const step = sc > 0 ? (1 / (window.devicePixelRatio || 1)) / sc : 0;
                     for (const j of fx.nodes.jit) {
-                        j.fr.setAttribute('intercept', (j.jx * step).toFixed(5));
-                        j.fg.setAttribute('intercept', (j.jy * step).toFixed(5));
+                        j.fa.setAttribute('intercept', (j.jx * step).toFixed(5));
+                        for (const fn of j.fy) fn.setAttribute('intercept', (j.jy * step).toFixed(5));
                     }
                 }
             },
@@ -885,7 +1303,11 @@ const LiquidGlass = (() => {
                     if (n.rimMask) n.rimMask.setAttribute('values', rimGainRow(L('rimGain').toFixed(3)));
                     n.sat.setAttribute('values', L('saturate').toFixed(3));
                     for (const fn of n.tone) fn.setAttribute('tableValues', tt);
-                    for (const fn of n.lift) { fn.setAttribute('amplitude', liftAmp(look)); fn.setAttribute('offset', liftOff(look)); }
+                    const rk = rimK(look, n.rimSoft);
+                    // Grows with the lift, so picking the drop up doesn't jump.
+                    if (n.rimTint) n.rimTint.setAttribute('stdDeviation', (TINT_BLUR * t).toFixed(2));
+                    n.rim.setAttribute('k2', rk.k2.toFixed(3));
+                    n.rim.setAttribute('k4', rk.k4.toFixed(3));
                 }
                 if (fx.nodes.caR) this.setDispersion(L('ca'));
             },
@@ -909,8 +1331,11 @@ const LiquidGlass = (() => {
             _ca: -1,
             refreshRadius() { this.cssRadius = radiusOf(el); this.w = 0; },
             destroy() {
+                clearTimeout(this._wt);
+                clearTimeout(this._ht);
                 if (_ro) _ro.unobserve(el);
-                for (const x of fxs) x.f.remove();
+                if (_io) _io.unobserve(el);
+                for (const x of fxs) for (const st of x.f) st.remove();
                 el.style.backdropFilter = '';
                 el.removeAttribute('data-liquid-on');
                 _handles.delete(el);
@@ -931,7 +1356,189 @@ const LiquidGlass = (() => {
             });
         }
         _ro.observe(el, { box: 'border-box' });
+        // Glass scrolled out of view drops its backdrop filter, and gets it back
+        // (64px ahead) before it re-enters. Chromium kept evaluating the filter
+        // of a lens that had scrolled away — the profile page's heatmap toggle
+        // thumb — and since its backdrop is the WebGPU canvas, every canvas
+        // present then stalled ~4-13ms (measured: 0.1ms once the filter was
+        // re-applied). Unreferenced, an off-screen filter costs nothing at all.
+        if (!_io && 'IntersectionObserver' in window) {
+            _io = new IntersectionObserver((entries) => {
+                for (const en of entries) {
+                    const hd = _handles.get(en.target);
+                    if (!hd || hd.onScreen === en.isIntersecting) continue;
+                    hd.onScreen = en.isIntersecting;
+                    hd.wear();
+                }
+            }, { rootMargin: '64px' });
+        }
+        if (_io) _io.observe(el);
+        // data-liquid-show="CLASS": glass that sits in the page invisible until a
+        // class shows it (the captures selection bar at opacity 0, back-to-top)
+        // wears its filter only while shown. Chromium runs a backdrop filter at
+        // opacity 0 like any other — the hidden selection bar alone measured
+        // ~4.5ms of compositor time per frame on the captures page. On hide the
+        // filter stays through the exit fade (≤ 250ms in liquid.css/layout.css).
+        const showCls = el.getAttribute('data-liquid-show');
+        if (showCls) {
+            h.shown = el.classList.contains(showCls);
+            if (!_mo) {
+                _mo = new MutationObserver((recs) => {
+                    for (const r of recs) {
+                        const hd = _handles.get(r.target);
+                        const cls = hd && r.target.getAttribute('data-liquid-show');
+                        if (!cls) continue;
+                        const want = r.target.classList.contains(cls);
+                        clearTimeout(hd._ht);
+                        if (want) { if (!hd.shown) { hd.shown = true; hd.wear(); } }
+                        else if (hd.shown) hd._ht = setTimeout(() => { hd.shown = false; hd.wear(); }, SHOW_GRACE_MS);
+                    }
+                });
+            }
+            _mo.observe(el, { attributes: true, attributeFilter: ['class'] });
+        }
         return h;
+    }
+    const SHOW_GRACE_MS = 400;
+    let _mo = null;
+
+    // ------------------------------------------------------------------ groups
+    // Chromium runs every backdrop filter as its own pass — a readback of what
+    // is behind the element plus its whole filter chain — on every frame the
+    // page draws, and that per-element cost dominates: 8 capsules cost 3.3x one
+    // capsule of the same total area (measured). A group draws several static
+    // capsules of one preset as ONE pass: an element under them (container's
+    // first layer, z-index −1) wearing one filter whose map places each member's
+    // planes at its offset, masked to the members' shapes. Members keep their
+    // handles, tiles and CSS; they just stop wearing their own filter.
+    // A member goes back to its own filter ("solo") whenever the shared layer
+    // can't follow it: pressed (scale/translate), transformed, fading
+    // (opacity < 1), hidden. It rejoins once it is still again — same planes,
+    // same material, so the hand-over doesn't show.
+    // opts.hole: { el, sink } — the nav pill's glass is cut away under the
+    //   selection drop (nav.js cutHole writes --hole-* onto el and every
+    //   el.__lgHoleSinks entry); the group subtracts the same capsule, offset
+    //   to where that member sits in the group.
+    const _groupOf = new WeakMap();   // member el → group
+    let _groupingOn = true;
+    const _groups = new Set();
+    function group(container, els, presetName, opts) {
+        if (!supported || !container || !els.length) return null;
+        const o = Object.assign({}, presetFor(presetName));
+        const layer = document.createElement('div');
+        layer.className = 'lg-group';
+        layer.setAttribute('aria-hidden', 'true');
+        layer.style.cssText = 'position:absolute;z-index:-1;pointer-events:none;left:0;top:0;width:0;height:0';
+        container.insertBefore(layer, container.firstChild);
+        const holeEl = opts && opts.hole ? opts.hole : null;
+        if (holeEl) {
+            (holeEl.__lgHoleSinks || (holeEl.__lgHoleSinks = [])).push(layer);
+            for (const v of ['--hole-l', '--hole-r', '--hole-m', '--hole-t', '--hole-d', '--hole-mw']) {
+                const val = holeEl.style.getPropertyValue(v);
+                if (val) layer.style.setProperty(v, val);
+            }
+        }
+        let fx = null, fxKey = '', maskKey = '', raf = 0, drawn = new Set();
+        const solo = (el) => {
+            if (!_groupingOn) return true;
+            for (let a = el; a && a !== container; a = a.parentElement) {
+                const cs = getComputedStyle(a);
+                if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 1) return true;
+                if (a === el && (cs.transform !== 'none' || (cs.scale && cs.scale !== 'none') || (cs.translate && cs.translate !== 'none'))) return true;
+            }
+            return false;
+        };
+        const g = {
+            layer, els,
+            draws: (el) => drawn.has(el),
+            refresh() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; g.build(); }); },
+            build() {
+                const box = container.getBoundingClientRect();
+                const live = [];
+                for (const el of els) {
+                    const h = _handles.get(el);
+                    if (!h || !h.live || !h.tiles || !el.isConnected || solo(el)) continue;
+                    // Layout box (not a transformed one): offset size about the rect's centre.
+                    const r = el.getBoundingClientRect(), w = el.offsetWidth, hh = el.offsetHeight;
+                    if (w < 1 || hh < 1) continue;
+                    live.push({ el, h, x: r.left + r.width / 2 - w / 2 - box.left, y: r.top + r.height / 2 - hh / 2 - box.top, w, hh });
+                }
+                const before = drawn;
+                drawn = new Set(live.map((m) => m.el));
+                if (!live.length) {
+                    layer.style.backdropFilter = 'none';
+                    for (const el of before) { const h = _handles.get(el); if (h) h.wear(); }
+                    return;
+                }
+                const L = Math.floor(Math.min(...live.map((m) => m.x))), T = Math.floor(Math.min(...live.map((m) => m.y)));
+                const R = Math.ceil(Math.max(...live.map((m) => m.x + m.w))), B = Math.ceil(Math.max(...live.map((m) => m.y + m.hh)));
+                const W = R - L, H = B - T;
+                const S = Math.max(...live.map((m) => m.h.tiles.scale));
+                const grp = live.map((m) => ({ x: +(m.x - L).toFixed(2), y: +(m.y - T).toFixed(2), w: m.w, h: m.hh, tiles: m.h.tiles, k: m.h.tiles.scale / S, rad: m.h.cssRadius }));
+                // The filter only changes with the members' maps and places.
+                const key = W + 'x' + H + '|' + grp.map((m) => [m.x, m.y, m.w, m.h, m.tiles.x.length, m.tiles.scale].join(',')).join(';');
+                if (key !== fxKey) {
+                    fxKey = key;
+                    const old = fx;
+                    fx = buildFilter('lg-g' + (++_seq), o, false, 'group', grp);
+                    for (const st of fx.f) { st.setAttribute('width', W); st.setAttribute('height', H); }
+                    for (const d of fx.disps) d.node.setAttribute('scale', (S * d.k).toFixed(2));
+                    if (old) for (const st of old.f) st.remove();
+                }
+                Object.assign(layer.style, { left: L + 'px', top: T + 'px', width: W + 'px', height: H + 'px' });
+                // Mask: the members' rounded shapes, minus the pill's drop hole.
+                let rects = '', hx = 0, hy = 0;
+                for (const m of grp) {
+                    const rad = Math.min(m.rad || 0, m.w / 2, m.h / 2);
+                    rects += '<rect x="' + m.x + '" y="' + m.y + '" width="' + m.w + '" height="' + m.h + '" rx="' + rad.toFixed(2) + '" fill="white"/>';
+                }
+                const hole = holeEl && drawn.has(holeEl) ? live.find((m) => m.el === holeEl) : null;
+                if (hole) { hx = +(hole.x - L).toFixed(2); hy = +(hole.y - T).toFixed(2); }
+                const mk2 = rects + '|' + (hole ? hx + ',' + hy : '');
+                if (mk2 !== maskKey) {
+                    maskKey = mk2;
+                    const svg = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">' + rects + '</svg>') + '")';
+                    const st = layer.style;
+                    if (hole) {
+                        st.setProperty('--lg-hx', hx + 'px');
+                        st.setProperty('--lg-hy', hy + 'px');
+                        st.maskImage = svg + ', radial-gradient(closest-side, #000 calc(100% - 0.8px), transparent), radial-gradient(closest-side, #000 calc(100% - 0.8px), transparent), linear-gradient(transparent, #000 0.8px, #000 calc(100% - 0.8px), transparent)';
+                        st.maskSize = '100% 100%, var(--hole-d, 0px) var(--hole-d, 0px), var(--hole-d, 0px) var(--hole-d, 0px), var(--hole-mw, 0px) var(--hole-d, 0px)';
+                        st.maskPosition = '0 0, calc(var(--hole-l, -9999px) + var(--lg-hx)) calc(var(--hole-t, 0px) + var(--lg-hy)), calc(var(--hole-r, -9999px) + var(--lg-hx)) calc(var(--hole-t, 0px) + var(--lg-hy)), calc(var(--hole-m, -9999px) + var(--lg-hx)) calc(var(--hole-t, 0px) + var(--lg-hy))';
+                        st.maskRepeat = 'no-repeat';
+                        st.maskComposite = 'subtract, add, add';
+                    } else {
+                        st.maskImage = svg;
+                        st.maskSize = '100% 100%'; st.maskPosition = '0 0'; st.maskRepeat = 'no-repeat'; st.maskComposite = '';
+                    }
+                }
+                // Hand over in the same frame: the group starts (or stops) drawing
+                // a member exactly when the member stops (or starts).
+                layer.style.backdropFilter = fx.ref;
+                for (const el of new Set([...before, ...drawn])) {
+                    if (before.has(el) !== drawn.has(el)) { const h = _handles.get(el); if (h) h.wear(); }
+                }
+            },
+        };
+        for (const el of els) _groupOf.set(el, g);
+        // Members move or change: re-measure. Style/class writes cover a press
+        // (individual scale/translate), a fade, a morph hiding the search capsule.
+        const ro = new ResizeObserver(() => g.refresh());
+        ro.observe(container);
+        const mo = new MutationObserver(() => g.refresh());
+        for (const el of els) { ro.observe(el); mo.observe(el, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); }
+        for (const el of els) el.addEventListener('transitionend', () => g.refresh());
+        window.addEventListener('resize', () => g.refresh(), { passive: true });
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => g.refresh());
+        _groups.add(g);
+        g.refresh();
+        return g;
+    }
+    // A/B switch: off = every member wears its own filter again.
+    function grouping(on) {
+        _groupingOn = !!on;
+        for (const g of _groups) g.build();
+        return _groupingOn;
     }
 
     // Attach every [data-liquid] under root; drop handles whose element left the
@@ -1032,8 +1639,8 @@ const LiquidGlass = (() => {
         const S = smallIsFrom ? f : t, B = smallIsFrom ? t : f;
         const sR = smallIsFrom ? opts.fromRadius : opts.toRadius;
         const bR = smallIsFrom ? opts.toRadius : opts.fromRadius;
-        const sP = PRESETS[(smallIsFrom ? opts.fromPreset : opts.toPreset) || 'panel'];
-        const bP = PRESETS[(smallIsFrom ? opts.toPreset : opts.fromPreset) || 'panel'];
+        const sP = presetFor((smallIsFrom ? opts.fromPreset : opts.toPreset) || 'panel');
+        const bP = presetFor((smallIsFrom ? opts.toPreset : opts.fromPreset) || 'panel');
         const half = (v) => Math.round(v * 2) / 2;
         const profS = profileFor(sP, half(S.width), half(S.height), sR);
         const profB = profileFor(bP, half(B.width), half(B.height), bR);
@@ -1104,7 +1711,7 @@ const LiquidGlass = (() => {
         };
     }
 
-    return { supported, attach, scan, get, morph, PRESETS, _tileCache, _handles, _bendAt: bendAt };
+    return { supported, attach, scan, get, morph, group, grouping, PRESETS, _tileCache, _handles, _bendAt: bendAt };
 })();
 window.LiquidGlass = LiquidGlass;
 
@@ -1191,6 +1798,12 @@ window.LiquidMotion = LiquidMotion;
 // capsule (a mask with one rounded hole per capsule), so each lens gets the
 // raw image and applies only its own optics. Elsewhere the scroll edge is
 // unchanged. Holes follow the capsules' layout (ResizeObserver + resize).
+// Sticky section headers (data-liquid="header": timeline months, the library
+// column header) get holes too, for the part of them inside the strip: they are
+// glass like the capsules, and the strip would otherwise fog the header and the
+// page it refracts. Unlike the capsules they move with scrolling (sliding up to
+// their pin, pushed out by the next month), so the holes are re-measured on
+// scroll — a few rect reads; the mask is only rewritten when a hole changes.
 function initScrollEdgeHoles() {
     const edge = document.querySelector('.xbox-nav .nav-blur-down');
     const nav = document.querySelector('.xbox-nav');
@@ -1200,13 +1813,23 @@ function initScrollEdgeHoles() {
     // measured while it was lifted let the raw page show above the bar).
     const caps = () => [...nav.querySelectorAll('[data-liquid]')].filter((el) =>
         el.classList.contains('nav-pill-glass') || !el.closest('.nav-pill, .xbox-nav [data-liquid] [data-liquid]'));
-    let raf = 0;
+    const main = document.getElementById('main');
+    const headers = () => (main ? main.querySelectorAll('[data-liquid="header"]') : []);
+    let raf = 0, last = '', burstUntil = 0;
     const build = () => {
         raf = 0;
+        if (performance.now() < burstUntil) raf = requestAnimationFrame(build);
         const box = edge.getBoundingClientRect();
         if (box.width < 1 || box.height < 1) return;
         const W = Math.ceil(box.width), H = Math.ceil(box.height);
         let holes = '';
+        for (const el of headers()) {
+            const r = el.getBoundingClientRect();
+            if (r.width < 1 || r.bottom <= box.top || r.top >= box.bottom) continue;
+            const rad = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, r.width / 2, r.height / 2);
+            holes += '<rect x="' + (r.left - box.left).toFixed(1) + '" y="' + (r.top - box.top).toFixed(1) +
+                '" width="' + r.width.toFixed(1) + '" height="' + r.height.toFixed(1) + '" rx="' + rad.toFixed(1) + '" fill="black"/>';
+        }
         for (const el of caps()) {
             // Layout box, not the transformed one: a capsule caught mid-press
             // (press.js swells it) must not leave a swollen hole behind.
@@ -1221,9 +1844,23 @@ function initScrollEdgeHoles() {
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">' +
             '<defs><mask id="h"><rect width="100%" height="100%" fill="white"/>' + holes + '</mask></defs>' +
             '<rect width="100%" height="100%" fill="black" mask="url(#h)"/></svg>';
+        if (svg === last) return;
+        last = svg;
         edge.style.setProperty('--edge-holes', 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")');
     };
     const queue = () => { if (!raf) raf = requestAnimationFrame(build); };
+    // Re-measure every frame for a while: page entrances / exits move headers
+    // without scrolling.
+    const burst = (ms) => { burstUntil = Math.max(burstUntil, performance.now() + ms); queue(); };
+    window.addEventListener('scroll', () => { if (headers().length) queue(); }, { passive: true });
+    const onSwap = (e) => { if (main && e.target && (e.target === main || main.contains(e.target) || !e.target.isConnected)) burst(1200); };
+    document.addEventListener('htmx:afterSwap', onSwap);
+    document.addEventListener('htmx:afterSettle', onSwap);
+    // A swap aimed at #main or inside it (tab exit, filter dim) moves headers too.
+    document.addEventListener('htmx:beforeRequest', (e) => {
+        const t = e.detail && e.detail.target;
+        if (main && t && (t === main || main.contains(t)) && headers().length) burst(700);
+    });
     const ro = new ResizeObserver(queue);
     ro.observe(edge);
     caps().forEach((el) => ro.observe(el));
@@ -1240,12 +1877,26 @@ function initLiquidGlass() {
     // Content swapped into #main may carry its own [data-liquid] controls.
     // afterSwap too: preload.js's cache-hit and back/forward swaps dispatch
     // only a synthetic afterSwap, never afterSettle. (scan is idempotent.)
+    // Swaps inside #main count too: a timeline filter swap or infinite-scroll
+    // page brings new month headers. An outerHTML swap's target is already
+    // detached, so scan #main itself — a few [data-liquid] nodes, cheap.
     const rescanMain = (e) => {
-        if (e.target && e.target.id === 'main') LiquidGlass.scan(e.target);
+        const t = e.target, main = document.getElementById('main');
+        if (!main || !t) return;
+        if (t === main || !t.isConnected || main.contains(t)) LiquidGlass.scan(main);
     };
     document.addEventListener('htmx:afterSwap', rescanMain);
     document.addEventListener('htmx:afterSettle', rescanMain);
     initScrollEdgeHoles();
+    // The nav's static capsules (the pill's bar glass, rate badge, search,
+    // profile chip) share one glass pass. The selection lens moves every frame
+    // and keeps its own.
+    const navInner = document.querySelector('.xbox-nav .nav-inner');
+    if (navInner) {
+        const caps = [...navInner.querySelectorAll('[data-liquid="capsule"]')]
+            .filter((el) => el.classList.contains('nav-pill-glass') || !el.closest('.nav-pill'));
+        LiquidGlass.group(navInner, caps, 'capsule', { hole: navInner.querySelector('.nav-pill-glass') });
+    }
     // Page overlays (captures lightbox) are injected into #spa-overlay-container
     // by SPA nav outside htmx's swap lifecycle — rescan when its children change.
     const overlays = document.getElementById('spa-overlay-container');

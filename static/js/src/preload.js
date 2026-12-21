@@ -20,6 +20,15 @@
     // the swap. Disabling it forces every pushState/replaceState through us
     // and routes popstate through the handler below.
     try { htmx.config.historyEnabled = false; } catch (_) {}
+    // historyEnabled=false does NOT stop htmx 2 snapshotting: every hx-push-url
+    // swap still clones #main, reads + JSON-parses the whole localStorage cache
+    // (grew to 1.8MB), re-stringifies it and writes it back — ~40-60ms inside
+    // the swap task, a frozen frame on every tab switch, for a cache nothing
+    // reads (popstate is ours). Any [hx-history="false"] element in the
+    // document skips the clone and the write; size 0 is belt and braces.
+    try { htmx.config.historyCacheSize = 0; } catch (_) {}
+    document.documentElement.setAttribute('hx-history', 'false');
+    try { localStorage.removeItem('htmx-history-cache'); } catch (_) {}
     // htmx installs window.onpopstate unconditionally at load; clear it so our
     // addEventListener below is the only popstate path.
     try { window.onpopstate = null; } catch (_) {}
@@ -184,7 +193,41 @@
     // Own popstate: fetch a fresh SPA partial and swap it into #main.
     // Never a full-page reload (which would lose client state); never a
     // DOM diff against potentially-stale cache (which gave us nested navs).
-    let popInFlight = 0;
+    let popInFlight = 0;   // generation shared by popstate and refreshMain: newest wins
+
+    function swapMain(main, text, url) {
+        try {
+            // Same synthetic beforeSwap as the short-circuit path — lets
+            // observer-cleanup walkers release the outgoing subtree.
+            main.dispatchEvent(new CustomEvent('htmx:beforeSwap', {
+                bubbles: true,
+                cancelable: false,
+                detail: { target: main, elt: main, requestConfig: { path: url, elt: main, verb: 'get' } }
+            }));
+            main.innerHTML = text;
+            if (typeof htmx.process === 'function') htmx.process(main);
+            main.dispatchEvent(new CustomEvent('htmx:afterSwap', {
+                bubbles: true,
+                cancelable: false,
+                detail: { target: main, elt: main, requestConfig: { path: url, elt: main, verb: 'get' } }
+            }));
+        } catch (_) {
+            location.reload();
+        }
+    }
+
+    function fetchPartial(url) {
+        return fetch(url, {
+            headers: {
+                'X-SPA-Nav': 'true',
+                'HX-Request': 'true',
+                'HX-Target': 'main'
+            },
+            credentials: 'same-origin',
+            cache: 'no-store'
+        }).then(r => r.ok ? r.text() : null);
+    }
+
     window.addEventListener('popstate', (e) => {
         if (e.state && !e.state.spa && !e.state.htmx) return;
         const main = document.getElementById('main');
@@ -194,39 +237,38 @@
 
         const run = (text) => {
             if (gen !== popInFlight) return; // superseded by a newer pop
-            try {
-                // Same synthetic beforeSwap as the short-circuit path — lets
-                // observer-cleanup walkers release the outgoing subtree.
-                main.dispatchEvent(new CustomEvent('htmx:beforeSwap', {
-                    bubbles: true,
-                    cancelable: false,
-                    detail: { target: main, elt: main, requestConfig: { path: url, elt: main, verb: 'get' } }
-                }));
-                main.innerHTML = text;
-                if (typeof htmx.process === 'function') htmx.process(main);
-                main.dispatchEvent(new CustomEvent('htmx:afterSwap', {
-                    bubbles: true,
-                    cancelable: false,
-                    detail: { target: main, elt: main, requestConfig: { path: url, elt: main, verb: 'get' } }
-                }));
-            } catch (_) {
-                location.reload();
-            }
+            swapMain(main, text, url);
         };
 
         const cached = takeFresh(url);
         if (cached != null) { run(cached); return; }
 
-        fetch(url, {
-            headers: {
-                'X-SPA-Nav': 'true',
-                'HX-Request': 'true',
-                'HX-Target': 'main'
-            },
-            credentials: 'same-origin'
-        })
-            .then(r => r.ok ? r.text() : null)
+        fetchPartial(url)
             .then(text => { if (text != null) run(text); else location.reload(); })
             .catch(() => location.reload());
     });
+
+    // Re-render the current page in place after a sync changed its data: the
+    // page retracts (the same fade as a game-page nav) while the fresh partial
+    // loads, then swaps in and plays its normal entrance — instead of
+    // location.reload() blanking the whole window, chrome included. Prefetched
+    // pages are dropped: they hold pre-sync data.
+    window.refreshMain = function () {
+        const main = document.getElementById('main');
+        if (!main) { location.reload(); return; }
+        const url = location.pathname + location.search;
+        const gen = ++popInFlight;
+        cache.clear();
+        const exitMs = typeof _cssDur === 'function' ? _cssDur('--dur-micro') : 180;
+        main.style.transition = 'opacity var(--dur-micro) var(--ease-out)';
+        main.style.opacity = '0';
+        const exited = new Promise(r => setTimeout(r, exitMs));
+        Promise.all([fetchPartial(url), exited])
+            .then(([text]) => {
+                if (gen !== popInFlight) return;   // a back/forward nav took over
+                if (text == null) { location.reload(); return; }
+                swapMain(main, text, url);
+            })
+            .catch(() => location.reload());
+    };
 })();

@@ -74,8 +74,8 @@
 
 .timeline-month-header {
     background: var(--glass-bg);
-    backdrop-filter: blur(var(--glass-blur-chrome)) saturate(var(--glass-sat-chrome)) brightness(var(--glass-brightness));
-    -webkit-backdrop-filter: blur(var(--glass-blur-chrome)) saturate(var(--glass-sat-chrome)) brightness(var(--glass-brightness));
+    backdrop-filter: blur(var(--glass-blur-chrome)) var(--satf-chrome, saturate(var(--glass-sat-chrome))) brightness(var(--glass-brightness));
+    -webkit-backdrop-filter: blur(var(--glass-blur-chrome)) var(--satf-chrome, saturate(var(--glass-sat-chrome))) brightness(var(--glass-brightness));
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     padding: 0.65rem 0.85rem;

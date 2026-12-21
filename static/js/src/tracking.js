@@ -21,29 +21,27 @@ function cycleStatus(event, titleId, currentStatus) {
     const idx = statusCycle.indexOf(currentStatus);
     const next = statusCycle[(idx + 1) % statusCycle.length];
     const btn = event.currentTarget;
-
-    // Snapshot current state for rollback on failure
-    const prevClass = btn.className;
-    const prevText = btn.textContent;
     const prevOnclick = btn.getAttribute('onclick');
 
-    // Optimistic update — bounce animation
-    btn.className = `status-pill status-pill-${next} pill-bounce`;
-    btn.textContent = statusLabels[next];
-    btn.dataset.status = next;
+    // Optimistic update. The pill morphs: its colour transitions, the label
+    // crossfades while the width springs, and it swells once like a released
+    // glass press. (It used to re-spawn from 60% scale — pill-pop — and a toast
+    // confirmed every click.)
+    const setPill = (status) => {
+        statusCycle.forEach(s => btn.classList.remove(`status-pill-${s}`));
+        btn.classList.add(`status-pill-${status}`);
+        btn.dataset.status = status;
+        Morph.label(btn, statusLabels[status]);
+    };
+    setPill(next);
+    Morph.swell(btn);
     btn.setAttribute('onclick', `cycleStatus(event, '${titleId}', '${next}')`);
-    btn.addEventListener('animationend', () => btn.classList.remove('pill-bounce'), { once: true });
 
-    updateStatus(titleId, next)
-        .then(() => showToast('Status updated'))
-        .catch(() => {
-            showToast('Failed to update status', true);
-            // Rollback to previous visual state
-            btn.className = prevClass;
-            btn.textContent = prevText;
-            btn.dataset.status = currentStatus;
-            btn.setAttribute('onclick', prevOnclick);
-        });
+    updateStatus(titleId, next).catch(() => {
+        showToast('Failed to update status', true);
+        setPill(currentStatus);
+        btn.setAttribute('onclick', prevOnclick);
+    });
 }
 
 // --- Star rating ---
@@ -62,23 +60,35 @@ function setRating(value) {
             svg.setAttribute('fill', 'none');
         }
     });
-    // Show/hide clear button
-    let clearBtn = container.querySelector('.star-clear');
+    // Show/hide clear button: it grows in beside the stars and collapses away.
+    let clearBtn = container.querySelector('.star-clear:not(.is-leaving)');
     if (value > 0 && !clearBtn) {
         clearBtn = document.createElement('button');
         clearBtn.type = 'button';
         clearBtn.className = 'star-clear';
-        clearBtn.innerHTML = '\u00d7';
+        clearBtn.textContent = '\u00d7';
         clearBtn.title = 'Clear rating';
         clearBtn.onclick = () => setRating(0);
+        clearBtn.style.display = 'none';
         container.appendChild(clearBtn);
+        Morph.show(clearBtn, true);
     } else if (value === 0 && clearBtn) {
-        clearBtn.remove();
+        clearBtn.classList.add('is-leaving');
+        Morph.remove(clearBtn);
     }
 }
 
 // --- Save tracking from game detail page ---
 async function saveTracking(titleId) {
+    const btn = document.getElementById('track-save-btn');
+    if (btn && Morph.isBusy(btn)) return;
+    if (btn) { Morph.busy(btn, true); Morph.label(btn, 'Saving…'); }
+    // The button reports the result in place (it used to be a toast).
+    const done = (ok, msg) => {
+        if (!btn) { showToast(msg, !ok); return; }
+        if (ok) Morph.finish(btn, { html: _CHECK_ICON + '<span>Saved</span>' }, 'ok', 1600);
+        else { showToast(msg, true); Morph.finish(btn, 'Not saved', 'err', 2600); }
+    };
     const status = document.getElementById('track-status').value;
     const notes = document.getElementById('track-notes').value;
     const finishedDate = document.getElementById('track-finished').value;
@@ -96,36 +106,41 @@ async function saveTracking(titleId) {
                 rating,
             }),
         });
-        if (resp.ok) {
-            showToast('Tracking saved');
-        } else {
-            showToast('Failed to save', true);
-        }
+        done(resp.ok, 'Failed to save');
     } catch (e) {
-        showToast('Error: ' + e.message, true);
+        done(false, 'Error: ' + e.message);
     }
 }
 
 // --- Fetch game details (stats + achievements) ---
+// Same morph as Sync: busy fill on the button, result in place, then the page
+// swaps in fresh (softRefresh). The status line under it fades with its text.
 async function fetchGameDetails(titleId) {
+    const btn = document.getElementById('fetch-details-btn');
     const statusEl = document.getElementById('fetch-status');
-    statusEl.textContent = 'Fetching...';
+    if (btn && Morph.isBusy(btn)) return;
+    if (btn) { Morph.busy(btn, true); Morph.label(btn, 'Fetching…'); }
+    Morph.caption(statusEl, '');
 
+    const fail = (msg) => {
+        Morph.caption(statusEl, msg, 'err');
+        if (btn) Morph.finish(btn, 'Fetch failed', 'err', 2600);
+        else showToast(msg, true);
+    };
     try {
         const resp = await fetch(`/api/sync/game/${titleId}`, { method: 'POST' });
         const data = await resp.json();
 
         if (data.success) {
-            showToast(data.message);
             updateRateBadge(data.rate_used);
-            softRefresh(500);
+            Morph.caption(statusEl, data.message);
+            if (btn) Morph.finish(btn, { html: _CHECK_ICON + '<span>Updated</span>' }, 'ok', -1);
+            softRefresh(1200);
         } else {
-            statusEl.textContent = data.message;
-            showToast(data.message, true);
+            fail(data.message);
         }
     } catch (e) {
-        statusEl.textContent = 'Error: ' + e.message;
-        showToast('Error: ' + e.message, true);
+        fail('Error: ' + e.message);
     }
 }
 

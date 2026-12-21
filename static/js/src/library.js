@@ -313,10 +313,51 @@ function _scrollToTopAfterLibrarySwap() {
     }
 }
 
+// Filter swaps settle in place (filter-row design): only when the results' top
+// edge has scrolled above the viewport does the page move — just far enough to
+// show the filter row again, never all the way to the top.
+function _revealFilterRowIfNeeded(target) {
+    const row = document.querySelector('.filters-inline[data-filterbar]');
+    if (!row || !target || target.getBoundingClientRect().top >= 0) return;
+    const navH = (typeof _cachedNavH !== 'undefined' ? _cachedNavH : 56) + 12;
+    // A pixel target, not the element: Lenis's element targets landed the
+    // Achievements row a nav-height too high (behind the nav).
+    const y = Math.max(0, row.getBoundingClientRect().top + window.scrollY - navH);
+    if (window.lenis) window.lenis.scrollTo(y);
+    else window.scrollTo({ top: y, behavior: 'smooth' });
+}
+
+// Results that a filter request is about to replace dim in place (the old
+// Timeline skeleton cards targeted an element that no longer exists). Their GPU
+// glass pauses while dimmed, as the library table's does (table-loading): the
+// renderer doesn't follow a wrapper's opacity, so a live glass layer would stay
+// bright under dimmed content.
+// Dim and pause only once the chip that started the request has settled: the
+// pick springs the chip's label width and grows Clear all (~280ms), and a paused
+// renderer froze their glass mid-spring, then snapped it. A fast response
+// (most of them) swaps before this and never dims.
+const _FB_LOADING_TARGETS = new Set(['library-grid-wrap', 'ach-grid-wrap', 'timeline']);
+const _FB_LOADING_DELAY_MS = 280;
+function _fbLoadingStart(target, cls = 'fb-loading') {
+    clearTimeout(target._fbTimer);
+    target._fbTimer = setTimeout(() => {
+        target._fbTimer = 0;
+        if (!target.isConnected) return;
+        if (window.pauseGlass) window.pauseGlass();
+        target.classList.add(cls);
+    }, _FB_LOADING_DELAY_MS);
+}
+function _fbLoadingEnd(target, cls = 'fb-loading') {
+    clearTimeout(target._fbTimer);
+    target._fbTimer = 0;
+    if (!target.classList.contains(cls)) return;
+    target.classList.remove(cls);
+    _resumeLibraryGlassAfterTableSwap();
+}
+
 function _handleLibraryTableBeforeRequest(target) {
     if (_viewToggleSwap) return;
-    if (window.pauseGlass) window.pauseGlass();
-    target.classList.add('table-loading');
+    _fbLoadingStart(target, 'table-loading');   // same settle delay as the grid
 }
 
 function _showCachedGridView(gridWrap) {
@@ -350,6 +391,8 @@ function _showCachedTableView(tableWrap) {
 }
 
 function _handleLibraryTableSwap(target) {
+    clearTimeout(target._fbTimer);
+    target._fbTimer = 0;
     target.classList.remove('table-loading');
     _tableDirty = false;
     if (!_viewToggleSwap) _gridDirty = true; // filter change → grid is now stale
@@ -362,10 +405,12 @@ function _handleLibraryTableSwap(target) {
     _syncLibraryResultCount(target);
     updateExportLinks();
     _resumeLibraryGlassAfterTableSwap();
-    _scrollToTopAfterLibrarySwap();
+    _revealFilterRowIfNeeded(target);
 }
 
 function _handleLibraryGridSwap(target) {
+    _fbLoadingEnd(target);
+    if (!_viewToggleSwap) _revealFilterRowIfNeeded(target);
     _gridDirty = false;
     if (!_viewToggleSwap) _tableDirty = true; // filter change → table is now stale
     initAmbientGlow(target);
@@ -415,14 +460,21 @@ document.body.addEventListener('htmx:beforeRequest', (evt) => {
     if (target.id === 'game-table-body' && !_viewToggleSwap) {
         _handleLibraryTableBeforeRequest(target);
     }
-    // Timeline: inject skeleton cards
-    if (target.id === 'timeline-events') {
-        let html = '';
-        for (let i = 0; i < 3; i++) {
-            html += '<div class="skeleton-card" style="--i:' + i + ';margin-bottom:0.75rem"><div class="skeleton-bone" style="width:30%"></div><div class="skeleton-bone" style="width:80%"></div><div class="skeleton-bone" style="width:60%"></div></div>';
-        }
-        target.innerHTML = html;
+    // Grid / achievements / timeline filter requests: dim in place. Not for
+    // infinite-scroll appends (their element is the sentinel) or view toggles.
+    const elt = evt.detail.elt;
+    if (_FB_LOADING_TARGETS.has(target.id) && !_viewToggleSwap
+            && !(elt && elt.classList && elt.classList.contains('inf-sentinel'))) {
+        _fbLoadingStart(target);
     }
+});
+
+// A failed request leaves no swap to clear the dim.
+document.body.addEventListener('htmx:afterRequest', (evt) => {
+    const target = evt.detail.target;
+    if (!target || evt.detail.successful) return;
+    if (_FB_LOADING_TARGETS.has(target.id)) _fbLoadingEnd(target);
+    else if (target.id === 'game-table-body') _fbLoadingEnd(target, 'table-loading');
 });
 
 // Re-init modules after an infinite-scroll append. The sentinel swapped ITSELF
@@ -559,6 +611,8 @@ document.body.addEventListener('htmx:afterSwap', (evt) => {
     }
     // Achievements/timeline filter swaps replace glass panel content
     if (evt.detail.target.id === 'ach-grid-wrap' || evt.detail.target.id === 'timeline') {
+        _fbLoadingEnd(evt.detail.target);
+        _revealFilterRowIfNeeded(evt.detail.target);
         requestGlassPanelsUpdate();
     }
     // Heatmap year/rolling toggle re-emits the nav buttons (.hm-tab, .hm-year-btn).

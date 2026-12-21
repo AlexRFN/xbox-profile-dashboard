@@ -18,6 +18,7 @@ Properties pinned here (and the commit that introduced each):
   6. The shell ships the provisional Lenis driver (scroll alive pre-GPU-init).
   7. The glass renderer bails out to CSS on software rasterizers.
   8. HTML is no-store; versioned static assets are immutable.
+  9. CSS reveal pseudos don't match under the GPU renderer (subtree restyles).
 """
 
 import re
@@ -266,3 +267,21 @@ async def test_warm_pages_stay_under_catastrophe_budget(client):
         elapsed = time.perf_counter() - t0
         assert r.status_code == 200
         assert elapsed < 2.0, f"{path} took {elapsed:.2f}s warm — catastrophic regression"
+
+
+def test_reveal_pseudos_do_not_match_under_the_gpu_renderer():
+    # Any ::before/::after rule matching an animating card made Chromium restyle the
+    # card's whole subtree on every animation tick: the profile page's first scroll
+    # (46 completed-game cards popping in) spent ~100ms/s in style with 6-7ms
+    # recalcs. Under .glass-refract the WebGPU renderer draws the reveal glow, so the
+    # CSS pseudos must not *match* there (scoped out, not hidden with display:none).
+    css = (Path(__file__).parent.parent / "static" / "css").glob("*.css")
+    for p in css:
+        if p.name == "bundle.css":
+            continue
+        src = re.sub(r"/\*.*?\*/", "", p.read_text(encoding="utf-8"), flags=re.S)
+        for sel in re.findall(r"([^{}]+)\{", src):
+            for s in sel.split(","):
+                s = " ".join(s.split())
+                if ".reveal-item" in s and re.search(r"::(before|after)", s) and not s.startswith(".lightbox"):
+                    assert s.startswith(":where(html:not(.glass-refract))"), f"{p.name}: {s}"

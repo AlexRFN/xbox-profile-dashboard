@@ -134,8 +134,8 @@
    frosts behind them. */
 html:not(.glass-refract) .playing-game-card,
 html:not(.glass-refract) .completed-game-card {
-    backdrop-filter: blur(var(--glass-blur-radius)) saturate(var(--glass-sat-surface)) brightness(var(--glass-brightness));
-    -webkit-backdrop-filter: blur(var(--glass-blur-radius)) saturate(var(--glass-sat-surface)) brightness(var(--glass-brightness));
+    backdrop-filter: blur(var(--glass-blur-radius)) var(--satf-surface, saturate(var(--glass-sat-surface))) brightness(var(--glass-brightness));
+    -webkit-backdrop-filter: blur(var(--glass-blur-radius)) var(--satf-surface, saturate(var(--glass-sat-surface))) brightness(var(--glass-brightness));
 }
 
 .playing-game-card {

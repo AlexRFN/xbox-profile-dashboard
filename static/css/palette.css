@@ -11,6 +11,15 @@
     padding-top: clamp(60px, 12vh, 140px);
 }
 
+/* Wraps .cmd-panel. Inert at rest (no clip, no effects: it must never become
+   a Backdrop Root for the panel's glass). During the liquid morph,
+   cmd-palette.js _cmdFit pins it to the flying glass's box with an overflow
+   clip, so the panel's content is clipped to the glass by the compositor. */
+.cmd-clip {
+    position: relative;
+    z-index: 1;
+}
+
 .cmd-backdrop {
     position: absolute;
     inset: 0;

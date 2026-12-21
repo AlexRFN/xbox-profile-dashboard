@@ -23,7 +23,7 @@
 </div>
 
 <!-- Timeline Filters -->
-<div class="filters-inline anim-stagger" id="timeline-filters">
+<div class="filters-inline anim-stagger" id="timeline-filters" data-filterbar>
     <input type="hidden" name="date_from" id="timeline-date-from" value="{{ date_from }}">
     <input type="hidden" name="date_to" id="timeline-date-to" value="{{ date_to }}">
     <input type="search" name="game_search" placeholder="Search by game name..."
@@ -34,7 +34,7 @@
            hx-target="#timeline"
            hx-swap="innerHTML"
            hx-include="#timeline-filters">
-    <select name="event_type"
+    <select name="event_type" data-fb="filter" data-fb-label="Events"
             class="library-filter-input anim-drop" style="--i: 1"
             hx-get="/api/timeline/events?page=1"
             hx-trigger="change"
@@ -46,17 +46,9 @@
         <option value="completion" {% if event_type == "completion" %}selected{% endif %}>Completions</option>
         <option value="first_played" {% if event_type == "first_played" %}selected{% endif %}>Started</option>
     </select>
+    {# The date pill + calendar button became the Date chip (timeline.js, FilterBar.addChip);
+       the button stays hidden as the calendar's anchor. #}
     <div class="calendar-picker" id="timeline-calendar">
-        {% if date_from %}
-        <div class="filter-pill anim-pop" style="--i: 2">
-            {% if date_from == date_to %}
-            <span>{{ date_from | shortdate }}</span>
-            {% else %}
-            <span>{{ date_from | shortdate }} &ndash; {{ date_to | shortdate }}</span>
-            {% endif %}
-            <button type="button" onclick="clearDateFilter()" title="Clear date filter">&times;</button>
-        </div>
-        {% endif %}
         <button class="calendar-toggle-btn library-filter-input anim-drop" style="--i: 2" type="button" title="Pick date">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
@@ -64,7 +56,6 @@
         </button>
         <div class="calendar-dropdown" id="calendar-dropdown" data-liquid="panel"></div>
     </div>
-    <button class="outline secondary library-filter-input anim-drop" style="--i: 3" type="button" onclick="clearTimelineFilters()">Clear</button>
 </div>
 
 <div class="timeline-layout">
@@ -98,7 +89,7 @@
         <div class="timeline-line anim-blur-rise"></div>
         {% for group in grouped_events %}
         <div class="timeline-month">
-            <div class="timeline-month-header anim-drop">
+            <div class="timeline-month-header anim-drop" data-liquid="header">
                 <div class="timeline-month-header-top">
                     <h3 class="timeline-month-label">{{ group.label }}</h3>
                     <span class="timeline-month-count">{{ group.event_count }} event{{ 's' if group.event_count != 1 else '' }}</span>

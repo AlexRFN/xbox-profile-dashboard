@@ -991,17 +991,15 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     });
 
     // ====================================================================
-    // Mouse tracking
+    // Key light (was: mouse tracking)
     // ====================================================================
-    var _mouseX = -9999, _mouseY = -9999;
-    document.addEventListener('mousemove', function (e) {
-        _mouseX = e.clientX;
-        _mouseY = e.clientY;
-    }, { passive: true });
-    document.addEventListener('mouseleave', function () {
-        _mouseX = -9999;
-        _mouseY = -9999;
-    });
+    // Highlights no longer follow the cursor (2026-12-14). The shader's
+    // `mouse` uniform is now a fixed point far along the upper-left key light
+    // — the liquid layer's LIGHT (−0.62, −0.78) — so every panel's rim light
+    // falls the same way (top-left curve, with its bottom-right bounce), and
+    // the hover reveal glow (which needs the cursor over the panel) never
+    // shows. A moving mouse no longer re-renders the canvas.
+    var _mouseX = -62000, _mouseY = -78000;
 
 
     // ====================================================================
@@ -1019,6 +1017,13 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     var _cachedInMain = new Uint8Array(MAX_CACHED);
     var _cachedAnimAncestor = [];
     var _fullyOpaque = new Uint8Array(MAX_CACHED);
+    // 1 when collectPanels drew the panel this frame (reached its opacity read).
+    // Culled panels (off-screen, zero-size, past the cap) never confirm
+    // _fullyOpaque — transitions are only confirmed there — so the idle check
+    // must not wait on them: a row revealed 50-120px below the fold (the entrance
+    // reveals to +120, the cull stops at +50) or a card in the hidden grid view
+    // kept the loop drawing every frame until the user scrolled.
+    var _drawnNow = new Uint8Array(MAX_CACHED);
     var _cachedReveal = new Uint8Array(MAX_CACHED);
     // Effective opacity per cached panel, written by collectPanels each frame.
     // Used by _collectBackdrops so the backdrop fades during tab-exit / page-fade
@@ -1038,6 +1043,21 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     var _stickyParentDocBottom = new Float32Array(MAX_CACHED);
     var _mainEl = null;
     var _layoutDirty = true;
+    var _wakeBy = null;          // [reason, panel index] that kept the last rendered frame awake
+    // Diagnostic: why the loop is drawing at rest (null = it isn't, by panels).
+    window.__glassWhy = function () {
+        var el = _wakeBy && _cachedEls[_wakeBy[1]];
+        return {
+            panel: _wakeBy && { reason: _wakeBy[0], el: el && (el.tagName + '.' + String(el.className).split(' ').slice(0, 3).join('.')),
+                opacity: el && getComputedStyle(el).opacity, fullyOpaque: _fullyOpaque[_wakeBy[1]], reveal: _revealAnim[_wakeBy[1]],
+                drawn: _drawnNow[_wakeBy[1]], animActive: _animActive[_wakeBy[1]], inViewport: _inViewport[_wakeBy[1]],
+                rect: el && (function (r) { return [r.top | 0, r.width | 0, r.height | 0]; })(el.getBoundingClientRect()) },
+            jsMoving: _jsMoving.size, forceFrames: _forceFrames, backdrops: _backdropDrawCount,
+            drift: _drift, nodesMoving: _nodesMoving, paused: _glassPaused,
+        };
+    };
+    var _jsMoving = new Set();   // elements under JS-driven motion (trackGlassMotion)
+    var _forceFrames = 0;        // frames still to draw after JS motion ends
     var _anyAnimating = false; // true while any panel is mid-entrance or reveal-fading
     var panelCount = 0;
     // Panel storage buffer dirty tracking. Pack site uses conditional
@@ -1063,6 +1083,11 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // 0 means "never read" or "invalidated" — forces a fresh read before first render,
     // preventing the spawn-snap where a new panel renders one frame at stale/zero coords.
     var _rectFresh = new Uint8Array(MAX_CACHED);
+    // 1 once this panel's rect has been read since the last cacheElements(). Unlike
+    // _rectFresh it survives invalidation; until it is set the rect slots hold the
+    // previous page's values (culled panels are never read), so _collectBackdrops
+    // ignores the panel rather than prefetch its image from a stale position.
+    var _rectKnown = new Uint8Array(MAX_CACHED);
 
     // Viewport culling: IntersectionObserver marks panels that are offscreen so
     // collectPanels can skip their per-frame getBoundingClientRect entirely.
@@ -1113,7 +1138,9 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             return tex;
         },
         destroyTexture: function (tex) { if (tex && tex.destroy) tex.destroy(); },
-        onImageLoaded: function () { _layoutDirty = true; }
+        // A new texture only needs a frame: _collectBackdrops finds it by URL.
+        // (Rebuilding the layout here re-bound every panel per arrival.)
+        onImageLoaded: function () { if (_forceFrames < 2) _forceFrames = 2; }
     });
     // Per-panel texture-bind-group id cache — WebGPU-specific (lazy view cached
     // on the entry by the render pass, so this array is currently unused but
@@ -1141,27 +1168,31 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         }
     };
 
-    // Pack visible backdropped panels into a draw list. Walks _cachedEls only
-    // when at least one image is loaded; with zero loaded images this returns
-    // in O(1) — the goal is "feature has zero cost when nobody opted in".
+    // Pack visible backdropped panels into a draw list, and request the images
+    // of panels within a viewport of the screen (loading is on demand — see
+    // createBackdropManager). Walks _cachedEls only when some panel has a
+    // backdrop; otherwise O(1) — "feature has zero cost when nobody opted in".
     //
     // Geometry is stored in full-res screen pixels: the backdrop pass renders into
     // RT_BACKDROP (full viewport size), and the backdrop shader's SDF + UV math
     // share that coordinate space.
     function _collectBackdrops(curScrollY) {
         _backdropDrawCount = 0;
-        if (_backdrop.cache.size === 0) return;
+        if (!_backdrop.hasBound()) return;
         var n = _cachedEls.length;
         var inv = 1.0; // RT_BACKDROP is full-res screen-space (was 1/HALF_RES for the aurora)
-        for (var i = 0; i < n && _backdropDrawCount < BACKDROP_MAX_TEXTURES; i++) {
+        for (var i = 0; i < n; i++) {
             var url = _backdrop.cachedUrl[i];
             if (!url) continue;
-            var entry = _backdrop.cache.get(url);
-            // Toggle per-panel class so each backdrop's CSS overlay only hides while
-            // its own GPU draw is firing — panels still loading or evicted from LRU
-            // keep the CSS overlay visible.
             var elCl = _cachedEls[i].classList;
-            if (!entry || !entry.tex) {
+            if (!_rectKnown[i]) { elCl.remove('glass-bd-on'); continue; }
+            var pTop = _cachedFixed[i] ? _rectDocTop[i] : (_rectDocTop[i] - curScrollY);
+            if (pTop + _rectHeight[i] < -vpH || pTop > 2 * vpH) { elCl.remove('glass-bd-on'); continue; }
+            var entry = _backdrop.want(url);
+            // Toggle per-panel class so each backdrop's CSS overlay only hides while
+            // its own GPU draw is firing — panels still loading, or past the
+            // per-frame draw cap, keep the CSS overlay visible.
+            if (!entry || !entry.tex || _backdropDrawCount >= BACKDROP_MAX_TEXTURES) {
                 elCl.remove('glass-bd-on');
                 continue;
             }
@@ -1173,7 +1204,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             // Skip panels that haven't entered yet (collectPanels skips these too,
             // so their _cachedOpacity is stale at 0 — wasteful to issue a 0-alpha draw).
             if (_cachedHasAnim[i] && !_cachedAnimIn[i]) continue;
-            var rTop = _cachedFixed[i] ? _rectDocTop[i] : (_rectDocTop[i] - curScrollY);
+            var rTop = pTop;
             var rLeft = _rectLeft[i];
             var rW = _rectWidth[i];
             var rH = _rectHeight[i];
@@ -1190,7 +1221,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             _backdropDrawRadius[_backdropDrawCount]  = Math.min(_cachedRadius[i], rW * 0.5, rH * 0.5) * inv;
             _backdropDrawOpacity[_backdropDrawCount] = op;
             _backdropDrawTex[_backdropDrawCount]     = entry;
-            entry.lastUsed = performance.now();
             _backdropDrawCount++;
         }
     }
@@ -1272,7 +1302,8 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         ? new ResizeObserver(function () {
             if (_cachedEls.length === 0) return;
             _rectFresh.fill(0);
-            _anyAnimating = true;  // wake the render loop for one frame
+            _anyAnimating = true;  // wake the render loop…
+            _forceFrames = 2;      // …and draw: the idle skip only knows entrances/reveals
         })
         : null;
 
@@ -1343,6 +1374,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         _layoutDirty = false;
         _rectValid = false;           // invalidate rect cache on layout change
         _rectFresh.fill(0);           // every panel must be re-read before first render
+        _rectKnown.fill(0);
         _cachedEls = [];
         _cachedTierValues = [];
         _fullyOpaque.fill(0);
@@ -1496,6 +1528,8 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         // tab switch (which accounts for the vast majority of SPA navigations).
         var mainOpacity = mainFadeExiting ? parseFloat(getComputedStyle(_mainEl).opacity) : 1.0;
 
+        _drawnNow.fill(0);
+
         // Rect cache: reuse cached document-relative rects when only scroll changed.
         // Global freshRead only for main-element fade/slide or cache invalidation.
         // Per-panel animation tracking (_animActive) handles entrance cascades, and
@@ -1584,6 +1618,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 _rectWidth[i]  = rWidth;
                 _rectHeight[i] = rHeight;
                 _rectFresh[i]  = 1;   // time-consistent rect/scrollY pair now cached
+                _rectKnown[i]  = 1;
             } else if (stickyArith) {
                 // Refresh sticky doc geometry once after layout-dirty (also primes width/height/left).
                 if (!_rectFresh[i]) {
@@ -1593,6 +1628,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                     _rectWidth[i]  = sRect.width;
                     _rectHeight[i] = sRect.height;
                     _rectFresh[i]  = 1;
+                    _rectKnown[i]  = 1;
                 }
                 rLeft   = _rectLeft[i];
                 rWidth  = _rectWidth[i];
@@ -1641,6 +1677,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             _sortExtra[idx4 + 3] = _tvTint;
             _sortBlur[visCount]  = _tvBlur;
 
+            _drawnNow[i] = 1;
             var animTarget = isExiting ? _cachedEls[i]
                 : (_cachedHasAnim[i] ? _cachedEls[i] : _cachedAnimAncestor[i]);
             var or2 = visCount * 2;
@@ -1679,7 +1716,8 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 _fullyOpaque[i] = 0;
             }
             _cachedOpacity[i] = _sortOR[or2];
-            // Smooth reveal fade — lerp toward 1 when mouse inside, 0 when outside
+            // Smooth reveal fade — lerp toward 1 when mouse inside, 0 when outside.
+            // With the fixed key light (_mouseX far off-screen) it stays 0.
             var revealTarget = 0;
             if (_cachedReveal[i] && _mouseX > -9000) {
                 if (_mouseX >= rLeft && _mouseX <= rLeft + rWidth &&
@@ -2023,6 +2061,12 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // the blobs settle, and the loop stops presenting frames. Input eases the
     // drift back in, so it never visibly starts or stops.
     var AURORA_AWAKE_MS = 5000;
+    // Held still while a modal overlay is open (command palette, shortcuts):
+    // the page behind sits under a blurred scrim, and typing in the palette
+    // would otherwise keep the aurora drifting — every drifting frame re-runs
+    // the scrim's blur and the sheet's lens. Set via window.holdAurora(on).
+    var _auroraHeld = false;
+    window.holdAurora = function (on) { _auroraHeld = !!on; if (!on) wakeAurora(); };
     var _lastActive = performance.now();
     var _drift = 1;                       // 0..1 multiplier on the drift clock
     function wakeAurora() { _lastActive = performance.now(); }
@@ -2061,9 +2105,16 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         var lenisNow = window.lenis;
         var syNow = lenisNow ? lenisNow.scroll : _cachedScrollY;
         if (syNow !== _lastRenderScrollY) _lastActive = performance.now();
-        var awake = performance.now() - _lastActive < AURORA_AWAKE_MS;
+        var awake = !_auroraHeld && performance.now() - _lastActive < AURORA_AWAKE_MS;
         // Ease in quickly on input, out slowly at rest (time constants in s).
-        _drift += ((awake ? 1 : 0) - _drift) * (1 - Math.exp(-_frameDt / (awake ? 0.4 : 1.1)));
+        // Held (a modal overlay opening): settle in ~0.3s, not ~3s. A drifting
+        // aurora presents a frame every other vsync, and each one re-runs the
+        // scrim's full-screen blur and the morph ghost's lens on top of the
+        // morph's own frames — on the iGPU that alone dropped ~1 frame in 8 of
+        // the Ctrl+K open. Under the scrim's blur fading in, the quicker
+        // settle doesn't read.
+        var tau = awake ? 0.4 : (_auroraHeld ? 0.1 : 1.1);
+        _drift += ((awake ? 1 : 0) - _drift) * (1 - Math.exp(-_frameDt / tau));
         if (!awake && _drift < 0.002) _drift = 0;
         _simTime += _frameDt * _drift;  // ≤100ms per frame — never wall-clock jumps
 
@@ -2101,7 +2152,9 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         // and this isn't an aurora frame, skip collectPanels + render entirely.
         // Done BEFORE cacheElements() so idle frames don't pay the layout-flush cost
         // of getComputedStyle on every cached panel — they aren't going to render anyway.
-        if (!doAurora && !_anyAnimating &&
+        if (_jsMoving.size) _jsMoving.forEach(function (el) { if (!el.isConnected) _jsMoving.delete(el); });
+        var jsMotion = _jsMoving.size > 0 || _forceFrames > 0;
+        if (!doAurora && !_anyAnimating && !jsMotion &&
             frameScrollY === _lastRenderScrollY &&
             _mouseX === _lastRenderMouseX && _mouseY === _lastRenderMouseY) return;
 
@@ -2120,9 +2173,15 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
 
         // Update idle flag: false once all visible panels confirm fully opaque and no reveals.
         _anyAnimating = false;
+        _wakeBy = null;
         for (var _ai = 0; _ai < _cachedEls.length; _ai++) {
-            if (_cachedAnimIn[_ai] && !_fullyOpaque[_ai]) { _anyAnimating = true; break; }
-            if (_revealAnim[_ai] > 0.002) { _anyAnimating = true; break; }
+            // Only panels drawn this frame count: a culled one has no glass on
+            // screen to keep animating. (Its entrance may never end while culled —
+            // animations.js pauses off-screen animations, and a hidden grid view's
+            // cards never run theirs — so _animActive can't be trusted for it.) It
+            // is drawn, and checked again, the frame it comes into view.
+            if (_cachedAnimIn[_ai] && !_fullyOpaque[_ai] && _drawnNow[_ai]) { _anyAnimating = true; _wakeBy = ['entrance', _ai]; break; }
+            if (_revealAnim[_ai] > 0.002) { _anyAnimating = true; _wakeBy = ['reveal', _ai]; break; }
         }
 
 
@@ -2135,13 +2194,15 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             if (canSkip) {
                 for (var _sci = 0; _sci < _cachedEls.length; _sci++) {
                     if (_revealAnim[_sci] > 0.002) { canSkip = false; break; }
-                    if (_cachedAnimIn[_sci] && !_fullyOpaque[_sci]) { canSkip = false; break; }
+                    if (_cachedAnimIn[_sci] && !_fullyOpaque[_sci] && _drawnNow[_sci]) { canSkip = false; break; }
                 }
             }
             if (canSkip && (_mouseX !== _lastRenderMouseX || _mouseY !== _lastRenderMouseY)) canSkip = false;
+            if (canSkip && jsMotion) canSkip = false;
             if (canSkip) return;
         }
 
+        if (_forceFrames > 0) _forceFrames--;
         render(doAurora, frameScrollY);
         _lastRenderScrollY = frameScrollY;
         _lastRenderMouseX = _mouseX;
@@ -2339,7 +2400,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     };
     // Lightweight rect-only invalidation — use for show/hide toggles where the
     // element list hasn't changed. Avoids the expensive cacheElements re-scan.
-    window.invalidateGlassRects = function () { _rectValid = false; };
+    window.invalidateGlassRects = function () { _rectValid = false; _rectFresh.fill(0); _forceFrames = 2; };
     // JS-driven motion (press.js springs, WAAPI) fires no animation events, so
     // the owner flags it here: while on, the panel's rect is re-read every frame
     // and the loop keeps rendering; off re-reads it once more at rest.
@@ -2350,13 +2411,26 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         _elStaticMemo.delete(el);
         _layoutDirty = true;
     };
+    // The loop must also DRAW while JS motion runs: the idle checks only know
+    // entrance fades and reveal glows, so a panel moved by a spring (or shoved
+    // along by a growing neighbour — morph.js flags the whole row) got its new
+    // rect read and then the frame skipped, leaving the glass behind until the
+    // next scroll / mouse move / aurora frame. A Set, not a counter, so an
+    // unbalanced on/off can't keep the loop awake forever; detached elements
+    // are pruned by the loop.
     window.trackGlassMotion = function (el, on) {
         _markAnim(el, on ? 1 : 0);
-        if (!on) {
+        if (on) { if (el) _jsMoving.add(el); }
+        else {
+            _jsMoving.delete(el);
             var i = _elIndex.get(el);
             if (i !== undefined) _rectFresh[i] = 0;
-            _anyAnimating = true;
+            else if (el && typeof el.contains === 'function') {
+                for (var k = 0; k < _cachedEls.length; k++) if (el.contains(_cachedEls[k])) _rectFresh[k] = 0;
+            }
+            _forceFrames = 2;   // draw the resting position
         }
+        _anyAnimating = true;
     };
 
     // ====================================================================

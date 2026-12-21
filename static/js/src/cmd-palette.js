@@ -106,6 +106,46 @@ function _cmdRadius(el, rect) {
 }
 
 const _clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+// The scrim blurs the page *around* the sheet only: a full-screen rect minus the
+// sheet's rounded rect, as an even-odd clip-path, so the sheet's glass refracts
+// the sharp page (the nav's scroll-edge blur is cut away under its capsules the
+// same way). A clip-path update is a cheap style write, so the hole can follow
+// the morph's glass every frame. Inset 1px: the sheet's rim covers the seam.
+function _cmdHole(backdrop, x, y, w, h, r) {
+    if (!backdrop) return;
+    if (w == null) { backdrop.style.clipPath = ''; return; }
+    x += 1; y += 1; w -= 2; h -= 2;
+    r = Math.max(0, Math.min(r - 1, w / 2, h / 2));
+    const W = innerWidth + 2, H = innerHeight + 2, f = (v) => v.toFixed(1);
+    const a = (ex, ey) => `A${f(r)} ${f(r)} 0 0 1 ${f(ex)} ${f(ey)}`;
+    backdrop.style.clipPath = w <= 0 || h <= 0 ? '' :
+        `path(evenodd, 'M-1 -1H${W}V${H}H-1Z` +
+        `M${f(x + r)} ${f(y)}H${f(x + w - r)}${a(x + w, y + r)}V${f(y + h - r)}${a(x + w - r, y + h)}` +
+        `H${f(x + r)}${a(x, y + h - r)}V${f(y + r)}${a(x + r, y)}Z')`;
+}
+// Hole at an element's layout box (not a transformed mid-entrance box).
+function _cmdHoleAt(backdrop, el) {
+    if (!el) return _cmdHole(backdrop);
+    // Mid-entrance (the shortcuts sheet drops in from 6px up) the box is not where
+    // it will rest: measured then, the hole left a sharp strip above the sheet.
+    // It opens in this same frame, so restarting the entrance is invisible.
+    const entering = el.getAnimations().some((a) => a.animationName && a.playState === 'running');
+    if (entering) el.style.animation = 'none';
+    const r = el.getBoundingClientRect();
+    if (entering) el.style.animation = '';
+    const w = el.offsetWidth, h = el.offsetHeight;
+    _cmdHole(backdrop, r.left + r.width / 2 - w / 2, r.top + r.height / 2 - h / 2, w, h,
+        parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0);
+}
+window.addEventListener('resize', () => {
+    for (const [ov, sel] of [['cmd-palette', '.cmd-panel'], ['shortcuts-overlay', '.shortcuts-panel']]) {
+        const el = document.getElementById(ov);
+        if (el && el.style.display !== 'none' && !el.classList.contains('lg-morphing')) {
+            _cmdHoleAt(el.querySelector('.cmd-backdrop'), el.querySelector(sel));
+        }
+    }
+}, { passive: true });
 const _lerp = (a, b, t) => a + (b - a) * t;
 
 // While a morph flies, the ghost alone carries the glass: the real panel drops
@@ -115,19 +155,49 @@ const _lerp = (a, b, t) => a + (b - a) * t;
 function _cmdPanelLens(panel, on) {
     // attach() returns the existing handle, or binds now if the idle-time scan
     // hasn't reached the (initially hidden) panel yet.
-    const h = window.LiquidGlass && (LiquidGlass.get(panel) || LiquidGlass.attach(panel, 'panel'));
-    if (h) panel.style.backdropFilter = on ? 'url(#' + h.id + ')' : 'none';
+    const h = window.LiquidGlass && (LiquidGlass.get(panel) || LiquidGlass.attach(panel, 'sheet'));
+    if (h) h.hold(!on);
 }
 
 // Ghost fill + shadow, blended capsule → sheet (look 0 → 1). The capsule end is
-// read live from the button (it may be in its hover/pressed tint).
-function _cmdGhostSkin(ghost, look, capBg) {
-    const r = Math.round(_lerp(capBg[0], 14, look)), g = Math.round(_lerp(capBg[1], 15, look));
-    const b = Math.round(_lerp(capBg[2], 21, look)), a = _lerp(capBg[3], 0.30, look);
+// read live from the button (it may be in its hover/pressed tint). The sheet end
+// must match .cmd-panel's fill and shadow in liquid.css exactly (same-frame swap).
+const _CMD_SHEET_FILL = [255, 255, 255, 0.04];
+// The shadow is handed from the ghost to a static sheet shadow as the glass
+// grows. A 60px-blur box-shadow on the ghost is repainted at a new size every
+// frame — on the iGPU that alone cost ~1 dropped frame in 15 of the open. The
+// ghost keeps its live (capsule-like) shadow only while it is small, which is
+// cheap; .cmd-morph-shadow is the sheet's exact shadow, rastered once at the
+// rest box and mapped onto the ghost's box by a compositor transform. At the
+// sheet end it is the panel's own shadow at scale 1, so landing can't pop.
+let _cmdShadow = null;
+function _cmdGhostSkin(ghost, look, capBg, rest) {
+    const F = _CMD_SHEET_FILL;
+    const r = Math.round(_lerp(capBg[0], F[0], look)), g = Math.round(_lerp(capBg[1], F[1], look));
+    const b = Math.round(_lerp(capBg[2], F[2], look)), a = _lerp(capBg[3], F[3], look);
     ghost.style.backgroundColor = `rgba(${r},${g},${b},${a.toFixed(3)})`;
-    ghost.style.boxShadow =
-        `0 ${_lerp(12, 30, look).toFixed(1)}px ${_lerp(28, 80, look).toFixed(1)}px ${_lerp(-12, -20, look).toFixed(1)}px rgba(0,0,0,${_lerp(0.55, 0.75, look).toFixed(3)}),` +
-        `0 ${_lerp(2, 0, look).toFixed(1)}px ${_lerp(5, 60, look).toFixed(1)}px ${_lerp(-2, 0, look).toFixed(1)}px rgba(${look > 0.5 ? '0,210,106' : '0,0,0'},${(look > 0.5 ? 0.05 * (look - 0.5) * 2 : 0.3 * (1 - look * 2)).toFixed(3)})`;
+    const k = _cmdShadow ? _clamp01((look - 0.1) / 0.3) : 0;   // live → static
+    ghost.style.boxShadow = k >= 1 ? 'none' :
+        `0 ${_lerp(12, 24, look).toFixed(1)}px ${_lerp(28, 60, look).toFixed(1)}px ${_lerp(-12, -20, look).toFixed(1)}px rgba(0,0,0,${(_lerp(0.55, 0.35, look) * (1 - k)).toFixed(3)})`;
+    if (_cmdShadow) {
+        const gl = parseFloat(ghost.style.left), gt = parseFloat(ghost.style.top);
+        const sx = parseFloat(ghost.style.width) / rest.width, sy = parseFloat(ghost.style.height) / rest.height;
+        _cmdShadow.style.transform = `translate(${(gl - rest.left).toFixed(2)}px,${(gt - rest.top).toFixed(2)}px) scale(${sx.toFixed(4)},${sy.toFixed(4)})`;
+        _cmdShadow.style.opacity = k.toFixed(3);
+    }
+}
+// Beneath the ghost (inserted before the panel's clip; morph() then puts the
+// ghost between the two). Outer shadows never paint inside their own box, so
+// nothing is drawn under the glass.
+function _cmdShadowAt(el, before, rest, radius) {
+    if (_cmdShadow) _cmdShadow.remove();
+    const s = document.createElement('div');
+    s.className = 'cmd-morph-shadow';
+    s.setAttribute('aria-hidden', 'true');
+    s.style.cssText = `left:${rest.left}px;top:${rest.top}px;width:${rest.width}px;height:${rest.height}px;` +
+        `border-radius:${radius}px;opacity:0`;
+    el.insertBefore(s, before);
+    _cmdShadow = s;
 }
 function _cmdParseBg(el) {
     const m = getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || [];
@@ -194,6 +264,11 @@ function _cmdTravelFrame(k, rest, ghost) {
     }
 }
 function _cmdTravelEnd() {
+    if (_cmdShadow) { _cmdShadow.remove(); _cmdShadow = null; }
+    _cmdTravelLand();
+}
+// The flying parts become the real ones (also early, once the content is home).
+function _cmdTravelLand() {
     if (!_cmdTravel) return;
     for (const t of _cmdTravel) { t.wrap.remove(); t.a.style.visibility = ''; t.b.style.visibility = ''; }
     _cmdTravel = null;
@@ -205,23 +280,50 @@ function _cmdTravelEnd() {
 // then clipped to the glass's shape for the part the slower height hasn't
 // poured into yet. So the content travels out of the button and back into it
 // with the glass, never waiting at its final place.
+// The clip is .cmd-clip (the panel's wrapper) pinned to the glass's live box
+// with an overflow clip; the panel inside is only scaled from its top-left.
+// Both are compositor-side changes for the (will-change) panel layer. A
+// per-frame clip-path on the panel repainted and re-rastered all of its
+// content every frame instead (measured: ~1 dropped frame in 4 on the open).
 function _cmdFit(panel, rest, ghost) {
-    const gl = parseFloat(ghost.style.left), gt = parseFloat(ghost.style.top);
-    const gw = parseFloat(ghost.style.width), gh = parseFloat(ghost.style.height);
-    const s = Math.max(0.02, gw / rest.width);
-    panel.style.transformOrigin = '0 0';
-    panel.style.translate = `${(gl - rest.left).toFixed(2)}px ${(gt - rest.top).toFixed(2)}px`;
-    panel.style.scale = s.toFixed(4);
-    // Clip in the panel's own (pre-scale) coordinates.
-    const bottom = Math.max(0, rest.height - gh / s);
-    const r = (parseFloat(ghost.style.borderRadius) || 0) / s;
-    panel.style.clipPath = `inset(0px 0px ${bottom.toFixed(1)}px 0px round ${r.toFixed(1)}px)`;
+    const clip = panel.parentElement;
+    const gw = parseFloat(ghost.style.width);
+    // Within half a pixel of home the content takes its exact resting place while
+    // the glass eases the rest of the way, and drops will-change: that keeps the
+    // raster made mid-flight, so the text was only redrawn on its true pixels on
+    // the landing frame — all of it jumped by one.
+    const gl = parseFloat(ghost.style.left), gt = parseFloat(ghost.style.top), gh = parseFloat(ghost.style.height);
+    // (Moving slowly too: the height springs a few px past home and back.)
+    const slow = Math.abs(gh - (parseFloat(clip.dataset.gh) || 0)) < 0.5;
+    clip.dataset.gh = gh;
+    const home = slow && Math.abs(gw - rest.width) < 0.6 && Math.abs(gh - rest.height) < 0.6 &&
+        Math.abs(gl - rest.left) < 0.5 && Math.abs(gt - rest.top) < 0.5;
+    const s = home ? 1 : Math.max(0.02, gw / rest.width);
+    const cs = clip.style;
+    cs.position = 'fixed';
+    cs.overflow = 'hidden';
+    cs.left = home ? rest.left + 'px' : ghost.style.left;
+    cs.top = home ? rest.top + 'px' : ghost.style.top;
+    cs.width = home ? rest.width + 'px' : ghost.style.width;
+    cs.height = home ? rest.height + 'px' : ghost.style.height;
+    cs.borderRadius = ghost.style.borderRadius;
+    const ps = panel.style;
+    if (ps.position !== 'absolute') {
+        ps.position = 'absolute';
+        ps.left = '0px';
+        ps.top = '0px';
+        ps.width = rest.width + 'px';
+        ps.transformOrigin = '0 0';
+    }
+    ps.scale = home ? '' : s.toFixed(4);
+    ps.willChange = home ? 'auto' : '';
+    return home;
 }
 function _cmdUnfit(panel) {
-    panel.style.clipPath = '';
-    panel.style.translate = '';
-    panel.style.scale = '';
-    panel.style.transformOrigin = '';
+    const cs = panel.parentElement.style;
+    cs.position = cs.overflow = cs.left = cs.top = cs.width = cs.height = cs.borderRadius = '';
+    const ps = panel.style;
+    ps.position = ps.left = ps.top = ps.width = ps.scale = ps.transformOrigin = ps.willChange = '';
 }
 
 function _cmdMorphStart(el, opening) {
@@ -247,6 +349,7 @@ function _cmdMorphStart(el, opening) {
     src.btn.style.visibility = 'hidden';               // the ghost *is* the button now
     el.style.pointerEvents = opening ? '' : 'none';    // closing: clicks fall through
     const capR = _cmdRadius(src.btn, btnRect), panR = _cmdRadius(panel, rest);
+    _cmdShadowAt(el, panel.parentElement, rest, panR);
     // Opening from rest: the glass starts exactly where the (possibly still
     // swollen, mid-press) capsule was on screen. Profiles and the material
     // blend key off the capsule's resting box, whose tiles are already cached.
@@ -260,16 +363,18 @@ function _cmdMorphStart(el, opening) {
         to: opening ? rest : btnRect,
         fromRadius: opening ? capR : panR,
         toRadius: opening ? panR : capR,
-        fromPreset: opening ? 'capsule' : 'panel',
-        toPreset: opening ? 'panel' : 'capsule',
-        start: from0, parent: el, before: panel,
+        fromPreset: opening ? 'capsule' : 'sheet',
+        toPreset: opening ? 'sheet' : 'capsule',
+        start: from0, parent: el, before: panel.parentElement,
         onProgress(p, ghost, look) {
-            _cmdGhostSkin(ghost, look, capBg);
-            _cmdFit(panel, rest, ghost);
+            _cmdGhostSkin(ghost, look, capBg, rest);
+            if (_cmdFit(panel, rest, ghost) && opening) _cmdTravelLand();
             // Content fades in once the glass has some size to show it in, and
             // out early on the way back, before the glass gets small.
             panel.style.opacity = String(_clamp01((look - 0.12) / 0.38));
             if (backdrop) backdrop.style.opacity = String(_clamp01(look * 1.6));
+            _cmdHole(backdrop, parseFloat(ghost.style.left), parseFloat(ghost.style.top),
+                parseFloat(ghost.style.width), parseFloat(ghost.style.height), parseFloat(ghost.style.borderRadius) || 0);
             // Ease-out on the travellers: the glass widens before it deepens, so
             // the size-based `look` lags the glass's width early on — without
             // this the magnifier trails outside the already-wide glass.
@@ -286,7 +391,9 @@ function _cmdMorphStart(el, opening) {
         if (backdrop) backdrop.style.opacity = '';
         if (opening) {
             _cmdPanelLens(panel, true);       // same material as the ghost: no pop
+            _cmdHoleAt(backdrop, panel);
         } else {
+            _cmdHole(backdrop);
             src.btn.style.visibility = '';    // the ghost landed as the button
             el.style.display = 'none';
             el.style.pointerEvents = '';
@@ -314,9 +421,13 @@ function openCmdPalette() {
     input.value = '';
     renderCmdResults('');
     if (_cmdCanMorph()) _cmdMorphOpen(el);
+    else if (el.classList.contains('cmd-palette') && document.documentElement.classList.contains('liquid-glass')) {
+        _cmdHoleAt(el.querySelector('.cmd-backdrop'), el.querySelector('.cmd-panel'));
+    }
     if (window.invalidateGlassRects) window.invalidateGlassRects();
     requestAnimationFrame(() => input.focus());
     document.body.style.overflow = 'hidden';
+    if (window.holdAurora) window.holdAurora(true);
     _ensureGameIndex();
 }
 
@@ -326,6 +437,7 @@ function closeCmdPalette() {
     const wasOpen = _cmdOpen;
     _cmdOpen = false;
     document.body.style.overflow = '';
+    if (window.holdAurora) window.holdAurora(false);
     if (wasOpen && el.style.display !== 'none' && _cmdCanMorph() && _cmdMorphClose(el)) return;
     el.style.display = 'none';
     if (window.invalidateGlassRects) window.invalidateGlassRects();
@@ -486,6 +598,10 @@ function openShortcuts() {
     if (!el) return;
     _shortcutsOpen = true;
     el.style.display = 'flex';
+    if (document.documentElement.classList.contains('liquid-glass')) {
+        _cmdHoleAt(el.querySelector('.cmd-backdrop'), el.querySelector('.shortcuts-panel'));
+    }
+    if (window.holdAurora) window.holdAurora(true);
     if (window.invalidateGlassRects) window.invalidateGlassRects();
     document.body.style.overflow = 'hidden';
 }
@@ -495,6 +611,7 @@ function closeShortcuts() {
     if (!el) return;
     _shortcutsOpen = false;
     el.style.display = 'none';
+    if (window.holdAurora) window.holdAurora(false);
     if (window.invalidateGlassRects) window.invalidateGlassRects();
     document.body.style.overflow = '';
 }

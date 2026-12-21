@@ -46,73 +46,115 @@ async function _readSSEStream(url, onMessage, signal = null) {
     }
 }
 
+// Short result label for a finished sync: "✓ 12 games · 30 captures" / "✓ Up to date".
+const _CHECK_ICON = '<svg class="icon" width="14" height="14" aria-hidden="true"><use href="/static/img/icons.svg#icon-check"></use></svg>';
+function _syncResultLabel(games, shots) {
+    const parts = [];
+    if (games > 0) parts.push(`${games} game${games === 1 ? '' : 's'}`);
+    if (shots > 0) parts.push(`${shots} capture${shots === 1 ? '' : 's'}`);
+    const span = document.createElement('span');
+    span.textContent = parts.length ? parts.join(' · ') : 'Up to date';
+    return { html: _CHECK_ICON + span.outerHTML };
+}
+
 // --- Unified Sync (single button: library + friends + games + captures) ---
+// The button morphs through the run (morph.js): label + width spring between
+// phases, progress fills the capsule, the result swells in, and a run that
+// changed data swaps the page in place (softRefresh) instead of reloading it.
 async function syncAll() {
     const btn = document.getElementById('sync-btn');
     const progress = document.getElementById('sync-progress');
     if (!btn) return;
+    if (Morph.isBusy(btn)) return;   // e.g. Ctrl+K "Sync" while one is running
 
     _abortActiveStream();
-    _activeStreamAbort = new AbortController();
+    const ctl = new AbortController();
+    _activeStreamAbort = ctl;
 
-    btn.setAttribute('aria-busy', 'true');
-    btn.textContent = 'Scanning...';
-    btn.disabled = true;
-    if (progress) progress.textContent = '';
+    Morph.busy(btn, true);
+    Morph.label(btn, 'Scanning…');
+    Morph.caption(progress, '');
 
+    let result = null;
     try {
         await _readSSEStream('/api/sync', (data) => {
             if (data.type === 'phase') {
-                btn.textContent = data.message;
+                Morph.label(btn, data.message.replace(/\.\.\.$/, '…'));
+                if (data.phase !== 'games') Morph.progress(btn, null);
             } else if (data.type === 'progress') {
                 if (data.phase === 'games') {
-                    btn.textContent = `Updating ${data.done}/${data.total} games...`;
-                    if (progress) progress.textContent = `${data.game} (${data.reason})`;
+                    Morph.label(btn, `Updating ${data.done}/${data.total} games…`);
+                    Morph.progress(btn, data.total ? data.done / data.total : null);
+                    Morph.caption(progress, `${data.game} (${data.reason})`);
                 } else if (data.phase === 'captures') {
-                    btn.textContent = `Captures page ${data.page}...`;
-                    if (progress) progress.textContent = `${data.fetched} screenshots`;
+                    Morph.label(btn, `Captures page ${data.page}…`);
+                    Morph.caption(progress, `${data.fetched} screenshots`);
                 }
             } else if (data.type === 'finished') {
-                showToast(data.message);
+                result = data;
                 updateRateBadge(data.rate_used);
-                if (progress) progress.textContent = '';
                 _invalidateGameIndex();
-                if ((data.games_updated || 0) > 0 || (data.screenshots_synced || 0) > 0) {
-                    softRefresh(1000);
-                }
             }
-        }, _activeStreamAbort.signal);
+        }, ctl.signal);
     } catch (e) {
-        if (e.name !== 'AbortError') showToast('Error: ' + e.message, true);
+        if (e.name !== 'AbortError') result = { ok: false, message: 'Error: ' + e.message };
     } finally {
-        _activeStreamAbort = null;
-        btn.setAttribute('aria-busy', 'false');
-        btn.textContent = 'Sync';
-        btn.disabled = false;
-        if (progress) progress.textContent = '';
+        if (_activeStreamAbort === ctl) _activeStreamAbort = null;
+    }
+
+    Morph.caption(progress, '');
+    if (!result) { Morph.reset(btn); return; }   // aborted (navigated away)
+
+    if (result.ok === false) {
+        // The reason goes under the button when there's a caption line; a toast
+        // would cover the button for its whole 8s.
+        if (progress) Morph.caption(progress, result.message, 'err');
+        else showToast(result.message, true);
+        btn.title = result.message;
+        await Morph.finish(btn, 'Sync failed', 'err', 5000);
+        if (!Morph.isBusy(btn)) { Morph.caption(progress, ''); btn.removeAttribute('title'); }
+        return;
+    }
+
+    // The result lives on the button, with the full summary in the caption under
+    // it. A toast only for a partial run (failed / remaining games): it lands in
+    // the top-right corner, right over this button and its result.
+    if (result.status === 'partial') showToast(result.message, 'warning');
+    Morph.caption(progress, result.message);
+    const games = result.games_updated || 0, shots = result.screenshots_synced || 0;
+    if (games > 0 || shots > 0) {
+        // Hold the result, then the page swaps itself out (the button arrives
+        // idle with the fresh content).
+        Morph.finish(btn, _syncResultLabel(games, shots), 'ok', -1);
+        softRefresh(1600);
+    } else {
+        await Morph.finish(btn, _syncResultLabel(0, 0), 'ok', 2400);
+        if (!Morph.isBusy(btn)) Morph.caption(progress, '');
     }
 }
 
 // --- Friends refresh ---
 async function fetchFriends() {
     const btn = document.getElementById('sync-friends-btn');
-    if (!btn) return;
-    btn.setAttribute('aria-busy', 'true');
-    btn.textContent = 'Loading...';
+    if (!btn || Morph.isBusy(btn)) return;
+    Morph.busy(btn, true);
+    Morph.label(btn, 'Loading…');
     try {
         const resp = await fetch('/api/friends/refresh', { method: 'POST' });
         const data = await resp.json();
         if (data.success) {
-            showToast(data.message);
+            // "Loaded 42 friends." becomes the button's result; no toast over it.
+            const span = document.createElement('span');
+            span.textContent = String(data.message || 'Updated').replace(/\.$/, '');
             updateRateBadge(data.rate_used);
-            softRefresh(500);
+            Morph.finish(btn, { html: _CHECK_ICON + span.outerHTML }, 'ok', -1);
+            softRefresh(1200);
         } else {
             showToast(data.message, true);
+            Morph.finish(btn, 'Failed', 'err', 2600);
         }
     } catch (e) {
         showToast('Error: ' + e.message, true);
-    } finally {
-        btn.setAttribute('aria-busy', 'false');
-        btn.textContent = 'Refresh';
+        Morph.finish(btn, 'Failed', 'err', 2600);
     }
 }

@@ -102,6 +102,7 @@ _CSS_FILES = [
     "css/responsive.css",
     "css/overhaul.css",
     "css/liquid.css",
+    "css/filterbar.css",
     "css/vendor/lenis.css",
 ]
 _bundle_url: str | None = None
@@ -118,9 +119,12 @@ def get_bundle_url() -> str | None:
 
 _JS_SRC_FILES = [
     "js/src/utils.js",
+    "js/src/gamut.js",
     "js/src/liquid.js",
     "js/src/press.js",
     "js/src/segmented.js",
+    "js/src/morph.js",
+    "js/src/filterbar.js",
     "js/src/theme.js",
     "js/src/toast.js",
     "js/src/reveal.js",

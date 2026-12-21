@@ -168,7 +168,7 @@
     inset: 0;
     background-size: cover;
     background-position: center;
-    filter: blur(24px) brightness(0.55) saturate(1.5);
+    filter: blur(24px) brightness(0.55) var(--satf-1_5, saturate(1.5));
     opacity: 0.9;
     transform: scale(1.15);
     transition: transform 6s var(--ease-spatial), opacity 220ms var(--ease-out, ease);
@@ -263,7 +263,7 @@
     inset: 0;
     background-size: cover;
     background-position: center;
-    filter: blur(20px) brightness(0.55) saturate(1.5);
+    filter: blur(20px) brightness(0.55) var(--satf-1_5, saturate(1.5));
     opacity: 0.9;
     transform: scale(1.1);
     z-index: 0;
@@ -350,20 +350,20 @@ html:not(.glass-refract) .lib-grid-card,
 html:not(.glass-refract) .captures-game-header:hover,
 html:not(.glass-refract) .sidebar-widget {
     background: var(--glass-bg);
-    backdrop-filter: blur(var(--glass-blur-radius)) saturate(var(--glass-sat-surface)) brightness(var(--glass-brightness));
-    -webkit-backdrop-filter: blur(var(--glass-blur-radius)) saturate(var(--glass-sat-surface)) brightness(var(--glass-brightness));
+    backdrop-filter: blur(var(--glass-blur-radius)) var(--satf-surface, saturate(var(--glass-sat-surface))) brightness(var(--glass-brightness));
+    -webkit-backdrop-filter: blur(var(--glass-blur-radius)) var(--satf-surface, saturate(var(--glass-sat-surface))) brightness(var(--glass-brightness));
 }
 
 /* .cmd-panel uses CSS glass always — GPU glass can't penetrate the cmd-backdrop overlay */
 .cmd-panel {
     background: var(--glass-bg);
-    backdrop-filter: blur(var(--glass-blur-overlay)) saturate(var(--glass-sat-overlay)) brightness(var(--glass-brightness));
-    -webkit-backdrop-filter: blur(var(--glass-blur-overlay)) saturate(var(--glass-sat-overlay)) brightness(var(--glass-brightness));
+    backdrop-filter: blur(var(--glass-blur-overlay)) var(--satf-overlay, saturate(var(--glass-sat-overlay))) brightness(var(--glass-brightness));
+    -webkit-backdrop-filter: blur(var(--glass-blur-overlay)) var(--satf-overlay, saturate(var(--glass-sat-overlay))) brightness(var(--glass-brightness));
 }
 html:not(.glass-refract) .shortcuts-panel {
     background: var(--glass-bg);
-    backdrop-filter: blur(var(--glass-blur-overlay)) saturate(var(--glass-sat-overlay)) brightness(var(--glass-brightness));
-    -webkit-backdrop-filter: blur(var(--glass-blur-overlay)) saturate(var(--glass-sat-overlay)) brightness(var(--glass-brightness));
+    backdrop-filter: blur(var(--glass-blur-overlay)) var(--satf-overlay, saturate(var(--glass-sat-overlay))) brightness(var(--glass-brightness));
+    -webkit-backdrop-filter: blur(var(--glass-blur-overlay)) var(--satf-overlay, saturate(var(--glass-sat-overlay))) brightness(var(--glass-brightness));
 }
 
 html:not(.glass-refract) button.outline,
@@ -384,8 +384,8 @@ html:not(.glass-refract) .cal-nav,
 html:not(.glass-refract) .quick-nav-pill:not(.active),
 html:not(.glass-refract) .calendar-dropdown {
     background: var(--glass-bg);
-    backdrop-filter: blur(var(--glass-blur-button)) saturate(var(--glass-sat-button)) brightness(var(--glass-brightness));
-    -webkit-backdrop-filter: blur(var(--glass-blur-button)) saturate(var(--glass-sat-button)) brightness(var(--glass-brightness));
+    backdrop-filter: blur(var(--glass-blur-button)) var(--satf-button, saturate(var(--glass-sat-button))) brightness(var(--glass-brightness));
+    -webkit-backdrop-filter: blur(var(--glass-blur-button)) var(--satf-button, saturate(var(--glass-sat-button))) brightness(var(--glass-brightness));
 }
 
 /* Control-tier glass — form inputs inside tracking panel */
@@ -393,14 +393,14 @@ html:not(.glass-refract) .tracking-form select,
 html:not(.glass-refract) .tracking-form textarea,
 html:not(.glass-refract) .tracking-form input[type="date"] {
     background: var(--glass-bg);
-    backdrop-filter: blur(var(--glass-blur-control)) saturate(var(--glass-sat-control)) brightness(var(--glass-brightness));
-    -webkit-backdrop-filter: blur(var(--glass-blur-control)) saturate(var(--glass-sat-control)) brightness(var(--glass-brightness));
+    backdrop-filter: blur(var(--glass-blur-control)) var(--satf-control, saturate(var(--glass-sat-control))) brightness(var(--glass-brightness));
+    -webkit-backdrop-filter: blur(var(--glass-blur-control)) var(--satf-control, saturate(var(--glass-sat-control))) brightness(var(--glass-brightness));
 }
 
 /* Calendar dropdown readability — heavy frosted scrim so text is always legible */
 .calendar-dropdown {
-    backdrop-filter: blur(20px) saturate(1.2) brightness(0.55);
-    -webkit-backdrop-filter: blur(20px) saturate(1.2) brightness(0.55);
+    backdrop-filter: blur(20px) var(--satf-1_2, saturate(1.2)) brightness(0.55);
+    -webkit-backdrop-filter: blur(20px) var(--satf-1_2, saturate(1.2)) brightness(0.55);
     background: rgba(10, 10, 14, 0.72);
 }
 /* ========== WebGL Glass — Active Overrides ==========
@@ -415,11 +415,8 @@ html:not(.glass-refract) .tracking-form input[type="date"] {
     display: none;
 }
 
-/* Pointer reveal glow handled by WebGL shader — disable CSS reveal pseudos */
-.glass-refract .reveal-item::before,
-.glass-refract .reveal-item::after {
-    display: none;
-}
+/* Pointer reveal glow handled by the WebGPU shader — the CSS reveal pseudos are
+   scoped out of .glass-refract in animations.css (not just hidden here). */
 .glass-refract .reveal-item:hover {
     box-shadow: none;
 }

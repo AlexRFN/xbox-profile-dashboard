@@ -11,7 +11,7 @@
 {% endfor %}
 {% else %}
 <div class="timeline-month">
-    <div class="timeline-month-header anim-drop">
+    <div class="timeline-month-header anim-drop" data-liquid="header">
         <div class="timeline-month-header-top">
             <h3 class="timeline-month-label">{{ group.label }}</h3>
             <span class="timeline-month-count">{{ group.event_count }} event{{ 's' if group.event_count != 1 else '' }}</span>

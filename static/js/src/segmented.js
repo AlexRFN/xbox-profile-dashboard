@@ -72,7 +72,7 @@ const Segmented = (() => {
         const base = LiquidGlass.PRESETS.lens;
         _liftLook = {
             base,
-            lifted: Object.assign({}, base, { blur: 0.45, rimBlur: 0.45, rimGain: 4.4, saturate: 1.5, tone: 1.03, specWhite: 0.42 }),
+            lifted: Object.assign({}, base, { blur: 0.3, rimBlur: 0.3, rimGain: 4.4, saturate: 1.5, tone: 1.03, specWhite: 0.6 }),
         };
         return _liftLook;
     }
@@ -175,7 +175,10 @@ const Segmented = (() => {
             if (box !== st.boxStr) { st.boxStr = box; st.o.write(lx, lw); }
         }
         const scale = Math.abs(sc - 1) > 0.0005 ? sc.toFixed(4) : '';
-        if (scale !== st.scaleStr) { st.scaleStr = scale; th.style.scale = scale; }
+        if (scale !== st.scaleStr) {
+            st.scaleStr = scale; th.style.scale = scale;
+            if (st.o.scaled) st.o.scaled(scale ? sc : 1);
+        }
         const gl = st.o.glow && st.o.glow();
         if (gl && st.x !== undefined && w > 0) {
             const k = (1 + LABEL_MAG * lift) / sc;

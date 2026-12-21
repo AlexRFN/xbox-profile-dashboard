@@ -48,6 +48,8 @@
     position: relative;
     border-radius: var(--radius-md);
     overflow: hidden;
+    /* Select mode's ring fades in from clear, not from currentColor (white). */
+    outline-color: transparent;
     cursor: pointer;
     background: var(--surface-card);
     border: 1px solid transparent;
@@ -110,7 +112,11 @@
     align-items: center;
     justify-content: center;
     opacity: 0;
-    transition: opacity var(--dur-micro) var(--ease-effect);
+    /* Fill eases too: deselecting (or leaving select mode) used to drop the
+       green instantly while only the opacity faded. */
+    transition: opacity var(--dur-micro) var(--ease-effect),
+                background-color var(--dur-fast) var(--ease-effect),
+                border-color var(--dur-fast) var(--ease-effect);
     z-index: 3;
     pointer-events: none;
 }
@@ -156,6 +162,19 @@ body.select-mode .capture-card {
                 border-color var(--transition-fast);
 }
 
+/* Leaving select mode (toggleSelectMode adds .select-exiting for the way out):
+   the same transitions, with the ring fading to transparent instead of the
+   outline vanishing, so dimming, rings and glows ease off rather than snap. */
+body.select-exiting .capture-card {
+    outline: 1.5px solid transparent;
+    outline-offset: -1.5px;
+    transition: outline-color var(--dur-fast) var(--ease-effect),
+                box-shadow var(--dur-fast) var(--ease-effect),
+                opacity var(--dur-fast) var(--ease-effect),
+                transform var(--transition-fast),
+                border-color var(--transition-fast);
+}
+
 body.select-mode .capture-card.selected {
     outline-color: var(--xbox-green);
     box-shadow: 0 0 0 1px var(--xbox-green-subtle),
@@ -170,14 +189,23 @@ body.select-mode main {
     padding-bottom: 5rem;
 }
 
+.download-selected-btn {
+    transition: opacity var(--dur-fast) var(--ease-effect),
+                background var(--transition-fast), border-color var(--transition-fast);
+}
 .download-selected-btn:disabled {
     opacity: 0.4;
     pointer-events: none;
 }
 
+/* The count is its own morphing label (morph.js): "(3)" → "(4)" swaps in
+   place, "" ↔ "(1)" grows/shrinks instead of jumping the button's width. */
 .download-selected-btn .dl-count {
+    display: inline-flex;
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
 }
+#select-count { font-variant-numeric: tabular-nums; }
 
 /* Floating select action bar.
    NOT a GPU glass panel — the WebGPU canvas sits behind DOM, so its refraction
@@ -195,10 +223,10 @@ body.select-mode main {
     padding: 0.75rem 1.25rem;
     background: var(--glass-bg);
     backdrop-filter: blur(var(--glass-blur-substrate))
-                     saturate(var(--glass-sat-substrate))
+                     var(--satf-substrate, saturate(var(--glass-sat-substrate)))
                      brightness(var(--glass-brightness));
     -webkit-backdrop-filter: blur(var(--glass-blur-substrate))
-                             saturate(var(--glass-sat-substrate))
+                             var(--satf-substrate, saturate(var(--glass-sat-substrate)))
                              brightness(var(--glass-brightness));
     border: 1px solid var(--glass-border);
     border-top-color: var(--glass-border-top);
@@ -239,7 +267,7 @@ body.select-mode main {
     }
 }
 
-.captures-select-bar span {
+.captures-select-bar > span {
     font-size: 0.85rem;
     font-weight: 600;
     color: var(--text-primary);
@@ -346,8 +374,8 @@ body.select-mode main {
     inset: 0;
     z-index: 9999;
     background: rgba(0, 0, 0, 0.75);
-    backdrop-filter: blur(24px) saturate(1.4);
-    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+    backdrop-filter: blur(24px) var(--satf-1_4, saturate(1.4));
+    -webkit-backdrop-filter: blur(24px) var(--satf-1_4, saturate(1.4));
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -478,8 +506,8 @@ body.select-mode main {
     height: 40px;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.10);
-    backdrop-filter: blur(20px) saturate(1.5);
-    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) var(--satf-1_5, saturate(1.5));
+    -webkit-backdrop-filter: blur(20px) var(--satf-1_5, saturate(1.5));
     border: 1px solid transparent;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
     color: #fff;
@@ -505,8 +533,8 @@ body.select-mode main {
     height: 40px;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.10);
-    backdrop-filter: blur(20px) saturate(1.5);
-    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) var(--satf-1_5, saturate(1.5));
+    -webkit-backdrop-filter: blur(20px) var(--satf-1_5, saturate(1.5));
     border: 1px solid transparent;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
     color: #fff;
@@ -562,8 +590,8 @@ body.select-mode main {
     height: 44px;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.10);
-    backdrop-filter: blur(20px) saturate(1.5);
-    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) var(--satf-1_5, saturate(1.5));
+    -webkit-backdrop-filter: blur(20px) var(--satf-1_5, saturate(1.5));
     border: 1px solid transparent;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
     color: #fff;

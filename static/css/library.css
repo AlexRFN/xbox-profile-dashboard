@@ -16,6 +16,7 @@
     display: flex;
     gap: 0.5rem;
     align-items: center;
+    position: relative;
 }
 
 .bulk-progress {
@@ -26,6 +27,28 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* The sync detail line hangs under the button instead of sitting in the row:
+   inline, every time it gained or lost text the whole action row jumped. */
+.library-actions .bulk-progress {
+    position: absolute;
+    top: calc(100% + 0.3rem);
+    right: 0;
+    max-width: 320px;
+    text-align: right;
+    pointer-events: none;
+}
+/* A failure reason wraps rather than truncates: it's the only place it shows. */
+.library-actions .bulk-progress.is-err {
+    color: var(--status-dropped);
+    white-space: normal;
+    width: max-content;
+    /* Two lines fit the gap above the filter row; the button's title has it all. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
 }
 
 /* ========== Filters ========== */
@@ -283,33 +306,6 @@
     background: var(--surface-hover);
 }
 
-.filter-pill {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    background: var(--xbox-green-subtle);
-    border: 1px solid var(--xbox-green);
-    border-radius: 20px;
-    padding: 0.2rem 0.5rem;
-    font-size: var(--text-xs);
-    font-family: var(--font-display);
-    font-weight: 600;
-    color: var(--xbox-green);
-    letter-spacing: 0.03em;
-}
-
-.filter-pill button {
-    all: unset;
-    cursor: pointer;
-    font-size: var(--text-sm);
-    line-height: 1;
-    opacity: 0.7;
-    transition: opacity var(--dur-micro) var(--ease-effect);
-}
-
-.filter-pill button:hover {
-    opacity: 1;
-}
 
 
 /* ========== Game Table ========== */
@@ -325,8 +321,8 @@
     contain: layout style;
 }
 html:not(.glass-refract) #library-table-wrap {
-    backdrop-filter: blur(var(--glass-blur-substrate)) saturate(var(--glass-sat-substrate)) brightness(var(--glass-brightness));
-    -webkit-backdrop-filter: blur(var(--glass-blur-substrate)) saturate(var(--glass-sat-substrate)) brightness(var(--glass-brightness));
+    backdrop-filter: blur(var(--glass-blur-substrate)) var(--satf-substrate, saturate(var(--glass-sat-substrate))) brightness(var(--glass-brightness));
+    -webkit-backdrop-filter: blur(var(--glass-blur-substrate)) var(--satf-substrate, saturate(var(--glass-sat-substrate))) brightness(var(--glass-brightness));
 }
 
 
@@ -565,8 +561,17 @@ html:not(.glass-refract) #library-table-wrap {
     width: 100%;
     height: 100%;
     background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
-    animation: bar-shine 3s ease-in-out infinite;
+    /* Once on arrival, then again only while its row/card is hovered: an
+       endless shine kept the page compositing 60 frames a second at rest —
+       every frame re-running the liquid glass passes and the GPU glass. */
+    animation: bar-shine 3s ease-in-out 1;
     transform: translateX(-100%);
+}
+.game-row:hover .progress-bar-complete::after,
+.lib-grid-card:hover .progress-bar-complete::after,
+.recent-row:hover .progress-bar-complete::after,
+.near-completion-row:hover .progress-bar-complete::after {
+    animation-iteration-count: infinite;
 }
 
 @keyframes bar-shine {
@@ -699,8 +704,8 @@ html:not(.glass-refract) #library-table-wrap {
 
 /* Noise grain texture — repurpose reveal-item ::after (rim lighting disabled).
    WebGL handles this for glass panels but these pseudo-elements may still exist. */
-.grid-rows .game-row.reveal-item::after,
-.grid-rows .recent-row.reveal-item::after {
+:where(html:not(.glass-refract)) .grid-rows .game-row.reveal-item::after,
+:where(html:not(.glass-refract)) .grid-rows .recent-row.reveal-item::after {
     display: none;
     background-size: 200px 200px;
     transition: none;
@@ -717,8 +722,8 @@ html:not(.glass-refract) #library-table-wrap {
     padding: 0.65rem 0.75rem;
     border-radius: var(--radius-md);
     background: var(--glass-bg);
-    backdrop-filter: blur(var(--glass-blur-substrate)) saturate(var(--glass-sat-substrate)) brightness(var(--glass-brightness));
-    -webkit-backdrop-filter: blur(var(--glass-blur-substrate)) saturate(var(--glass-sat-substrate)) brightness(var(--glass-brightness));
+    backdrop-filter: blur(var(--glass-blur-substrate)) var(--satf-substrate, saturate(var(--glass-sat-substrate))) brightness(var(--glass-brightness));
+    -webkit-backdrop-filter: blur(var(--glass-blur-substrate)) var(--satf-substrate, saturate(var(--glass-sat-substrate))) brightness(var(--glass-brightness));
     border: 1px solid var(--border-subtle);
     border-top-color: var(--glass-border-top);
     contain: layout style paint;
@@ -809,7 +814,9 @@ html:not(.glass-refract) #library-table-wrap {
     border-radius: var(--radius-pill);
     border: 1px solid transparent;
     cursor: pointer;
-    transition: filter var(--dur-fast) var(--ease-effect), transform var(--dur-fast) var(--ease-spatial);
+    transition: filter var(--dur-fast) var(--ease-effect), transform var(--dur-fast) var(--ease-spatial),
+                background-color var(--dur-fast) var(--ease-effect), color var(--dur-fast) var(--ease-effect),
+                border-color var(--dur-fast) var(--ease-effect);
     line-height: 1.2;
     white-space: nowrap;
     min-width: 70px;

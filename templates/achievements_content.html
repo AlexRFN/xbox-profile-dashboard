@@ -139,9 +139,13 @@
             <div class="near-completion-progress progress-cell">
                 {{ progress_bar(game.progress_percentage) }}
             </div>
+            {# remaining_achievements: total from the stored achievement list when the
+               API reports 0 (it does); unknown or 0 shows nothing, never a negative. #}
+            {% if game.remaining_achievements %}
             <span class="near-completion-remaining">
-                {{ game.total_achievements - game.current_achievements }} left
+                {{ game.remaining_achievements }} left
             </span>
+            {% endif %}
         </a>
         {% endfor %}
     </div>
@@ -158,7 +162,7 @@
         <span class="ach-count" id="ach-result-count">{{ "{:,}".format(ach_total) }} achievements</span>
     </h4>
 
-    <div class="filters-inline anim-stagger" id="ach-filters">
+    <div class="filters-inline anim-stagger" id="ach-filters" data-filterbar>
         <input type="search" name="q" placeholder="Search achievements..."
                value="{{ q }}"
                class="library-filter-input anim-drop" style="--i: 0"
@@ -166,7 +170,7 @@
                hx-trigger="keyup changed delay:300ms"
                hx-target="#ach-grid-wrap"
                hx-include="#ach-filters">
-        <select name="rarity"
+        <select name="rarity" data-fb="filter" data-fb-label="Rarity"
                 class="library-filter-input anim-drop" style="--i: 1"
                 hx-get="/api/achievements/grid"
                 hx-trigger="change"
@@ -178,7 +182,7 @@
             <option value="rare" {% if rarity == "rare" %}selected{% endif %}>Rare</option>
             <option value="common" {% if rarity == "common" %}selected{% endif %}>Common</option>
         </select>
-        <select name="status"
+        <select name="status" data-fb="filter" data-fb-label="Status"
                 class="library-filter-input anim-drop" style="--i: 2"
                 hx-get="/api/achievements/grid"
                 hx-trigger="change"
@@ -188,7 +192,7 @@
             <option value="unlocked" {% if status_filter == "unlocked" %}selected{% endif %}>Unlocked</option>
             <option value="locked" {% if status_filter == "locked" %}selected{% endif %}>Locked</option>
         </select>
-        <select name="game"
+        <select name="game" data-fb="filter" data-fb-label="Game" data-fb-search
                 class="library-filter-input anim-drop" style="--i: 3"
                 hx-get="/api/achievements/grid"
                 hx-trigger="change"
@@ -199,7 +203,17 @@
             <option value="{{ g.title_id }}" {% if game_filter == g.title_id %}selected{% endif %}>{{ g.name }} ({{ g.ach_count }})</option>
             {% endfor %}
         </select>
-        <select name="sort"
+        <select name="group" data-fb="display" data-fb-label="Group"
+                class="library-filter-input anim-drop" style="--i: 5"
+                hx-get="/api/achievements/grid"
+                hx-trigger="change"
+                hx-target="#ach-grid-wrap"
+                hx-include="#ach-filters">
+            <option value="" {% if not group %}selected{% endif %}>No Grouping</option>
+            <option value="game" {% if group == "game" %}selected{% endif %}>By Game</option>
+            <option value="rarity" {% if group == "rarity" %}selected{% endif %}>By Rarity</option>
+        </select>
+        <select name="sort" data-fb="sort"
                 class="library-filter-input anim-drop" style="--i: 4"
                 hx-get="/api/achievements/grid"
                 hx-trigger="change"
@@ -212,16 +226,6 @@
             <option value="rarity_asc" {% if sort == "rarity_asc" %}selected{% endif %}>Rarest First</option>
             <option value="rarity_desc" {% if sort == "rarity_desc" %}selected{% endif %}>Most Common</option>
             <option value="name_asc" {% if sort == "name_asc" %}selected{% endif %}>Name A-Z</option>
-        </select>
-        <select name="group"
-                class="library-filter-input anim-drop" style="--i: 5"
-                hx-get="/api/achievements/grid"
-                hx-trigger="change"
-                hx-target="#ach-grid-wrap"
-                hx-include="#ach-filters">
-            <option value="" {% if not group %}selected{% endif %}>No Grouping</option>
-            <option value="game" {% if group == "game" %}selected{% endif %}>By Game</option>
-            <option value="rarity" {% if group == "rarity" %}selected{% endif %}>By Rarity</option>
         </select>
     </div>
 

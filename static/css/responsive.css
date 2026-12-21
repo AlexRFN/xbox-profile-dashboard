@@ -21,8 +21,8 @@
     .view-toggle,
     .xbox-nav.scrolled {
         background: var(--glass-bg);
-        backdrop-filter: blur(10px) saturate(1.4) brightness(var(--glass-brightness));
-        -webkit-backdrop-filter: blur(10px) saturate(1.4) brightness(var(--glass-brightness));
+        backdrop-filter: blur(10px) var(--satf-1_4, saturate(1.4)) brightness(var(--glass-brightness));
+        -webkit-backdrop-filter: blur(10px) var(--satf-1_4, saturate(1.4)) brightness(var(--glass-brightness));
     }
 
     .aurora__grain {

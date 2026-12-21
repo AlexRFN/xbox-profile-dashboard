@@ -40,17 +40,14 @@ function _flipButton(btn, fromTop) {
     const deltaY = fromTop - toTop;
     if (Math.abs(deltaY) < 2) return; // no meaningful movement
     const dur = _cssDur('--dur-normal');
-    const cs = getComputedStyle(document.documentElement);
-    const easeOut  = cs.getPropertyValue('--ease-out').trim();
-    const easeSoft = cs.getPropertyValue('--ease-spring-soft').trim();
-    // Place button at old position, invisible
+    const easeSoft = getComputedStyle(document.documentElement).getPropertyValue('--ease-spring-soft').trim();
+    // Place button at its old position (fully visible: it's the same button,
+    // it moves rather than reappearing)
     btn.style.transition = 'none';
-    btn.style.opacity = '0';
     btn.style.transform = `translateY(${deltaY}px)`;
     btn.offsetWidth; // commit initial state
-    // Animate to natural position with fade-in
-    btn.style.transition = `opacity ${dur}ms ${easeOut}, transform ${dur}ms ${easeSoft}`;
-    btn.style.opacity = '';
+    // Glide to the natural position
+    btn.style.transition = `transform ${dur}ms ${easeSoft}`;
     btn.style.transform = '';
     btn.addEventListener('transitionend', () => { btn.style.transition = ''; }, { once: true });
 }
@@ -98,20 +95,15 @@ function expandCaptureGame(titleId, btn) {
             initRevealHighlight(grid);
             _lightboxDirty = true;
 
-            // Swap button → "Show less", then FLIP it from old position to new
+            // Same button, new label: it morphs to "Show less" while it glides
+            // from where it was to below the grown grid (no replacement button
+            // fading in from nothing).
             const wrap = grid.closest('.captures-game-group');
-            const oldBtn = wrap?.querySelector('.captures-show-all');
-            if (oldBtn) {
-                const total = oldBtn.dataset.total || allCards.length;
-                const newBtn = document.createElement('button');
-                newBtn.className = 'outline captures-show-all anim-pop animate-in';
-                newBtn.dataset.total = total;
-                newBtn.dataset.titleId = titleId;
-                newBtn.textContent = 'Show less';
-                newBtn.onclick = () => collapseCaptureGame(titleId, newBtn);
-                oldBtn.replaceWith(newBtn);
-                initRevealHighlight(wrap);
-                _flipButton(newBtn, fromTop);
+            const sab = wrap?.querySelector('.captures-show-all');
+            if (sab) {
+                sab.onclick = () => collapseCaptureGame(titleId, sab);
+                Morph.label(sab, 'Show less');
+                _flipButton(sab, fromTop);
                 requestGlassPanelsUpdate();
             }
             delete grid.dataset.expanding;
@@ -154,18 +146,11 @@ function collapseCaptureGame(titleId, btn) {
 
 function _finishCollapse(titleId, grid, fromTop) {
     const wrap = grid.closest('.captures-game-group');
-    const oldBtn = wrap?.querySelector('.captures-show-all');
-    if (!oldBtn) return;
-    const total = oldBtn.dataset.total;
-    const newBtn = document.createElement('button');
-    newBtn.className = 'outline captures-show-all anim-pop animate-in';
-    newBtn.dataset.total = total;
-    newBtn.dataset.titleId = titleId;
-    newBtn.textContent = `Show all ${total}`;
-    newBtn.onclick = () => expandCaptureGame(titleId, newBtn);
-    oldBtn.replaceWith(newBtn);
-    initRevealHighlight(wrap);
-    _flipButton(newBtn, fromTop);
+    const sab = wrap?.querySelector('.captures-show-all');
+    if (!sab) return;
+    sab.onclick = () => expandCaptureGame(titleId, sab);
+    Morph.label(sab, `Show all ${sab.dataset.total}`);
+    _flipButton(sab, fromTop);
     requestGlassPanelsUpdate();
 }
 
@@ -228,28 +213,54 @@ function setCapturesView(view) {
 // --- Capture Select Mode ---
 let _selectMode = false;
 let _selectedCaptures = new Set();
+const _SELECT_IDLE_HTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" class="icon-inline"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="9 11 12 14 22 4"/></svg>Select';
+const _SELECT_CANCEL_HTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" class="icon-inline"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>Cancel';
 let _downloadStaggerCancel = null;
+
+let _selExitTimer = 0;
+
+// Leaving the page in select mode left body.select-mode (and the module flag)
+// on for the next page.
+document.body.addEventListener('htmx:beforeSwap', (evt) => {
+    if (!evt.detail || !evt.detail.target || evt.detail.target.id !== 'main') return;
+    if (!_selectMode) return;
+    _selectMode = false;
+    _selectedCaptures.clear();
+    document.body.classList.remove('select-mode', 'select-exiting');
+});
 
 function toggleSelectMode() {
     _selectMode = !_selectMode;
+    // Leaving: .select-exiting carries the cards' transitions for the way out
+    // (they lived only under .select-mode, so dimming, rings and checks snapped).
+    clearTimeout(_selExitTimer);
     document.body.classList.toggle('select-mode', _selectMode);
+    document.body.classList.toggle('select-exiting', !_selectMode);
+    if (!_selectMode) {
+        _selExitTimer = setTimeout(() => document.body.classList.remove('select-exiting'), _cssDur('--dur-normal') + 50);
+    }
     const btn = document.getElementById('select-mode-btn');
     const bar = document.getElementById('captures-select-bar');
-    if (btn) btn.innerHTML = _selectMode
-        ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="display:inline;vertical-align:-2px"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Cancel'
-        : '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="display:inline;vertical-align:-2px"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="9 11 12 14 22 4"/></svg> Select';
-    // Class-driven open/close so opacity+transform can transition. The bar stays
-    // in the layout tree the whole time; pointer-events on .is-open keeps the
-    // hidden state non-interactive. aria-hidden tracks the same state: it hides
-    // the closed bar from assistive tech AND from the glass renderer, whose
-    // cacheElements skips [aria-hidden="true"] subtrees — without it the two
-    // outline buttons render as orphan glass pills while the bar is invisible.
+    // Select ⇄ Cancel morphs (label crossfade + width spring); the header's
+    // Download button grows out of the row beside it instead of popping in.
+    if (btn) Morph.label(btn, { html: _selectMode ? _SELECT_CANCEL_HTML : _SELECT_IDLE_HTML });
+    // aria-hidden hides the closed bar from assistive tech AND from the glass
+    // renderer, whose cacheElements skips [aria-hidden="true"] subtrees —
+    // without it the bar's outline buttons render as orphan glass pills.
     if (bar) {
-        bar.classList.toggle('is-open', _selectMode);
         bar.setAttribute('aria-hidden', String(!_selectMode));
+        // The count is only touched while the bar is (becoming) visible: the
+        // leaving bar keeps its "n selected" rather than flipping to 0 on its
+        // way out; it resets here, as the arriving bar starts its slide in.
+        if (_selectMode) {
+            const countEl = document.getElementById('select-count');
+            if (countEl) Morph.label(countEl, _selectedCaptures.size + ' selected');
+        }
+        // The bar slides up from the bottom (CSS, on .is-open).
+        bar.classList.toggle('is-open', _selectMode);
     }
     const topDl = document.getElementById('download-selected-top');
-    if (topDl) topDl.style.display = _selectMode ? '' : 'none';
+    if (topDl) Morph.show(topDl, _selectMode, { display: 'inline-flex' });
     // Force a synchronous re-scan: the bar's inner outline buttons transition
     // from offscreen (translated down + opacity 0, _inViewport often 0) into the
     // viewport. invalidateGlassRects alone leaves _inViewport stale until the
@@ -295,12 +306,12 @@ function updateSelectCount() {
     const dlBtn = document.getElementById('download-selected-btn');
     const topDl = document.getElementById('download-selected-top');
     const n = _selectedCaptures.size;
-    if (countEl) countEl.textContent = n + ' selected';
+    if (countEl && _selectMode) Morph.label(countEl, n + ' selected');
     if (dlBtn) dlBtn.disabled = n === 0;
     if (topDl) {
         topDl.disabled = n === 0;
         const span = topDl.querySelector('.dl-count');
-        if (span) span.textContent = n > 0 ? '(' + n + ')' : '';
+        if (span) Morph.label(span, n > 0 ? '(' + n + ')' : '');
     }
     // Count text width changes shift the select-bar's inner outline buttons via flex
     // layout — a translation, not a resize, so ResizeObserver doesn't fire on them
@@ -361,31 +372,47 @@ async function syncCaptures() {
     const btn = document.getElementById('sync-captures-btn');
     if (!btn) return;
 
+    if (Morph.isBusy(btn)) return;
+
     _abortActiveStream();
-    _activeStreamAbort = new AbortController();
+    const ctl = new AbortController();
+    _activeStreamAbort = ctl;
 
-    btn.setAttribute('aria-busy', 'true');
-    btn.textContent = 'Fetching...';
-    btn.disabled = true;
+    Morph.busy(btn, true);
+    Morph.label(btn, 'Fetching…');
 
+    let result = null;
     try {
         await _readSSEStream('/api/sync/screenshots', (data) => {
             if (data.type === 'phase') {
-                btn.textContent = data.message;
+                Morph.label(btn, data.message.replace(/\.\.\.$/, '…'));
             } else if (data.type === 'progress') {
-                btn.textContent = `Page ${data.page} (${data.fetched} screenshots)...`;
+                Morph.label(btn, `Page ${data.page} (${data.fetched} screenshots)…`);
             } else if (data.type === 'finished') {
-                showToast(data.message);
+                result = data;
                 updateRateBadge(data.rate_used);
-                if (data.total_screenshots > 0) softRefresh(1000);
             }
-        }, _activeStreamAbort.signal);
+        }, ctl.signal);
     } catch (e) {
-        if (e.name !== 'AbortError') showToast('Error: ' + e.message, true);
+        if (e.name !== 'AbortError') result = { ok: false, message: 'Error: ' + e.message };
     } finally {
-        _activeStreamAbort = null;
-        btn.setAttribute('aria-busy', 'false');
-        btn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -2px"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg> Sync Captures';
-        btn.disabled = false;
+        if (_activeStreamAbort === ctl) _activeStreamAbort = null;
+    }
+
+    if (!result) { Morph.reset(btn); return; }
+    if (result.ok === false) {
+        showToast(result.message, true);
+        Morph.finish(btn, 'Sync failed', 'err', 2600);
+        return;
+    }
+    // Result on the button; the full message is its tooltip (a toast would
+    // land over the button).
+    btn.title = result.message || '';
+    const n = result.total_screenshots || 0;
+    if (n > 0) {
+        Morph.finish(btn, _syncResultLabel(0, n), 'ok', -1);
+        softRefresh(1600);
+    } else {
+        Morph.finish(btn, _syncResultLabel(0, 0), 'ok', 2400);
     }
 }

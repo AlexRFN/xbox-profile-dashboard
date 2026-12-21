@@ -115,7 +115,7 @@
                     {% endif %}
                 </div>
             </div>
-            <button type="button" onclick="saveTracking('{{ game.title_id }}')">Save Tracking</button>
+            <button type="button" id="track-save-btn" onclick="saveTracking('{{ game.title_id }}')">Save Tracking</button>
         </form>
     </article>
 
@@ -130,7 +130,7 @@
         {% if not game.minutes_played %}
         <p class="small" style="margin-bottom: 0.75rem">Playtime stats haven't been fetched yet.</p>
         {% endif %}
-        <button class="outline" onclick="fetchGameDetails('{{ game.title_id }}')">
+        <button class="outline" id="fetch-details-btn" onclick="fetchGameDetails('{{ game.title_id }}')">
             Fetch Stats &amp; Achievements
         </button>
         <p id="fetch-status" class="small"></p>

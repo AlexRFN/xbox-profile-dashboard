@@ -141,7 +141,7 @@ table { border-collapse: collapse; width: 100%; }
     --glass-bg: rgba(10, 10, 16, 0.22);
     --glass-border: rgba(255, 255, 255, 0.10);
     --glass-border-top: rgba(195, 255, 235, 0.28); /* aurora-tinted specular edge */
-    --glass-blur: blur(12px) saturate(1.4);
+    --glass-blur: blur(12px) var(--satf-1_4, saturate(1.4));
 
     /* Glass — multi-layer material */
     --glass-blur-radius: 10px;
@@ -189,22 +189,22 @@ table { border-collapse: collapse; width: 100%; }
        ├─────────────┼──────────┼──────────────────────────────────────────┤
        │ substrate   │ 1.10     │ large panel wrappers (library table)     │
        │ surface     │ 2.20     │ cards — primary reading surfaces         │
-       │ chrome      │ 2.80     │ sticky/floating UI above content         │
+       │ chrome      │ 2.40     │ sticky/floating UI above content         │
        │ control     │ 2.20     │ small inputs, toggles, view switches     │
-       │ overlay     │ 3.20     │ dropdowns, modals, floating bars         │
-       │ button      │ 4.00     │ glass buttons — most enhanced element    │
+       │ overlay     │ 2.60     │ dropdowns, modals, floating bars         │
+       │ button      │ 2.80     │ glass buttons — most enhanced element    │
        └─────────────┴──────────┴──────────────────────────────────────────┘ */
     --glass-sat-substrate: 1.10;
     --glass-blur-substrate: 8px;
     --glass-sat-surface:   2.20;
     /* surface blur = var(--glass-blur-radius) = 10px */
-    --glass-sat-chrome:    2.80;
+    --glass-sat-chrome:    2.40;
     --glass-blur-chrome:   12px;
     --glass-sat-control:   2.20;
     --glass-blur-control:  10px;
-    --glass-sat-overlay:   3.20;
+    --glass-sat-overlay:   2.60;
     --glass-blur-overlay:  14px;
-    --glass-sat-button:    4.00;
+    --glass-sat-button:    2.80;
     --glass-blur-button:   12px;
 
     /* Text */
@@ -304,14 +304,10 @@ table { border-collapse: collapse; width: 100%; }
     opacity: 0.62;
 }
 
-/* Cap glass saturation on sRGB displays — high sat values can clip to banding on non-P3 */
-@media not (color-gamut: p3) {
-    :root {
-        --glass-sat-button:  2.80;
-        --glass-sat-overlay: 2.60;
-        --glass-sat-chrome:  2.40;
-    }
-}
+/* Glass saturation used to run higher on P3 screens (button 4.0, overlay 3.2,
+   chrome 2.8), where Chromium saturated P3 numbers. gamut.js now runs every
+   saturation filter on sRGB numbers there too, so all screens share the sRGB-safe
+   values above — higher ones clip to banding. */
 
 /* ========== P3 Wide-Gamut Glass Enhancement ========== */
 @media (color-gamut: p3) {

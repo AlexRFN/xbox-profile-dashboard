@@ -40,9 +40,6 @@ function setTimelineRange(btn) {
     btn.closest('.quick-nav-pills').querySelectorAll('.quick-nav-pill').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
 
-    // Clear the calendar filter pill if exists
-    const pill = document.querySelector('#timeline-filters .filter-pill');
-    if (pill) pill.remove();
 
     // Persist in URL so reload/share/back preserve the preset range.
     try {
@@ -51,6 +48,9 @@ function setTimelineRange(btn) {
         if (dateTo) url.searchParams.set('date_to', dateTo); else url.searchParams.delete('date_to');
         history.replaceState(history.state || { spa: true }, '', url);
     } catch (_) {}
+
+    // A preset replaces any calendar range: the Date chip goes back to unset.
+    _refreshTimelineChips();
 
     // Trigger htmx reload via the event_type select (has hx-trigger="change" + hx-include)
     const typeSelect = document.querySelector('#timeline-filters [name="event_type"]');
@@ -63,14 +63,96 @@ function _resetQuickNavPills() {
     document.querySelectorAll('.quick-nav-pill').forEach(p => p.classList.toggle('active', p.dataset.range === 'all'));
 }
 
+// --- Date chip (filterbar.js) ---
+// The calendar range is a FilterBar chip: unset "Date ▾", set "May 1, 2024 –
+// May 9, 2024 ✕". It opens the calendar dropdown under itself. A range pill
+// other than All Time is a filter too (it counts toward Clear all), but it
+// isn't the chip's: picking one leaves the chip unset.
+function _timelineRow() { return document.getElementById('timeline-filters'); }
+function _activeRange() {
+    const p = document.querySelector('.quick-nav-pill.active');
+    return p ? p.dataset.range : 'all';
+}
+function _refreshTimelineChips() {
+    const row = _timelineRow();
+    if (row && typeof FilterBar !== 'undefined') FilterBar.refresh(row);
+}
+function _calendarRangeLabel() {
+    const from = document.getElementById('timeline-date-from')?.value;
+    const to = document.getElementById('timeline-date-to')?.value || from;
+    if (!from) return '';
+    return from === to ? _fmtShortDate(from) : _fmtShortDate(from) + ' \u2013 ' + _fmtShortDate(to);
+}
+
+// Calendar dropdown under the Date chip: left-aligned with it, right-aligned
+// when it would run past the row, growing out of the chip's centre.
+function _placeCalUnder(btn) {
+    const dd = _cal.dropdown, row = _timelineRow();
+    if (!dd || !row || !btn) return;
+    const rr = row.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    const w = dd.offsetWidth || 260;
+    let left = br.left - rr.left;
+    if (left + w > rr.width) left = Math.max(0, br.right - rr.left - w);
+    dd.style.right = 'auto';
+    dd.style.left = left + 'px';
+    dd.style.top = (br.bottom - rr.top + 6) + 'px';
+    dd.style.transformOrigin = `${(br.left + br.width / 2 - rr.left - left).toFixed(1)}px -6px`;
+}
+
+// The calendar isn't part of the tab exit either: close it when a page
+// navigation starts instead of leaving it hanging over the sliding page.
+['htmx:confirm', 'htmx:beforeRequest'].forEach((type) => document.addEventListener(type, (e) => {
+    const d = e.detail;
+    const nav = d && ((d.target && d.target.id === 'main') ||
+        (d.elt && d.elt.getAttribute && d.elt.getAttribute('hx-target') === '#main'));
+    if (nav && _cal.visible) closeCal();
+}, true));
+
+// The Date chip is built with the row (right after filterbar.js builds it —
+// these listeners are registered after its own), so it enters with the other
+// chips instead of popping in when the deferred calendar init runs.
+document.addEventListener('DOMContentLoaded', () => _initTimelineDateChip());
+document.addEventListener('htmx:afterSwap', (e) => {
+    if (e.target && e.target.id === 'main') _initTimelineDateChip();
+}, true);
+
+function _initTimelineDateChip() {
+    const row = _timelineRow();
+    if (!row || typeof FilterBar === 'undefined' || !row._fbar || row._fbDate) return;
+    row._fbDate = FilterBar.addChip(row, {
+        label: 'Date',
+        className: 'fchip-date',
+        isSet: () => !!document.getElementById('timeline-date-from')?.value && _activeRange() === 'all',
+        value: _calendarRangeLabel,
+        onOpen: (btn) => {
+            // The calendar is set up in idle time; a click before that sets it up now.
+            if (!_cal.el || _cal.el !== document.getElementById('timeline-calendar')) initTimelineCalendar();
+            if (!_cal.dropdown) return;
+            if (_cal.visible) { closeCal(); return; }
+            _placeCalUnder(btn);
+            openCal();
+        },
+        onClear: clearDateFilter,
+    });
+    FilterBar.addSource(row, { isSet: () => _activeRange() !== 'all' });
+    // Clear all keeps the old Clear: search, event type, dates, pills to All Time.
+    row.addEventListener('filterbar:clearall', (e) => { e.preventDefault(); clearTimelineFilters(); });
+}
+
 // --- Clear timeline filters ---
 function clearTimelineFilters() {
     const filters = document.getElementById('timeline-filters');
     if (!filters) return;
     filters.querySelectorAll('input, select').forEach(el => { el.value = ''; });
-    const pill = filters.querySelector('.filter-pill');
-    if (pill) pill.remove();
     _resetQuickNavPills();
+    _refreshTimelineChips();
+    // The date params too (as clearDateFilter does): a reload after Clear all
+    // used to bring the old range back.
+    try {
+        const url = new URL(window.location);
+        ['date', 'date_from', 'date_to'].forEach((k) => url.searchParams.delete(k));
+        history.replaceState(history.state || { spa: true }, '', url);
+    } catch (_) {}
     const typeSelect = filters.querySelector('[name="event_type"]');
     if (typeSelect) htmx.trigger(typeSelect, 'change');
 }
@@ -80,9 +162,8 @@ function clearDateFilter() {
     const to = document.getElementById('timeline-date-to');
     if (from) from.value = '';
     if (to) to.value = '';
-    const pill = document.querySelector('#timeline-filters .filter-pill');
-    if (pill) pill.remove();
     _resetQuickNavPills();
+    _refreshTimelineChips();
     // Also clear URL params
     const url = new URL(window.location);
     url.searchParams.delete('date');
@@ -141,6 +222,10 @@ let _calMouseupInit = false;
 function initTimelineCalendar() {
     const container = document.getElementById('timeline-calendar');
     if (!container) return;
+    // Once per calendar: the Date chip may set it up on a click before the idle
+    // init gets here, and a second pass would double every listener below.
+    if (container._calInit) { _initTimelineDateChip(); return; }
+    container._calInit = true;
     _cal.el = container;
     _cal.dropdown = container.querySelector('.calendar-dropdown');
     const now = new Date();
@@ -155,7 +240,9 @@ function initTimelineCalendar() {
     if (!_calDocClickInit) {
         _calDocClickInit = true;
         document.addEventListener('click', (e) => {
-            if (_cal.visible && _cal.el && _cal.el.isConnected && e.target.isConnected && !_cal.el.contains(e.target)) closeCal();
+            // The Date chip (or the fold menu's "Date…") opens the calendar from outside the container.
+            if (_cal.visible && _cal.el && _cal.el.isConnected && e.target.isConnected && !_cal.el.contains(e.target)
+                && !e.target.closest('.fchip-date, .fchip-fold, .fmenu')) closeCal();
         });
     }
 
@@ -293,6 +380,8 @@ function initTimelineCalendar() {
             }
         }
     });
+
+    _initTimelineDateChip();
 }
 
 function calGo(from, to) {
@@ -307,8 +396,8 @@ function calGo(from, to) {
     fromEl.value = from;
     toEl.value = to;
     _resetQuickNavPills();
-    _updateDatePill(from, to);
     closeCal();
+    _refreshTimelineChips();
     // Persist the picked range in the URL so reload/share/back preserve it.
     // The partial-target request below won't push (hx-target is #timeline, not
     // #main) so we replaceState ourselves.
@@ -328,36 +417,6 @@ function _fmtShortDate(iso) {
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function _updateDatePill(from, to) {
-    const picker = document.querySelector('#timeline-filters .calendar-picker');
-    if (!picker) return;
-    let pill = picker.querySelector('.filter-pill');
-    if (!pill) {
-        pill = document.createElement('div');
-        // anim-pop + animate-in → participates in tab-switch exit/entrance like sibling filter elements.
-        pill.className = 'filter-pill anim-pop animate-in';
-        pill.style.setProperty('--i', '2');
-        // Inline one-shot spring spawn reusing the pill-pop keyframe (scale/opacity).
-        pill.style.animation = 'pill-pop var(--dur-fast) var(--ease-spring)';
-        const span = document.createElement('span');
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.title = 'Clear date filter';
-        btn.setAttribute('onclick', 'clearDateFilter()');
-        btn.innerHTML = '&times;';
-        pill.appendChild(span);
-        pill.appendChild(btn);
-        picker.prepend(pill);
-        // Clear the spawn animation once done so it doesn't block future transitions.
-        pill.addEventListener('animationend', () => {
-            pill.style.animation = '';
-        }, { once: true });
-    }
-    pill.querySelector('span').textContent = from === to
-        ? _fmtShortDate(from)
-        : _fmtShortDate(from) + ' \u2013 ' + _fmtShortDate(to);
-}
-
 let _calDayCache = null;
 function highlightCalRange(from, to) {
     const [lo, hi] = from <= to ? [from, to] : [to, from];
@@ -371,13 +430,15 @@ function highlightCalRange(from, to) {
 }
 
 function updateCalStatus() {
-    let bar = _cal.dropdown.querySelector('.cal-status');
+    let bar = _cal.dropdown.querySelector('.cal-status:not(.is-leaving)');
     if (_cal.rangeStart) {
         const d = new Date(_cal.rangeStart + 'T00:00:00');
         const label = _calMonths[d.getMonth()].slice(0, 3) + ' ' + d.getDate() + ', ' + d.getFullYear();
-        if (!bar) {
+        const fresh = !bar;
+        if (fresh) {
             bar = document.createElement('div');
             bar.className = 'cal-status';
+            bar.style.display = 'none';
             _cal.dropdown.appendChild(bar);
         }
         bar.textContent = '';
@@ -389,8 +450,11 @@ function updateCalStatus() {
         cancelBtn.addEventListener('click', calCancelRange);
         bar.appendChild(fromEl);
         bar.appendChild(cancelBtn);
-    } else if (bar) {
-        bar.remove();
+        // A new hint grows in under the grid instead of appearing in place.
+        if (fresh) Morph.show(bar, true, { axis: 'y', display: 'flex' });
+    } else if (bar && !bar.classList.contains('is-leaving')) {
+        bar.classList.add('is-leaving');
+        Morph.remove(bar, { axis: 'y' });
     }
 }
 
@@ -399,11 +463,19 @@ function calCancelRange() {
     _cal.dropdown.querySelectorAll('.cal-day').forEach(d => {
         d.classList.remove('cal-selected', 'cal-range-anchor');
     });
-    const bar = _cal.dropdown.querySelector('.cal-status');
-    if (bar) bar.remove();
+    const bar = _cal.dropdown.querySelector('.cal-status:not(.is-leaving)');
+    if (bar) { bar.classList.add('is-leaving'); Morph.remove(bar, { axis: 'y' }); }
+}
+
+function _dateChipOpen(on) {
+    const chip = _timelineRow()?._fbDate;
+    if (!chip) return;
+    chip.classList.toggle('is-open', on);
+    chip.setAttribute('aria-expanded', String(on));
 }
 
 function openCal() {
+    _dateChipOpen(true);
     _cal.visible = true;
     _cal.rangeStart = null;
     _cal.dropdown.classList.add('open');
@@ -412,6 +484,7 @@ function openCal() {
 }
 
 function closeCal() {
+    _dateChipOpen(false);
     _cal.visible = false;
     _cal.rangeStart = null;
     _cal.dropdown.classList.remove('open');
@@ -469,7 +542,10 @@ async function renderCal() {
             '</div>';
     }
     html += '</div>';
+    // Keep the range hint across month changes: rebuilt, it would rise in again.
+    const keepBar = _cal.dropdown.querySelector('.cal-status:not(.is-leaving)');
     _cal.dropdown.innerHTML = html;
+    if (keepBar && _cal.rangeStart) _cal.dropdown.appendChild(keepBar);
     _calDayCache = null; // invalidate cached NodeList after DOM rebuild
     updateCalStatus();
 }

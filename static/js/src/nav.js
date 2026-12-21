@@ -88,6 +88,55 @@ function _pillSpringFor(track) {
     // same lift, same drag, same keys. This file keeps what is nav-specific —
     // placement (first-paint park, cross-tab slide, narrow-screen centring)
     // and navigating on select.
+    // The bar's glass is cut away under the selection drop (liquid.css,
+    // .nav-pill-glass mask). The drop sat on the bar's glass and re-bent and
+    // re-frosted an image the bar had already bent and frosted: glass through
+    // glass. Through the lifted drop (which magnifies) a 2-device-px stripe
+    // pattern kept ~1% of its contrast vs ~19% for the bar alone; with the bar
+    // cut away under it, the drop refracts the page itself, the way it does
+    // everywhere else. Same filters, less area: no extra cost. The hole is the
+    // drop's *visual* capsule (layout box × lift scale about its centre), 1px
+    // inside its rim so the drop's own edge covers the seam. Both layers sit in
+    // the pill's padding box, so no layout is read per frame.
+    // The hole never reaches the bar's own top/bottom edges: HOLE_EDGE px of the
+    // bar's glass (its rim light and the start of its fold) stay under the
+    // drop, so the lifted drop, which outgrows the bar, still shows the bar's
+    // glass edges bending inside it. Only the bar's flat interior, where the
+    // double frost did the damage, is cut. Parked, the drop fits inside that
+    // band, so the band changes nothing at rest.
+    const glass = pill.querySelector('.nav-pill-glass');
+    const hole = { x: 0, w: 0, sc: 1, top: -1, h: 0, gh: 0, key: '' };
+    const HOLE_INSET = 1, HOLE_EDGE = 3;
+    const cutHole = () => {
+        if (!glass || !(hole.w > 0)) return;
+        if (hole.top < 0) {
+            hole.top = track.offsetTop;
+            hole.h = track.getBoundingClientRect().height;
+            hole.gh = glass.getBoundingClientRect().height;
+        }
+        if (!(hole.h > 0)) return;
+        const cx = hole.x + hole.w / 2, cy = hole.top + hole.h / 2;
+        const top = Math.max(cy - hole.h * hole.sc / 2 + HOLE_INSET, HOLE_EDGE);
+        const bot = Math.min(cy + hole.h * hole.sc / 2 - HOLE_INSET, hole.gh - HOLE_EDGE);
+        const vh = Math.max(0, bot - top);
+        const vw = Math.max(vh, hole.w * hole.sc - 2 * HOLE_INSET);
+        const l = cx - vw / 2, t = top;
+        const key = l.toFixed(2) + ' ' + t.toFixed(2) + ' ' + vw.toFixed(2) + ' ' + vh.toFixed(2);
+        if (key === hole.key) return;
+        hole.key = key;
+        // The bar's glass may be drawn by the nav's shared glass layer
+        // (LiquidGlass.group): it subtracts the same hole, so it gets the vars too.
+        for (const tgt of [glass, ...(glass.__lgHoleSinks || [])]) {
+            const s = tgt.style;
+            s.setProperty('--hole-l', l.toFixed(2) + 'px');            // left cap
+            s.setProperty('--hole-r', (l + vw - vh).toFixed(2) + 'px'); // right cap
+            s.setProperty('--hole-m', (l + vh / 2).toFixed(2) + 'px');  // middle band
+            s.setProperty('--hole-t', t.toFixed(2) + 'px');
+            s.setProperty('--hole-d', vh.toFixed(2) + 'px');            // cap diameter = height
+            s.setProperty('--hole-mw', (vw - vh).toFixed(2) + 'px');    // middle band width
+        }
+    };
+    window.addEventListener('resize', () => { hole.top = -1; hole.key = ''; cutHole(); }, { passive: true });
     const ctl = Segmented.bind(pill, {
         nav: true,
         thumb: track,
@@ -96,7 +145,11 @@ function _pillSpringFor(track) {
         write(x, w) {
             track.style.setProperty('--pill-x', x.toFixed(2) + 'px');
             track.style.setProperty('--pill-w', w.toFixed(2) + 'px');
+            hole.x = x; hole.w = w;
+            cutHole();
         },
+        // Segmented's lift scale (the drop inflates about its centre).
+        scaled(sc) { hole.sc = sc; cutHole(); },
         place(animate) {
             // The thumb was dragged off its cached spot: re-place for real.
             _invalidatePillCache();

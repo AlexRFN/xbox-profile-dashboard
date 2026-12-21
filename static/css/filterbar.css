@@ -1,0 +1,256 @@
+/* Xbox Dashboard — filter rows as chips (filterbar.js) */
+
+/* The native selects stay in the form (htmx reads them) but the chips stand in
+   for them on screen. */
+.filters-inline.fbar {
+    position: relative;
+    gap: 0.5rem;
+}
+.filters-inline.fbar > select {
+    display: none;
+}
+
+/* Search leads the row: a capsule, wide enough to type into, not a stretch
+   bar that swallows the row. */
+.filters-inline.fbar input[type="search"] {
+    flex: 1 1 240px;
+    max-width: 380px;
+    border-radius: var(--radius-pill);
+    padding-left: 2rem;
+    background-position: 0.75rem center, top, bottom;
+}
+
+/* Phones / narrow (responsive.css's breakpoint): the search takes its own line,
+   the chips the next one (the fold keeps them to one). */
+@media (max-width: 768px) {
+    .filters-inline.fbar input[type="search"] {
+        flex-basis: 100%;
+        max-width: none;
+    }
+}
+
+/* ---------- Chips ---------- */
+.filters-inline .fchip {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    height: 2.2rem;
+    padding: 0 0.7rem 0 0.9rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.8rem;
+    font-weight: 500;
+    /* Secondary grey washed out wherever the aurora behind the glass is
+       bright: a lifted grey + the nav labels' faint dark halo. */
+    color: rgba(236, 240, 245, 0.84);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+    white-space: nowrap;
+    /* The page's .anim-drop entrance / tab exit (opacity + transform, staggered
+       by --i like every row control) plus the chip's own colour changes. A plain
+       colour-only `transition` here replaced the drop and its stagger delay: the
+       chips snapped in and out while the rest of the page slid. */
+    transition: opacity var(--dur-normal) var(--ease-out) var(--stagger-delay, 0s),
+                transform var(--dur-normal) var(--ease-enter) var(--stagger-delay, 0s),
+                color var(--dur-fast) var(--ease-effect),
+                background-color var(--dur-fast) var(--ease-effect),
+                border-color var(--dur-fast) var(--ease-effect);
+}
+@media (prefers-reduced-motion: reduce) {
+    .filters-inline .fchip {
+        transition: color var(--dur-fast) var(--ease-effect),
+                    background-color var(--dur-fast) var(--ease-effect),
+                    border-color var(--dur-fast) var(--ease-effect);
+    }
+}
+.filters-inline .fchip:hover { color: var(--text-primary); }
+.fchip .fchip-ico { flex-shrink: 0; opacity: 0.65; transition: opacity var(--dur-micro) var(--ease-effect); }
+.fchip:hover .fchip-ico { opacity: 0.9; }
+.fchip.is-open .fchip-ico:not(.fchip-x) { opacity: 1; }
+
+/* Set: the value, tinted, with its own ✕. */
+.filters-inline .fchip.is-set {
+    color: color-mix(in srgb, var(--xbox-green) 72%, white);
+    background-color: color-mix(in srgb, var(--xbox-green) 14%, transparent);
+    border-color: color-mix(in srgb, var(--xbox-green) 42%, transparent);
+}
+.filters-inline .fchip.is-set:hover {
+    background-color: color-mix(in srgb, var(--xbox-green) 20%, transparent);
+}
+.fchip .fchip-x {
+    margin-right: -0.2rem;
+    padding: 2px;
+    box-sizing: content-box;
+    border-radius: 50%;
+    opacity: 0.8;
+    transition: background-color var(--dur-micro) var(--ease-effect), opacity var(--dur-micro) var(--ease-effect);
+}
+.fchip .fchip-x:hover {
+    opacity: 1;
+    background-color: color-mix(in srgb, var(--xbox-green) 28%, transparent);
+}
+
+.filters-inline .fchip.is-open {
+    color: var(--text-primary);
+    border-color: rgba(255, 255, 255, 0.22);
+}
+
+/* Display settings (Group, Sort) sit apart at the far end; Clear all is a
+   quiet text chip. */
+.filters-inline .fchip-end {
+    margin-left: auto;
+}
+.filters-inline .fchip-sort {
+    padding: 0 0.9rem 0 0.75rem;
+}
+.filters-inline .fchip-clear {
+    padding: 0 0.8rem;
+    color: rgba(236, 240, 245, 0.66);   /* tertiary grey vanished on the glass */
+    border-color: transparent;
+}
+.filters-inline .fchip-clear:hover { color: var(--text-primary); }
+
+/* Overflow fold (filterbar.js checkFit): too narrow for every facet chip →
+   one "Filters · n" chip stands in for them; it never shows otherwise. */
+.filters-inline.fbar:not(.fb-folded) .fchip-fold { display: none; }
+.filters-inline.fbar.fb-folded .fchip-facet { display: none; }
+.fmenu-head {
+    padding: 0.55rem 0.7rem 0.25rem;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgba(236, 240, 245, 0.55);
+}
+.fmenu-head:not(:first-child) {
+    margin-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Timeline: the Date chip (timeline.js) replaced the date pill + calendar
+   button. The button stays as the calendar's hidden anchor; its wrapper leaves
+   the layout so the dropdown positions against the row, under the chip. */
+.filters-inline.fbar .calendar-picker { display: contents; }
+.filters-inline.fbar .calendar-toggle-btn { display: none; }
+
+/* ---------- Menu ---------- */
+.fmenu {
+    position: absolute;
+    z-index: 60;
+    min-width: 200px;
+    max-width: 300px;
+    padding: 6px;
+    border-radius: 14px;
+    border: 1px solid var(--glass-border);
+    background: rgba(12, 13, 18, 0.82);
+    backdrop-filter: blur(20px) var(--satf-1_2, saturate(1.2)) brightness(0.7);
+    -webkit-backdrop-filter: blur(20px) var(--satf-1_2, saturate(1.2)) brightness(0.7);
+    box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.75);
+    outline: none;
+}
+.fmenu[hidden] { display: none; }
+/* The options scroll on their own, under a search field that stays put. */
+.fmenu-list {
+    max-height: min(420px, 60vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+/* Every game is ~460 rows: rows outside the scroll window skip layout/paint. */
+.fmenu-list > .fmenu-item {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 34px;
+}
+.fmenu-searchwrap { padding: 2px 2px 6px; }
+/* Inside the row, so it out-ranks the row's own search box (icon, padding, flex). */
+.filters-inline.fbar .fmenu input.fmenu-search {
+    flex: none;
+    max-width: none;
+    min-width: 0;
+    background-image: none;
+    width: 100%;
+    height: 2rem;
+    margin: 0;
+    padding: 0 0.7rem;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(236, 240, 245, 0.92);
+    font-size: 0.8rem;
+    box-shadow: none;
+}
+.filters-inline.fbar .fmenu input.fmenu-search:focus {
+    outline: none;
+    border-color: color-mix(in srgb, var(--xbox-green) 55%, transparent);
+    box-shadow: none;
+}
+.fmenu-empty {
+    padding: 0.6rem 0.7rem;
+    font-size: 0.8rem;
+    color: rgba(236, 240, 245, 0.6);
+}
+.fmenu-item[hidden], .fmenu-sep[hidden], .fmenu-empty[hidden] { display: none; }
+/* Liquid: the calendar's panel material — the lens carries the glass. */
+.liquid-glass .fmenu[data-liquid] {
+    background-color: rgba(12, 13, 18, 0.40);
+}
+
+/* Grows out of its chip (transform-origin is set to the chip's centre). */
+.fmenu.is-opening {
+    animation: fmenu-in var(--dur-lg-lift, 500ms) var(--ease-lg-lift, cubic-bezier(0.2, 0.9, 0.25, 1)) both;
+}
+@keyframes fmenu-in {
+    from { opacity: 0; transform: translateY(-6px) scale(0.86, 0.7); }
+    to   { opacity: 1; transform: none; }
+}
+
+.fmenu-item {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.5rem 0.7rem 0.5rem 0.55rem;
+    border-radius: 9px;
+    font-size: 0.82rem;
+    color: rgba(236, 240, 245, 0.88);
+    cursor: pointer;
+    user-select: none;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+    transition: background-color var(--dur-micro) var(--ease-effect), color var(--dur-micro) var(--ease-effect);
+}
+.fmenu-item.is-active { background-color: rgba(255, 255, 255, 0.09); }
+.fmenu-item[aria-selected="true"] { color: var(--xbox-green); }
+.fmenu-check {
+    display: inline-flex;
+    width: 14px;
+    flex-shrink: 0;
+    opacity: 0;
+    transform: scale(0.6);
+    transition: opacity var(--dur-micro) var(--ease-effect), transform var(--dur-fast) var(--ease-spring);
+}
+.fmenu-item[aria-selected="true"] .fmenu-check { opacity: 1; transform: none; }
+/* Long game names end in an ellipsis (full name in the title) and keep the count in view. */
+.fmenu-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fmenu-count,
+.fmenu-item > .fchip-ico {
+    margin-left: auto;
+    padding-left: 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-tertiary);
+    box-sizing: content-box;
+}
+.fmenu-item[aria-selected="true"] > .fchip-ico { color: var(--xbox-green); opacity: 1; }
+.fmenu-sep {
+    height: 1px;
+    margin: 4px 8px;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fmenu.is-opening { animation: none; }
+}
+
+/* Results a filter request will replace: dim in place (library.js). */
+.fb-loading {
+    opacity: 0.45;
+    pointer-events: none;
+    transition: opacity var(--dur-micro) var(--ease-effect);
+}
