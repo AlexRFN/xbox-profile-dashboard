@@ -1,7 +1,6 @@
 import asyncio
+import json
 import logging
-
-import orjson
 
 from config import MIN_SYNC_BUDGET, UNIFIED_GAME_BUDGET_PCT, UNIFIED_SYNC_CONCURRENCY
 from database import (
@@ -207,7 +206,7 @@ async def _unified_sync_inner():
         yield _json({"type": "phase", "phase": "captures", "message": "Fetching captures..."})
 
         async for item in _sync_screenshots_inner(max_api_calls=captures_budget):
-            data = orjson.loads(item)
+            data = json.loads(item)
             if data.get("type") == "finished":
                 total_api_calls += data.get("api_calls_used", 0)
                 total_screenshots = data.get("total_screenshots", 0)

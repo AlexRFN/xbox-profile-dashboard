@@ -1,8 +1,7 @@
 import logging
 
-import orjson
-
 from config import TIMELINE_PAGE_SIZE, CacheKey
+from json_text import dumps
 
 from .cache import _cache_get, _cache_invalidate, _cache_invalidate_prefix, _cache_set
 from .connection import get_connection, get_read_connection
@@ -63,7 +62,7 @@ async def upsert_achievements(title_id: str, achievements: list[dict]) -> int:
                 1 if ach.get("is_secret") else 0,
                 ach.get("rarity_category"),
                 ach.get("rarity_percentage"),
-                orjson.dumps(ach.get("media_assets", [])).decode(),
+                dumps(ach.get("media_assets", [])),
             )
         )
 

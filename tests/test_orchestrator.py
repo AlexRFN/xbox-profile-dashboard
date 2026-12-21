@@ -1,11 +1,12 @@
 """Targeted tests for sync/orchestrator.py — game update loop, screenshot phase,
 and failure paths. All external I/O is mocked so no live API calls are made."""
 
+import json
 from unittest.mock import AsyncMock, patch
 
-import orjson
 import pytest
 
+from json_text import dumps
 from models import SyncResult
 from sync.orchestrator import _process_one_change, _unified_sync_inner
 
@@ -22,7 +23,7 @@ async def _sse_items(gen):
     """Collect all SSE items from an async generator."""
     items = []
     async for item in gen:
-        items.append(orjson.loads(item))
+        items.append(json.loads(item))
     return items
 
 
@@ -182,8 +183,8 @@ async def test_unified_sync_with_one_failed_game():
 @pytest.mark.asyncio
 async def test_unified_sync_screenshots_phase_yields_progress():
     """Screenshot progress events should be forwarded; finished consumed for totals."""
-    progress_item = orjson.dumps({"type": "screenshot_progress", "saved": 1}).decode()
-    finished_item = orjson.dumps({"type": "finished", "api_calls_used": 2, "total_screenshots": 5}).decode()
+    progress_item = dumps({"type": "screenshot_progress", "saved": 1})
+    finished_item = dumps({"type": "finished", "api_calls_used": 2, "total_screenshots": 5})
 
     with (
         patch("sync.orchestrator.get_api_calls_last_hour", side_effect=[0, 0, 0, 0]),

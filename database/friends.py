@@ -1,8 +1,8 @@
+import json
 import logging
 
-import orjson
-
 from config import CacheKey
+from json_text import dumps
 
 from .cache import _cache_get, _cache_invalidate, _cache_set
 from .connection import get_connection, get_read_connection
@@ -27,7 +27,7 @@ async def upsert_friends(friends: list[dict]) -> int:
                 f.get("presenceState", "Offline"),
                 f.get("presenceText", ""),
                 1 if f.get("isFavorite") else 0,
-                orjson.dumps(f).decode(),
+                dumps(f),
             )
         )
 
@@ -100,7 +100,7 @@ async def get_friends() -> list[dict]:
         raw = r["raw_json"]
         if raw:
             try:
-                data = orjson.loads(raw)
+                data = json.loads(raw)
                 details = data.get("presenceDetails") or []
                 if details:
                     primary = details[0]

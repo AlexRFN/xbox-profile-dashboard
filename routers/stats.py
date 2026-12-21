@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from fastapi.responses import ORJSONResponse
+from fastapi.responses import JSONResponse
 
 import database as db
 
@@ -28,7 +28,7 @@ async def api_games_index():
     Short max-age=60 so new games appear in search quickly after a sync.
     """
     games = await db.get_game_index()
-    return ORJSONResponse(
+    return JSONResponse(
         content=games,
         headers={"Cache-Control": "public, max-age=60"},
     )

@@ -1,8 +1,7 @@
 import logging
 
-import orjson
-
 from config import CacheKey
+from json_text import dumps
 
 from .cache import _UNSET, _cache_invalidate
 from .connection import get_connection, get_read_connection
@@ -23,7 +22,7 @@ async def upsert_games_bulk(games: list[dict]) -> int:
                 game["title_id"],
                 game["name"],
                 image,
-                orjson.dumps(game.get("devices", [])).decode(),
+                dumps(game.get("devices", [])),
                 game.get("current_gamerscore", 0),
                 game.get("total_gamerscore", 0),
                 game.get("progress_percentage", 0),

@@ -8,7 +8,7 @@ from pathlib import Path
 import sentry_sdk
 from brotli_asgi import BrotliMiddleware
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, ORJSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
@@ -180,7 +180,7 @@ class PrecompressedStaticFiles(StaticFiles):
         return super().file_response(full_path, stat_result, scope, status_code)
 
 
-app = FastAPI(lifespan=lifespan, default_response_class=ORJSONResponse)
+app = FastAPI(lifespan=lifespan)
 app.add_middleware(BrotliMiddleware, minimum_size=500)  # skip tiny responses where header overhead > savings
 app.mount("/static", PrecompressedStaticFiles(directory=str(BASE_DIR / "static")), name="static")
 register_filters()

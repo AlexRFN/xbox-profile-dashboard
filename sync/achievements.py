@@ -1,6 +1,5 @@
+import json
 import logging
-
-import orjson
 
 from database import (
     get_achievement_ids,
@@ -16,8 +15,8 @@ log = logging.getLogger("xbox.sync")
 def _check_x360(devices) -> bool:
     if isinstance(devices, str):
         try:
-            devices = orjson.loads(devices)
-        except (orjson.JSONDecodeError, TypeError):
+            devices = json.loads(devices)
+        except (json.JSONDecodeError, TypeError):
             return False
     return devices == ["Xbox360"]
 

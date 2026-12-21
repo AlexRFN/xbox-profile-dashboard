@@ -164,9 +164,9 @@ async def test_unified_sync_exits_when_no_budget():
             events.append(item)
             break  # only need the first event
 
-    import orjson
+    import json
 
-    data = orjson.loads(events[0])
+    data = json.loads(events[0])
     assert data["type"] == "finished"
     assert "budget" in data["message"].lower() or "remaining" in data["message"].lower()
     assert data["ok"] is False
@@ -194,10 +194,10 @@ async def test_unified_sync_exits_on_rate_limit_exception():
         async for item in _unified_sync_inner():
             events.append(item)
 
-    import orjson
+    import json
 
     # First item should be the phase event, last should be finished
-    finished = [e for e in events if orjson.loads(e).get("type") == "finished"]
+    finished = [e for e in events if json.loads(e).get("type") == "finished"]
     assert len(finished) >= 1
 
 
@@ -226,9 +226,9 @@ async def test_unified_sync_empty_library():
         async for item in _unified_sync_inner():
             events.append(item)
 
-    import orjson
+    import json
 
-    finished = [orjson.loads(e) for e in events if orjson.loads(e).get("type") == "finished"]
+    finished = [json.loads(e) for e in events if json.loads(e).get("type") == "finished"]
     assert len(finished) == 1
     assert finished[0]["games_updated"] == 0
 

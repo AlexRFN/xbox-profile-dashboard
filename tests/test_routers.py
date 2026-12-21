@@ -220,17 +220,17 @@ async def test_sync_full_library_failure_returns_502(client):
 
 def _fake_screenshots_inner(max_api_calls=0):
     async def gen():
-        import orjson
+        from json_text import dumps
 
-        yield orjson.dumps({"type": "finished", "api_calls_used": 0, "total_screenshots": 0}).decode()
+        yield dumps({"type": "finished", "api_calls_used": 0, "total_screenshots": 0})
 
     return gen()
 
 
 def _parse_sse_events(text: str) -> list[dict]:
-    import orjson
+    import json
 
-    return [orjson.loads(line[len("data: ") :]) for line in text.splitlines() if line.startswith("data: ")]
+    return [json.loads(line[len("data: ") :]) for line in text.splitlines() if line.startswith("data: ")]
 
 
 @pytest.mark.asyncio

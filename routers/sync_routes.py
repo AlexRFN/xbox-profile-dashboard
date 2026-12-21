@@ -1,7 +1,7 @@
 import logging
 
 from fastapi import APIRouter
-from fastapi.responses import ORJSONResponse
+from fastapi.responses import JSONResponse
 
 import database as db
 from helpers import sse_response
@@ -22,7 +22,7 @@ router = APIRouter()
 
 
 def _busy_response():
-    return ORJSONResponse({"success": False, "message": "A sync is already in progress."}, status_code=409)
+    return JSONResponse({"success": False, "message": "A sync is already in progress."}, status_code=409)
 
 
 async def _sync_response(result: SyncResult):
@@ -32,7 +32,7 @@ async def _sync_response(result: SyncResult):
     data = result.model_dump()
     data["rate_used"] = db.get_api_calls_last_hour()
     if not result.success:
-        return ORJSONResponse(data, status_code=502)
+        return JSONResponse(data, status_code=502)
     return data
 
 

@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -8,7 +9,6 @@ from pathlib import Path
 from urllib.parse import quote
 
 import brotli
-import orjson
 from fastapi import Request
 from fastapi.responses import StreamingResponse
 from fastapi.templating import Jinja2Templates
@@ -249,8 +249,8 @@ def format_timeago(iso_str):
 def from_json(value):
     if isinstance(value, str):
         try:
-            return orjson.loads(value)
-        except (orjson.JSONDecodeError, TypeError):
+            return json.loads(value)
+        except (json.JSONDecodeError, TypeError):
             return []
     return value if value else []
 

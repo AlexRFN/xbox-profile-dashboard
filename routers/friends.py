@@ -1,7 +1,7 @@
 import logging
 
 from fastapi import APIRouter
-from fastapi.responses import ORJSONResponse
+from fastapi.responses import JSONResponse
 
 import database as db
 from xbox_api import RateLimitExceeded
@@ -21,7 +21,7 @@ async def api_friends_refresh():
         return {"success": True, "message": f"Loaded {len(friends)} friends.", "rate_used": rate_used}
     except RateLimitExceeded as e:
         log.warning("Friends refresh blocked by rate limit: %s", e)
-        return ORJSONResponse({"success": False, "message": str(e)}, status_code=429)
+        return JSONResponse({"success": False, "message": str(e)}, status_code=429)
     except Exception as e:
         log.error("Friends refresh failed: %s", e, exc_info=True)
-        return ORJSONResponse({"success": False, "message": f"Failed: {e}"}, status_code=502)
+        return JSONResponse({"success": False, "message": f"Failed: {e}"}, status_code=502)

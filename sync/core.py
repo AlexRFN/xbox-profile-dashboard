@@ -2,14 +2,14 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-import orjson
+from json_text import dumps
 
 log = logging.getLogger("xbox.sync")
 
 
 def _json(obj) -> str:
-    """Fast JSON encode to string (orjson returns bytes)."""
-    return orjson.dumps(obj).decode()
+    """JSON text for one SSE event."""
+    return dumps(obj)
 
 
 # Shared async gate for every foreground and scheduled sync entrypoint.
