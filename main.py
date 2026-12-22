@@ -2,9 +2,11 @@ import asyncio
 import logging
 import mimetypes
 import os
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 import sentry_sdk
 from brotli_asgi import BrotliMiddleware
 from fastapi import FastAPI, Request
@@ -101,6 +103,27 @@ def _start_asset_watcher():
     return asyncio.create_task(_poll())
 
 
+_WARM_PAGES = ("/", "/library", "/achievements", "/timeline", "/captures", "/friends")
+
+
+async def _warm_pages(app: FastAPI) -> None:
+    """Render each main page once before the server accepts visitors.
+
+    The first render of a page loads its templates, runs its queries on a cold
+    SQLite cache and fills the response caches: ~250ms for the home page against
+    ~35ms after. Pages only read the database, so nothing here calls the Xbox API.
+    """
+    start = time.perf_counter()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://warmup") as client:
+        for path in _WARM_PAGES:
+            try:
+                await client.get(path)
+            except Exception as e:
+                log.warning("Could not warm %s: %s", path, e)
+    log.info("Pages warmed in %.0f ms", (time.perf_counter() - start) * 1000)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from scheduler import register_jobs, scheduler
@@ -122,6 +145,7 @@ async def lifespan(app: FastAPI):
     register_jobs()
     scheduler.start()
     log.info("Scheduler started with %d jobs", len(scheduler.get_jobs()))
+    await _warm_pages(app)
     yield
     if _css_watcher:
         _css_watcher.cancel()

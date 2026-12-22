@@ -297,3 +297,30 @@ def test_first_visit_hitches_stay_fixed():
     # Capture cards decode an image near the size they show, not the 754px file.
     card = read("templates/macros.html")
     assert "srcset=" in card and "thumb(160)" in card and "auto, {% endif %}" in card
+
+
+def test_entrance_waits_for_the_page_to_settle():
+    # Started inside the start-up burst, the entrance lost ~400ms of its first 900.
+    src = (Path(__file__).resolve().parent.parent / "static/js/src/init.js").read_text(encoding="utf-8")
+    assert "whenSettled(() => {\n        initScrollAnimations();" in src.replace("\r\n", "\n")
+    assert "setTimeout(go, SETTLE_CAP)" in src, "content must appear even when no frames come"
+
+
+async def test_startup_warms_every_main_page_and_survives_a_failure(monkeypatch):
+    # The first home page of a fresh server took ~250ms to build, against ~35 after.
+    from fastapi import FastAPI
+
+    import main
+
+    seen = []
+    app = FastAPI()
+
+    @app.get("/{path:path}")
+    async def page(path: str):
+        seen.append("/" + path)
+        if path == "library":
+            raise RuntimeError("broken page")
+        return {}
+
+    await main._warm_pages(app)
+    assert seen == list(main._WARM_PAGES), "one broken page must not stop the server or the rest"
