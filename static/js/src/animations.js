@@ -254,6 +254,11 @@ function _cascadeAboveFold(aboveFold, unit, isFirstPaint, gen) {
         });
     }
 
+    // A newer pass (a second click on the tab, a view switch) drops this one, but only
+    // for elements that left with their page. One still here has nobody else to
+    // reveal it: filter chips stayed invisible until the next page load.
+    const stale = (el) => _scrollAnimGen !== gen && !el.isConnected;
+
     // Leaders: stagger sequentially in DOM order, compressed to fit MAX_CASCADE when many.
     const leaderUnit = leaders.length <= 8
         ? Math.max(unit, 80)
@@ -277,12 +282,12 @@ function _cascadeAboveFold(aboveFold, unit, isFirstPaint, gen) {
                     // frame so glass and content begin their entrance transitions together,
                     // eliminating the ~16ms window where content moves without glass behind it.
                     requestAnimationFrame(() => {
-                        if (_scrollAnimGen !== gen) return;
+                        if (stale(el)) return;
                         el.classList.add('animate-in');
                     });
                 } else {
                     setTimeout(() => {
-                        if (_scrollAnimGen !== gen) return;
+                        if (stale(el)) return;
                         el.classList.add('animate-in');
                     }, ms);
                 }
@@ -297,7 +302,7 @@ function _cascadeAboveFold(aboveFold, unit, isFirstPaint, gen) {
         });
         requestAnimationFrame(() => {
             leaders.forEach(el => el.style.transition = '');
-            if (_scrollAnimGen !== gen) return;
+            if (leaders.every(stale)) return;
             startLeaders();
         });
     } else {

@@ -42,11 +42,14 @@ main.tab-exit-back    { --exit-x: var(--slide-distance); }
 .scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-pop.animate-in {
     transform: translateX(var(--exit-x)) scale(var(--scale-rise));
     opacity: 0;
+    /* Over in the time nav.js waits; beats the inline durations of the row reveals. */
+    transition-duration: var(--dur-exit) !important;
 }
 .scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-grow.animate-in {
     transform: translateX(var(--exit-x)) scale(var(--scale-rise));
     clip-path: none;
     opacity: 0;
+    transition-duration: var(--dur-exit) !important;
 }
 
 /* ========== Fluent Reveal Highlight — Size-Aware Physics ========== */

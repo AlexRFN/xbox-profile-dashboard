@@ -333,3 +333,28 @@ def test_fast_scroll_starts_no_row_or_hover_transitions():
     assert "const v = (_scrollingFast() ? 0 : ms) + 'ms';" in src
     assert "_hoverShield.style.display = 'none'" in src, "the pointer must come back once the scroll slows"
     assert ".hover-shield {" in (root / "static/css/animations.css").read_text(encoding="utf-8")
+
+
+def test_tab_switch_does_not_wait_out_a_long_exit():
+    # A 340ms exit was most of the time between a tab click and a preloaded page.
+    root = Path(__file__).resolve().parent.parent
+    tokens = (root / "static/css/tokens.css").read_text(encoding="utf-8")
+    assert int(re.search(r"--dur-exit:\s*(\d+)ms", tokens).group(1)) <= 200
+    assert "dir ? _cssDur('--dur-exit')" in (root / "static/js/src/nav.js").read_text(encoding="utf-8")
+    # The CSS exit must really be that short, whatever inline durations a row carries.
+    css = (root / "static/css/animations.css").read_text(encoding="utf-8")
+    assert css.count("transition-duration: var(--dur-exit) !important;") == 2
+
+
+def test_clicking_back_to_the_current_tab_restores_the_page():
+    # Click away, then back before the swap: the page had slid out and stayed blank.
+    src = (Path(__file__).resolve().parent.parent / "static/js/src/nav.js").read_text(encoding="utf-8")
+    same_page = src.split("if (toPath === location.pathname) {", 1)[1].split("return;", 1)[0]
+    assert "main.classList.remove(...ALL_EXIT_CLASSES)" in same_page
+
+
+def test_superseded_entrance_still_reveals_elements_left_on_the_page():
+    # Clicking Library again mid-entrance left the filter chips invisible.
+    src = (Path(__file__).resolve().parent.parent / "static/js/src/animations.js").read_text(encoding="utf-8")
+    assert "const stale = (el) => _scrollAnimGen !== gen && !el.isConnected;" in src
+    assert src.count("if (stale(el)) return;") == 2

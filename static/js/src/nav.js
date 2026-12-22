@@ -346,6 +346,16 @@ document.body.addEventListener('htmx:confirm', (evt) => {
 
     // Same-page nav (e.g. clicking Library while already on Library).
     if (toPath === location.pathname) {
+        // Clicked away and straight back: the timer that would have swapped the page
+        // was just cancelled, but this page is already sliding out. Bring it back, or
+        // it stays blank.
+        if (_spaNavInFlight && main) {
+            main.classList.remove(...ALL_EXIT_CLASSES);
+            main.style.opacity = '';
+            main.style.transition = '';
+            _spaNavInFlight = false;
+            sessionStorage.removeItem('nav-dir');
+        }
         if (document.getElementById('library-table-wrap')) _handleSamePageNav(_spaNavGen);
         return;
     }
@@ -365,10 +375,12 @@ document.body.addEventListener('htmx:confirm', (evt) => {
     requestAnimationFrame(() => { if (window.resumeGlass) window.resumeGlass(); });
 
     _spaNavInFlight = true;
-    // Directional nav (tab slide) needs full --dur-fast to fully exit before swap;
-    // non-directional (game fade) uses --dur-micro to stay under htmx's ~200ms
-    // issueRequest invalidation window.
-    const exitDelay = dir ? _cssDur('--dur-fast') : _cssDur('--dur-micro');
+    // The new page waits for this, and it is usually preloaded already: at 340ms the
+    // exit was most of the time between a tab click and the page. Both stay under
+    // htmx's ~200ms issueRequest invalidation window.
+    // The ease-out has the old page invisible at ~95-130ms of its 180; the rest was
+    // a blank screen.
+    const exitDelay = dir ? _cssDur('--dur-exit') * 0.72 : _cssDur('--dur-micro');
     _pendingSpaNavTimer = setTimeout(() => {
         _pendingSpaNavTimer = null;
         // Scroll reset deferred to end of exit animation — so the slide/fade plays

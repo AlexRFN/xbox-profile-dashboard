@@ -250,6 +250,7 @@ table { border-collapse: collapse; width: 100%; }
 
     /* Motion — durations */
     --dur-micro: 180ms;
+    --dur-exit: 180ms;    /* old page leaving on a tab switch: the new one waits for it */
     --dur-fast: 340ms;
     --dur-normal: 550ms;
     --dur-slow: 820ms;
