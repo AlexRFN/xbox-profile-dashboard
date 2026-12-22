@@ -375,3 +375,18 @@ def test_palette_rehearsal_is_invisible_and_yields_to_a_real_open():
     assert ".focus(" not in rehearse and "body.style.overflow" not in rehearse
     opening = src.split("function openCmdPalette() {", 1)[1].split("_cmdOpen = true;", 1)[0]
     assert "_cmdRehearsal.stop()" in opening
+
+
+def test_card_glass_shares_the_liquid_rim_and_needs_no_normal_prepass():
+    # Three half-res passes per scroll frame fed the cards a blurred edge normal; the
+    # bend is exact per pixel now, with the light of the DOM liquid layer.
+    root = Path(__file__).resolve().parent.parent
+    core = (root / "static/js/glass-core.js").read_text(encoding="utf-8")
+    gpu = (root / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    assert "slopeTex" not in core + gpu and "slopePipeline" not in gpu
+    assert "name: 'rimLight'" in core
+    # Same curve on both layers: a light from straight above.
+    liquid = (root / "static/js/src/liquid.js").read_text(encoding="utf-8")
+    assert "Math.pow(up, 2.2) * 0.45" in liquid and "pow(up, 2.2) * 0.45" in core
+    # The flat middle of a card takes one sample, not one per colour channel.
+    assert "if (displacement > BEND_EPSILON_PX) {" in core

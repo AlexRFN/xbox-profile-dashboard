@@ -8,8 +8,8 @@
  * Drivers destructure into local vars at the top of their IIFE so the rest of
  * their code is unchanged — single source of truth, zero rename churn.
  *
- * Refraction model (slope-field displacement, adaptive Gaussian blur pyramid,
- * luma-gated edge reflection, directional specular rim) adapted from liquid-dom
+ * Refraction model (convex-squircle bezel, adaptive Gaussian blur pyramid,
+ * luma-gated edge reflection) adapted from liquid-dom
  * by Andrew Prifer — https://github.com/AndrewPrifer/liquid-dom. Re-derived and
  * re-tuned for this project's quarter-res aurora backdrop; not a verbatim copy.
  */
@@ -191,19 +191,20 @@
         EDGE_AA_PX:                   { type: 'float', value: 1.5 },
         THICKNESS_EDGE_BOOST:         { type: 'float', value: 0.4 },
 
-        // Refraction normal sourced from a pre-blurred float slope field (liquid-dom).
-        // The field stores raw signed slope premultiplied by fill in rgba16float
-        // (≈ their displacement field); SLOPE_ENCODE_MAX just clamps the bevel slope
-        // to avoid extreme grazing angles (~tan 85°). DISP_SLAB_SCALE tunes the
-        // refract()+slab displacement magnitude (ray.xy/-ray.z * surfaceHeight * scale).
-        SLOPE_ENCODE_MAX:             { type: 'float', value: 12.0 },
-        // liquid-dom ground-truth displacement model (renderer/core.ts + GLASS_SHADER):
-        //   surfaceHeight = REFRACT_THICKNESS + convexSquircleHeight(distFromEdge/REFRACT_BEZEL)*REFRACT_BEZEL
-        //   displacement  = refractedRay.xy / -refractedRay.z * surfaceHeight * DISP_SLAB_SCALE
-        // Their Container defaults: thickness 90, bezelWidth 14, displacementFactor 1 (CSS px).
-        DISP_SLAB_SCALE:              { type: 'float', value: 1.0 },  // their displacementFactor
-        REFRACT_THICKNESS:            { type: 'float', value: 90.0 }, // their thickness (base height, px)
-        REFRACT_BEZEL:                { type: 'float', value: 14.0 }, // their bezelWidth (rim band, px)
+        // Bend: liquid.js bendPhys, sized for cards (see the refraction stage).
+        REFRACT_THICKNESS:            { type: 'float', value: 48.0 },
+        REFRACT_BEZEL:                { type: 'float', value: 24.0 }, // liquid.js `sheet`
+        REFRACT_CAP:                  { type: 'float', value: 0.84 }, // of the half short side = 0.42 of the side
+        BEND_EPSILON_PX:              { type: 'float', value: 0.02 },
+        SLOPE_MAX:                    { type: 'float', value: 12.0 }, // rim's steepest slope, ~tan 85°
+
+        // Rim light: the numbers of liquid.js `sheet` / specAt.
+        RIM_SPEC:                     { type: 'float', value: 2.1 },
+        RIM_EDGE:                     { type: 'float', value: 0.24 },
+        RIM_WHITE:                    { type: 'float', value: 0.42 },
+        RIM_TINT:                     { type: 'float', value: 1.1 },
+        RIM_INSET_PX:                 { type: 'float', value: 0.8 },
+        RIM_SIGMA_PX:                 { type: 'float', value: 0.6 },
 
         SHADOW_BASE_ALPHA:            { type: 'float', value: 0.22 },
         SHADOW_FALLOFF_SIGMA2:        { type: 'float', value: 18.0 },
@@ -259,45 +260,20 @@
         // (~sRGB→linear) so the curve sits where they intended. 1.0 = no conversion.
         TINT_GAMMA:                   { type: 'float', value: 2.2 },
 
-        INNER_SHADOW_STRENGTH:        { type: 'float', value: 0.3 },
-        INNER_SHADOW_FLOOR:           { type: 'float', value: 0.7 },
         // Fraction of bezel width across which the inner shadow fades.
-        INNER_SHADOW_BEZEL_FRAC:      { type: 'float', value: 0.6 },
 
         // Cursor-driven rim highlight band.
-        RIM_EDGE_PROX_PX:             { type: 'float', value: 3.0 },
-        RIM_DIRECTIONAL_LO:           { type: 'float', value: 0.35 },
-        RIM_DIRECTIONAL_HI:           { type: 'float', value: 0.80 },
         // Backdrop-adaptive highlight intensity smoothstep band.
-        BACKDROP_ADAPT_LO:            { type: 'float', value: 0.05 },
-        BACKDROP_ADAPT_HI:            { type: 'float', value: 0.25 },
 
-        HIGHLIGHT_BASE_MUL:           { type: 'float', value: 3.5 },
-        HIGHLIGHT_BASE_ADD:           { type: 'float', value: 0.375 },
-        HIGHLIGHT_CHROMA_MUL:         { type: 'float', value: 1.5 },
-        HIGHLIGHT_LOCALPOS_DAMPEN:    { type: 'float', value: 0.4 },
-        HIGHLIGHT_DARK_BACKDROP_FLOOR:{ type: 'float', value: 0.3 },
 
-        SPEC_CREST_COLOR:             { type: 'vec3',  value: [0.95, 0.97, 1.0] },
-        SPEC_CREST_INTENSITY:         { type: 'float', value: 1.4 },
         // How much of the crest takes its colour from what's behind the glass
         // (same idea as the DOM liquid layer's rim): 0 = flat white, 1 = pure
         // backdrop colour. The backdrop sample is lifted so a dark aurora still
         // yields a visible, faintly tinted glint rather than none.
-        SPEC_TINT:                    { type: 'float', value: 0.65 },
-        SPEC_TINT_LIFT:               { type: 'float', value: 0.12 },
-        SPEC_TINT_GAIN:               { type: 'float', value: 1.7 },
 
         // Directional dark falloff (perpendicular to light direction).
-        DIRECTIONAL_SHADOW_STRENGTH:  { type: 'float', value: 0.45 },
-        DIR_SHADOW_EDGE_PROX_PX:      { type: 'float', value: 6.0 },
-        DIR_SHADOW_LO:                { type: 'float', value: 0.50 },
-        DIR_SHADOW_HI:                { type: 'float', value: 0.85 },
 
         // Inner rim hairline ramp (px from edge).
-        INNER_RIM_INTENSITY:          { type: 'float', value: 0.15 },
-        INNER_RIM_LO_PX:              { type: 'float', value: 2.0 },
-        INNER_RIM_HI_PX:              { type: 'float', value: 5.0 },
 
         ENV_COLOR_LOW:                { type: 'vec3',  value: [0.6, 0.65, 0.75] },
         ENV_COLOR_HIGH:               { type: 'vec3',  value: [0.85, 0.9, 1.0] },
@@ -367,10 +343,9 @@
     //   Stages run in one shared function scope. Variables declared in earlier
     //   stages are visible in later ones:
     //     surfaceSlope produces  h, dh, thicknessLocal
-    //     refraction   produces  dispR, dispG, dispB, displacement, invSqrtX2p1
-    //                            (normal sourced from the pre-blurred slope field)
-    //     fresnel      produces  fresnel
     //     sdfGradient  produces  grad
+    //     refraction   produces  dispR, dispG, dispB, displacement, invSqrtX2p1
+    //     fresnel      produces  fresnel
     //     colorGrade   produces  col (mutated by rim/shadow/reveal/grain)
     //   Reordering stages will break later ones — assume forward dependencies.
     //
@@ -444,53 +419,6 @@
 `
         },
         {
-            name: 'refraction',
-            wgsl: `
-    // === Refraction (clean normal from pre-blurred slope field; refract()+slab) ===
-    // Decode the premultiplied slope field, rebuild a 3D normal, refract a
-    // straight-down ray, and project it through the local glass height. Ported from
-    // liquid-dom — the pre-blurred normal removes the inline-gradient quantization
-    // that limited the effect before. (Chromatic aberration is applied below as an
-    // offset multiplier, not per-channel IOR — see CA_STRENGTH for why.)
-    let slopeField = textureSampleLevel(slopeTex, blurSampler, blurUV, 0.0);
-    // Float field stores raw premultiplied slope (slope*fill, fill) — un-premultiply.
-    let surfaceSlope = select(
-        vec2f(0.0),
-        slopeField.xy / max(slopeField.a, 0.0001),
-        slopeField.a > 0.001
-    );
-    let refractNormal = normalize(vec3f(surfaceSlope, 1.0));
-    let invSqrtX2p1 = refractNormal.z;                 // incidence cosine → Fresnel
-    // surfaceHeight = thickness + convexSquircleHeight(bezelProgress)*bezelWidth (their
-    // globals.glass.x + profileHeight). Thickness dominates (~90px); the bevel adds a
-    // small ramp. Displacement = bend(normal) × height, concentrated in the rim band.
-    let bezelProg = clamp(distFromEdge / REFRACT_BEZEL, 0.0, 1.0);
-    let csU = 1.0 - bezelProg;
-    let profH = sqrt(max(1.0 - csU * csU * csU * csU, 0.0001));   // convexSquircle height
-    let surfaceHeightVal = REFRACT_THICKNESS + profH * REFRACT_BEZEL;
-    let down = vec3f(0.0, 0.0, -1.0);
-    let rayG = refract(down, refractNormal, 1.0 / IOR);
-    let dispG = rayG.xy / max(-rayG.z, 0.0001) * surfaceHeightVal * DISP_SLAB_SCALE;
-    // Chromatic aberration: spread R/B along the SAME refraction vector. Physical
-    // per-channel refract(IOR ± δ) is washed out here — the backdrop is the heavily-
-    // blurred low-frequency aurora, so sub-σ per-channel offsets carry no color to
-    // separate. A direct ± multiplier on the offset is what actually reads (see CA_STRENGTH).
-    let dispR = dispG * (1.0 + CA_STRENGTH);
-    let dispB = dispG * (1.0 - CA_STRENGTH);
-    let displacement = length(dispG);                  // scalar for reveal/secondary
-`
-        },
-        {
-            name: 'fresnel',
-            wgsl: `
-    // === Fresnel (Schlick) ===
-    let cosTheta = invSqrtX2p1;
-    let omc = 1.0 - cosTheta;
-    let omc2 = omc * omc;
-    let fresnel = FRESNEL_F0 + (1.0 - FRESNEL_F0) * omc2 * omc2 * omc;
-`
-        },
-        {
             name: 'sdfGradient',
             wgsl: `
     // === SDF gradient (finite differences) ===
@@ -508,29 +436,63 @@
 `
         },
         {
+            // The bend of the DOM liquid layer (liquid.js bendPhys), exact per pixel:
+            // a convex squircle bezel over a slab, Snell once on the way in, smoothly
+            // capped so the rim never samples past the middle of a thin panel. It used
+            // to read a blurred half-res normal field: three more passes on every
+            // scroll frame, and an edge as soft as that field.
+            name: 'refraction',
+            wgsl: `
+    let bezelW = min(REFRACT_BEZEL, min(panelSize.x, panelSize.y));
+    let csU = 1.0 - clamp(distFromEdge / bezelW, 0.0, 1.0);
+    let csInside = max(1.0 - csU * csU * csU * csU, 0.0001);
+    let slope = SLOPE_MAX * tanh(2.0 * csU * csU * csU / sqrt(csInside) / SLOPE_MAX);
+    let refractNormal = normalize(vec3f(grad * slope, 1.0));
+    let invSqrtX2p1 = refractNormal.z;                 // incidence cosine → Fresnel
+    let ray = refract(vec3f(0.0, 0.0, -1.0), refractNormal, 1.0 / IOR);
+    let slab = REFRACT_THICKNESS + sqrt(csInside) * bezelW * 0.35;
+    let bendCap = min(panelSize.x, panelSize.y) * REFRACT_CAP;
+    let rawBend = length(ray.xy) / max(-ray.z, 0.0001) * slab;
+    let displacement = bendCap * tanh(rawBend / bendCap);
+    let dispG = -grad * displacement;
+    let dispR = dispG * (1.0 + CA_STRENGTH);
+    let dispB = dispG * (1.0 - CA_STRENGTH);
+`
+        },
+        {
+            name: 'fresnel',
+            wgsl: `
+    // === Fresnel (Schlick) ===
+    let cosTheta = invSqrtX2p1;
+    let omc = 1.0 - cosTheta;
+    let omc2 = omc * omc;
+    let fresnel = FRESNEL_F0 + (1.0 - FRESNEL_F0) * omc2 * omc2 * omc;
+`
+        },
+        {
             name: 'backdropSample',
             wgsl: `
-    // === Backdrop sampling (per-channel refracted offset) ===
-    // Each channel samples the blurred backdrop at its own refracted displacement
-    // (vectors from the refraction stage). blurLod selects the mip level; clamped.
+    // === Backdrop, refracted ===
+    // blurTex is the aurora's blur pyramid, read at the tier's LOD; blurLod < 0 marks
+    // an art panel, whose image comes from the full-res backdropTex on top. In the flat
+    // middle nothing bends, so all three channels read one point: one fetch, not three
+    // (six on art). It is most of the glass area on screen.
     let invVp = 1.0 / uniforms.viewport;
-    var blurred = vec3f(
-        textureSampleLevel(blurTex, blurSampler, blurUV + dispR * invVp, blurLod).r,
-        textureSampleLevel(blurTex, blurSampler, blurUV + dispG * invVp, blurLod).g,
-        textureSampleLevel(blurTex, blurSampler, blurUV + dispB * invVp, blurLod).b
-    );
-    // Sharp backdrop art: panels flagged with blurLod < 0 carry a full-res image
-    // in backdropTex (screen-space). Sample it sharp PER CHANNEL at the same R/G/B
-    // refracted offsets as the aurora — the art has real edges/contrast, so this is
-    // where chromatic aberration actually reads (the smooth aurora can't show it).
-    // Coverage (alpha) is taken from the green/true sample.
-    if (blurLod < 0.0) {
-        let artR = textureSampleLevel(backdropTex, blurSampler, blurUV + dispR * invVp, 0.0);
-        let artG = textureSampleLevel(backdropTex, blurSampler, blurUV + dispG * invVp, 0.0);
-        let artB = textureSampleLevel(backdropTex, blurSampler, blurUV + dispB * invVp, 0.0);
-        let artRGB = vec3f(artR.r, artG.g, artB.b);
-        blurred = blurred * (1.0 - artG.a) + artRGB;
+    let isArt = blurLod < 0.0;
+    var blurred = textureSampleLevel(blurTex, blurSampler, blurUV + dispG * invVp, blurLod).rgb;
+    var art = vec4f(0.0);
+    if (isArt) { art = textureSampleLevel(backdropTex, blurSampler, blurUV + dispG * invVp, 0.0); }
+    if (displacement > BEND_EPSILON_PX) {
+        let uvR = blurUV + dispR * invVp;
+        let uvB = blurUV + dispB * invVp;
+        blurred.r = textureSampleLevel(blurTex, blurSampler, uvR, blurLod).r;
+        blurred.b = textureSampleLevel(blurTex, blurSampler, uvB, blurLod).b;
+        if (isArt) {
+            art.r = textureSampleLevel(backdropTex, blurSampler, uvR, 0.0).r;
+            art.b = textureSampleLevel(backdropTex, blurSampler, uvB, 0.0).b;
+        }
     }
+    if (isArt) { blurred = blurred * (1.0 - art.a) + art.rgb; }
 `
         },
         {
@@ -553,8 +515,6 @@
     let tintLevel = select(tintMapped, max(tintMapped, tintLum), tintLum >= TINT_FLOOR_LUM);
     var col = mix(transmitted, vec3f(tintLevel), tintAlpha);
     // Inner shadow — darkens transmitted light before specular is added.
-    let innerShadow = 1.0 - smoothstep(0.0, bezel * INNER_SHADOW_BEZEL_FRAC, distFromEdge);
-    col *= mix(1.0, INNER_SHADOW_FLOOR, innerShadow * INNER_SHADOW_STRENGTH);
 `
         },
         {
@@ -564,82 +524,40 @@
     // Sample the blurred backdrop offset along the rim normal (grad). Reveal it
     // where the reflected sample is bright AND the refracted sample beneath is
     // dark (presence × acceptance). Spatially gated to the rim by a distance band.
-    let reflectedUv = blurUV + grad * REFLECTION_OFFSET_PX * invVp;
-    let reflectedColor = textureSampleLevel(blurTex, blurSampler, reflectedUv, blurLod).rgb;
-    let refractedLuma = dot(blurred, LUMA_WEIGHTS);
-    let reflectedLuma = dot(reflectedColor, LUMA_WEIGHTS);
-    let reflectionPresence = smoothstep(REFLECT_PRESENCE_LO, REFLECT_PRESENCE_HI, reflectedLuma);
-    let refractionAcceptance = 1.0 - smoothstep(REFLECT_ACCEPT_LO, REFLECT_ACCEPT_HI, refractedLuma);
-    let reflectionBlend = reflectionPresence * refractionAcceptance;
-    let edgeReflectMask = 1.0 - smoothstep(0.0, REFLECT_BAND_PX, distFromEdge);
-    col = mix(col, reflectedColor, edgeReflectMask * reflectionBlend);
+    if (distFromEdge < REFLECT_BAND_PX) {
+        let reflectedUv = blurUV + grad * REFLECTION_OFFSET_PX * invVp;
+        let reflectedColor = textureSampleLevel(blurTex, blurSampler, reflectedUv, blurLod).rgb;
+        let refractedLuma = dot(blurred, LUMA_WEIGHTS);
+        let reflectedLuma = dot(reflectedColor, LUMA_WEIGHTS);
+        let reflectionPresence = smoothstep(REFLECT_PRESENCE_LO, REFLECT_PRESENCE_HI, reflectedLuma);
+        let refractionAcceptance = 1.0 - smoothstep(REFLECT_ACCEPT_LO, REFLECT_ACCEPT_HI, refractedLuma);
+        let reflectionBlend = reflectionPresence * refractionAcceptance;
+        let edgeReflectMask = 1.0 - smoothstep(0.0, REFLECT_BAND_PX, distFromEdge);
+        col = mix(col, reflectedColor, edgeReflectMask * reflectionBlend);
+    }
 `
         },
         {
-            name: 'rimHighlight',
+            // Rim light of the DOM liquid layer (liquid.js specAt): one light from
+            // straight above — a hairline, bright along the top, a faint bounce at
+            // the bottom — over a dark band just inside it. Coloured by what is
+            // behind the glass, plus a little white.
+            name: 'rimLight',
             wgsl: `
-    // === Cursor-driven rim highlight ===
-    // Each rim pixel computes its own vector toward the cursor; abs(dot) gives
-    // a symmetric dual hot spot. Edge proximity gates the effect to the rim.
-    let edgeProx = 1.0 - smoothstep(0.0, RIM_EDGE_PROX_PX, distFromEdge);
-    // panelCenter and mouseLocal are also consumed by the reveal stage below.
-    let panelCenter = screenPos - localPos;
-    let mouseLocal = uniforms.mouse - panelCenter;
-    // localPos contribution dampened — pure per-pixel gives point-light focus
-    // as the cursor approaches; pure per-panel is uniform along edges.
-    let highlightPixelToCursor = mouseLocal - localPos * HIGHLIGHT_LOCALPOS_DAMPEN + vec2f(0.5, 0.5);
-    let highlightMouseDir = normalize(highlightPixelToCursor);
-    let directional = abs(dot(grad, highlightMouseDir));
-    let directionalPeaked = smoothstep(RIM_DIRECTIONAL_LO, RIM_DIRECTIONAL_HI, directional);
-    let highlightAlpha = edgeProx * directionalPeaked;
-    // Backdrop-adaptive intensity: bright backdrop = emphasized highlight,
-    // dark backdrop = subdued. Uses pre-tint saturated sample so the response
-    // tracks transmitted content, not the post-rim-effects color.
-    let backdropLum = max(dot(saturated, LUMA_WEIGHTS), 0.0);
-    let backdropFactor = smoothstep(BACKDROP_ADAPT_LO, BACKDROP_ADAPT_HI, backdropLum);
-    // Hue-preserving target: cap luminance at 1.0 to prevent white-out,
-    // then re-add amplified chroma so channels stay differentiated.
-    let highlightBase = col * HIGHLIGHT_BASE_MUL + vec3f(HIGHLIGHT_BASE_ADD);
-    let highlightBaseLum = dot(highlightBase, LUMA_WEIGHTS);
-    let highlightBaseChroma = highlightBase - vec3f(highlightBaseLum);
-    let highlightTarget = vec3f(min(highlightBaseLum, 1.0)) + highlightBaseChroma * HIGHLIGHT_CHROMA_MUL;
-    col = mix(col, highlightTarget, highlightAlpha * mix(HIGHLIGHT_DARK_BACKDROP_FLOOR, 1.0, backdropFactor));
-
-    // Fresnel specular crest — sits on top of the color rim. Wider falloff
-    // (directional²) than the color rim's smoothstep so it stays visible alongside.
-    // Tinted by the transmitted backdrop (SPEC_TINT) so the glint carries the
-    // aurora's colour instead of a flat white — matching the DOM liquid layer.
-    let specLobe = directional * directional;
-    let specAlpha = edgeProx * specLobe * fresnel;
-    // Kept separate so the output stage can give it HDR headroom.
-    let crestTint = min(saturated * SPEC_TINT_GAIN + vec3f(SPEC_TINT_LIFT), vec3f(1.0));
-    let crestColor = mix(SPEC_CREST_COLOR, crestTint, SPEC_TINT);
-    let specCrest = crestColor * specAlpha * SPEC_CREST_INTENSITY;
-    col += specCrest;
-`
-        },
-        {
-            name: 'dirShadow',
-            wgsl: `
-    // === Directional dark falloff ===
-    // Perpendicular rim arc (normal sideways to light direction) darkens, giving
-    // the panel a sense of being lit from a specific direction. Wider edge band
-    // than the highlight for a softer gradient.
-    let shadowEdgeProx = 1.0 - smoothstep(0.0, DIR_SHADOW_EDGE_PROX_PX, distFromEdge);
-    let shadowDirectional = 1.0 - directional;
-    let shadowPeaked = smoothstep(DIR_SHADOW_LO, DIR_SHADOW_HI, shadowDirectional);
-    let shadowAlpha = shadowEdgeProx * shadowPeaked;
-    col *= 1.0 - shadowAlpha * DIRECTIONAL_SHADOW_STRENGTH;
-`
-        },
-        {
-            name: 'innerRim',
-            wgsl: `
-    // === Inner rim hairline ===
-    // Continuous 2–5 px stripe inside the edge — defines panel shape
-    // independent of cursor lighting.
-    let innerRim = smoothstep(0.0, INNER_RIM_LO_PX, distFromEdge) * (1.0 - smoothstep(INNER_RIM_LO_PX, INNER_RIM_HI_PX, distFromEdge));
-    col += vec3f(innerRim * INNER_RIM_INTENSITY * SPECULAR);
+    let mouseLocal = uniforms.mouse - (screenPos - localPos);   // for the reveal stage
+    let up = max(-grad.y, 0.0);
+    let key = pow(up, 2.2) * 0.45;
+    let bounce = pow(max(grad.y, 0.0), 3.0) * 0.13;
+    let gd = distFromEdge - RIM_INSET_PX;
+    let gleam = exp(-gd * gd / (2.0 * RIM_SIGMA_PX * RIM_SIGMA_PX));
+    let st = min(distFromEdge / (bezelW * 0.6), 1.0);
+    let sheen = (1.0 - st) * (1.0 - st) * 0.16 * (0.12 + key + 0.6 * bounce);
+    let rimLit = clamp((gleam * (0.05 + 0.9 * key + bounce) + sheen) * RIM_SPEC, 0.0, 1.0);
+    let rimDark = RIM_EDGE * exp(-distFromEdge / (bezelW * 0.3)) * (1.0 - 0.35 * up) * (1.0 - gleam);
+    let rimAmt = clamp(rimLit - rimDark * (1.0 - rimLit), -1.0, 1.0);
+    let rimAdd = rimAmt * (RIM_TINT * col + vec3f(RIM_WHITE));
+    col += rimAdd;
+    let specCrest = max(rimAdd, vec3f(0.0)) * gleam;            // the part HDR lifts
 `
         },
         {

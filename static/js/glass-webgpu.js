@@ -294,7 +294,6 @@ struct VSOutput {
 @group(0) @binding(2) var blurSampler: sampler;
 @group(0) @binding(3) var blurTex: texture_2d<f32>;
 @group(0) @binding(4) var backdropTex: texture_2d<f32>;
-@group(0) @binding(5) var slopeTex: texture_2d<f32>;
 
 // Tuning constants are emitted at the top of GLASS_VS_WGSL — both shaders
 // share the same WebGPU module so the const block is visible here too.
@@ -326,56 +325,6 @@ fn surfaceHeight(t: f32) -> f32 {
     @location(10) blurLod: f32,
 ) -> @location(0) vec4f {
 ${core.buildGlassFSBody()}
-}
-`;
-
-    // -- Slope-field fragment (per-panel bevel normal prepass, liquid-dom-style) --
-    // Reuses the glass VS (same instanced panel data). Writes the 2D surface slope
-    // (SDF gradient × profile derivative) encoded + premultiplied by fill into a
-    // screen-space field. The renderer blurs this so the glass pass reads a clean,
-    // de-quantized normal instead of an inline 1px finite-difference gradient.
-    var SLOPE_FS_WGSL = /* wgsl */`
-fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
-    let q = abs(p) - b + r;
-    return min(max(q.x, q.y), 0.0) + length(max(q, vec2f(0.0))) - r;
-}
-
-@fragment fn fs(
-    @location(0) localPos: vec2f,
-    @location(1) panelSize: vec2f,
-    @location(2) blurUV: vec2f,
-    @location(3) screenPos: vec2f,
-    @location(4) radius: f32,
-    @location(5) saturation: f32,
-    @location(6) brightness: f32,
-    @location(7) tintAlpha: f32,
-    @location(8) opacity: f32,
-    @location(9) reveal: f32,
-    @location(10) blurLod: f32,
-) -> @location(0) vec4f {
-    let sd = rboxSDF(localPos, panelSize, radius);
-    let distFromEdge = -sd;
-    let fill = smoothstep(0.0, EDGE_AA_PX, distFromEdge);
-    if (fill <= 0.0) { return vec4f(0.0); }
-    // liquid-dom DISPLACEMENT_FIELD_SHADER: slope = SDF gradient × convexSquircle
-    // derivative over their bezelWidth, clamped at ~tan85°. Premultiplied by fill.
-    let bezelProg = clamp(distFromEdge / REFRACT_BEZEL, 0.0, 1.0);
-    let u = 1.0 - bezelProg;
-    let inside = max(1.0 - u * u * u * u, 0.0001);
-    let deriv = 2.0 * u * u * u / sqrt(inside);        // convexSquircle derivative
-    let dh = min(deriv, SLOPE_ENCODE_MAX);
-    let sd_dx = rboxSDF(localPos + vec2f(0.5, 0.0), panelSize, radius);
-    let sd_dy = rboxSDF(localPos + vec2f(0.0, 0.5), panelSize, radius);
-    // Length-guard the normalize: on a wide panel's horizontal medial axis the
-    // forward +0.5 diff straddles the abs() vertex symmetrically → both components
-    // exactly 0 → normalize(0,0) = NaN. The NaN then gets Gaussian-blurred into a
-    // band and the glass pass renders it black (NaN→black). Flat medial axis = slope 0.
-    let gradVec = vec2f(sd_dx - sd, sd_dy - sd);
-    let gradLen = length(gradVec);
-    let grad = select(vec2f(0.0, 0.0), gradVec / gradLen, gradLen > 1e-5);
-    let surfaceSlope = grad * dh;
-    // Raw signed slope, premultiplied by fill (float field — coverage-weighted blur).
-    return vec4f(surfaceSlope * fill, 0.0, fill);
 }
 `;
 
@@ -531,7 +480,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         ]
     });
 
-    // Glass: uniform + storage + sampler + blur + sharp backdrop + slope field
+    // Glass: uniform + storage + sampler + blur + sharp backdrop
     var glassLayout = device.createBindGroupLayout({
         label: 'glass',
         entries: [
@@ -539,17 +488,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
             { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
             { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} },
-            { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: {} },
-            { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: {} }
-        ]
-    });
-
-    // Slope prepass: uniform + panel storage (reuses the glass VS, no textures).
-    var slopeLayout = device.createBindGroupLayout({
-        label: 'slope',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
-            { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }
+            { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: {} }
         ]
     });
 
@@ -565,7 +504,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     var backdropFormat = 'rgba8unorm';
 
     // Shader modules are cheap to create synchronously; pipeline compilation is the
-    // expensive GPU JIT step — kick all four off in parallel via createRenderPipelineAsync
+    // expensive GPU JIT step — kick them all off in parallel via createRenderPipelineAsync
     // so the JS thread is never blocked waiting for the driver to compile shaders.
     var glassModule = device.createShaderModule({
         label: 'glass',
@@ -573,17 +512,11 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     });
 
     // Declared here, assigned inside Promise.all below.
-    var auroraPipeline, blitPipeline, gaussPipeline, glassPipeline, backdropPipeline, slopePipeline, gaussFloatPipeline;
+    var auroraPipeline, blitPipeline, gaussPipeline, glassPipeline, backdropPipeline;
 
     var backdropModule = device.createShaderModule({
         label: 'backdrop',
         code: BACKDROP_WGSL
-    });
-
-    // Slope prepass shares the glass vertex shader (instanced panel geometry).
-    var slopeModule = device.createShaderModule({
-        label: 'slope',
-        code: GLASS_VS_WGSL + '\n' + SLOPE_FS_WGSL
     });
 
     // ====================================================================
@@ -680,28 +613,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // (not the quarter-res blurred aurora), so product art reads crisp under the glass.
     var texBackdrop = null, viewBackdrop = null;
 
-    // Slope field (liquid-dom-style): per-panel bevel slope rendered + blurred so the
-    // glass pass reads a clean normal. Half-res; rebuilt every frame (panels move).
-    // NOTE: the slope-blur kernel is in TEXELS, so screen-space blur radius scales with
-    // SLOPE_RES (~pairOffset × SLOPE_RES). At RES=2 the ~11px blur spreads the bevel
-    // slope inward so displacement warps a broad rim; RES=1 halves it (~5px) and
-    // collapses displacement to a thin edge strip. Keep 2 — do NOT "match" their
-    // full-res field without also widening the blur, or the displacement dies.
-    var SLOPE_RES = 2;
-    var slopeW = 0, slopeH = 0;
-    var texSlope = null, viewSlope = null;            // blurred result (glass binding 5)
-    var texSlopeScratch = null, viewSlopeScratch = null; // H-pass scratch
-    // Slope-field validity: the field is a pure function of (panel buffer cells,
-    // scrollY, viewport) — SLOPE_FS reads no time/mouse uniforms. Re-render only
-    // when one of those inputs changed; on idle aurora frames (static panels,
-    // animated background) the cached texture is reused, skipping 3 passes over
-    // a half-res rgba16float target — the largest per-frame bandwidth item on
-    // iGPUs with shared memory.
-    var _slopeValid = false, _slopeScrollY = -1, _slopePanelCount = -1;
-    var slopeBindGroup = null;                        // slope prepass (uniform + storage)
-    var slopeBlurBindH = null, slopeBlurBindV = null; // gauss H/V over the slope field
-    var slopeBlurBufH = null, slopeBlurBufV = null;
-
     function createRT(w, h, mips, format) {
         var tex = device.createTexture({
             size: [w, h],
@@ -711,10 +622,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         });
         return tex;
     }
-
-    // Slope field stores raw signed slope premultiplied by fill — needs a signed
-    // (float) format. rgba16float is filterable + renderable in core WebGPU.
-    var slopeFormat = 'rgba16float';
 
     // Half-res dimensions of a given pyramid level.
     function mipDims(level) {
@@ -777,17 +684,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
         });
         viewBackdrop = texBackdrop.createView();
-
-        // Slope field (half-res) + H-pass scratch.
-        if (texSlope) texSlope.destroy();
-        if (texSlopeScratch) texSlopeScratch.destroy();
-        slopeW = Math.max(Math.round(vpW / SLOPE_RES), 1);
-        slopeH = Math.max(Math.round(vpH / SLOPE_RES), 1);
-        texSlope = createRT(slopeW, slopeH, 1, slopeFormat);
-        texSlopeScratch = createRT(slopeW, slopeH, 1, slopeFormat);
-        viewSlope = texSlope.createView();
-        viewSlopeScratch = texSlopeScratch.createView();
-        _slopeValid = false; // fresh textures hold garbage — force a slope render
 
         // Pyramid level count — capped, and bounded by the half-res dimensions. >=1.
         blurMipCount = Math.max(1, Math.min(
@@ -861,41 +757,10 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 { binding: 1, resource: { buffer: panelStorageBuf } },
                 { binding: 2, resource: linearSampler },
                 { binding: 3, resource: viewBlurAAll },
-                { binding: 4, resource: viewBackdrop },
-                { binding: 5, resource: viewSlope }
+                { binding: 4, resource: viewBackdrop }
             ]
         });
 
-        // Slope prepass bind group (reuses glass VS bindings) + slope blur (H/V).
-        slopeBindGroup = device.createBindGroup({
-            layout: slopeLayout,
-            entries: [
-                { binding: 0, resource: { buffer: glassUniformBuf } },
-                { binding: 1, resource: { buffer: panelStorageBuf } }
-            ]
-        });
-        if (!slopeBlurBufH) {
-            slopeBlurBufH = device.createBuffer({ label: 'slope blur H', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-            slopeBlurBufV = device.createBuffer({ label: 'slope blur V', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-        }
-        device.queue.writeBuffer(slopeBlurBufH, 0, new Float32Array([1.0 / slopeW, 1.0 / slopeH, 1.0, 0.0]));
-        device.queue.writeBuffer(slopeBlurBufV, 0, new Float32Array([1.0 / slopeW, 1.0 / slopeH, 0.0, 1.0]));
-        slopeBlurBindH = device.createBindGroup({
-            layout: blurLayout,
-            entries: [
-                { binding: 0, resource: linearSampler },
-                { binding: 1, resource: viewSlope },
-                { binding: 2, resource: { buffer: slopeBlurBufH } }
-            ]
-        });
-        slopeBlurBindV = device.createBindGroup({
-            layout: blurLayout,
-            entries: [
-                { binding: 0, resource: linearSampler },
-                { binding: 1, resource: viewSlopeScratch },
-                { binding: 2, resource: { buffer: slopeBlurBufV } }
-            ]
-        });
     }
 
     // ====================================================================
@@ -1940,12 +1805,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             }
         }
 
-        // Upload glass uniforms + panel storage now so BOTH the slope prepass and
-        // the glass pass read this frame's scroll/positions (slope VS reuses the
-        // glass VS, so a stale upload would lag the slope field by one frame).
-        // Capture buffer dirtiness BEFORE the upload consumes it — it's one of
-        // the slope field's staleness inputs.
-        var panelsChanged = _buffDirty;
+        // Glass uniforms + panel storage for this frame's scroll and positions.
         if (panelCount > 0) {
             glassUniformData[0] = vpW;
             glassUniformData[1] = vpH;
@@ -1960,55 +1820,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 _lastBuffPanelCount = panelCount;
                 _buffDirty = false;
             }
-        }
-
-        // Pass 2c: Slope field — prepass renders each panel's bevel slope into
-        // texSlope, then a separable Gaussian (H→scratch, V→texSlope) so the glass
-        // pass reads a clean, pre-blurred normal. Gated on its actual inputs
-        // (panel cells / scrollY / panelCount / RT recreation): on idle aurora
-        // frames panels are static and the cached field is byte-identical, so the
-        // three half-res rgba16float passes are skipped entirely.
-        if (panelCount > 0 && slopePipeline &&
-            (panelsChanged || !_slopeValid ||
-             _slopeScrollY !== frameScrollY || _slopePanelCount !== panelCount)) {
-            _slopeValid = true;
-            _slopeScrollY = frameScrollY;
-            _slopePanelCount = panelCount;
-            var slopePass = encoder.beginRenderPass({
-                label: 'slope',
-                colorAttachments: [{
-                    view: viewSlope, loadOp: 'clear', storeOp: 'store',
-                    clearValue: { r: 0, g: 0, b: 0, a: 0 }
-                }]
-            });
-            slopePass.setPipeline(slopePipeline);
-            slopePass.setBindGroup(0, slopeBindGroup);
-            slopePass.draw(4, panelCount);
-            slopePass.end();
-
-            var slopeH2 = encoder.beginRenderPass({
-                label: 'slope-blur-h',
-                colorAttachments: [{
-                    view: viewSlopeScratch, loadOp: 'clear', storeOp: 'store',
-                    clearValue: { r: 0, g: 0, b: 0, a: 0 }
-                }]
-            });
-            slopeH2.setPipeline(gaussFloatPipeline);
-            slopeH2.setBindGroup(0, slopeBlurBindH);
-            slopeH2.draw(4);
-            slopeH2.end();
-
-            var slopeV2 = encoder.beginRenderPass({
-                label: 'slope-blur-v',
-                colorAttachments: [{
-                    view: viewSlope, loadOp: 'clear', storeOp: 'store',
-                    clearValue: { r: 0, g: 0, b: 0, a: 0 }
-                }]
-            });
-            slopeV2.setPipeline(gaussFloatPipeline);
-            slopeV2.setBindGroup(0, slopeBlurBindV);
-            slopeV2.draw(4);
-            slopeV2.end();
         }
 
         // Pass 3: Composite → screen
@@ -2254,36 +2065,13 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 }]
             },
             primitive: { topology: 'triangle-strip' }
-        }),
-        device.createRenderPipelineAsync({
-            label: 'slope',
-            layout: device.createPipelineLayout({ bindGroupLayouts: [slopeLayout] }),
-            vertex: { module: slopeModule, entryPoint: 'vs' },
-            fragment: {
-                module: slopeModule,
-                entryPoint: 'fs',
-                targets: [{
-                    format: slopeFormat,
-                    blend: {
-                        // Pre-multiplied alpha — slope is stored × fill, so non-fill
-                        // fragments (alpha 0) leave the field untouched.
-                        color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
-                        alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }
-                    }
-                }]
-            },
-            primitive: { topology: 'triangle-strip' }
-        }),
-        // Gaussian blur targeting the float slope field.
-        createFullscreenPipelineAsync('gaussFloat', GAUSS_FS_WGSL, blurLayout, slopeFormat, null)
+        })
     ]).then(function (pipelines) {
         auroraPipeline    = pipelines[0];
         blitPipeline      = pipelines[1];
         gaussPipeline     = pipelines[2];
         glassPipeline     = pipelines[3];
         backdropPipeline  = pipelines[4];
-        slopePipeline     = pipelines[5];
-        gaussFloatPipeline = pipelines[6];
 
         // First render — deferred one frame so the browser can paint LCP first.
         requestAnimationFrame(function () {

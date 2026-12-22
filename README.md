@@ -208,12 +208,12 @@ To add a column: add an `ALTER TABLE` entry to the `MIGRATIONS` list in `databas
 - **Rarity:** Common (gray) · Rare (blue) · Epic (purple) · Legendary (amber)
 - **Tracking status:** Unset (gray) · Backlog (blue) · Playing (green) · Finished (purple) · Dropped (red)
 - **Themes:** light / dark / OLED — toggled via `data-theme` + `data-oled` attributes, persisted in `localStorage`
-- **Glass renderer:** WebGPU (`glass-webgpu.js`, CSS acrylic fallback) — slope-field refraction (IOR 1.5), Fresnel, adaptive Gaussian blur pyramid, chromatic aberration, edge reflection, aurora background
+- **Glass renderer:** WebGPU (`glass-webgpu.js`, CSS acrylic fallback) — convex-bezel refraction (IOR 1.5) and top rim light shared with the Liquid Glass layer, adaptive Gaussian blur pyramid, chromatic aberration, edge reflection, aurora background
 - **Liquid Glass chrome:** `static/js/src/liquid.js` — floating nav/controls refract the live DOM via SVG `backdrop-filter` displacement maps (Chromium), lit from the top with a dark inner edge, spring-driven motion and a search→palette morph. Other browsers get a CSS material
 
 ## Credits
 
-The glass renderer's refraction model is adapted from [**liquid-dom**](https://github.com/AndrewPrifer/liquid-dom) by Andrew Prifer — specifically the pre-blurred slope-field displacement (`refract()` + slab projection), the adaptive separable-Gaussian blur pyramid, the luma-gated edge reflection, and the directional specular rim. The shader logic was re-derived and re-tuned for this project's quarter-resolution aurora backdrop and WebGPU pipeline (and reused for the DOM-refraction chrome layer's displacement maps) rather than copied verbatim. Thanks to Andrew for the reference implementation and the writeups (`ADAPTIVE_BLUR_PERF.md`, `ADAPTIVE_TINT.md`) in that repo.
+The glass renderer's refraction model is adapted from [**liquid-dom**](https://github.com/AndrewPrifer/liquid-dom) by Andrew Prifer — specifically the displacement (`refract()` + slab projection), the adaptive separable-Gaussian blur pyramid, and the luma-gated edge reflection. The shader logic was re-derived and re-tuned for this project's quarter-resolution aurora backdrop and WebGPU pipeline (and reused for the DOM-refraction chrome layer's displacement maps) rather than copied verbatim. Thanks to Andrew for the reference implementation and the writeups (`ADAPTIVE_BLUR_PERF.md`, `ADAPTIVE_TINT.md`) in that repo.
 
 ## Testing
 
