@@ -33,7 +33,7 @@ cp .env.example .env
 uvicorn main:app --reload --port 8000
 ```
 
-**Windows:** double-click `start.bat` — it installs deps, starts the dev server, and opens the browser automatically.
+**Windows:** double-click `start.bat` — it sets up its own Python environment (in `%LOCALAPPDATA%\xbox-dashboard\venv`), installs or updates deps when `requirements.txt` changes, starts the dev server, and opens the browser once it is ready.
 
 Open http://localhost:8000. The SQLite database is created automatically on first run. Your XUID and gamertag are resolved from the API — no manual lookup needed.
 
