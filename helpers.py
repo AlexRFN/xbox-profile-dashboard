@@ -138,6 +138,7 @@ _JS_SRC_FILES = [
     "js/src/tracking.js",
     "js/src/sync.js",
     "js/src/timeline.js",
+    "js/src/datepicker.js",
     "js/src/heatmap.js",
     "js/src/captures.js",
     "js/src/lightbox.js",

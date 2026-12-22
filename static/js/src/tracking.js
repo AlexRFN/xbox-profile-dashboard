@@ -1,7 +1,7 @@
 // === tracking.js ===
-// Game tracking: status pill cycling, star rating, save tracking form,
+// Game tracking: status pill cycling, star rating, self-saving tracking card,
 // per-game detail fetch, random backlog picker.
-// globals: cycleStatus, setRating, saveTracking, fetchGameDetails, randomBacklogGame
+// globals: cycleStatus, setRating, trackSave, trackNotes, fetchGameDetails, randomBacklogGame
 
 const statusCycle = ['unset', 'backlog', 'playing', 'finished', 'dropped'];
 const statusLabels = { unset: '—', backlog: 'Backlog', playing: 'Playing', finished: 'Finished', dropped: 'Dropped' };
@@ -45,9 +45,10 @@ function cycleStatus(event, titleId, currentStatus) {
 }
 
 // --- Star rating ---
-function setRating(value) {
+function setRating(value, save) {
     const container = document.getElementById('track-rating');
     if (!container) return;
+    if (save) trackSave({ rating: value || null });
     container.dataset.rating = value;
     container.querySelectorAll('.star').forEach(star => {
         const v = parseInt(star.dataset.value);
@@ -68,7 +69,7 @@ function setRating(value) {
         clearBtn.className = 'star-clear';
         clearBtn.textContent = '\u00d7';
         clearBtn.title = 'Clear rating';
-        clearBtn.onclick = () => setRating(0);
+        clearBtn.onclick = () => setRating(0, true);
         clearBtn.style.display = 'none';
         container.appendChild(clearBtn);
         Morph.show(clearBtn, true);
@@ -78,39 +79,52 @@ function setRating(value) {
     }
 }
 
-// --- Save tracking from game detail page ---
-async function saveTracking(titleId) {
-    const btn = document.getElementById('track-save-btn');
-    if (btn && Morph.isBusy(btn)) return;
-    if (btn) { Morph.busy(btn, true); Morph.label(btn, 'Saving…'); }
-    // The button reports the result in place (it used to be a toast).
-    const done = (ok, msg) => {
-        if (!btn) { showToast(msg, !ok); return; }
-        if (ok) Morph.finish(btn, { html: _CHECK_ICON + '<span>Saved</span>' }, 'ok', 1600);
-        else { showToast(msg, true); Morph.finish(btn, 'Not saved', 'err', 2600); }
+// --- Tracking on the game page: every change saves itself ---
+// Only the changed field is sent; the server leaves the rest as it is.
+let _trackHide = 0;
+async function trackSave(fields) {
+    const card = document.getElementById('track-card');
+    if (!card) return;
+    const state = document.getElementById('track-state');
+    const say = (text, cls) => {
+        clearTimeout(_trackHide);
+        if (!state || !state.isConnected) return;
+        state.textContent = text;
+        state.className = 'track-state small is-on' + (cls ? ' ' + cls : '');
+        if (cls !== 'is-err') _trackHide = setTimeout(() => state.classList.remove('is-on'), 1800);
     };
-    const status = document.getElementById('track-status').value;
-    const notes = document.getElementById('track-notes').value;
-    const finishedDate = document.getElementById('track-finished').value;
-    const ratingEl = document.getElementById('track-rating');
-    const rating = ratingEl ? parseInt(ratingEl.dataset.rating) || null : null;
-
     try {
-        const resp = await fetch(`/api/game/${titleId}/tracking`, {
+        // keepalive: a note typed just before leaving the page still arrives.
+        const resp = await fetch(`/api/game/${card.dataset.titleId}/tracking`, {
             method: 'PUT',
+            keepalive: true,
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                status,
-                notes,
-                finished_date: finishedDate || null,
-                rating,
-            }),
+            body: JSON.stringify(fields),
         });
-        done(resp.ok, 'Failed to save');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        say('Saved');
     } catch (e) {
-        done(false, 'Error: ' + e.message);
+        say('Not saved: ' + e.message, 'is-err');
     }
 }
+
+// Notes: saved shortly after typing stops, or at once on leaving the field.
+let _trackNotesTimer = 0, _trackNotesPending = null;
+function _trackNotesFlush() {
+    clearTimeout(_trackNotesTimer);
+    if (_trackNotesPending === null) return;
+    const notes = _trackNotesPending;
+    _trackNotesPending = null;
+    trackSave({ notes });
+}
+function trackNotes(el, now) {
+    if (!now) {
+        _trackNotesPending = el.value;
+        clearTimeout(_trackNotesTimer);
+        _trackNotesTimer = setTimeout(_trackNotesFlush, 700);
+    } else _trackNotesFlush();
+}
+window.addEventListener('pagehide', _trackNotesFlush);
 
 // --- Fetch game details (stats + achievements) ---
 // Same morph as Sync: busy fill on the button, result in place, then the page

@@ -420,3 +420,42 @@ def test_capture_download_rejects_non_https(client):
 def test_capture_download_rejects_userinfo_ssrf(client):
     resp = client.get("/api/captures/download?url=https://evil.com@gameclips.xboxlive.com/f.png")
     assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_game_page_uses_the_shared_achievement_grid(client):
+    """One game's achievements come in pages, through the Achievements page's own grid."""
+    from config import ACHIEVEMENTS_PAGE_SIZE
+
+    n = ACHIEVEMENTS_PAGE_SIZE + 5
+    await db.upsert_games_bulk([{"title_id": "GPX1", "name": "Paged Game"}])
+    await db.upsert_achievements(
+        "GPX1",
+        [
+            {
+                "achievement_id": str(i),
+                "name": f"Ach {i}",
+                "description": "",
+                "gamerscore": 5,
+                "progress_state": "Achieved" if i < 3 else "NotStarted",
+                "time_unlocked": "2024-01-01T00:00:00Z" if i < 3 else "0001-01-01T00:00:00Z",
+            }
+            for i in range(n)
+        ],
+    )
+    assert await db.get_achievement_counts("GPX1") == (3, n)
+    assert await db.get_achievement_counts("NOPE") == (0, 0)
+
+    html = client.get("/game/GPX1").text
+    assert html.count('class="ach-grid-card') == ACHIEVEMENTS_PAGE_SIZE
+    assert f"3<small>/{n}</small>" in html
+    assert 'id="ach-sentinel"' in html, "the rest loads on scroll"
+    assert 'id="lightbox"' in html, "captures on this page open the viewer"
+    assert 'id="track-card"' in html and "Save Tracking" not in html
+    # The date comes from the app's own glass calendar, not the browser's.
+    assert 'type="date"' not in html and "DatePicker.toggle(this)" in html
+
+    # On its own page a card is not a link to that page; in the browse grid it is.
+    more = client.get("/api/achievements/grid?game=GPX1&in_game=1&page=2").text
+    assert more.count('class="ach-grid-card') == 5 and '<a href="/game/GPX1"' not in more
+    assert '<a href="/game/GPX1"' in client.get("/api/achievements/grid?game=GPX1").text

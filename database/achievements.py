@@ -38,6 +38,17 @@ async def get_achievements(title_id: str) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+async def get_achievement_counts(title_id: str) -> tuple[int, int]:
+    """(unlocked, total) of the achievements stored for one game."""
+    conn = await get_read_connection()
+    cursor = await conn.execute(
+        "SELECT COALESCE(SUM(progress_state = 'Achieved'), 0), COUNT(*) FROM achievements WHERE title_id = ?",
+        (title_id,),
+    )
+    row = await cursor.fetchone()
+    return (row[0], row[1]) if row else (0, 0)
+
+
 async def get_achievement_ids(title_id: str) -> set[str]:
     conn = await get_connection()
     cursor = await conn.execute("SELECT achievement_id FROM achievements WHERE title_id = ?", (title_id,))

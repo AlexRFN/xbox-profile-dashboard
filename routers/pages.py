@@ -119,16 +119,24 @@ async def game_detail(request: Request, title_id: str):
 
     async def fetch_ctx() -> dict:
         ctx_task = asyncio.create_task(page_ctx(request))
-        screenshots, achievements, screenshot_count = await asyncio.gather(
+        screenshots, (achievements, ach_total), (unlocked, total), screenshot_count = await asyncio.gather(
             db.get_screenshots_for_game(title_id, 8),
-            db.get_achievements(title_id),
+            db.get_achievements_page(1, ACHIEVEMENTS_PAGE_SIZE, game=title_id),
+            db.get_achievement_counts(title_id),
             db.get_screenshot_count(title_id),
         )
         ctx = await ctx_task
         ctx.update(
             {
                 "game": game,
+                # The browse grid's own context (achievements_grid.html), for this game.
                 "achievements": achievements,
+                "ach_total": ach_total,
+                "ach_page": 1,
+                "ach_per_page": ACHIEVEMENTS_PAGE_SIZE,
+                "in_game": True,
+                "ach_unlocked": unlocked,
+                "ach_total_all": total,
                 "screenshots": screenshots,
                 "screenshot_count": screenshot_count,
             }
@@ -144,6 +152,7 @@ async def game_detail(request: Request, title_id: str):
         title=f"{game['name']} - Xbox",
         content_template="game_detail_content.html",
         data_factory=fetch_ctx,
+        overlay_template="captures_overlay.html",
         body_class="page-game-detail",
         head_extra=f'<script defer src="{static_url("js/vendor/confetti.browser.min.js")}"></script>',
     )
@@ -280,6 +289,7 @@ async def achievements_grid(
     sort: str = "date_desc",
     group: str = "",
     page: int = 1,
+    in_game: bool = False,
 ):
     achievements, total = await db.get_achievements_page(
         page, ACHIEVEMENTS_PAGE_SIZE, q, rarity, game, status, sort, group
@@ -298,6 +308,7 @@ async def achievements_grid(
             "status_filter": status,
             "sort": sort,
             "group": group,
+            "in_game": in_game,
         },
     )
 

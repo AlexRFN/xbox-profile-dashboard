@@ -1,27 +1,37 @@
-{% from "macros.html" import device_tags %}
-<a href="/library" class="back-link anim-drop"
-   hx-get="/library" hx-target="#main" hx-swap="innerHTML show:window:top"
-   hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>&larr; Back to Library</a>
+{% from "macros.html" import device_tags, icon, capture_card, date_field %}
+{% set pct = [game.progress_percentage or 0, 100] | min %}
+{% set gs_left = [(game.total_gamerscore or 0) - (game.current_gamerscore or 0), 0] | max %}
+
+<div class="game-topline">
+    <a href="/library" class="back-link anim-drop"
+       hx-get="/library" hx-target="#main" hx-swap="innerHTML show:window:top"
+       hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>&larr; Library</a>
+    <div class="game-refresh anim-drop">
+        <span id="fetch-status" class="small"></span>
+        <button class="outline" id="fetch-details-btn" onclick="fetchGameDetails('{{ game.title_id }}')"
+                title="Fetch the latest playtime and achievements from Xbox">
+            {{ "Refresh" if game.stats_last_fetched else "Fetch stats" }}
+        </button>
+    </div>
+</div>
 
 <!-- Hero -->
 <article class="game-hero anim-blur-scale"
          {% if game.display_image %}data-glass-backdrop="{{ game.display_image|thumb(480) }}"{% endif %}>
     {# No inline background-image: blurhash.js paints a placeholder instantly and
-       swaps the real image in only after an off-thread decode (initDeferredBg).
-       960w source: anything smaller upscales over the hero and visibly thickens
-       the blur(40px); decode cost is off-thread so the big source is fine. #}
+       swaps the real image in only after an off-thread decode (initDeferredBg). #}
     <div class="hero-bg"
          {% if game.display_image %}data-bg-src="{{ game.display_image|thumb(480) }}"{% endif %}
          {% if game.blurhash %}data-bh-bg="{{ game.blurhash }}"{% endif %}></div>
-    <div class="hero-content">
+    <div class="game-hero-grid">
         <div class="hero-image-wrap" style="background: url('{{ game.display_image|thumb(200) }}') center/cover">
             <img src="{{ game.display_image|thumb(200) }}" alt="{{ game.name }}" class="hero-image"
                  {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
                  decoding="async" fetchpriority="high">
         </div>
-        <div class="hero-info">
+        <div class="game-hero-info">
             <h1>{{ game.name }}
-                {% if game.progress_percentage == 100 %}
+                {% if pct == 100 %}
                 <span class="completion-diamond completion-diamond-lg" title="100% Complete">
                     <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
                         <path d="M12 2L2 9l10 13L22 9z" fill="url(#dgrad2)" stroke="rgba(6,182,212,0.6)" stroke-width="1"/>
@@ -33,164 +43,148 @@
                 </span>
                 {% endif %}
             </h1>
-            <div class="hero-stats">
-                <div class="hero-stat">
+            {{ device_tags(game.devices, game.is_gamepass, "Game Pass") }}
+            <div class="profile-hero-milestone">
+                <div class="profile-hero-milestone-bar" role="progressbar" aria-label="Completion"
+                     aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}"><i style="width: {{ pct }}%"></i></div>
+                <div class="profile-hero-milestone-label">
                     {% if game.total_gamerscore %}
-                    <span class="hero-stat-value">{{ "{:,}".format(game.current_gamerscore) }}</span>
-                    <span class="hero-stat-label">/ {{ "{:,}".format(game.total_gamerscore) }} Gamerscore</span>
+                    <span>{{ "{:,}".format(game.current_gamerscore or 0) }}G &rarr; {{ "{:,}".format(game.total_gamerscore) }}G</span>
+                    <span>&middot;</span>
+                    <span>{% if gs_left %}{{ "{:,}".format(gs_left) }}G to go{% else %}complete{% endif %}</span>
                     {% else %}
-                    <span class="hero-stat-value">—</span>
-                    <span class="hero-stat-label">Gamerscore</span>
+                    <span>No gamerscore</span>
                     {% endif %}
                 </div>
-                <div class="hero-stat">
-                    <span class="hero-stat-value">{{ game.progress_percentage }}%</span>
-                    <span class="hero-stat-label">Complete</span>
-                </div>
-                <div class="hero-stat">
-                    <span class="hero-stat-value">{{ game.minutes_played | playtime or "Unknown" }}</span>
-                    <span class="hero-stat-label">Playtime</span>
-                </div>
-                <div class="hero-stat">
-                    <span class="hero-stat-value">{{ game.last_played | shortdate or "Never" }}</span>
-                    <span class="hero-stat-label">Last Played</span>
-                </div>
             </div>
-            {% set hero_pct = [game.progress_percentage, 100] | min %}
-            {% set hero_pct_class = 'complete' if hero_pct == 100 else 'high' if hero_pct > 50 else 'low' if hero_pct > 0 else 'zero' %}
-            <div class="hero-progress-bar">
-                <div class="hero-progress-track">
-                    <div class="progress-bar-fill progress-bar-{{ hero_pct_class }}" style="width: {{ hero_pct }}%"></div>
-                </div>
-            </div>
-
-            {{ device_tags(game.devices, game.is_gamepass, "Game Pass") }}
+        </div>
+        <div class="profile-hero-stats game-hero-stats">
+            <div class="profile-hero-stat"><div class="v gold">{{ pct }}%</div><div class="l">Complete</div></div>
+            {% if ach_total_all %}
+            <div class="profile-hero-stat"><div class="v">{{ ach_unlocked }}<small>/{{ ach_total_all }}</small></div><div class="l">Achievements</div></div>
+            {% endif %}
+            {% if game.minutes_played %}
+            <div class="profile-hero-stat"><div class="v">{{ game.minutes_played | playtime }}</div><div class="l">Played</div></div>
+            {% endif %}
+            <div class="profile-hero-stat"><div class="v">{{ game.last_played | shortdate or "Never" }}</div><div class="l">Last played</div></div>
         </div>
     </div>
 </article>
 
-<div class="grid">
-    <!-- Tracking -->
-    <article class="detail-card anim-blur-rise" style="--i: 0">
-        <h4 class="detail-card-title">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -2px">
-                <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
-                <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
-            </svg>
-            Tracking
-        </h4>
-        <form id="tracking-form" class="tracking-form">
-            <div class="form-group">
-                <label class="form-label">Status</label>
-                <select name="status" id="track-status">
-                    <option value="unset" {% if game.status == "unset" %}selected{% endif %}>Unset</option>
-                    <option value="backlog" {% if game.status == "backlog" %}selected{% endif %}>Backlog</option>
-                    <option value="playing" {% if game.status == "playing" %}selected{% endif %}>Playing</option>
-                    <option value="finished" {% if game.status == "finished" %}selected{% endif %}>Finished</option>
-                    <option value="dropped" {% if game.status == "dropped" %}selected{% endif %}>Dropped</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Notes</label>
-                <textarea name="notes" id="track-notes" rows="3" placeholder="Personal notes about this game...">{{ game.notes or "" }}</textarea>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Finished Date</label>
-                <input type="date" name="finished_date" id="track-finished"
-                       value="{{ game.finished_date[:10] if game.finished_date else '' }}">
-            </div>
-            <div class="form-group">
-                <label class="form-label">Rating</label>
-                <div class="star-rating" id="track-rating" data-rating="{{ game.rating or 0 }}">
-                    {% for i in range(1, 6) %}
-                    <button type="button" class="star {% if game.rating and i <= game.rating %}active{% endif %}"
-                            data-value="{{ i }}" onclick="setRating({{ i }})" title="{{ i }} star{{ 's' if i > 1 }}">
-                        <svg viewBox="0 0 24 24" width="24" height="24" fill="{% if game.rating and i <= game.rating %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="1.5">
-                            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/>
-                        </svg>
-                    </button>
-                    {% endfor %}
-                    {% if game.rating %}
-                    <button type="button" class="star-clear" onclick="setRating(0)" title="Clear rating">&times;</button>
-                    {% endif %}
-                </div>
-            </div>
-            <button type="button" id="track-save-btn" onclick="saveTracking('{{ game.title_id }}')">Save Tracking</button>
-        </form>
-    </article>
-
-    <!-- Actions -->
-    <article class="detail-card anim-blur-rise" style="--i: 1">
-        <h4 class="detail-card-title">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -2px">
-                <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
-            </svg>
-            Data
-        </h4>
-        {% if not game.minutes_played %}
-        <p class="small" style="margin-bottom: 0.75rem">Playtime stats haven't been fetched yet.</p>
-        {% endif %}
-        <button class="outline" id="fetch-details-btn" onclick="fetchGameDetails('{{ game.title_id }}')">
-            Fetch Stats &amp; Achievements
-        </button>
-        <p id="fetch-status" class="small"></p>
-        <hr>
-        <div class="data-grid">
-            <div class="data-item">
-                <span class="data-label">Title ID</span>
-                <span class="data-value">{{ game.title_id }}</span>
-            </div>
-            <div class="data-item">
-                <span class="data-label">Xbox Live Tier</span>
-                <span class="data-value">{{ game.xbox_live_tier or "Unknown" }}</span>
-            </div>
-            <div class="data-item">
-                <span class="data-label">Stats Last Fetched</span>
-                <span class="data-value">{{ game.stats_last_fetched | shortdate or "Never" }}</span>
-            </div>
+<!-- Tracking: every change saves itself -->
+<article class="detail-card track-card tracking-form anim-blur-rise" id="track-card" data-title-id="{{ game.title_id }}" style="--i: 0">
+    <div class="track-field">
+        <span class="form-label" id="track-status-label">Status</span>
+        <div class="view-toggle track-status" role="group" aria-labelledby="track-status-label" data-seg-instant>
+            {% for value, label in [("unset", "None"), ("backlog", "Backlog"), ("playing", "Playing"), ("finished", "Finished"), ("dropped", "Dropped")] %}
+            <button type="button" class="view-btn{% if (game.status or 'unset') == value %} active{% endif %}"
+                    onclick="trackSave({ status: '{{ value }}' })">{{ label }}</button>
+            {% endfor %}
         </div>
-    </article>
-</div>
-
-<!-- Achievements -->
-<article class="detail-card anim-blur-rise">
-    <h4 class="detail-card-title anim-drop">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -2px">
-            <circle cx="12" cy="8" r="7"/><path d="M8.21 13.89L7 23l5-3 5 3-1.21-9.12"/>
-        </svg>
-        Achievements
-        {% if achievements %}
-        <span class="ach-count">
-            {{ achievements | selectattr("progress_state", "equalto", "Achieved") | list | length }}
-            / {{ achievements | length }}
-        </span>
-        {% endif %}
-    </h4>
-
-    {% include "game_achievements.html" %}
+    </div>
+    <div class="track-field">
+        <span class="form-label">Rating</span>
+        <div class="star-rating" id="track-rating" data-rating="{{ game.rating or 0 }}">
+            {% for i in range(1, 6) %}
+            <button type="button" class="star {% if game.rating and i <= game.rating %}active{% endif %}"
+                    data-value="{{ i }}" onclick="setRating({{ i }}, true)" title="{{ i }} star{{ 's' if i > 1 }}">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="{% if game.rating and i <= game.rating %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="1.5">
+                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/>
+                </svg>
+            </button>
+            {% endfor %}
+            {% if game.rating %}
+            <button type="button" class="star-clear" onclick="setRating(0, true)" title="Clear rating">&times;</button>
+            {% endif %}
+        </div>
+    </div>
+    <div class="track-field">
+        <span class="form-label">Finished on</span>
+        {{ date_field('track-finished', game.finished_date[:10] if game.finished_date else '', 'Finished on',
+                      'trackSave({ finished_date: this.value || null })') }}
+    </div>
+    <div class="track-field track-notes">
+        <label class="form-label" for="track-notes">Notes</label>
+        <textarea id="track-notes" rows="1" maxlength="5000" placeholder="Anything worth remembering about this game…"
+                  oninput="trackNotes(this)" onblur="trackNotes(this, true)">{{ game.notes or "" }}</textarea>
+    </div>
+    <span class="track-state small" id="track-state" role="status"></span>
 </article>
 
 {% if screenshots %}
 <!-- Captures -->
-<article class="detail-card anim-blur-rise">
-    <h4 class="detail-card-title anim-drop">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -2px">
+<section class="game-section">
+    <h4 class="section-title anim-drop">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
             <circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>
         </svg>
         Captures
         <span class="ach-count">{{ screenshot_count }}</span>
+        {% if screenshot_count > screenshots | length %}
+        <a href="/captures" class="view-all-link"
+           hx-get="/captures" hx-target="#main" hx-swap="innerHTML show:window:top"
+           hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>View all captures &rarr;</a>
+        {% endif %}
     </h4>
-    {% from "macros.html" import capture_card %}
-    <div class="captures-mini-grid reveal-container">
+    <div class="captures-grid game-captures reveal-container anim-stagger">
         {% for s in screenshots %}
             {{ capture_card(s) }}
         {% endfor %}
     </div>
-    {% if screenshot_count > 8 %}
-    <a href="/captures" class="view-all-link"
-       hx-get="/captures" hx-target="#main" hx-swap="innerHTML show:window:top"
-       hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>View all captures &rarr;</a>
-    {% endif %}
-</article>
+</section>
 {% endif %}
+
+<!-- Achievements: the Achievements page's own cards, filters and paging, limited to this game -->
+<section class="game-section">
+    <h4 class="section-title anim-drop">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="8" r="7"/><path d="M8.21 13.89L7 23l5-3 5 3-1.21-9.12"/>
+        </svg>
+        Achievements
+        {% if ach_total_all %}<span class="ach-count" id="ach-result-count">{{ "{:,}".format(ach_total) }} achievements</span>{% endif %}
+    </h4>
+    {% if ach_total_all %}
+    {% macro fb_attrs(i) %}class="library-filter-input anim-drop" style="--i: {{ i }}" hx-get="/api/achievements/grid" hx-target="#ach-grid-wrap" hx-include="#ach-filters"{% endmacro %}
+    <div class="filters-inline anim-stagger" id="ach-filters" data-filterbar>
+        <input type="hidden" name="game" value="{{ game.title_id }}">
+        <input type="hidden" name="in_game" value="1">
+        <input type="search" name="q" placeholder="Search achievements..." hx-trigger="keyup changed delay:300ms" {{ fb_attrs(0) }}>
+        <select name="status" data-fb="filter" data-fb-label="Status" hx-trigger="change" {{ fb_attrs(1) }}>
+            <option value="">All Status</option>
+            <option value="unlocked">Unlocked</option>
+            <option value="locked">Locked</option>
+        </select>
+        <select name="rarity" data-fb="filter" data-fb-label="Rarity" hx-trigger="change" {{ fb_attrs(2) }}>
+            <option value="">All Rarities</option>
+            <option value="legendary">Legendary</option>
+            <option value="epic">Epic</option>
+            <option value="rare">Rare</option>
+            <option value="common">Common</option>
+        </select>
+        <select name="sort" data-fb="sort" hx-trigger="change" {{ fb_attrs(3) }}>
+            <option value="date_desc" selected>Newest First</option>
+            <option value="date_asc">Oldest First</option>
+            <option value="rarity_asc">Rarest First</option>
+            <option value="rarity_desc">Most Common</option>
+            <option value="gs_desc">Gamerscore &darr;</option>
+            <option value="gs_asc">Gamerscore &uarr;</option>
+            <option value="name_asc">Name A-Z</option>
+        </select>
+    </div>
+    <div class="ach-grid anim-stagger" id="ach-grid-wrap">
+        {% set oob = false %}
+        {% include "achievements_grid.html" %}
+    </div>
+    {% else %}
+    <div class="empty-state anim-blur-rise">
+        <p>No achievements loaded yet.</p>
+        <small>Use &ldquo;{{ "Refresh" if game.stats_last_fetched else "Fetch stats" }}&rdquo; at the top to get them from Xbox.</small>
+    </div>
+    {% endif %}
+</section>
+
+<p class="game-meta">
+    Stats updated {{ game.stats_last_fetched | shortdate or "never" }}
+    <span>&middot;</span> Title ID {{ game.title_id }}
+</p>

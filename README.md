@@ -165,7 +165,7 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
 └── static/
     ├── css/             # 20 source CSS files → bundle.css (built at startup)
     └── js/
-        ├── src/             # 25 JS modules → app.js (built at startup)
+        ├── src/             # 26 JS modules → app.js (built at startup)
         ├── glass-core.js    # Shared glass renderer core
         ├── glass-webgpu.js  # WebGPU renderer (primary)
         ├── charts.worker.js # Off-main-thread Chart.js

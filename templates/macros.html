@@ -25,6 +25,23 @@
 {%- endif -%}
 {%- endmacro %}
 
+{# One date, picked in the glass calendar (datepicker.js). `onchange` runs on the hidden
+   input: this.value is "YYYY-MM-DD", or "" when cleared. #}
+{% macro date_field(dom_id, value, label, onchange, empty="Pick a date") %}
+<div class="date-field{% if value %} is-set{% endif %}">
+    <input type="hidden" id="{{ dom_id }}" value="{{ value }}" onchange="{{ onchange }}">
+    <button type="button" class="outline date-btn" onclick="DatePicker.toggle(this)" data-empty="{{ empty }}"
+            aria-haspopup="dialog" aria-expanded="false" aria-label="{{ label }}">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
+        </svg>
+        <span class="date-label">{{ value | shortdate if value else empty }}</span>
+    </button>
+    <button type="button" class="date-clear" onclick="DatePicker.clear(this)" title="Clear date" aria-label="Clear date">&times;</button>
+    <div class="calendar-dropdown" data-liquid="panel" role="dialog" aria-label="{{ label }}"></div>
+</div>
+{% endmacro %}
+
 {# Stat card — reusable across profile and achievements pages.
    Use as a call block: {% call stat_card(value, label) %}<svg>...</svg>{% endcall %} #}
 {% macro stat_card(value, label, color="", i=0, value_id="") %}

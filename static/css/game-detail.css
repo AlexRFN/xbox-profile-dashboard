@@ -56,10 +56,11 @@
     pointer-events: none;
 }
 
-.hero-content {
-    display: flex;
-    gap: 2rem;
-    align-items: flex-start;
+.game-hero-grid {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: clamp(1.25rem, 0.75rem + 1.5vw, 2.25rem);
+    align-items: center;
     position: relative;
     z-index: 1;
 }
@@ -100,57 +101,51 @@
     box-shadow: 0 12px 40px rgba(0,0,0,0.5);
 }
 
-.hero-info {
-    flex: 1;
-}
-
-.hero-info h1 {
-    margin-bottom: 1rem;
+.game-hero-info h1 {
+    margin-bottom: 0.6rem;
+    font-size: clamp(1.6rem, 1.1rem + 1.5vw, 2.5rem);
+    line-height: 1.08;
+    text-wrap: balance;
     text-shadow: 0 2px 20px rgba(0,0,0,0.5);
 }
 
-.hero-stats {
+.game-hero-info .device-tags { margin-bottom: 1rem; }
+
+.game-hero-stats { grid-template-columns: repeat(2, auto); row-gap: 1.25rem; }
+.game-hero-stats .profile-hero-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.game-hero-stats .v { font-size: clamp(1.25rem, 0.9rem + 0.9vw, 1.75rem); white-space: nowrap; }
+.game-hero-stats .v small { font-size: 0.6em; font-weight: 600; color: var(--muted-color); }
+
+/* Above the hero: the way back, and the refresh that used to need its own card */
+.game-topline {
     display: flex;
-    gap: 2rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
     margin-bottom: 1rem;
-    flex-wrap: wrap;
 }
+.game-topline .back-link { margin-bottom: 0; }
+.game-refresh { display: flex; align-items: center; gap: 0.75rem; }
+.game-refresh button { margin: 0; }
+.game-refresh #fetch-status { margin: 0; }
 
-.hero-stat-value {
-    font-family: var(--font-mono);
-    font-size: var(--text-xl);
-    font-weight: 700;
-    color: var(--xbox-green);
+.game-section { margin-top: 2rem; }
+.game-section .view-all-link { margin: 0 0 0 auto; text-transform: none; letter-spacing: 0; }
+.game-captures { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
+.game-meta { margin: 2rem 0 0; font-size: var(--text-xs); color: var(--text-secondary); text-align: center; }
+
+@media (max-width: 900px) {
+    .game-hero { padding: 1.25rem; }
+    .game-hero-grid { grid-template-columns: auto minmax(0, 1fr); }
+    .game-hero-grid .hero-image { width: 112px; height: 112px; }
+    .game-hero-stats {
+        grid-column: 1 / -1;
+        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+        text-align: left;
+        padding-top: 1rem;
+        border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
 }
-
-.hero-stat-label {
-    font-family: var(--font-display);
-    font-size: var(--text-xs);
-    color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-}
-
-/* Hero progress bar */
-.hero-progress-bar {
-    width: 100%;
-    margin: 0.5rem 0;
-}
-
-.hero-progress-track {
-    width: 100%;
-    height: 8px;
-    background: rgba(255, 255, 255, 0.08);
-    border-radius: 4px;
-    overflow: hidden;
-    position: relative;
-}
-
-.hero-progress-track .progress-bar-fill {
-    height: 100%;
-    border-radius: 4px;
-}
-
 
 /* ========== Detail Cards ========== */
 .detail-card { transition-delay: calc(var(--i, 0) * 100ms); }
@@ -176,15 +171,10 @@
 /* Tracking form */
 .tracking-form select,
 .tracking-form textarea,
-.tracking-form input[type="date"],
 .detail-card button.outline {
     position: relative;
     z-index: 1;
     contain: layout style paint;
-}
-
-.tracking-form .form-group {
-    margin-bottom: 0.75rem;
 }
 
 .tracking-form .form-label {
@@ -193,45 +183,75 @@
     font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: var(--text-tertiary);
+    color: var(--text-secondary);
     font-weight: 600;
-    margin-bottom: 0.3rem;
+    margin-bottom: 0.45rem;
 }
 
-/* Data grid */
-.data-grid {
+/* One row: status, rating, date; notes below, as tall as what is written */
+.track-card {
     display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1rem 2.25rem;
+    position: relative;
+    z-index: 5;   /* the open calendar hangs over the sections below */
 }
-
-.data-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 0.4rem 0;
-    border-bottom: 1px solid var(--border-subtle);
+/* Cards clip and contain their paint (base.css); this one's calendar hangs out of it. */
+article.track-card { overflow: visible; contain: layout style; }
+.track-card input, .track-card textarea { margin: 0; }
+.track-status .view-btn { width: auto; padding-inline: 0.85rem; font-size: var(--text-sm); }
+.track-status .view-btn:not(.active) { color: #c6cad5; }
+@media (max-width: 480px) { .track-status .view-btn { padding-inline: 0.5rem; font-size: 0.78rem; } }
+/* Date field: button, clear, and the timeline's calendar panel under it */
+.date-field { position: relative; display: flex; align-items: center; gap: 0.25rem; }
+.date-field .date-btn { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; font-size: var(--text-sm); white-space: nowrap; }
+.date-field .date-btn { color: #c6cad5; }
+.date-field.is-set .date-btn, .date-field .date-btn:hover { color: var(--text-primary); }
+.date-field .date-btn svg { opacity: 0.65; flex-shrink: 0; }
+.date-field .date-clear {
+    display: none;
+    margin: 0;
+    padding: 0.1rem 0.4rem;
+    min-width: auto;
+    background: none;
+    border: none;
+    box-shadow: none;
+    color: var(--text-secondary);
+    font-size: 1.1rem;
+    line-height: 1;
 }
-
-.data-item:last-child {
-    border-bottom: none;
+.date-field.is-set .date-clear { display: block; }
+.date-field .date-clear:hover { color: var(--status-dropped); }
+.date-field .calendar-dropdown { top: calc(100% + 6px); left: 0; right: auto; }
+.liquid-glass .date-field .calendar-dropdown[data-liquid].open { transform-origin: 4.5rem -6px; }
+.date-field .cal-navs { display: flex; gap: 0.2rem; }
+.date-field .cal-nav:disabled { opacity: 0.25; pointer-events: none; }
+.date-field button.cal-day {
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    border: none;
+    box-shadow: none;
+    background: none;
+    color: inherit;
+    font: inherit;
 }
-
-.data-label {
-    font-family: var(--font-display);
-    font-size: var(--text-sm);
-    color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    font-weight: 600;
+.date-field button.cal-day.cal-selected { background: var(--xbox-green-subtle); }
+.date-field button.cal-day:focus-visible { outline: 2px solid var(--xbox-green); outline-offset: -2px; }
+.track-card .star-rating { min-height: 2.4rem; }
+.track-notes { flex: 1 1 100%; }
+.track-notes textarea { field-sizing: content; min-height: 2.75rem; max-height: 16rem; resize: none; }
+.track-state {
+    position: absolute;
+    top: 1rem;
+    right: 1.25rem;
+    color: var(--xbox-green);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-effect);
 }
-
-.data-value {
-    font-family: var(--font-mono);
-    font-size: var(--text-base);
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-}
+.track-state.is-on { opacity: 1; }
+.track-state.is-err { color: var(--status-dropped); }
 
 /* ========== Star Rating ========== */
 .star-rating {

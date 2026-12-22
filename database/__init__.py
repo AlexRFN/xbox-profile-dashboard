@@ -1,4 +1,5 @@
 from .achievements import (
+    get_achievement_counts,
     get_achievement_ids,
     get_achievements,
     get_achievements_page,
@@ -63,6 +64,7 @@ __all__ = [
     "close_connection",
     # sync
     "create_sync_log",
+    "get_achievement_counts",
     "get_achievement_ids",
     "get_achievement_stats",
     # achievements
