@@ -407,10 +407,91 @@ function _cmdMorphStart(el, opening) {
 function _cmdMorphOpen(el) { _cmdMorphStart(el, true); }
 function _cmdMorphClose(el) { return _cmdMorphStart(el, false); }
 
+// ---- Rehearsal ------------------------------------------------------------------
+// The first open after Chrome starts lost ~300ms: the graphics driver compiles the
+// panel's effects (page blur, sheet glass, the morphing ghost) when they are first
+// drawn, in one 130-230ms block. So they are drawn once beforehand, on a copy of the
+// palette at an opacity nobody can see, when nothing has moved for a moment. The
+// real palette, focus, scrolling and the search button are never touched.
+const REHEARSE_QUIET = 700;    // ms without any input before it may start
+const REHEARSE_OPACITY = '0.004';   // drawn, but below one 8-bit level; 0 is skipped
+let _cmdRehearsal = null, _cmdRehearsed = false;
+
+function _cmdRehearse() {
+    const real = document.getElementById('cmd-palette');
+    const src = _cmdMorphSource();
+    if (!real || !src || !_cmdCanMorph() || !document.documentElement.classList.contains('liquid-glass')) return;
+    renderCmdResults('');
+    const stage = real.cloneNode(true);
+    stage.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+    stage.removeAttribute('id');
+    stage.removeAttribute('role');
+    stage.removeAttribute('aria-modal');
+    stage.setAttribute('aria-hidden', 'true');
+    stage.inert = true;
+    stage.classList.add('lg-morphing');
+    stage.style.cssText = 'display:flex;pointer-events:none;opacity:' + REHEARSE_OPACITY;
+    document.body.appendChild(stage);
+    const panel = stage.querySelector('.cmd-panel'), backdrop = stage.querySelector('.cmd-backdrop');
+    const rest = panel.getBoundingClientRect(), capBg = _cmdParseBg(src.btn);
+    const glass = LiquidGlass.get(panel) || LiquidGlass.attach(panel, 'sheet');
+    if (glass) glass.hold(true);
+    let timer = 0;
+    const stop = () => {
+        _cmdRehearsal = null;
+        clearTimeout(timer);
+        flight.cancel();
+        if (glass) glass.destroy();
+        stage.remove();
+    };
+    const flight = LiquidGlass.morph({
+        from: src.rect, to: rest,
+        fromRadius: _cmdRadius(src.btn, src.rect), toRadius: _cmdRadius(panel, rest),
+        fromPreset: 'capsule', toPreset: 'sheet',
+        parent: stage, before: panel.parentElement,
+        onProgress(p, ghost, look) {
+            _cmdGhostSkin(ghost, look, capBg, rest);
+            _cmdFit(panel, rest, ghost);
+            _cmdHole(backdrop, parseFloat(ghost.style.left), parseFloat(ghost.style.top),
+                parseFloat(ghost.style.width), parseFloat(ghost.style.height), parseFloat(ghost.style.borderRadius) || 0);
+        },
+    });
+    _cmdRehearsal = { stop };
+    flight.done.then((landed) => {
+        if (!landed || !_cmdRehearsal) return;
+        stage.classList.remove('lg-morphing');
+        _cmdUnfit(panel);
+        if (glass) glass.hold(false);
+        timer = setTimeout(stop, 120);   // the landed panel, for a few frames
+    });
+}
+
+// Once per page load, at the first quiet moment.
+function _cmdScheduleRehearsal() {
+    let last = performance.now();
+    const seen = () => { last = performance.now(); };
+    const EV = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart'];
+    const off = () => EV.forEach((t) => window.removeEventListener(t, seen, true));
+    EV.forEach((t) => window.addEventListener(t, seen, { capture: true, passive: true }));
+    const look = () => {
+        if (_cmdRehearsed) { off(); return; }   // opened for real meanwhile
+        if (performance.now() - last < REHEARSE_QUIET || document.hidden || document.documentElement.classList.contains('lenis-scrolling')) {
+            setTimeout(look, 250);
+            return;
+        }
+        off();
+        _cmdRehearsed = true;
+        _cmdRehearse();
+    };
+    setTimeout(look, 2200);   // after the page entrance: compiling holds one frame ~100ms
+}
+
 function openCmdPalette() {
     const el = document.getElementById('cmd-palette');
     const input = document.getElementById('cmd-input');
     if (!el || !input) return;
+    _cmdRehearsed = true;
+    if (_cmdRehearsal) _cmdRehearsal.stop();
     _cmdOpen = true;
     _cmdActive = -1;
     el.style.display = 'flex';
@@ -582,6 +663,8 @@ function initCmdPalette() {
             }
         }
     });
+
+    _cmdScheduleRehearsal();
 
     // Click on results
     document.getElementById('cmd-results')?.addEventListener('click', (e) => {

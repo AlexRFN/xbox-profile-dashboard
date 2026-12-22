@@ -365,3 +365,13 @@ def test_background_fades_in_instead_of_flashing():
     css = (Path(__file__).resolve().parent.parent / "static/css/base.css").read_text(encoding="utf-8")
     rule = css.split("#aurora-canvas {", 1)[1].split("}", 1)[0]
     assert "transition: opacity" in rule
+
+
+def test_palette_rehearsal_is_invisible_and_yields_to_a_real_open():
+    # The first Ctrl+K after a Chrome start lost ~300ms to shader compilation.
+    src = (Path(__file__).resolve().parent.parent / "static/js/src/cmd-palette.js").read_text(encoding="utf-8")
+    rehearse = src.split("function _cmdRehearse() {", 1)[1].split("function _cmdScheduleRehearsal", 1)[0]
+    assert "real.cloneNode(true)" in rehearse and "stage.inert = true" in rehearse
+    assert ".focus(" not in rehearse and "body.style.overflow" not in rehearse
+    opening = src.split("function openCmdPalette() {", 1)[1].split("_cmdOpen = true;", 1)[0]
+    assert "_cmdRehearsal.stop()" in opening
