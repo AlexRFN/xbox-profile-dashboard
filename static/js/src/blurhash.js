@@ -96,7 +96,10 @@ function _getBhWorker() {
             // Cheap main-thread work: create canvas and blit pixels.
             const canvas = document.createElement('canvas');
             canvas.width = 16; canvas.height = 16;
-            const ctx = canvas.getContext('2d');
+            // CPU canvas: toDataURL reads the pixels back, and from a GPU canvas
+            // that waits for the GPU process. On a first visit it is busy building
+            // pipelines, and one 16×16 placeholder froze the page for ~550ms.
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
             const id2d = ctx.createImageData(16, 16);
             id2d.data.set(new Uint8ClampedArray(buf));
             ctx.putImageData(id2d, 0, 0);

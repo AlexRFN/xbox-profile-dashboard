@@ -144,6 +144,25 @@ def _encode(data: bytes, width: int, out_path: Path) -> None:
     tmp.replace(out_path)
 
 
+# Widths other thumbs of the same image are made from when already on disk:
+# a capture card's small sizes come from its 754px thumb without a new download.
+_SOURCE_WIDTHS = (1508,)
+
+
+def _encode_from_cache(url: str, width: int, out_path: Path) -> bool:
+    """Make a smaller thumb from a larger cached one. False = nothing usable on disk."""
+    for w in _SOURCE_WIDTHS:
+        src = CACHE_DIR / f"{_cache_key(url, w)}.webp"
+        if w <= width or not src.exists():
+            continue
+        try:
+            _encode(src.read_bytes(), width, out_path)
+            return True
+        except Exception as e:
+            log.warning("could not derive a %dpx thumb from %s: %s", width, src.name, e)
+    return False
+
+
 def is_proxied_url(url: str) -> bool:
     """True if `thumb()` routes this URL through /img (i.e. warming applies)."""
     parsed = urlparse(url)
@@ -208,6 +227,9 @@ async def image_proxy(
                 return _serve_cached(out_path)
             if _negative_cache_hit(key):
                 return _placeholder_response()
+
+            if await asyncio.to_thread(_encode_from_cache, u, w, out_path):
+                return _serve_cached(out_path)
 
             try:
                 client = await _get_client()

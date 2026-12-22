@@ -1816,6 +1816,7 @@ function initScrollEdgeHoles() {
     const main = document.getElementById('main');
     const headers = () => (main ? main.querySelectorAll('[data-liquid="header"]') : []);
     let raf = 0, last = '', burstUntil = 0;
+    let capHoles = null;   // the capsules' holes; null = measure them again
     const build = () => {
         raf = 0;
         if (performance.now() < burstUntil) raf = requestAnimationFrame(build);
@@ -1830,7 +1831,10 @@ function initScrollEdgeHoles() {
             holes += '<rect x="' + (r.left - box.left).toFixed(1) + '" y="' + (r.top - box.top).toFixed(1) +
                 '" width="' + r.width.toFixed(1) + '" height="' + r.height.toFixed(1) + '" rx="' + rad.toFixed(1) + '" fill="black"/>';
         }
-        for (const el of caps()) {
+        // The nav is fixed: its capsules only move when they resize.
+        const measured = capHoles === null;
+        if (measured) capHoles = '';
+        for (const el of measured ? caps() : []) {
             // Layout box, not the transformed one: a capsule caught mid-press
             // (press.js swells it) must not leave a swollen hole behind.
             const r = el.getBoundingClientRect();
@@ -1838,9 +1842,10 @@ function initScrollEdgeHoles() {
             if (w < 1 || h < 1) continue;
             const x = r.left + r.width / 2 - w / 2 - box.left, y = r.top + r.height / 2 - h / 2 - box.top;
             const rad = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w / 2, h / 2);
-            holes += '<rect x="' + x.toFixed(2) + '" y="' + y.toFixed(2) +
+            capHoles += '<rect x="' + x.toFixed(2) + '" y="' + y.toFixed(2) +
                 '" width="' + w + '" height="' + h + '" rx="' + rad.toFixed(2) + '" fill="black"/>';
         }
+        holes += capHoles;
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">' +
             '<defs><mask id="h"><rect width="100%" height="100%" fill="white"/>' + holes + '</mask></defs>' +
             '<rect width="100%" height="100%" fill="black" mask="url(#h)"/></svg>';
@@ -1849,11 +1854,16 @@ function initScrollEdgeHoles() {
         edge.style.setProperty('--edge-holes', 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")');
     };
     const queue = () => { if (!raf) raf = requestAnimationFrame(build); };
+    const remeasure = () => { capHoles = null; queue(); };
     // Re-measure every frame for a while: page entrances / exits move headers
     // without scrolling.
     const burst = (ms) => { burstUntil = Math.max(burstUntil, performance.now() + ms); queue(); };
     window.addEventListener('scroll', () => { if (headers().length) queue(); }, { passive: true });
-    const onSwap = (e) => { if (main && e.target && (e.target === main || main.contains(e.target) || !e.target.isConnected)) burst(1200); };
+    const onSwap = (e) => { if (main && e.target && (e.target === main || main.contains(e.target) || !e.target.isConnected)) {
+        // No headers, nothing moves: one pass, not a layout read every frame for
+        // 1.2s after each batch the captures grid loads mid-scroll.
+        if (headers().length) burst(1200); else queue();
+    } };
     document.addEventListener('htmx:afterSwap', onSwap);
     document.addEventListener('htmx:afterSettle', onSwap);
     // A swap aimed at #main or inside it (tab exit, filter dim) moves headers too.
@@ -1861,13 +1871,13 @@ function initScrollEdgeHoles() {
         const t = e.detail && e.detail.target;
         if (main && t && (t === main || main.contains(t)) && headers().length) burst(700);
     });
-    const ro = new ResizeObserver(queue);
+    const ro = new ResizeObserver(remeasure);
     ro.observe(edge);
     caps().forEach((el) => ro.observe(el));
     const inner = nav.querySelector('.nav-inner');
     if (inner) ro.observe(inner);
-    window.addEventListener('resize', queue, { passive: true });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(queue);
+    window.addEventListener('resize', remeasure, { passive: true });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(remeasure);
     queue();
 }
 

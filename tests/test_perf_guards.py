@@ -285,3 +285,15 @@ def test_reveal_pseudos_do_not_match_under_the_gpu_renderer():
                 s = " ".join(s.split())
                 if ".reveal-item" in s and re.search(r"::(before|after)", s) and not s.startswith(".lightbox"):
                     assert s.startswith(":where(html:not(.glass-refract))"), f"{p.name}: {s}"
+
+
+def test_first_visit_hitches_stay_fixed():
+    root = Path(__file__).resolve().parent.parent
+    read = lambda f: (root / f).read_text(encoding="utf-8")  # noqa: E731
+    # A GPU canvas read back per blurhash placeholder froze a first Library visit ~550ms.
+    assert "canvas.getContext('2d', { willReadFrequently: true })" in read("static/js/src/blurhash.js")
+    # Pages without sticky headers must not re-measure the fixed nav for 1.2s per loaded batch.
+    assert "if (headers().length) burst(1200); else queue();" in read("static/js/src/liquid.js")
+    # Capture cards decode an image near the size they show, not the 754px file.
+    card = read("templates/macros.html")
+    assert "srcset=" in card and "thumb(160)" in card and "auto, {% endif %}" in card

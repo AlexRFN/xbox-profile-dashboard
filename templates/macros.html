@@ -223,7 +223,12 @@
      data-size="{{ s.file_size or 0 }}"
      onclick="openLightboxFromCard(this)">
     <div class="capture-thumb">
-        <img src="{{ (s.thumbnail_large_uri or s.thumbnail_small_uri or s.download_uri)|thumb(754) }}"
+        {# The 754px file in a ~230px card decoded 7-14x the pixels shown, mid-scroll.
+           sizes="auto" (lazy images) takes the card's real width. #}
+        {% set shot = s.thumbnail_large_uri or s.thumbnail_small_uri or s.download_uri %}
+        <img src="{{ shot|thumb(754) }}"
+             srcset="{{ shot|thumb(160) }} 320w, {{ shot|thumb(240) }} 480w, {{ shot|thumb(754) }} 754w"
+             sizes="{% if i >= eager_count %}auto, {% endif %}(max-width: 520px) 100vw, 250px"
              alt="{{ s.title_name }}" width="754" height="424" {% if i < eager_count %}fetchpriority="high" decoding="async"{% else %}loading="lazy" decoding="async"{% endif %}>
         <div class="capture-select-check">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">

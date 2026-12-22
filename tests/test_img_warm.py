@@ -134,3 +134,18 @@ class TestSelectGamesNeedingArt:
         monkeypatch.setattr("sync.profile.IMG_WARM_WIDTHS", WIDTHS)
         games = [{"title_id": str(i), "display_image": PROXIED_URL, "blurhash": None} for i in range(10)]
         assert len(_select_games_needing_art(games, 3)) == 3
+
+
+class TestEncodeFromCache:
+    def test_small_thumb_comes_from_the_large_one_on_disk(self, cache_dir):
+        warm_thumbs(PROXIED_URL, _png_bytes((754, 424)), (1508,))
+        out = _thumb_path(cache_dir, PROXIED_URL, 320)
+        assert img_module._encode_from_cache(PROXIED_URL, 320, out)
+        assert Image.open(out).size == (320, 180)
+
+    def test_nothing_on_disk_or_corrupt_falls_through_to_a_download(self, cache_dir):
+        out = _thumb_path(cache_dir, PROXIED_URL, 320)
+        assert not img_module._encode_from_cache(PROXIED_URL, 320, out)
+        _thumb_path(cache_dir, PROXIED_URL, 1508).write_bytes(b"junk")
+        assert not img_module._encode_from_cache(PROXIED_URL, 320, out)
+        assert not out.exists()
