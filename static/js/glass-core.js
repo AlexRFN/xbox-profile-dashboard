@@ -48,8 +48,10 @@
     var REVEAL_MULT = 2.5;
 
     // Backdrop image cache
-    var BACKDROP_TEX_SIZE = 512;
-    var BACKDROP_PREBLUR_PX = 4;
+    // Art behind text: soft enough that lettering in a cover can't be read as text.
+    // At this blur 256px holds all the detail there is, for a quarter of the memory.
+    var BACKDROP_TEX_SIZE = 256;
+    var BACKDROP_PREBLUR_PX = 5;
     var BACKDROP_BRIGHTNESS = 1.0;
     var BACKDROP_SATURATE = 1.0;
     var BACKDROP_MAX_TEXTURES = 16;     // backdrop draws per frame (uniform pool size)
@@ -195,6 +197,8 @@
         REFRACT_THICKNESS:            { type: 'float', value: 48.0 },
         REFRACT_BEZEL:                { type: 'float', value: 24.0 }, // liquid.js `sheet`
         REFRACT_CAP:                  { type: 'float', value: 0.84 }, // of the half short side = 0.42 of the side
+        ART_KNEE:                     { type: 'float', value: 0.18 },
+        ART_KNEE_SLOPE:               { type: 'float', value: 0.32 },
         BEND_EPSILON_PX:              { type: 'float', value: 0.02 },
         SLOPE_MAX:                    { type: 'float', value: 12.0 }, // rim's steepest slope, ~tan 85°
 
@@ -514,7 +518,13 @@
     // Their floor: on bright backdrops (lum >= TINT_FLOOR_LUM) don't tint darker than the backdrop.
     let tintLevel = select(tintMapped, max(tintMapped, tintLum), tintLum >= TINT_FLOOR_LUM);
     var col = mix(transmitted, vec3f(tintLevel), tintAlpha);
-    // Inner shadow — darkens transmitted light before specular is added.
+    // Art panels carry text: compress only the bright part of the picture, hue kept,
+    // so a white logo can't sit at the brightness of a title. Dark art is untouched.
+    if (isArt) {
+        let artLum = dot(col, LUMA_WEIGHTS);
+        let artTone = select(artLum, ART_KNEE + (artLum - ART_KNEE) * ART_KNEE_SLOPE, artLum > ART_KNEE);
+        col *= mix(1.0, artTone / max(artLum, 0.001), art.a);
+    }
 `
         },
         {
@@ -751,7 +761,9 @@
                         : Object.assign(document.createElement('canvas'), { width: tw, height: th });
                     var cctx = canvas.getContext('2d');
                     cctx.filter = 'blur(' + BACKDROP_PREBLUR_PX + 'px) brightness(' + BACKDROP_BRIGHTNESS + ') saturate(' + BACKDROP_SATURATE + ')';
-                    cctx.drawImage(img, 0, 0, tw, th);
+                    // Past the edges by the blur's reach: it would fade them out otherwise.
+                    var bleed = BACKDROP_PREBLUR_PX * 2;
+                    cctx.drawImage(img, -bleed, -bleed, tw + bleed * 2, th + bleed * 2);
                     var tex = driver.createTexture(canvas, tw, th, url);
                     var entry = { tex: tex, lastUsed: performance.now(), aspect: tw / th };
                     cache.set(url, entry);

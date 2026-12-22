@@ -452,3 +452,13 @@ html:not(.glass-refract) .tracking-form input[type="date"] {
     background-image: none;
 }
 
+/* ── Text on picture cards ──
+   Small grey and green text sits over someone else's colours here, not over the dark
+   aurora: lighter steps of the same palette. Bright art itself is held down in the
+   glass shader (ART_KNEE, glass-core.js). */
+[data-glass-backdrop] {
+    --text-secondary: #d0d3dd;
+    --text-tertiary: #c6cad5;
+    --muted-color: #d0d3dd;
+    --xbox-green: #8cf0a6;
+}

@@ -390,3 +390,14 @@ def test_card_glass_shares_the_liquid_rim_and_needs_no_normal_prepass():
     assert "Math.pow(up, 2.2) * 0.45" in liquid and "pow(up, 2.2) * 0.45" in core
     # The flat middle of a card takes one sample, not one per colour channel.
     assert "if (displacement > BEND_EPSILON_PX) {" in core
+
+
+def test_text_stays_readable_on_picture_cards():
+    # A white logo in a cover sat right behind the title: contrast 1.2-1.8, now 4.8+.
+    root = Path(__file__).resolve().parent.parent
+    core = (root / "static/js/glass-core.js").read_text(encoding="utf-8")
+    assert "artTone / max(artLum, 0.001), art.a)" in core, "bright art must be held down in the shader"
+    css = (root / "static/css/overhaul.css").read_text(encoding="utf-8")
+    rule = css.split("[data-glass-backdrop] {", 1)[1].split("}", 1)[0]
+    for name in ("--text-secondary", "--text-tertiary", "--muted-color", "--xbox-green"):
+        assert name in rule

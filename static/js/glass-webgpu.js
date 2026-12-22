@@ -978,10 +978,8 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // ====================================================================
     // BACKDROP_MAX_TEXTURES is shared with the uniform buffer pool above
     // (BACKDROP_POOL_SIZE) — both point at core.BACKDROP_MAX_TEXTURES.
-    // Pre-blur is light noise-reduction at the texture's native resolution; the
-    // shader's bezel refraction and Kawase aurora blur do the rest. 512 max-side
-    // keeps hero panels (typically 1280–1920 px wide) within a ~3× upscale.
-    // Memory: 16 panels × 512² × 4 B RGBA ≈ 16 MB worst case.
+    // Pre-blurred once on upload (size and radius: glass-core.js); the shader bends it
+    // and holds down its highlights (ART_KNEE).
     var BACKDROP_MAX_TEXTURES = core.BACKDROP_MAX_TEXTURES;
     var BACKDROP_TEX_SIZE = core.BACKDROP_TEX_SIZE;
     var BACKDROP_PREBLUR_PX = core.BACKDROP_PREBLUR_PX;
