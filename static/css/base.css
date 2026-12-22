@@ -51,6 +51,12 @@ body {
     height: 100%;
     z-index: 0;
     pointer-events: none;
+    /* The renderer turns it on ~0.1s into the entrance: without this the whole
+       background flashed from near-black to full colour in one frame. */
+    transition: opacity 700ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+    #aurora-canvas { transition: none; }
 }
 
 /* --- Film grain overlay --- */

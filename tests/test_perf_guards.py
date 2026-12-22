@@ -339,7 +339,8 @@ def test_tab_switch_does_not_wait_out_a_long_exit():
     # A 340ms exit was most of the time between a tab click and a preloaded page.
     root = Path(__file__).resolve().parent.parent
     tokens = (root / "static/css/tokens.css").read_text(encoding="utf-8")
-    assert int(re.search(r"--dur-exit:\s*(\d+)ms", tokens).group(1)) <= 200
+    exit_ms = re.search(r"--dur-exit:\s*(\d+)ms", tokens)
+    assert exit_ms and int(exit_ms.group(1)) <= 200
     assert "dir ? _cssDur('--dur-exit')" in (root / "static/js/src/nav.js").read_text(encoding="utf-8")
     # The CSS exit must really be that short, whatever inline durations a row carries.
     css = (root / "static/css/animations.css").read_text(encoding="utf-8")
@@ -358,3 +359,9 @@ def test_superseded_entrance_still_reveals_elements_left_on_the_page():
     src = (Path(__file__).resolve().parent.parent / "static/js/src/animations.js").read_text(encoding="utf-8")
     assert "const stale = (el) => _scrollAnimGen !== gen && !el.isConnected;" in src
     assert src.count("if (stale(el)) return;") == 2
+
+
+def test_background_fades_in_instead_of_flashing():
+    css = (Path(__file__).resolve().parent.parent / "static/css/base.css").read_text(encoding="utf-8")
+    rule = css.split("#aurora-canvas {", 1)[1].split("}", 1)[0]
+    assert "transition: opacity" in rule
