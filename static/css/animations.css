@@ -517,3 +517,11 @@ a.outline.reveal-item            { --reveal-intensity: 0.95; --reveal-mid: 0.55;
         rgba(255, 255, 255, calc(var(--pa, 0.17) * 0.12)) 45%,
         rgba(255, 255, 255, 0) 68%);
 }
+
+/* Keeps the cursor off the content during a fast scroll (animations.js). */
+.hover-shield {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+}

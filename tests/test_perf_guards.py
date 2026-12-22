@@ -324,3 +324,12 @@ async def test_startup_warms_every_main_page_and_survives_a_failure(monkeypatch)
 
     await main._warm_pages(app)
     assert seen == list(main._WARM_PAGES), "one broken page must not stop the server or the rest"
+
+
+def test_fast_scroll_starts_no_row_or_hover_transitions():
+    # One library flick started ~3100 transitions, each restyled on every frame it ran.
+    root = Path(__file__).resolve().parent.parent
+    src = (root / "static/js/src/animations.js").read_text(encoding="utf-8")
+    assert "const v = (_scrollingFast() ? 0 : ms) + 'ms';" in src
+    assert "_hoverShield.style.display = 'none'" in src, "the pointer must come back once the scroll slows"
+    assert ".hover-shield {" in (root / "static/css/animations.css").read_text(encoding="utf-8")

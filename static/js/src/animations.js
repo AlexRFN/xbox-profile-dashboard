@@ -61,6 +61,25 @@ const _reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').mat
 // entrance still plays at low velocity and when idle, where it's both visible and
 // cheap.
 const _REVEAL_FAST_SCROLL_V = 50;
+const _scrollingFast = () => !!window.lenis && Math.abs(window.lenis.velocity || 0) > _REVEAL_FAST_SCROLL_V;
+
+// While the page flies past, rows and cards slide under a resting cursor and each
+// one played its hover transitions: ~1000 of the 2400 transitions of one library
+// flick. A clear sheet over the content takes the pointer until it slows down (the
+// wheel still scrolls the page through it; the nav sits above it).
+let _hoverShield = null, _hoverShieldTimer = 0;
+window.addEventListener('scroll', () => {
+    if (!_scrollingFast()) return;
+    if (!_hoverShield) {
+        _hoverShield = document.createElement('div');
+        _hoverShield.className = 'hover-shield';
+        _hoverShield.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(_hoverShield);
+    }
+    _hoverShield.style.display = 'block';
+    clearTimeout(_hoverShieldTimer);
+    _hoverShieldTimer = setTimeout(() => { _hoverShield.style.display = 'none'; }, 90);
+}, { passive: true });
 function _applyReveal(el, snap) {
     if (snap) {
         el.style.transition = 'none'; // jump to the animate-in state, no entrance tween
@@ -93,7 +112,7 @@ function _flushRevealQueue() {
     if (_reducedMotion) {
         for (let i = 0; i < batch.length; i++) _applyReveal(batch[i], false);
     } else {
-        const snap = !!window.lenis && Math.abs(window.lenis.velocity || 0) > _REVEAL_FAST_SCROLL_V;
+        const snap = _scrollingFast();
         const q = (window.__rowMutationQueue = window.__rowMutationQueue || []);
         q.push(() => { for (let i = 0; i < batch.length; i++) _applyReveal(batch[i], snap); });
     }
@@ -366,7 +385,8 @@ function initRowScrollReveal(scope) {
     // default 820ms a fast scroll deep in the library kept ~27 rows in flight,
     // ~10ms of style recalc per frame — 91 of 191 frames dropped.
     const setRevealDur = (el, ms) => {
-        const v = ms + 'ms';
+        // Flying past, a row has a few frames on screen: it is simply there or not.
+        const v = (_scrollingFast() ? 0 : ms) + 'ms';
         if (el.style.transitionDuration !== v) el.style.transitionDuration = v;
     };
 
