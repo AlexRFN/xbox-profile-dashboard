@@ -38,4 +38,6 @@ jobs:
           # CVE-2026-6357) — both target pip itself, not project deps.
           python -m pip install --upgrade pip
           pip install pip-audit
-          pip-audit --skip-editable
+          # CVE-2026-137940 (Pillow <= 13.0.0, no fix released as of 2026-12-22): a crash
+          # in ImageMath, which this app never uses. Remove once Pillow ships a fix.
+          pip-audit --skip-editable --ignore-vuln CVE-2026-137940
