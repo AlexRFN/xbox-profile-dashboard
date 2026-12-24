@@ -1,0 +1,441 @@
+#!/usr/bin/env python3
+"""Smoothness check: tours the whole app in a browser and fails on wasted work.
+
+Usage (from the project folder; takes about a minute and opens a browser window):
+    python scripts/smoothness.py                 # everything
+    python scripts/smoothness.py captures        # one stop: see STOPS
+    python scripts/smoothness.py --cost          # and the work per frame while scrolling
+
+It starts its own copy of the app on a spare port, without the scheduler or an Xbox key,
+and answers every write itself, so your library is only ever read.
+
+What fails is counted, not timed. Timings change from run to run (one fling measured
+16ms and 1400ms with the same code); "357 animations still running after a fling" does
+not. Late frames and the cost table are for reading, and never fail the check.
+
+Exits 0 on pass, 1 on any failure.
+"""
+
+import base64
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+import time
+import urllib.request
+from collections import Counter
+from collections.abc import Callable
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROBE = Path(__file__).with_name("smoothness_probe.js")
+BROWSERS = [
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+]
+
+# ── Limits ────────────────────────────────────────────────────────────────────
+MAX_UNSEEN = 40  # animations one step may start on things out of sight
+MAX_RUNNING_AFTER_FLING = 60  # animations still going as a fast scroll ends
+MAX_ENDLESS = 0  # endless animations in sight at rest: the page never goes idle
+
+GREEN, RED, YELLOW, DIM, RESET = "\033[92m", "\033[91m", "\033[93m", "\033[2m", "\033[0m"
+
+
+# ── The app ───────────────────────────────────────────────────────────────────
+def serve(port: int) -> None:
+    """Child process: the app, with nothing in it that calls Xbox."""
+    os.environ["OPENXBL_API_KEY"] = ""
+    os.chdir(ROOT)
+    sys.path.insert(0, str(ROOT))
+    import uvicorn
+
+    import scheduler
+
+    scheduler.register_jobs = lambda: None
+    import main
+
+    uvicorn.run(main.app, host="127.0.0.1", port=port, log_level="error")
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def get(url: str) -> bytes:
+    with urllib.request.urlopen(url, timeout=5) as r:
+        return r.read()
+
+
+def wait_for(url: str, seconds: float) -> bytes:
+    end = time.time() + seconds
+    while True:
+        try:
+            return get(url)
+        except OSError:
+            if time.time() > end:
+                raise SystemExit(f"{RED}Nothing answered at {url}{RESET} (try: smoothness.py --serve 8099)") from None
+            time.sleep(0.15)
+
+
+# ── The browser ───────────────────────────────────────────────────────────────
+class Browser:
+    """The few DevTools calls needed, over a plain socket (no extra package)."""
+
+    def __init__(self, ws_url: str):
+        host, path = ws_url.removeprefix("ws://").split("/", 1)
+        name, port = host.split(":")
+        self.sock = socket.create_connection((name, int(port)), timeout=60)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall(
+            f"GET /{path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode()
+        )
+        self.file = self.sock.makefile("rb")
+        while self.file.readline().strip():
+            pass
+        self.n = 0
+        self.events: list[dict] = []
+
+    def _send(self, text: str) -> None:
+        data = text.encode()
+        size = len(data)
+        head = b"\x81" + (
+            bytes([0x80 | size])
+            if size < 126
+            else b"\xfe" + struct.pack(">H", size)
+            if size < 65536
+            else b"\xff" + struct.pack(">Q", size)
+        )
+        mask = os.urandom(4)
+        pad = (mask * (size // 4 + 1))[:size]
+        self.sock.sendall(
+            head + mask + (int.from_bytes(data, "big") ^ int.from_bytes(pad, "big")).to_bytes(size, "big")
+        )
+
+    def _receive(self) -> dict:
+        parts = []
+        while True:
+            a, b = self.file.read(2)
+            size = b & 0x7F
+            if size == 126:
+                size = struct.unpack(">H", self.file.read(2))[0]
+            elif size == 127:
+                size = struct.unpack(">Q", self.file.read(8))[0]
+            body = self.file.read(size)
+            if a & 0x0F in (0, 1):
+                parts.append(body)
+                if a & 0x80:
+                    return json.loads(b"".join(parts))
+
+    def call(self, method: str, **params) -> dict:
+        self.n += 1
+        self._send(json.dumps({"id": self.n, "method": method, "params": params}))
+        while True:
+            m = self._receive()
+            if m.get("id") == self.n:
+                if "error" in m:
+                    raise RuntimeError(f"{method}: {m['error'].get('message')}")
+                return m["result"]
+            self.events.append(m)
+
+    def until(self, method: str) -> None:
+        while not any(e.get("method") == method for e in self.events):
+            self.events.append(self._receive())
+
+    def js(self, code: str):
+        r = self.call("Runtime.evaluate", expression=code, returnByValue=True, awaitPromise=True)
+        if "exceptionDetails" in r:
+            raise RuntimeError(r["exceptionDetails"].get("exception", {}).get("description", "script error")[:300])
+        return r["result"].get("value")
+
+
+class Tour:
+    def __init__(self, page: Browser, base: str):
+        self.page, self.base = page, base
+        self.rows: list[tuple[str, dict, dict, list[str]]] = []
+
+    # What a visitor can do
+    def load(self, path: str, wait: float = 2.0) -> None:
+        self.page.call("Page.navigate", url=self.base + path)
+        time.sleep(wait)
+
+    def _mouse(self, kind: str, x: float, y: float, **extra) -> None:
+        self.page.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, **extra)
+
+    def click(self, selector: str, nth: int = 0) -> None:
+        find = f"[...document.querySelectorAll({json.dumps(selector)})].filter((e) => e.checkVisibility() && e.offsetWidth)[{nth}]"
+        spot = self.page.js(
+            f"(() => {{ const e = {find}; if (!e) return null; const r = e.getBoundingClientRect();"
+            "return [r.x + r.width / 2, r.y + r.height / 2]; })()"
+        )
+        if not spot:
+            raise RuntimeError(f"nothing to click at {selector}")
+        self._mouse("mouseMoved", *spot)
+        time.sleep(0.1)
+        self._mouse("mousePressed", *spot, button="left", buttons=1, clickCount=1)
+        self._mouse("mouseReleased", *spot, button="left", clickCount=1)
+
+    def tab(self, name: str) -> None:
+        self.click(f'#xbox-nav .nav-link[href="/{name}"]')
+
+    def key(self, key: str, code: int, ctrl: bool = False) -> None:
+        for kind in ("rawKeyDown", "keyUp"):
+            self.page.call(
+                "Input.dispatchKeyEvent",
+                type=kind,
+                key=key,
+                code=f"Key{key.upper()}" if len(key) == 1 else key,
+                windowsVirtualKeyCode=code,
+                modifiers=2 if ctrl else 0,
+            )
+
+    def fling(self) -> None:
+        self._mouse("mouseMoved", 640, 500)
+        for _ in range(16):
+            self._mouse("mouseWheel", 640, 500, deltaX=0, deltaY=600)
+            time.sleep(0.04)
+
+    def top(self) -> None:
+        self.page.js("lenis.scrollTo(0, { immediate: true }); 1")
+        time.sleep(0.3)
+
+    # One step of the tour, and what it cost
+    def step(self, name: str, do: Callable[[], object], settle: float = 0.9, fling: bool = False) -> None:
+        self.page.js("__smooth.reset(); 1")
+        do()
+        after = self.page.js("__smooth.now()") if fling else None
+        time.sleep(settle)
+        now, rest = self.page.js("__smooth.now()"), self.page.js("__smooth.rest()")
+        wrong = []
+        unseen = sum(now["unseen"].values())
+        if unseen > MAX_UNSEEN:
+            most = ", ".join(f"{k} {n}" for k, n in Counter(now["unseen"]).most_common(3))
+            wrong.append(f"{unseen} animations on things out of sight (at most {MAX_UNSEEN}): {most}")
+        if after and after["running"] > MAX_RUNNING_AFTER_FLING:
+            wrong.append(
+                f"{after['running']} animations still running after the fling (at most {MAX_RUNNING_AFTER_FLING})"
+            )
+        if rest["blank"]:
+            wrong.append(
+                f"{len(rest['blank'])} things in sight are still blank: " + ", ".join(sorted(set(rest["blank"]))[:3])
+            )
+        if len(rest["endless"]) > MAX_ENDLESS:
+            wrong.append("never comes to rest: " + ", ".join(sorted(set(rest["endless"]))))
+        now["unseen"] = unseen
+        self.rows.append((name, now, rest, wrong))
+        mark = f"{RED}FAIL{RESET}" if wrong else f"{GREEN}ok{RESET}  "
+        print(
+            f"{mark} {name:<34}{now['started']:>9}{unseen:>9}{rest['glass']:>7}{rest['elements']:>10}"
+            f"{DIM}{now['late']:>7}{now['longest']:>6} ms{RESET}",
+            flush=True,
+        )
+        for w in wrong:
+            print(f"     {RED}{w}{RESET}")
+
+    def faults(self) -> list[str]:
+        f = self.page.js("__smooth.faults()")
+        out = [f"script error: {e}" for e in dict.fromkeys(f["errors"])]
+        return out + [f"{k} is invisible but takes clicks ({n} looks in a row)" for k, n in f["covers"].items()]
+
+
+# ── The stops ─────────────────────────────────────────────────────────────────
+def stop_profile(t: Tour) -> None:
+    t.step("profile: scroll", t.fling, fling=True)
+    t.step("Ctrl+K: open", lambda: t.key("k", 75, ctrl=True))
+    t.step("Ctrl+K: close", lambda: t.key("Escape", 27))
+
+
+def stop_library(t: Tour) -> None:
+    t.step("library: open", lambda: t.tab("library"), 1.6)
+    t.step("library table: fast scroll", t.fling, fling=True)
+    t.top()
+    t.step("library: filter menu", lambda: t.click(".fchip"))
+    t.key("Escape", 27)
+    t.step("library: grid view", lambda: t.click("#view-toggle .view-btn", 1), 1.4)
+    t.step("library grid: fast scroll", t.fling, fling=True)
+    t.top()
+    t.step("game page: open", lambda: t.click(".lib-grid-card", 1), 1.7)
+    t.step("game page: fast scroll", t.fling, fling=True)
+
+
+def stop_achievements(t: Tour) -> None:
+    t.step("achievements: open", lambda: t.tab("achievements"), 1.6)
+    t.step("achievements: fast scroll", t.fling, fling=True)
+
+
+def stop_timeline(t: Tour) -> None:
+    t.step("timeline: open", lambda: t.tab("timeline"), 1.6)
+    t.step("timeline: fast scroll", t.fling, fling=True)
+
+
+def stop_captures(t: Tour) -> None:
+    t.step("captures: open", lambda: t.tab("captures"), 1.6)
+    t.step("captures: fast scroll", t.fling, fling=True)
+    t.top()
+    t.step("viewer: open", lambda: t.click(".capture-card", 1), 1.0)
+    t.step("viewer: next", lambda: t.key("ArrowRight", 39))
+    t.step("viewer: close", lambda: t.key("Escape", 27))
+    t.step("captures: by game", lambda: t.click(".view-toggle-captures .view-btn", 1), 1.4)
+    t.step("by game: fast scroll", t.fling, fling=True)
+    # The game with the most captures: whatever goes wrong with many cards does here.
+    big = t.page.js(
+        "(() => { const b = [...document.querySelectorAll('.captures-show-all')].sort((a, b) => b.dataset.total - a.dataset.total)[0];"
+        "if (!b) return null; b.id = 'biggest'; lenis.scrollTo(scrollY + b.getBoundingClientRect().top - 420, { immediate: true });"
+        "return b.dataset.total; })()"
+    )
+    if big:
+        time.sleep(0.7)
+        t.step(f"show all {big}", lambda: t.click("#biggest"), 2.4)
+        t.step("select mode: on", lambda: t.page.js("toggleSelectMode(); 1"))
+        t.step("select mode: off", lambda: t.page.js("toggleSelectMode(); 1"))
+        t.step(f"through all {big}: fast scroll", t.fling, fling=True)
+
+
+def stop_friends(t: Tour) -> None:
+    t.step("friends: open", lambda: t.tab("friends"), 1.6)
+    t.step("friends: scroll", t.fling, fling=True)
+
+
+STOPS = {
+    "profile": stop_profile,
+    "library": stop_library,
+    "achievements": stop_achievements,
+    "timeline": stop_timeline,
+    "captures": stop_captures,
+    "friends": stop_friends,
+}
+
+
+# ── Work per frame while scrolling ────────────────────────────────────────────
+def frame_cost(t: Tour, page_name: str) -> str:
+    """Work per frame of the page and the compositor, on this computer.
+
+    The graphics chip is left out on purpose: its thread also waits, for the chip and for
+    the screen, and that reads as work. Friends scrolls without a late frame at "98%".
+    """
+    b = t.page
+    t.load("/" + ("" if page_name == "profile" else page_name), 2.6)
+    b.events.clear()
+    b.call(
+        "Tracing.start",
+        traceConfig={"includedCategories": ["toplevel", "blink.user_timing"], "traceBufferSizeInKb": 200000},
+        transferMode="ReportEvents",
+    )
+    b.js("performance.mark('smooth-a'); 1")
+    t._mouse("mouseMoved", 640, 500)
+    for i in range(40):
+        t._mouse("mouseWheel", 640, 500, deltaX=0, deltaY=120 if i < 30 else -160)
+        time.sleep(0.03)
+    b.js("performance.mark('smooth-b'); 1")
+    late = b.js("__smooth.now().late")
+    b.call("Tracing.end")
+    b.until("Tracing.tracingComplete")
+    ev = [e for m in b.events if m.get("method") == "Tracing.dataCollected" for e in m["params"]["value"]]
+    names = {(e["pid"], e["tid"]): e["args"]["name"] for e in ev if e.get("name") == "thread_name"}
+    mark = {e["name"]: e for e in ev if str(e.get("name", "")).startswith("smooth-")}
+    a, z = mark["smooth-a"], mark["smooth-b"]
+    count = (z["ts"] - a["ts"]) / 1e6 * 60
+    busy: Counter = Counter()
+    for e in ev:
+        if e.get("ph") == "X" and a["ts"] <= e["ts"] < z["ts"] and str(e.get("name")).endswith("::RunTask"):
+            thread = names.get((e["pid"], e["tid"]), "")
+            if thread == "CrRendererMain" and e["pid"] != a["pid"]:
+                continue
+            busy[thread] += e.get("dur", 0) / 1000
+    page, compositor = (busy[k] / count for k in ("CrRendererMain", "VizCompositorThread"))
+    return f"{page_name:<16}{page:>8.1f} ms{compositor:>9.1f} ms{DIM}{late:>8}{RESET}"
+
+
+def main() -> int:
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    unknown = [a for a in args if a not in STOPS]
+    if unknown:
+        raise SystemExit(f"Unknown stop {unknown[0]!r}. Choose from: {', '.join(STOPS)}")
+    browser = next((p for p in BROWSERS if Path(p).exists()), None)
+    if not browser:
+        raise SystemExit("No Chrome or Edge found.")
+    stops = args or list(STOPS)
+    port, debug = free_port(), free_port()
+    base = f"http://127.0.0.1:{port}"
+    # A profile of its own, kept so that repeat runs start with the same warm caches.
+    profile = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".cache")) / "xbox-dashboard" / "smoothness-browser"
+    started = time.time()
+    server = subprocess.Popen(
+        [sys.executable, __file__, "--serve", str(port)], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    window = None
+    try:
+        wait_for(base + "/library", 40)
+        window = subprocess.Popen(
+            [
+                browser,
+                f"--user-data-dir={profile}",
+                f"--remote-debugging-port={debug}",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-extensions",
+                "--window-position=0,0",
+                "--window-size=1536,960",
+                # Keep drawing at full speed when another window covers this one.
+                "--disable-features=CalculateNativeWinOcclusion",
+                "--disable-backgrounding-occluded-windows",
+                "--disable-renderer-backgrounding",
+                "about:blank",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        tabs = json.loads(wait_for(f"http://127.0.0.1:{debug}/json", 20))
+        page = Browser(next(t["webSocketDebuggerUrl"] for t in tabs if t["type"] == "page"))
+        page.call("Page.enable")
+        page.call("Page.addScriptToEvaluateOnNewDocument", source=PROBE.read_text(encoding="utf-8"))
+        tour = Tour(page, base)
+        tour.load("/", 1.5)
+        page.js("localStorage.clear(); 1")
+        tour.load("/", 5.5)  # entrance and rehearsals done
+
+        print(f"{DIM}     {'':<34}animations   unseen  glass  elements   late  longest{RESET}")
+        faults = []
+        for name in stops:
+            try:
+                STOPS[name](tour)
+            except RuntimeError as e:
+                faults.append(f"{name}: {e}")
+        faults += tour.faults()
+        for f in faults:
+            print(f"{RED}FAIL{RESET} {f}")
+
+        if "--cost" in sys.argv:
+            print(f"\n{DIM}Work per frame while scrolling, of the 16.7 ms there are (this computer, for reading)")
+            print(f"{'':<16}{'page':>11}{'compositor':>12}{'late':>8}{RESET}")
+            for name in stops:
+                print(frame_cost(tour, name), flush=True)
+        page.call("Browser.close")
+        window = None
+    finally:
+        if window:
+            window.terminate()
+        server.terminate()
+    failed = sum(bool(r[3]) for r in tour.rows) + len(faults)
+    print(
+        f"\n{f'{RED}{failed} problems' if failed else f'{GREEN}No wasted work'}{RESET}"
+        f" in {len(tour.rows)} steps, {time.time() - started:.0f} s"
+    )
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    if "--serve" in sys.argv:
+        serve(int(sys.argv[-1]))
+    else:
+        if os.name == "nt":
+            os.system("")  # colours in the Windows console
+        sys.exit(main())

@@ -1,0 +1,84 @@
+// Runs inside every page scripts/smoothness.py visits. Counts work, not milliseconds:
+// the same code always starts the same animations, on any computer, however busy.
+(() => {
+    const NEAR = 120;       // px outside the window that still counts as in sight
+    const ANIM = '.anim-blur-rise, .anim-blur-scale, .anim-slide-blur, .anim-drop, .anim-pop, .anim-grow';
+    let seen, started, unseen, frames, last = 0, tick = 0;
+    const errors = [], covers = {};
+    const reset = () => { seen = new WeakSet(document.getAnimations ? document.getAnimations() : []); started = 0; unseen = {}; frames = []; };
+
+    // The tour must never change anything: writes and syncs get a made-up answer.
+    const realFetch = window.fetch;
+    window.fetch = (url, opts) => ((opts && opts.method) || 'GET').toUpperCase() !== 'GET' || /\/api\/(sync|friends)/.test(String(url && url.url || url))
+        ? Promise.resolve(new Response('{"success":true}', { status: 200, headers: { 'Content-Type': 'application/json' } }))
+        : realFetch(url, opts);
+    addEventListener('error', (e) => { if (e.message) errors.push(e.message); });
+
+    const inSight = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.bottom > -NEAR && r.top < innerHeight + NEAR && r.right > -NEAR && r.left < innerWidth + NEAR;
+    };
+    const nameOf = (a) => {
+        const t = a.effect.target;
+        const cls = (t.getAttribute('class') || '').split(/\s+/).find((c) => c && !/^(anim-|animate-in|reveal-)/.test(c));
+        return (cls ? '.' + cls : t.tagName.toLowerCase()) + (a.effect.pseudoElement || '') + ' ' + (a.transitionProperty || a.animationName || 'script');
+    };
+    const shown = (el) => { let o = 1; for (let n = el; n; n = n.parentElement) o *= +getComputedStyle(n).opacity; return o; };
+
+    // Something nobody can see that takes the pointer: a click there is lost. Only when it
+    // stays that way: an overlay fading in is invisible for a frame or two, rightly.
+    const POINTS = [[0.5, 0.04], [0.25, 0.35], [0.5, 0.6], [0.8, 0.5], [0.7, 0.85]];
+    let covering = {};      // id → looks in a row
+    function lookForCovers() {
+        const now = new Set();
+        for (const [x, y] of POINTS) {
+            const top = document.elementFromPoint(x * innerWidth, y * innerHeight);
+            if (top && !top.closest('main') && shown(top) < 0.05) {
+                const id = top.id ? '#' + top.id : '.' + (top.getAttribute('class') || top.tagName).split(' ')[0];
+                now.add(id);
+            }
+        }
+        covering = Object.fromEntries([...now].map((id) => [id, (covering[id] || 0) + 1]));
+        for (const id of now) if (covering[id] >= 3) covers[id] = Math.max(covers[id] || 0, covering[id]);
+    }
+
+    function frame(t) {
+        if (last) frames.push(t - last);
+        last = t;
+        for (const a of document.getAnimations()) {
+            if (seen.has(a) || !a.effect || !a.effect.target) continue;
+            seen.add(a);
+            started++;
+            if (!inSight(a.effect.target)) { const n = nameOf(a); unseen[n] = (unseen[n] || 0) + 1; }
+        }
+        if (++tick % 4 === 0) lookForCovers();
+        requestAnimationFrame(frame);
+    }
+
+    window.__smooth = {
+        reset,
+        now: () => ({
+            started,
+            unseen,
+            running: document.getAnimations().filter((a) => a.playState === 'running').length,
+            late: frames.filter((d) => d > 25).length,
+            longest: Math.round(Math.max(0, ...frames)),
+        }),
+        // Once things have settled.
+        rest: () => ({
+            blank: [...document.querySelectorAll('main :is(' + ANIM + ')')].filter((el) => {
+                const r = el.getBoundingClientRect();
+                return r.height && r.top < innerHeight - 60 && r.bottom > 90 && el.checkVisibility() && shown(el) < 0.5;
+            }).map((el) => (el.getAttribute('class') || el.tagName).slice(0, 60)),
+            endless: document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity && inSight(a.effect.target)).map(nameOf),
+            glass: [...document.querySelectorAll('body *')].filter((el) => {
+                const f = getComputedStyle(el).backdropFilter;
+                return f && f !== 'none' && el.checkVisibility({ visibilityProperty: true }) && inSight(el);
+            }).length,
+            elements: document.getElementsByTagName('*').length,
+        }),
+        faults: () => ({ errors, covers }),
+    };
+    reset();
+    requestAnimationFrame(frame);
+})();
