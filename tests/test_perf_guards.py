@@ -342,6 +342,13 @@ def test_cards_added_during_a_fling_do_not_play_their_entrance():
     assert "_applyReveal(el, true);" in fast
 
 
+def test_select_mode_animates_only_the_cards_in_sight():
+    # With a 713-capture game open it was up to 3900 animations, and 170-270ms frames.
+    root = Path(__file__).resolve().parent.parent
+    assert "el.classList.add('is-far')" in (root / "static/js/src/captures.js").read_text(encoding="utf-8")
+    assert ".capture-card.is-far *" in (root / "static/css/captures.css").read_text(encoding="utf-8")
+
+
 def test_only_the_open_viewer_takes_clicks():
     # Rehearsed or closing, it is invisible but covers the page: it swallowed a click.
     css = (Path(__file__).resolve().parent.parent / "static/css/captures.css").read_text(encoding="utf-8")

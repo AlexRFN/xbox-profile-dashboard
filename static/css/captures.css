@@ -175,6 +175,10 @@ body.select-mode .capture-card {
                 border-color var(--transition-fast);
 }
 
+/* Off the screen as select mode turns on or off (toggleSelectMode): changed, not
+   animated. With a 713-capture game open it was up to 3900 animations at once. */
+.capture-card.is-far, .capture-card.is-far * { transition: none !important; }
+
 /* Leaving select mode (toggleSelectMode adds .select-exiting for the way out):
    the same transitions, with the ring fading to transparent instead of the
    outline vanishing, so dimming, rings and glows ease off rather than snap. */

@@ -152,7 +152,7 @@ class TestEncodeFromCache:
 
 
 class TestCaptureThumbs:
-    async def _run(self, cache_dir, monkeypatch, urls, max_downloads=5):
+    async def _run(self, cache_dir, monkeypatch, urls, max_downloads=5, status=200):
         from types import SimpleNamespace
 
         from sync import screenshots as shots
@@ -162,7 +162,7 @@ class TestCaptureThumbs:
         class Client:
             async def get(self, url):
                 fetched.append(url)
-                return SimpleNamespace(status_code=200, content=_png_bytes((754, 424)))
+                return SimpleNamespace(status_code=status, content=_png_bytes((754, 424)))
 
         async def client():
             return Client()
@@ -190,3 +190,10 @@ class TestCaptureThumbs:
         made, fetched = await self._run(cache_dir, monkeypatch, urls, max_downloads=2)
         assert made == 2
         assert fetched == urls[:2]
+
+    async def test_a_thumb_xbox_no_longer_has_is_asked_for_once(self, cache_dir, monkeypatch):
+        from sync import screenshots as shots
+
+        monkeypatch.setattr(shots, "_gone", set())
+        assert await self._run(cache_dir, monkeypatch, [PROXIED_URL], status=404) == (0, [PROXIED_URL])
+        assert await self._run(cache_dir, monkeypatch, [PROXIED_URL], status=404) == (0, [])

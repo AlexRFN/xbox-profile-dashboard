@@ -307,6 +307,13 @@ document.body.addEventListener('htmx:beforeSwap', (evt) => {
 
 function toggleSelectMode() {
     _selectMode = !_selectMode;
+    // Rings, dimming and ticks animate on the cards in sight; the rest just change.
+    const far = Array.from(document.querySelectorAll('.capture-card')).filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom < -100 || r.top > window.innerHeight + 100;
+    });
+    far.forEach((el) => el.classList.add('is-far'));
+    requestAnimationFrame(() => requestAnimationFrame(() => far.forEach((el) => el.classList.remove('is-far'))));
     // Leaving: .select-exiting carries the cards' transitions for the way out
     // (they lived only under .select-mode, so dimming, rings and checks snapped).
     clearTimeout(_selExitTimer);

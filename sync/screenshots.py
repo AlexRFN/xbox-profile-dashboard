@@ -21,6 +21,8 @@ log = logging.getLogger("xbox.sync")
 
 _WARM_QUIET = 3.0  # seconds without an image request before the next one is made
 _warming = False
+# Thumbs Xbox no longer has. Asked for again each run, they used up its downloads.
+_gone: set[str] = set()
 
 
 async def warm_capture_thumbs(max_downloads: int = CAPTURE_WARM_DOWNLOADS) -> int:
@@ -39,6 +41,8 @@ async def warm_capture_thumbs(max_downloads: int = CAPTURE_WARM_DOWNLOADS) -> in
     made = downloads = 0
     try:
         for url in await get_capture_thumb_urls():
+            if url in _gone:
+                continue
             if not await asyncio.to_thread(img.missing_warm_widths, url, CAPTURE_WARM_WIDTHS):
                 continue
             while time.monotonic() - img.last_request_at < _WARM_QUIET:
@@ -50,6 +54,8 @@ async def warm_capture_thumbs(max_downloads: int = CAPTURE_WARM_DOWNLOADS) -> in
                     downloads += 1
                     resp = await (await img._get_client()).get(url)
                     if resp.status_code != 200:
+                        if resp.status_code in (403, 404, 410):
+                            _gone.add(url)
                         continue
                     await asyncio.to_thread(img.warm_thumbs, url, resp.content, CAPTURE_WARM_WIDTHS)
                 made += 1
