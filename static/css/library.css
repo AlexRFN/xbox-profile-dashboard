@@ -574,6 +574,10 @@ html:not(.glass-refract) #library-table-wrap {
     animation-iteration-count: infinite;
 }
 
+/* Revealed at speed (animations.js _applyReveal): dozens of these at once, each its own
+   layer for 3s, were half the late frames of a first fling through the grid. */
+.flown-past:not(:hover) .progress-bar-complete::after { animation: none; }
+
 @keyframes bar-shine {
     0%   { transform: translateX(-100%); }
     40%  { transform: translateX(100%); }

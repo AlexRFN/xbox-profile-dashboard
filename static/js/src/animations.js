@@ -83,7 +83,7 @@ window.addEventListener('scroll', () => {
 function _applyReveal(el, snap) {
     if (snap) {
         el.style.transition = 'none'; // jump to the animate-in state, no entrance tween
-        el.classList.add('animate-in');
+        el.classList.add('animate-in', 'flown-past');
         // Clear the inline override next frame: the card is now settled, so removing
         // it changes no property (no animation fires) but restores CSS-driven
         // transitions so the card's EXIT animation still plays on later SPA nav.

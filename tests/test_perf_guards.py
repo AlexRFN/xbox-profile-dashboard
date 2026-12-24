@@ -332,6 +332,13 @@ def test_viewer_shows_a_screen_sized_copy():
     assert "_lightboxSharpen();" in src, "fullscreen must still get the original"
 
 
+def test_cards_added_during_a_fling_do_not_play_their_entrance():
+    # The class alone animated all of them (357 animations after one Library fling).
+    src = (Path(__file__).resolve().parent.parent / "static/js/src/infinite.js").read_text(encoding="utf-8")
+    fast = src.split("} else if (fast) {")[1].split("} else {")[0]
+    assert "_applyReveal(el, true);" in fast
+
+
 def test_entrance_waits_for_the_page_to_settle():
     # Started inside the start-up burst, the entrance lost ~400ms of its first 900.
     src = (Path(__file__).resolve().parent.parent / "static/js/src/init.js").read_text(encoding="utf-8")

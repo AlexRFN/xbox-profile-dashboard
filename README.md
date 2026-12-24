@@ -222,7 +222,7 @@ pip install pytest pytest-cov pytest-asyncio
 python -m pytest
 ```
 
-343 tests covering the sync orchestrator, change-detection logic, database layer, Jinja2 filters, and page routes. Coverage is intentionally concentrated at the orchestration layer (`sync/orchestrator.py` 98%) rather than spread uniformly across I/O boundary modules — thin API wrappers are tested via the smoke script instead.
+344 tests covering the sync orchestrator, change-detection logic, database layer, Jinja2 filters, and page routes. Coverage is intentionally concentrated at the orchestration layer (`sync/orchestrator.py` 98%) rather than spread uniformly across I/O boundary modules — thin API wrappers are tested via the smoke script instead.
 
 ```bash
 # Smoke test against a running server

@@ -143,9 +143,10 @@ function revealAppended(container, added) {
             // row handling: mark revealed, let the entry observer add animate-in.
             el.dataset.revealed = '1';
         } else if (fast) {
-            // Flying past: it arrives finished. Never drawn yet, so nothing animates,
-            // and it costs no observer entry, queue slot or second restyle.
-            el.classList.add('animate-in');
+            // Flying past: it arrives finished, without an observer entry or queue slot.
+            // Snapped, not just marked: the swap has already been measured by now, so
+            // the class alone played every card's whole entrance.
+            _applyReveal(el, true);
         } else {
             _appendRevealObserver().observe(el);
         }
