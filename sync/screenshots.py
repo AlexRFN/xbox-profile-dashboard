@@ -1,18 +1,66 @@
+import asyncio
 import logging
+import time
 
+from config import CAPTURE_WARM_DOWNLOADS, CAPTURE_WARM_WIDTHS
 from database import (
     can_make_requests,
     create_sync_log,
     get_api_calls_last_hour,
+    get_capture_thumb_urls,
     get_existing_screenshot_ids,
     update_sync_log,
     upsert_screenshots,
 )
 from xbox_api import RateLimitExceeded, get_screenshots
 
-from .core import _guarded_sync, _json
+from .core import _guarded_sync, _json, fire_and_forget
 
 log = logging.getLogger("xbox.sync")
+
+
+_WARM_QUIET = 3.0  # seconds without an image request before the next one is made
+_warming = False
+
+
+async def warm_capture_thumbs(max_downloads: int = CAPTURE_WARM_DOWNLOADS) -> int:
+    """Make the small thumbs capture cards show before anyone scrolls to them.
+
+    Made on demand they compete with the scroll for the CPU, and the cards stay
+    blank meanwhile. One capture at a time, and only while no page is loading
+    images. Downloads come from Xbox's image servers, not the rate-limited API.
+    """
+    global _warming
+    from routers import img
+
+    if _warming:
+        return 0
+    _warming = True
+    made = downloads = 0
+    try:
+        for url in await get_capture_thumb_urls():
+            if not await asyncio.to_thread(img.missing_warm_widths, url, CAPTURE_WARM_WIDTHS):
+                continue
+            while time.monotonic() - img.last_request_at < _WARM_QUIET:
+                await asyncio.sleep(1)
+            try:
+                if not await asyncio.to_thread(img.warm_from_disk, url, CAPTURE_WARM_WIDTHS):
+                    if downloads >= max_downloads:
+                        continue
+                    downloads += 1
+                    resp = await (await img._get_client()).get(url)
+                    if resp.status_code != 200:
+                        continue
+                    await asyncio.to_thread(img.warm_thumbs, url, resp.content, CAPTURE_WARM_WIDTHS)
+                made += 1
+            except Exception as e:
+                log.debug("Capture thumb warming failed for %s: %s", url, e)
+            await asyncio.sleep(0.1)
+    finally:
+        _warming = False
+    if made:
+        log.info("Capture thumbs warmed: %d (%d downloaded)", made, downloads)
+    return made
 
 
 def sync_screenshots():
@@ -134,6 +182,9 @@ async def _sync_screenshots_inner(max_api_calls: int = 0):
 
     await update_sync_log(sync_id, "success", games_updated=count, api_calls_used=api_calls)
     log.info("Screenshot sync complete: %d new screenshots, %d API calls", count, api_calls)
+
+    if count > 0:
+        fire_and_forget(warm_capture_thumbs())
 
     rate_used = get_api_calls_last_hour()
     yield _json(

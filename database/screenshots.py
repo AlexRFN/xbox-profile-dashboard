@@ -139,7 +139,9 @@ async def get_screenshots_by_game() -> list[dict]:
             f"""
             SELECT * FROM (
                 SELECT s.*,
-                       ROW_NUMBER() OVER (PARTITION BY s.title_id ORDER BY s.capture_date DESC) as rn
+                       ROW_NUMBER() OVER (
+                           PARTITION BY s.title_id ORDER BY s.capture_date DESC, s.content_id
+                       ) as rn
                 FROM screenshots s
                 WHERE s.title_id IN ({placeholders})
             ) WHERE rn <= 6
@@ -162,16 +164,26 @@ async def get_screenshots_by_game() -> list[dict]:
     return result
 
 
-async def get_screenshots_for_game(title_id: str, limit: int = 0) -> list[dict]:
+async def get_screenshots_for_game(title_id: str, limit: int = 0, offset: int = 0) -> list[dict]:
     conn = await get_read_connection()
-    sql = "SELECT * FROM screenshots WHERE title_id = ? ORDER BY capture_date DESC"
+    sql = "SELECT * FROM screenshots WHERE title_id = ? ORDER BY capture_date DESC, content_id"
     params: list = [title_id]
-    if limit > 0:
-        sql += " LIMIT ?"
-        params.append(limit)
+    if limit > 0 or offset > 0:
+        sql += " LIMIT ? OFFSET ?"
+        params += [limit if limit > 0 else -1, offset]
     cursor = await conn.execute(sql, params)
     rows = await cursor.fetchall()
     return [dict(r) for r in rows]
+
+
+async def get_capture_thumb_urls() -> list[str]:
+    """The image each capture card shows, newest first (same pick as macros.html capture_card)."""
+    conn = await get_read_connection()
+    cursor = await conn.execute("""
+        SELECT COALESCE(NULLIF(thumbnail_large_uri, ''), NULLIF(thumbnail_small_uri, ''), download_uri) AS url
+        FROM screenshots ORDER BY capture_date DESC
+    """)
+    return [r["url"] for r in await cursor.fetchall() if r["url"]]
 
 
 async def get_screenshot_count(title_id: str | None = None) -> int:

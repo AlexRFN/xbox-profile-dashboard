@@ -475,7 +475,7 @@ function _cmdScheduleRehearsal() {
     EV.forEach((t) => window.addEventListener(t, seen, { capture: true, passive: true }));
     const look = () => {
         if (_cmdRehearsed) { off(); return; }   // opened for real meanwhile
-        if (performance.now() - last < REHEARSE_QUIET || document.hidden || document.documentElement.classList.contains('lenis-scrolling')) {
+        if (performance.now() - last < REHEARSE_QUIET || document.hidden || Rehearse.playing() || document.documentElement.classList.contains('lenis-scrolling')) {
             setTimeout(look, 250);
             return;
         }

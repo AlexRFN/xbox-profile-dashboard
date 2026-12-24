@@ -69,6 +69,13 @@ _MAX_WIDTH = 2048
 # Per-key locks dedupe concurrent fetches for the same image.
 _locks: dict[str, asyncio.Lock] = {}
 
+# A fling past new images asked for dozens of encodes at once, and they took the CPU
+# the browser needed to draw the scroll. Two at a time; the rest wait their turn.
+_encode_slots = asyncio.Semaphore(2)
+
+# When an image was last asked for, so background warming can stay out of the way.
+last_request_at = 0.0
+
 # Module-level client reused across requests so connections stay warm.
 _http_client: httpx.AsyncClient | None = None
 
@@ -136,11 +143,14 @@ def _encode(data: bytes, width: int, out_path: Path) -> None:
         img = img.convert("RGBA" if "transparency" in img.info else "RGB")
     elif img.mode not in ("RGB", "RGBA"):
         img = img.convert("RGB")
+    # The viewer's screen-sized copy (lightbox.js): looked at closely, so higher quality,
+    # and waited for, so quicker settings (0.3s instead of 0.9 for a 4K capture).
+    large = width >= 1600
     if img.width > width:
         new_h = max(1, round(img.height * (width / img.width)))
-        img = img.resize((width, new_h), Image.Resampling.LANCZOS)
+        img = img.resize((width, new_h), Image.Resampling.LANCZOS, reducing_gap=2.0 if large else None)
     tmp = out_path.with_suffix(f".{os.getpid()}.webp.tmp")
-    img.save(tmp, format="WEBP", quality=82, method=4)
+    img.save(tmp, format="WEBP", quality=92 if large else 82, method=1 if large else 4)
     tmp.replace(out_path)
 
 
@@ -190,6 +200,14 @@ def warm_thumbs(url: str, data: bytes, widths: Sequence[int]) -> int:
     return written
 
 
+def warm_from_disk(url: str, widths: Sequence[int]) -> bool:
+    """Make `url`'s missing thumbs from a larger one on disk. False = it needs a download."""
+    for w in missing_warm_widths(url, widths):
+        if not _encode_from_cache(url, w, CACHE_DIR / f"{_cache_key(url, w)}.webp"):
+            return False
+    return True
+
+
 def _serve_cached(out_path: Path) -> FileResponse:
     return FileResponse(
         out_path,
@@ -202,6 +220,8 @@ def _serve_cached(out_path: Path) -> FileResponse:
 async def image_proxy(
     u: str = Query(..., description="upstream image URL"), w: int = Query(96, description="target max width")
 ):
+    global last_request_at
+    last_request_at = time.monotonic()
     if w < _MIN_WIDTH or w > _MAX_WIDTH:
         raise HTTPException(400, "invalid width")
     parsed = urlparse(u)
@@ -228,8 +248,9 @@ async def image_proxy(
             if _negative_cache_hit(key):
                 return _placeholder_response()
 
-            if await asyncio.to_thread(_encode_from_cache, u, w, out_path):
-                return _serve_cached(out_path)
+            async with _encode_slots:
+                if await asyncio.to_thread(_encode_from_cache, u, w, out_path):
+                    return _serve_cached(out_path)
 
             try:
                 client = await _get_client()
@@ -243,7 +264,8 @@ async def image_proxy(
                 _negative_cache_add(key)
                 return _placeholder_response()
             try:
-                await asyncio.to_thread(_encode, r.content, w, out_path)
+                async with _encode_slots:
+                    await asyncio.to_thread(_encode, r.content, w, out_path)
             except Exception as e:
                 log.warning("img encode failed for %s: %s — caching as broken for %ds", u, e, _NEGATIVE_TTL)
                 _negative_cache_add(key)

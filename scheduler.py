@@ -11,6 +11,7 @@ and only consume up to 50% of remaining budget.
 
 import asyncio
 import logging
+from datetime import UTC, datetime, timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
@@ -154,6 +155,13 @@ async def scheduled_db_optimize():
         log.warning("PRAGMA optimize failed: %s", e)
 
 
+async def scheduled_capture_thumbs():
+    """Make missing capture card thumbs. No Xbox API calls."""
+    from sync import warm_capture_thumbs
+
+    await warm_capture_thumbs()
+
+
 def register_jobs():
     """Register all scheduled jobs. Called once during app startup."""
     scheduler.add_job(
@@ -184,6 +192,14 @@ def register_jobs():
         trigger=IntervalTrigger(hours=6),
         id="db_optimize",
         name="SQLite optimize (6h)",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        scheduled_capture_thumbs,
+        # First run a minute after start, once the first pages are open.
+        trigger=IntervalTrigger(hours=6, start_date=datetime.now(UTC) + timedelta(minutes=1)),
+        id="capture_thumbs",
+        name="Capture thumbs (6h)",
         replace_existing=True,
     )
     log.info("Registered %d scheduled jobs", len(scheduler.get_jobs()))

@@ -678,11 +678,12 @@ function _fireGroupElements(group, baseDelay, itemUnit, gen) {
         const ra = rectOf.get(a), rb = rectOf.get(b);
         return (ra.top - rb.top) || (ra.left - rb.left);
     });
+    // Through the shared queue: a few per frame, and no entrance while the page flies past.
+    if (_scrollingFast()) { animEls.forEach(_queueReveal); return; }
     animEls.forEach((el, idx) => {
-        el.style.transitionDelay = '0ms';
         setTimeout(() => {
             if (_captureGroupGen !== gen) return; // stale — discard
-            el.classList.add('animate-in');
+            _queueReveal(el);
         }, baseDelay + idx * itemUnit);
     });
 }

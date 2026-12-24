@@ -51,6 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
         initRevealHighlight();
         fireCompletionConfetti();
 
+        Rehearse.schedule(1500);   // after the entrance
         animateCountUp();
         initHeatmapTooltip();
         initClickableRows();

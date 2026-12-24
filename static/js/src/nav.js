@@ -532,6 +532,8 @@ function _reinitMain(main) {
         initRevealHighlight(main);
         fireCompletionConfetti();
 
+        Rehearse.schedule(1300);   // after the entrance
+
         // Run immediately in this rAF — lightweight, starts as cards become visible.
         animateCountUp();
         initHeatmapTooltip();

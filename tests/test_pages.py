@@ -333,6 +333,27 @@ def test_captures_game_expand_partial(client):
     assert resp.status_code == 200
 
 
+async def test_captures_of_a_game_come_in_pages_without_gaps(client):
+    import database as db
+
+    conn = await db.get_connection()
+    await conn.execute("INSERT INTO games (title_id, name) VALUES ('SHOTS', 'Shots')")
+    # Same second for all: the order must still be the same on every request.
+    await conn.executemany(
+        "INSERT INTO screenshots (content_id, title_id, title_name, capture_date, thumbnail_large_uri)"
+        " VALUES (?, 'SHOTS', 'Shots', '2026-01-01T00:00:00Z', 'https://example.com/a.png')",
+        [(f"s{i:02}",) for i in range(20)],
+    )
+    await conn.commit()
+
+    def ids(html):
+        return re.findall(r'data-content-id="(s\d\d)"', html)
+
+    closed = ids(client.get("/api/captures/by-game").text)
+    pages = [ids(client.get(f"/api/captures/game/SHOTS?offset={o}&limit=7").text) for o in (6, 13)]
+    assert closed + pages[0] + pages[1] == [f"s{i:02}" for i in range(20)]
+
+
 # ---------------------------------------------------------------------------
 # Export routes
 # ---------------------------------------------------------------------------

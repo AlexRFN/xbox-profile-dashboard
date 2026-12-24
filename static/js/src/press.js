@@ -389,7 +389,10 @@ const Press = (() => {
     function onKey(e) {
         if (e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
         const el = pressable(document.activeElement);
-        if (!el || el !== document.activeElement) return;
+        if (el && el === document.activeElement) tap(el);
+    }
+    // One quick press in the middle of `el`.
+    function tap(el) {
         const r = el.getBoundingClientRect();
         begin(el, { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: -1 });
         const rec = _live.get(el);
@@ -407,6 +410,6 @@ const Press = (() => {
         window.addEventListener('blur', onUp);
     }
 
-    return { init, cancel, _live };
+    return { init, cancel, tap, _live };
 })();
 window.Press = Press;

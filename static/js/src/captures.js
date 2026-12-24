@@ -20,11 +20,23 @@ function prewarmCapturesOffView() {
         fetch('/api/captures/by-game')
             .then(r => r.ok ? r.text() : null)
             .then(html => {
-                if (html == null || byGameWrap.children.length > 0) return;
-                byGameWrap.innerHTML = html;
-                byGameWrap.style.display = 'none';  // stay hidden until toggled
-                if (typeof _lightboxDirty !== 'undefined') _lightboxDirty = true;
-                if (typeof initRevealHighlight === 'function') initRevealHighlight(byGameWrap);
+                if (html == null) return;
+                // Every game's cards at once took ~40ms in the middle of the page's
+                // entrance: a few games per idle moment, off the page, then in together.
+                const games = html.split(/(?=<div class="captures-game-group">)/);
+                const built = document.createDocumentFragment();
+                const step = () => {
+                    // Gone, or toggled meanwhile (setCapturesView loads it itself).
+                    if (!byGameWrap.isConnected || byGameWrap.children.length > 0 || byGameWrap.style.display !== 'none') return;
+                    const tpl = document.createElement('template');
+                    tpl.innerHTML = games.splice(0, 6).join('');
+                    built.append(tpl.content);
+                    if (games.length) { _appendIdle(step); return; }
+                    byGameWrap.append(built);
+                    if (typeof _lightboxDirty !== 'undefined') _lightboxDirty = true;
+                    if (typeof initRevealHighlight === 'function') initRevealHighlight(byGameWrap);
+                };
+                _appendIdle(step);
             })
             .catch(() => {});
     };
@@ -59,89 +71,144 @@ function _pressBtn(btn) {
 }
 
 // --- Captures game expand/collapse ---
-function expandCaptureGame(titleId, btn) {
-    const grid = document.getElementById(`game-captures-${titleId}`);
-    if (!grid || grid.dataset.expanding) return;
-    grid.dataset.expanding = '1';
+// A game can have hundreds of captures. Inserted together, 713 cards froze the page for
+// 300ms and kept it busy for 11s. Now they are fetched in pages, wait in grid._more.rest
+// as loose elements, and join the grid a few at a time: at once near the reader, in idle
+// moments further down.
+const _SHOT_PREVIEWS = 6;    // cards a closed game shows (get_screenshots_by_game)
+const _SHOT_PAGE = 60;       // cards per request
+const _SHOT_BATCH = 12;      // cards added per frame
+const _SHOT_FIRST = 36;      // cards that cascade in as the game opens: a screenful
+const _nextFrame = () => new Promise((r) => requestAnimationFrame(r));
 
-    _pressBtn(btn);
+// Every capture on the page in reading order, with the ones still waiting to be added.
+function _captureCards() {
+    const cards = Array.from(document.querySelectorAll('.capture-card[data-content-id]'));
+    document.querySelectorAll('.captures-more-end').forEach((end) => {
+        const rest = end.parentElement._more?.rest;
+        if (rest?.length) cards.splice(cards.indexOf(end.previousElementSibling) + 1, 0, ...rest);
+    });
+    return cards;
+}
 
-    // Record button position BEFORE layout changes (grid.innerHTML shifts everything down)
-    const fromTop = btn ? btn.getBoundingClientRect().top : null;
-    const prevCount = grid.querySelectorAll('.capture-card').length;
+function _openShots(grid, titleId) {
+    const more = { rest: [], loaded: false, near: true, queued: false, added: 0 };
+    const end = document.createElement('div');
+    end.className = 'captures-more-end';
+    const io = new IntersectionObserver((entries) => {
+        more.near = entries[entries.length - 1].isIntersecting;
+        fill();
+    }, { rootMargin: _INF_MARGIN });
 
-    fetch(`/api/captures/game/${encodeURIComponent(titleId)}`)
-        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
-        .then(html => {
-            grid.innerHTML = html;
-            const allCards = Array.from(grid.querySelectorAll('.capture-card'));
+    more.close = () => { io.disconnect(); end.remove(); if (grid._more === more) delete grid._more; };
+    function fill() {
+        if (more.queued || grid._more !== more) return;
+        if (!more.rest.length) { if (more.loaded) more.close(); return; }
+        more.queued = true;
+        // Near the reader: next frame. Further down: whenever the browser has nothing to
+        // do, so that a later fling finds the cards there and only loads pictures.
+        const soon = more.near ? requestAnimationFrame : (window.requestIdleCallback || ((f) => setTimeout(f, 60)));
+        soon(() => {
+            more.queued = false;
+            if (grid._more !== more) return;
+            const batch = more.rest.splice(0, _SHOT_BATCH);
+            if (_scrollingFast()) batch.forEach((el) => el.classList.add('animate-in'));   // see revealAppended
+            end.before(...batch);
+            if (more.added < _SHOT_FIRST) {
+                const from = more.added;
+                batch.forEach((el, i) => setTimeout(() => { if (el.isConnected) _queueReveal(el); }, (from + i) * 15));
+            } else revealAppended(grid, batch);
+            more.added += batch.length;
+            // Observed afresh, it reports where the end is now without a layout read here.
+            io.unobserve(end);
+            io.observe(end);
+        });
+    }
 
-            // Already-visible preview cards: instant, no re-animation
-            const alreadyShown = allCards.slice(0, prevCount);
-            if (alreadyShown.length) {
-                alreadyShown.forEach(el => el.style.transition = 'none');
-                alreadyShown.forEach(el => el.classList.add('animate-in'));
-                alreadyShown[0].offsetHeight; // single reflow
-                alreadyShown.forEach(el => el.style.transition = '');
-            }
-
-            // New cards: rapid stagger — quick cascade, clearly sequential
-            const unit = 15;
-            allCards.slice(prevCount).forEach((el, idx) => {
-                el.style.transitionDelay = '0ms';
-                setTimeout(() => el.classList.add('animate-in'), idx * unit);
-            });
-
-            initRevealHighlight(grid);
+    grid._more = more;
+    grid.append(end);
+    let offset = grid.querySelectorAll('.capture-card').length;
+    more.start = (async () => {
+        const page = async () => {
+            const r = await fetch(`/api/captures/game/${encodeURIComponent(titleId)}?offset=${offset}&limit=${_SHOT_PAGE}`);
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            const tpl = document.createElement('template');
+            tpl.innerHTML = await r.text();
+            const cards = Array.from(tpl.content.children);
+            if (grid._more !== more || !grid.isConnected) return false;
+            offset += cards.length;
+            more.rest.push(...cards);
+            more.loaded = cards.length < _SHOT_PAGE;
             _lightboxDirty = true;
+            fill();
+            return !more.loaded;
+        };
+        if (!await page()) return;
+        // The rest in the background, so the viewer and Select All know every capture.
+        (async () => {
+            do await new Promise((r) => _appendIdle(r)); while (await page());
+        })().catch(() => { more.loaded = true; fill(); showToast('Could not load all captures', true); });
+    })();
+    return more;
+}
 
-            // Same button, new label: it morphs to "Show less" while it glides
-            // from where it was to below the grown grid (no replacement button
-            // fading in from nothing).
-            const wrap = grid.closest('.captures-game-group');
-            const sab = wrap?.querySelector('.captures-show-all');
-            if (sab) {
-                sab.onclick = () => collapseCaptureGame(titleId, sab);
-                Morph.label(sab, 'Show less');
-                _flipButton(sab, fromTop);
-                requestGlassPanelsUpdate();
-            }
-            delete grid.dataset.expanding;
-        })
-        .catch(() => { delete grid.dataset.expanding; });
+async function expandCaptureGame(titleId, btn) {
+    const grid = document.getElementById(`game-captures-${titleId}`);
+    if (!grid || grid._more || grid.dataset.collapsing) return;
+    _pressBtn(btn);
+    const more = _openShots(grid, titleId);
+    try {
+        await more.start;
+    } catch {
+        more.close();
+        showToast('Could not load captures', true);
+        return;
+    }
+    // Same button, new label: it morphs to "Show less" while it glides from where it
+    // was to below the growing grid (no replacement button fading in from nothing).
+    const fromTop = btn ? btn.getBoundingClientRect().top : null;
+    await _nextFrame();     // the first cards are in
+    const sab = grid.closest('.captures-game-group')?.querySelector('.captures-show-all');
+    if (!sab || !grid.isConnected) return;
+    sab.onclick = () => collapseCaptureGame(titleId, sab);
+    Morph.label(sab, 'Show less');
+    _flipButton(sab, fromTop);
+    requestGlassPanelsUpdate();
 }
 
 function collapseCaptureGame(titleId, btn) {
     const grid = document.getElementById(`game-captures-${titleId}`);
-    if (!grid) return;
-    if (grid.dataset.collapsing) return;
-
+    if (!grid || grid.dataset.collapsing) return;
     _pressBtn(btn);
-
     const fromTop = btn ? btn.getBoundingClientRect().top : null;
+    if (grid._more) grid._more.close();
+    _lightboxDirty = true;
 
-    const allCards = Array.from(grid.querySelectorAll('.capture-card'));
-    const cardsToRemove = allCards.slice(6);
-    if (!cardsToRemove.length) { _finishCollapse(titleId, grid, fromTop); return; }
-
+    const cards = Array.from(grid.querySelectorAll('.capture-card'));
+    const extra = cards.slice(_SHOT_PREVIEWS);
+    if (!extra.length) { _finishCollapse(titleId, grid, fromTop); return; }
     grid.dataset.collapsing = '1';
 
-    const unit = 8;
-    const reversed = [...cardsToRemove].reverse();
-
-    reversed.forEach((el, idx) => {
+    // Only the ones on screen are seen leaving, last first. The rest go with them.
+    const seen = extra.filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom > 0 && r.top < window.innerHeight;
+    }).reverse();
+    const unit = Math.min(8, 200 / (seen.length || 1));
+    seen.forEach((el, idx) => {
         setTimeout(() => {
             el.style.transitionDelay = '0ms';
             el.classList.remove('animate-in');
         }, idx * unit);
     });
-
-    const animDur = _cssDur('--dur-normal');
     setTimeout(() => {
-        cardsToRemove.forEach(el => el.remove());
+        const range = document.createRange();
+        range.setStartAfter(cards[_SHOT_PREVIEWS - 1]);
+        range.setEndAfter(grid.lastChild);
+        range.deleteContents();
         delete grid.dataset.collapsing;
         _finishCollapse(titleId, grid, fromTop);
-    }, (reversed.length - 1) * unit + animDur + 30);
+    }, seen.length * unit + _cssDur('--dur-normal') + 30);
 }
 
 function _finishCollapse(titleId, grid, fromTop) {
@@ -150,7 +217,16 @@ function _finishCollapse(titleId, grid, fromTop) {
     if (!sab) return;
     sab.onclick = () => expandCaptureGame(titleId, sab);
     Morph.label(sab, `Show all ${sab.dataset.total}`);
-    _flipButton(sab, fromTop);
+    // The button stays under the pointer. The page used to keep its scroll position
+    // while thousands of pixels above it went away, and landed among other games.
+    const moved = fromTop == null ? 0 : sab.getBoundingClientRect().top - fromTop;
+    if (Math.abs(moved) > 1) {
+        if (window.lenis) {
+            window.lenis.dimensions.resize();
+            window.lenis.scrollTo(window.scrollY + moved, { immediate: true });
+        } else window.scrollBy(0, moved);
+    }
+    _flipButton(sab, fromTop);   // what the page was too short to scroll
     requestGlassPanelsUpdate();
 }
 
@@ -286,8 +362,9 @@ function toggleCaptureCard(card) {
 }
 
 function selectAllCaptures() {
-    document.querySelectorAll('.capture-card[data-content-id]').forEach(card => {
-        if (card.offsetParent !== null) { // only visible cards
+    _captureCards().forEach(card => {
+        // Only the open view's cards; one still waiting to be added is off the page.
+        if (!card.isConnected || card.offsetParent !== null) {
             _selectedCaptures.add(card.dataset.contentId);
             card.classList.add('selected');
         }
@@ -297,7 +374,7 @@ function selectAllCaptures() {
 
 function clearCaptureSelection() {
     _selectedCaptures.clear();
-    document.querySelectorAll('.capture-card.selected').forEach(c => c.classList.remove('selected'));
+    _captureCards().forEach(c => c.classList.remove('selected'));
     updateSelectCount();
 }
 
@@ -340,9 +417,8 @@ function _downloadCapture(url, filename) {
 }
 
 function downloadSelectedCaptures() {
-    const cards = document.querySelectorAll('.capture-card[data-content-id]');
     const toDownload = [];
-    cards.forEach(card => {
+    _captureCards().forEach(card => {
         if (_selectedCaptures.has(card.dataset.contentId)) {
             toDownload.push({
                 url: card.dataset.full,

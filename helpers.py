@@ -143,6 +143,7 @@ _JS_SRC_FILES = [
     "js/src/captures.js",
     "js/src/lightbox.js",
     "js/src/cmd-palette.js",
+    "js/src/rehearse.js",
     "js/src/init.js",
 ]
 _js_bundle_url: str | None = None

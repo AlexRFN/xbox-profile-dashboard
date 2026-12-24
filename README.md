@@ -98,7 +98,7 @@ graph TD
     subgraph Logic["Business Logic"]
         helpers["helpers.py\nJinja2 · page_ctx · bundles"]
         sync["sync/\n6 modules"]
-        scheduler["scheduler.py\n4h / 2h / 30m jobs"]
+        scheduler["scheduler.py\nsync + thumbnail jobs"]
     end
 
     subgraph Data["Data Layer"]
@@ -222,7 +222,7 @@ pip install pytest pytest-cov pytest-asyncio
 python -m pytest
 ```
 
-322 tests covering the sync orchestrator, change-detection logic, database layer, Jinja2 filters, and page routes. Coverage is intentionally concentrated at the orchestration layer (`sync/orchestrator.py` 98%) rather than spread uniformly across I/O boundary modules — thin API wrappers are tested via the smoke script instead.
+343 tests covering the sync orchestrator, change-detection logic, database layer, Jinja2 filters, and page routes. Coverage is intentionally concentrated at the orchestration layer (`sync/orchestrator.py` 98%) rather than spread uniformly across I/O boundary modules — thin API wrappers are tested via the smoke script instead.
 
 ```bash
 # Smoke test against a running server

@@ -42,8 +42,10 @@ async def captures_by_game(request: Request):
 
 
 @router.get("/api/captures/game/{title_id}", response_class=HTMLResponse)
-async def captures_game_expand(request: Request, title_id: str):
-    screenshots = await db.get_screenshots_for_game(title_id)
+async def captures_game_expand(
+    request: Request, title_id: str, offset: int = Query(0, ge=0), limit: int = Query(0, ge=0, le=200)
+):
+    screenshots = await db.get_screenshots_for_game(title_id, limit, offset)
     return templates.TemplateResponse(
         request,
         "captures_game_expand.html",

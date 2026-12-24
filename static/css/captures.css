@@ -54,8 +54,13 @@
     background: var(--surface-card);
     border: 1px solid transparent;
     transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
-    content-visibility: auto;
-    contain-intrinsic-size: auto 130px;
+    /* The card sizes itself, not its contents, so nothing in it can re-lay out the
+       grid. With content-visibility: auto every card went from a guessed 130px to
+       its real height as it came into view: 681ms of layout in 3s of scrolling
+       through 713 cards. Contained like this, it only cost time (repeat passes
+       lost 160-210ms with it, 20-50 without). */
+    aspect-ratio: 16 / 9;
+    contain: strict;
 }
 
 .capture-card:hover {
@@ -65,7 +70,7 @@
 
 .capture-thumb {
     position: relative;
-    aspect-ratio: 16 / 9;
+    height: 100%;
     overflow: hidden;
 }
 
@@ -87,15 +92,20 @@
     right: 0;
     padding: 0.4rem 0.5rem;
     background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
-    display: flex;
+    /* Not there at all until hovered: at opacity 0 the caption and the tick below
+       were still painted, layered and animated for every card on the page, and
+       cost two thirds of a fling through a big game. */
+    display: none;
     align-items: center;
     justify-content: space-between;
     opacity: 0;
-    transition: opacity var(--transition-fast);
+    transition: opacity var(--transition-fast), display var(--transition-fast) allow-discrete;
 }
 
 .capture-card:hover .capture-overlay {
+    display: flex;
     opacity: 1;
+    @starting-style { opacity: 0; }
 }
 
 /* Capture selection checkbox */
@@ -108,13 +118,14 @@
     border-radius: 50%;
     border: 2px solid rgba(255, 255, 255, 0.5);
     background: rgba(0, 0, 0, 0.3);
-    display: flex;
+    display: none;   /* until select mode (see .capture-overlay) */
     align-items: center;
     justify-content: center;
     opacity: 0;
     /* Fill eases too: deselecting (or leaving select mode) used to drop the
        green instantly while only the opacity faded. */
     transition: opacity var(--dur-micro) var(--ease-effect),
+                display var(--dur-micro) allow-discrete,
                 background-color var(--dur-fast) var(--ease-effect),
                 border-color var(--dur-fast) var(--ease-effect);
     z-index: 3;
@@ -127,7 +138,9 @@
 }
 
 body.select-mode .capture-select-check {
+    display: flex;
     opacity: 1;
+    @starting-style { opacity: 0; }
 }
 
 .capture-card.selected .capture-select-check {
@@ -350,6 +363,11 @@ body.select-mode main {
     gap: 0.75rem;
 }
 
+.captures-more-end {   /* where the next cards of an open game go (captures.js) */
+    grid-column: 1 / -1;
+    height: 1px;
+}
+
 .captures-show-all {
     margin-top: 0.75rem;
     font-size: 0.85rem;
@@ -389,6 +407,13 @@ body.select-mode main {
     visibility: visible;
     opacity: 1;
 }
+/* Drawn once, unseen, so its first real opening doesn't wait on the GPU (rehearse.js). */
+.lightbox.is-rehearsing {
+    visibility: visible;
+    opacity: 0.004;
+    pointer-events: none;
+    transition: none;
+}
 
 
 
@@ -403,12 +428,25 @@ body.select-mode main {
     position: relative;
 }
 
-.lightbox-content img {
-    max-width: 90vw;
-    max-height: 80vh;
-    object-fit: contain;
+/* The shot's place, sized before it arrives (lightbox.js sets --w/--h) and
+   showing its small thumb until the full image fades in over it. */
+.lightbox-frame {
+    --w: 16;
+    --h: 9;
+    width: min(90vw, 80vh * var(--w) / var(--h), var(--w) * 1px);
+    max-width: 100%;
+    aspect-ratio: var(--w) / var(--h);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-16);
+    background: center / contain no-repeat;
+    overflow: hidden;
+}
+
+.lightbox-frame img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
     transition: opacity var(--dur-fast) var(--ease-enter);
 }
 
@@ -424,11 +462,10 @@ body.select-mode main {
     inset: 0;
 }
 
-.lightbox:fullscreen .lightbox-content img {
-    max-width: 100vw;
-    max-height: 100vh;
+.lightbox:fullscreen .lightbox-frame {
     width: 100%;
     height: 100%;
+    aspect-ratio: auto;
     border-radius: 0;
     box-shadow: none;
 }
@@ -560,7 +597,10 @@ body.select-mode main {
     align-items: center;
     justify-content: center;
     pointer-events: none;
+    /* Only for a slow one: the thumb is already showing. */
+    animation: lb-wait 0.2s 0.6s both;
 }
+@keyframes lb-wait { from { opacity: 0; } }
 
 .lightbox-spinner {
     width: 36px;

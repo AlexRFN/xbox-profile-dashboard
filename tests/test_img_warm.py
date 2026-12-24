@@ -149,3 +149,44 @@ class TestEncodeFromCache:
         _thumb_path(cache_dir, PROXIED_URL, 1508).write_bytes(b"junk")
         assert not img_module._encode_from_cache(PROXIED_URL, 320, out)
         assert not out.exists()
+
+
+class TestCaptureThumbs:
+    async def _run(self, cache_dir, monkeypatch, urls, max_downloads=5):
+        from types import SimpleNamespace
+
+        from sync import screenshots as shots
+
+        fetched = []
+
+        class Client:
+            async def get(self, url):
+                fetched.append(url)
+                return SimpleNamespace(status_code=200, content=_png_bytes((754, 424)))
+
+        async def client():
+            return Client()
+
+        async def listed():
+            return urls
+
+        async def no_wait(_):
+            return None
+
+        monkeypatch.setattr(shots, "get_capture_thumb_urls", listed)
+        monkeypatch.setattr(img_module, "_get_client", client)
+        monkeypatch.setattr(img_module, "last_request_at", -1e9)
+        monkeypatch.setattr(shots.asyncio, "sleep", no_wait)
+        return await shots.warm_capture_thumbs(max_downloads), fetched
+
+    async def test_made_from_disk_without_a_download(self, cache_dir, monkeypatch):
+        warm_thumbs(PROXIED_URL, _png_bytes((754, 424)), (1508,))
+        made, fetched = await self._run(cache_dir, monkeypatch, [PROXIED_URL])
+        assert (made, fetched) == (1, [])
+        assert missing_warm_widths(PROXIED_URL, (320, 480, 1508)) == []
+
+    async def test_downloads_stop_at_the_cap(self, cache_dir, monkeypatch):
+        urls = [f"{PROXIED_URL}{i}" for i in range(4)]
+        made, fetched = await self._run(cache_dir, monkeypatch, urls, max_downloads=2)
+        assert made == 2
+        assert fetched == urls[:2]

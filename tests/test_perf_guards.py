@@ -299,6 +299,39 @@ def test_first_visit_hitches_stay_fixed():
     assert "srcset=" in card and "thumb(160)" in card and "auto, {% endif %}" in card
 
 
+def test_opening_a_game_with_hundreds_of_captures_stays_smooth():
+    root = Path(__file__).resolve().parent.parent
+    js = (root / "static/js/src/captures.js").read_text(encoding="utf-8")
+    # 713 cards inserted at once froze the page for 300ms: a few join per frame, near the reader.
+    assert "more.rest.splice(0, _SHOT_BATCH)" in js
+    assert "grid.innerHTML" not in js
+    # A card whose height comes from its contents re-lays out the whole grid as it scrolls in.
+    css = (root / "static/css/captures.css").read_text(encoding="utf-8")
+    assert "contain: strict;" in css.split(".capture-card {")[1].split("}")[0]
+
+
+def test_first_use_effects_are_rehearsed():
+    root = Path(__file__).resolve().parent.parent
+    for f in ("init.js", "nav.js"):
+        assert "Rehearse.schedule(" in (root / "static/js/src" / f).read_text(encoding="utf-8"), f
+
+
+def test_animated_label_blur_stays_out_of_the_slow_range():
+    # Below ~0.67px Chromium uses two other blur programs; building them held the first
+    # Select / Show all / Sync of a session for 140 and 300ms.
+    src = (Path(__file__).resolve().parent.parent / "static/js/src/morph.js").read_text(encoding="utf-8")
+    assert "blur(0px)" not in src
+    least = re.search(r"const LEAST = ([\d.]+);", src)
+    assert least and float(least.group(1)) >= 0.7
+
+
+def test_viewer_shows_a_screen_sized_copy():
+    # Every 3840x2160 original cost the GPU a run of late frames as it arrived.
+    src = (Path(__file__).resolve().parent.parent / "static/js/src/lightbox.js").read_text(encoding="utf-8")
+    assert "preload.src = shotUrl" in src
+    assert "_lightboxSharpen();" in src, "fullscreen must still get the original"
+
+
 def test_entrance_waits_for_the_page_to_settle():
     # Started inside the start-up burst, the entrance lost ~400ms of its first 900.
     src = (Path(__file__).resolve().parent.parent / "static/js/src/init.js").read_text(encoding="utf-8")

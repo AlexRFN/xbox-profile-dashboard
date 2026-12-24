@@ -116,7 +116,9 @@ function _appendRevealObserver() {
         const visible = entries.filter(e => e.isIntersecting)
             .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
         if (!visible.length) return;
-        const unit = Math.round((_cssDur('--stagger') || 50) * 0.8);
+        // A whole screenful arriving at once shares 400ms, or its last card stayed
+        // blank for seconds; flying past, there is no cascade to see.
+        const unit = _scrollingFast() ? 0 : Math.min(Math.round((_cssDur('--stagger') || 50) * 0.8), 400 / visible.length);
         visible.forEach((entry, idx) => {
             _appendRevealObs.unobserve(entry.target);
             if (idx === 0) { _queueReveal(entry.target); return; }
@@ -128,8 +130,9 @@ function _appendRevealObserver() {
     return _appendRevealObs;
 }
 
-function revealAppended(container) {
-    const els = container.querySelectorAll(ANIM_SEL);
+function revealAppended(container, added) {
+    const els = added || container.querySelectorAll(ANIM_SEL);
+    const fast = _scrollingFast();
     for (let i = 0; i < els.length; i++) {
         const el = els[i];
         if (el.classList.contains('animate-in') || _appendRevealSeen.has(el)) continue;
@@ -139,6 +142,10 @@ function revealAppended(container) {
             // persistent reveal/unreveal — mirror initScrollAnimations' below-fold
             // row handling: mark revealed, let the entry observer add animate-in.
             el.dataset.revealed = '1';
+        } else if (fast) {
+            // Flying past: it arrives finished. Never drawn yet, so nothing animates,
+            // and it costs no observer entry, queue slot or second restyle.
+            el.classList.add('animate-in');
         } else {
             _appendRevealObserver().observe(el);
         }

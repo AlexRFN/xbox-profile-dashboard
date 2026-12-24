@@ -120,13 +120,20 @@ const Morph = (() => {
         anim.oncancel = end;
     }
 
+    // The blur never goes below 0.9px: under ~0.67 Chromium switches to two other blur
+    // programs, and the GPU driver built each on first use, holding the frame 140 and
+    // 300ms (the first Select, Show all or Sync after a browser start). It comes and
+    // goes while the label is still moving, where the last pixel can't be seen.
+    const LEAST = 0.9;
     const OUT = [
-        { opacity: 1, transform: 'translateY(0)', filter: 'blur(0px)' },
+        { opacity: 1, transform: 'translateY(0)', filter: `blur(${LEAST}px)` },
         { opacity: 0, transform: 'translateY(-60%)', filter: 'blur(3px)' },
     ];
     const IN = [
-        { opacity: 0, transform: 'translateY(60%)', filter: 'blur(3px)' },
-        { opacity: 1, transform: 'translateY(0)', filter: 'blur(0px)' },
+        { offset: 0, opacity: 0, transform: 'translateY(60%)', filter: 'blur(3px)' },
+        { offset: 0.8, opacity: 0.8, transform: 'translateY(12%)', filter: `blur(${LEAST}px)` },
+        { offset: 0.8, filter: 'none' },
+        { offset: 1, opacity: 1, transform: 'translateY(0)', filter: 'none' },
     ];
 
     // Set the label. `content` is text, or {html} for markup (icons).

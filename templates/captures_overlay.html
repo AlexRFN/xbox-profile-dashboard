@@ -16,7 +16,9 @@
     <button class="lightbox-prev reveal-item" data-liquid="capsule" id="lightbox-prev" onclick="lightboxPrev()" title="Previous"><span>&#10094;</span></button>
     <button class="lightbox-next reveal-item" data-liquid="capsule" id="lightbox-next" onclick="lightboxNext()" title="Next"><span>&#10095;</span></button>
     <div class="lightbox-content" onclick="closeLightboxOutside(event)">
-        <img id="lightbox-img" src="" alt="Screenshot" decoding="async">
+        <div class="lightbox-frame" id="lightbox-frame">
+            <img id="lightbox-img" src="" alt="Screenshot" decoding="async">
+        </div>
         <div class="lightbox-loading" id="lightbox-loading">
             <div class="lightbox-spinner"></div>
         </div>

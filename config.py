@@ -22,6 +22,11 @@ MIN_SYNC_BUDGET = 5  # Minimum remaining calls required to start any sync
 # `thumb()` sizes for game art (48/160/200/240/480 → size * 2).
 IMG_WARM_WIDTHS = (96, 320, 400, 480, 960)
 
+# Widths a capture card asks for (macros.html capture_card: 160/240/754 → size * 2).
+CAPTURE_WARM_WIDTHS = (320, 480, 1508)
+# Captures with no copy on disk that one warming run may download (~0.5 MB each).
+CAPTURE_WARM_DOWNLOADS = 50
+
 # ── Pagination ─────────────────────────────────────────────────────────────────
 LIBRARY_PAGE_SIZE = 50
 ACHIEVEMENTS_PAGE_SIZE = 60
