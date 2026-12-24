@@ -33,6 +33,8 @@ const Rehearse = (() => {
 
     // `hold`: ms on stage when it has a motion to play.
     const ACTS = [
+        // A game's art behind a card (glass-core.js createBackdropManager)
+        { name: 'art', here: 'html.glass-refract', play: () => { if (window.rehearseCardArt) window.rehearseCardArt(); return () => {}; } },
         // The touch light and sink of the first click anywhere
         { name: 'press', here: 'body', hold: 480, play: () => stage(
             '<button type="button" class="outline" style="position:absolute;left:30vw;top:30vh">Select</button>',

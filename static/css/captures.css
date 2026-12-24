@@ -411,9 +411,12 @@ body.select-mode main {
 .lightbox.is-rehearsing {
     visibility: visible;
     opacity: 0.004;
-    pointer-events: none;
     transition: none;
 }
+/* It covers the whole page and fades for a moment after it closes (or was rehearsed):
+   only the open viewer may take the pointer, or that click is lost. */
+.lightbox:not(.active),
+.lightbox:not(.active) * { pointer-events: none; }
 
 
 

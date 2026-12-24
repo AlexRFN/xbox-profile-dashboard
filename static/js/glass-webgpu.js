@@ -1005,6 +1005,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         // (Rebuilding the layout here re-bound every panel per arrival.)
         onImageLoaded: function () { if (_forceFrames < 2) _forceFrames = 2; }
     });
+    window.rehearseCardArt = function () { _backdrop.rehearse(); };
     // Per-panel texture-bind-group id cache — WebGPU-specific (lazy view cached
     // on the entry by the render pass, so this array is currently unused but
     // kept for symmetry with potential future bind-group pooling).

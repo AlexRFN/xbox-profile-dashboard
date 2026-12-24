@@ -714,6 +714,30 @@
             }
         }
 
+        // Softened and dimmed art, as the texture source.
+        function drawArt(img, tw, th) {
+            var canvas = ('OffscreenCanvas' in global)
+                ? new OffscreenCanvas(tw, th)
+                : Object.assign(document.createElement('canvas'), { width: tw, height: th });
+            var cctx = canvas.getContext('2d');
+            cctx.filter = 'blur(' + BACKDROP_PREBLUR_PX + 'px) brightness(' + BACKDROP_BRIGHTNESS + ') saturate(' + BACKDROP_SATURATE + ')';
+            // Past the edges by the blur's reach: it would fade them out otherwise.
+            var bleed = BACKDROP_PREBLUR_PX * 2;
+            cctx.drawImage(img, -bleed, -bleed, tw + bleed * 2, th + bleed * 2);
+            return canvas;
+        }
+
+        // The first art of a session made the GPU set up the blur and the upload in the
+        // middle of the first game page's entrance (~40ms). Once on a blank picture,
+        // in a quiet moment (rehearse.js), and that page finds them ready.
+        function rehearse() {
+            if (cache.size) return;
+            var blank = document.createElement('canvas');
+            blank.width = blank.height = 64;
+            blank.getContext('2d').fillRect(0, 0, 64, 64);
+            driver.destroyTexture(driver.createTexture(drawArt(blank, 64, 64), 64, 64, 'rehearsal'));
+        }
+
         function loadImage(url) {
             var existing = cache.get(url);
             if (existing) { existing.lastUsed = performance.now(); return Promise.resolve(existing); }
@@ -756,15 +780,7 @@
                     var scale = BACKDROP_TEX_SIZE / Math.max(iw, ih);
                     var tw = Math.max(1, Math.round(iw * scale));
                     var th = Math.max(1, Math.round(ih * scale));
-                    var canvas = ('OffscreenCanvas' in global)
-                        ? new OffscreenCanvas(tw, th)
-                        : Object.assign(document.createElement('canvas'), { width: tw, height: th });
-                    var cctx = canvas.getContext('2d');
-                    cctx.filter = 'blur(' + BACKDROP_PREBLUR_PX + 'px) brightness(' + BACKDROP_BRIGHTNESS + ') saturate(' + BACKDROP_SATURATE + ')';
-                    // Past the edges by the blur's reach: it would fade them out otherwise.
-                    var bleed = BACKDROP_PREBLUR_PX * 2;
-                    cctx.drawImage(img, -bleed, -bleed, tw + bleed * 2, th + bleed * 2);
-                    var tex = driver.createTexture(canvas, tw, th, url);
+                    var tex = driver.createTexture(drawArt(img, tw, th), tw, th, url);
                     var entry = { tex: tex, lastUsed: performance.now(), aspect: tw / th };
                     cache.set(url, entry);
                     pending.delete(url);
@@ -816,6 +832,7 @@
             cachedUrl: cachedUrl,
             bindPanel: bindPanel,
             want: want,
+            rehearse: rehearse,
             hasBound: function () { return boundCount > 0; },
             resetBindings: resetBindings,
             getUrl: function (idx) { return cachedUrl[idx]; },

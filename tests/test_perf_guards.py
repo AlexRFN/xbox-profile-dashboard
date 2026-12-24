@@ -314,6 +314,9 @@ def test_first_use_effects_are_rehearsed():
     root = Path(__file__).resolve().parent.parent
     for f in ("init.js", "nav.js"):
         assert "Rehearse.schedule(" in (root / "static/js/src" / f).read_text(encoding="utf-8"), f
+    # The first art behind a card is prepared before the first game page needs it.
+    assert "rehearseCardArt" in (root / "static/js/src/rehearse.js").read_text(encoding="utf-8")
+    assert "window.rehearseCardArt" in (root / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
 
 
 def test_animated_label_blur_stays_out_of_the_slow_range():
@@ -337,6 +340,12 @@ def test_cards_added_during_a_fling_do_not_play_their_entrance():
     src = (Path(__file__).resolve().parent.parent / "static/js/src/infinite.js").read_text(encoding="utf-8")
     fast = src.split("} else if (fast) {")[1].split("} else {")[0]
     assert "_applyReveal(el, true);" in fast
+
+
+def test_only_the_open_viewer_takes_clicks():
+    # Rehearsed or closing, it is invisible but covers the page: it swallowed a click.
+    css = (Path(__file__).resolve().parent.parent / "static/css/captures.css").read_text(encoding="utf-8")
+    assert ".lightbox:not(.active) * { pointer-events: none; }" in css
 
 
 def test_entrance_waits_for_the_page_to_settle():
