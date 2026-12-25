@@ -1915,7 +1915,10 @@ function initScrollEdgeHoles() {
     const caps = () => [...nav.querySelectorAll('[data-liquid]')].filter((el) =>
         el.classList.contains('nav-pill-glass') || !el.closest('.nav-pill, .xbox-nav [data-liquid] [data-liquid]'));
     const main = document.getElementById('main');
-    const headers = () => (main ? main.querySelectorAll('[data-liquid="header"]') : []);
+    // Kept between swaps, which is when headers come and go: this is asked for on every
+    // scroll frame, and searching a long page for them was the scroll's costliest search.
+    let _headers = null;
+    const headers = () => (_headers || (_headers = main ? main.querySelectorAll('[data-liquid="header"]') : []));
     let raf = 0, last = '', burstUntil = 0;
     let capHoles = null;   // the capsules' holes; null = measure them again
     const build = () => {
@@ -1960,13 +1963,12 @@ function initScrollEdgeHoles() {
     // without scrolling.
     const burst = (ms) => { burstUntil = Math.max(burstUntil, performance.now() + ms); queue(); };
     window.addEventListener('scroll', () => { if (headers().length) queue(); }, { passive: true });
-    const onSwap = (e) => { if (main && e.target && (e.target === main || main.contains(e.target) || !e.target.isConnected)) {
+    onSwapBatch((targets) => { if (main && targets.some((t) => t === main || main.contains(t) || !t.isConnected)) {
+        _headers = null;
         // No headers, nothing moves: one pass, not a layout read every frame for
         // 1.2s after each batch the captures grid loads mid-scroll.
         if (headers().length) burst(1200); else queue();
-    } };
-    document.addEventListener('htmx:afterSwap', onSwap);
-    document.addEventListener('htmx:afterSettle', onSwap);
+    } });
     // A swap aimed at #main or inside it (tab exit, filter dim) moves headers too.
     document.addEventListener('htmx:beforeRequest', (e) => {
         const t = e.detail && e.detail.target;
@@ -1991,13 +1993,10 @@ function initLiquidGlass() {
     // Swaps inside #main count too: a timeline filter swap or infinite-scroll
     // page brings new month headers. An outerHTML swap's target is already
     // detached, so scan #main itself — a few [data-liquid] nodes, cheap.
-    const rescanMain = (e) => {
-        const t = e.target, main = document.getElementById('main');
-        if (!main || !t) return;
-        if (t === main || !t.isConnected || main.contains(t)) LiquidGlass.scan(main);
-    };
-    document.addEventListener('htmx:afterSwap', rescanMain);
-    document.addEventListener('htmx:afterSettle', rescanMain);
+    onSwapBatch((targets) => {
+        const main = document.getElementById('main');
+        if (main && targets.some((t) => t === main || !t.isConnected || main.contains(t))) LiquidGlass.scan(main);
+    });
     initScrollEdgeHoles();
     // The nav's static capsules (the pill's bar glass, rate badge, search,
     // profile chip) share one glass pass. The selection lens moves every frame

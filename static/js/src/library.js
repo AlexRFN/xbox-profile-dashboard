@@ -496,9 +496,20 @@ document.body.addEventListener('htmx:afterRequest', (evt) => {
 //   initRevealHighlight — every list container uses one delegated mousemove
 //     listener (reveal-container / .grid-rows) and items carry reveal-item in
 //     markup; re-running it cost ~70ms per append and grew with list size.
-function _appendIdle(fn) {
-    if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 500 });
+function _appendIdle(fn, timeout = 500) {
+    if (window.requestIdleCallback) requestIdleCallback(fn, { timeout });
     else setTimeout(fn, 50);
+}
+// One step per idle moment, while `root` is still on the page: run together, they made one
+// long task in the middle of a scroll. The glass comes first, it is what a fling could miss.
+function _appendSteps(root, ...steps) {
+    const next = () => {
+        const step = steps.shift();
+        if (!step || !root.isConnected) return;
+        step();
+        if (steps.length) _appendIdle(next, 150);
+    };
+    _appendIdle(next);
 }
 
 function _handleInfiniteAppend(sentinelId) {
@@ -506,58 +517,47 @@ function _handleInfiniteAppend(sentinelId) {
         const tbody = document.getElementById('game-table-body');
         if (!tbody) return;
         revealAppended(tbody);
-        _appendIdle(() => {
-            if (!tbody.isConnected) return;
-            initClickableRows();
-            initRowScrollReveal(tbody);
-            initEdgeScale();
-            initBlurhash(tbody);
-            initOffscreenAnimationPause(tbody);
-            // Rows are glass panels (.grid-rows .game-row) — register the new batch.
-            requestGlassPanelsUpdate();
-        });
+        _appendSteps(tbody,
+            () => requestGlassPanelsUpdate(),
+            () => initClickableRows(),
+            () => initRowScrollReveal(tbody),
+            () => initEdgeScale(),
+            () => initBlurhash(tbody),
+            () => initOffscreenAnimationPause(tbody));
     } else if (sentinelId === 'library-grid-sentinel') {
         const wrap = document.getElementById('library-grid-wrap');
         if (!wrap) return;
         revealAppended(wrap);
-        _appendIdle(() => {
-            if (!wrap.isConnected) return;
-            initAmbientGlow(wrap);
-            initBlurhash(wrap);
-            initOffscreenAnimationPause(wrap);
-            requestGlassPanelsUpdate();
-        });
+        _appendSteps(wrap,
+            () => requestGlassPanelsUpdate(),
+            () => initAmbientGlow(wrap),
+            () => initBlurhash(wrap),
+            () => initOffscreenAnimationPause(wrap));
     } else if (sentinelId === 'captures-sentinel') {
         const grid = document.getElementById('captures-grid');
         if (!grid) return;
         revealAppended(grid);
         _lightboxDirty = true;
-        _appendIdle(() => {
-            if (!grid.isConnected) return;
-            initBlurhash(grid);
-            requestGlassPanelsUpdate();
-        });
+        _appendSteps(grid,
+            () => requestGlassPanelsUpdate(),
+            () => initBlurhash(grid));
     } else if (sentinelId === 'ach-sentinel') {
         const wrap = document.getElementById('ach-grid-wrap');
         if (!wrap) return;
         // Merge before animations init so the moved cards' positions are final.
         if (typeof _mergeAchGroupContinuations === 'function') _mergeAchGroupContinuations(wrap);
         revealAppended(wrap);
-        _appendIdle(() => {
-            if (!wrap.isConnected) return;
-            initBlurhash(wrap);
-            initOffscreenAnimationPause(wrap);
-            requestGlassPanelsUpdate();
-        });
+        _appendSteps(wrap,
+            () => requestGlassPanelsUpdate(),
+            () => initBlurhash(wrap),
+            () => initOffscreenAnimationPause(wrap));
     } else if (sentinelId === 'timeline-sentinel') {
         const timeline = document.getElementById('timeline');
         if (!timeline) return;
         revealAppended(timeline);
-        _appendIdle(() => {
-            if (!timeline.isConnected) return;
-            initBlurhash(timeline);
-            requestGlassPanelsUpdate();
-        });
+        _appendSteps(timeline,
+            () => requestGlassPanelsUpdate(),
+            () => initBlurhash(timeline));
     }
 }
 

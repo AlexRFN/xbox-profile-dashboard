@@ -69,14 +69,13 @@ function initInfiniteScroll(root) {
 // cheap — at most a handful of sentinels exist at once, and the WeakSet
 // skips already-observed ones.
 //
-// BOTH afterSwap and afterSettle are required. preload.js's hover-cache
+// BOTH afterSwap and afterSettle are required (onSwapBatch listens to the two). preload.js's hover-cache
 // short-circuit and popstate restore dispatch a synthetic afterSwap and never
 // settle — listening only on afterSettle left every preload-path navigation
 // with an unobserved (dead) sentinel until refresh. The afterSwap path is
 // race-safe: preload.js runs htmx.process() synchronously before dispatching,
 // and on the real XHR path _fireSentinel's retry covers the ~20ms settle gap.
-document.addEventListener('htmx:afterSwap', () => initInfiniteScroll(document));
-document.addEventListener('htmx:afterSettle', () => initInfiniteScroll(document));
+onSwapBatch(() => initInfiniteScroll(document));
 document.addEventListener('DOMContentLoaded', () => initInfiniteScroll(document));
 
 // Drop observations for sentinels about to be removed by a swap — the IO holds

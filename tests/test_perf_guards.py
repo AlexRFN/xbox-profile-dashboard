@@ -490,3 +490,28 @@ def test_no_full_screen_layer_costs_more_than_it_shows():
     nav = (root / "templates/_shell_nav_open.html").read_text(encoding="utf-8")
     strip = nav.split('<div class="nav-blur-down">', 1)[1].split("</div>", 1)[0]
     assert strip.count("<span></span>") == 2
+
+
+def test_swap_listeners_run_once_per_batch():
+    # htmx fires afterSwap and afterSettle once per inserted node: 48 cards ran page-wide
+    # searches 98 times over. With a 4x slower CPU: 365ms of searching in five batches, now 75.
+    js = Path(__file__).resolve().parent.parent / "static/js/src"
+    src = {f: (js / f"{f}.js").read_text(encoding="utf-8") for f in ("utils", "infinite", "liquid", "library")}
+    helper = src["utils"].split("function onSwapBatch(fn) {", 1)[1]
+    assert "queueMicrotask(" in helper, "before the new content is painted, not a frame later"
+    for event in ("htmx:afterSwap", "htmx:afterSettle"):
+        assert f"document.addEventListener('{event}', on);" in helper
+        for f in ("infinite", "liquid"):
+            assert f"addEventListener('{event}'" not in src[f], f
+    assert "onSwapBatch(() => initInfiniteScroll(document));" in src["infinite"]
+    # The topbar asks for the section headers on every scroll frame.
+    assert "const headers = () => (_headers || (_headers =" in src["liquid"] and "_headers = null;" in src["liquid"]
+
+
+def test_work_after_an_append_is_split_glass_first():
+    src = (Path(__file__).resolve().parent.parent / "static/js/src/library.js").read_text(encoding="utf-8")
+    body = src.split("function _handleInfiniteAppend(", 1)[1].split("\n}\n", 1)[0]
+    groups = body.split("_appendSteps(")[1:]
+    assert len(groups) == 5
+    for g in groups:
+        assert g.split("=>")[1].strip().startswith("requestGlassPanelsUpdate()"), "or a fling shows cards without glass"

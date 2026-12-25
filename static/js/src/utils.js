@@ -138,3 +138,19 @@ function updateToggleSlider(container) {
         }
     });
 }
+
+// htmx fires afterSwap and afterSettle once PER INSERTED NODE: 48 cards arriving ran every
+// listener 98 times, each searching the whole page again. This runs `fn` once per batch,
+// with the events' targets, right after htmx is done and before anything is painted.
+function onSwapBatch(fn) {
+    let targets = null;
+    const on = (e) => {
+        if (!targets) {
+            targets = new Set();
+            queueMicrotask(() => { const batch = [...targets]; targets = null; fn(batch); });
+        }
+        targets.add(e.target);
+    };
+    document.addEventListener('htmx:afterSwap', on);
+    document.addEventListener('htmx:afterSettle', on);
+}

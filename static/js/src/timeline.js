@@ -207,8 +207,11 @@ function initTimelineContinuationFix() {
         }
     }
 
+    let queued = false;     // one event per inserted node: once per batch is enough
     document.body.addEventListener('htmx:afterSettle', () => {
-        requestAnimationFrame(adoptLooseEvents);
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; adoptLooseEvents(); });
     });
 }
 
