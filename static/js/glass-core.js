@@ -206,6 +206,7 @@
         LIGHT_REACH:                  { type: 'float', value: 190.0 }, // px from a cover to where its light ends
         LIGHT_FALL:                   { type: 'float', value: 26.0 },  // px over which most of it fades
         LIGHT_GLOW_MAX:               { type: 'float', value: 0.98 },  // glass-light.js GLOW_MAX
+        HIDDEN_INSET:                 { type: 'float', value: 6.0 },   // px in from a cover's edge that nothing is drawn behind it
         WASH:                         { type: 'float', value: 0.80 },  // how much of a card's glass is its own cover's colour
         WASH_LEVEL:                   { type: 'float', value: 0.95 },
         LIGHT_FAR:                    { type: 'float', value: 0.30 },  // brightness left where it thins out

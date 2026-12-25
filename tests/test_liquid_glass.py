@@ -554,13 +554,34 @@ def test_cover_light_costs_nothing_where_nothing_is_lit():
     light = _read("static/js/glass-light.js")
     assert "new Worker(" in light, "reading covers on the page's thread cost a fling a dozen frames"
     assert "addEventListener('load', hooks.wake" in light, "a late cover lit up only once something else moved"
-    assert "rest = want; else api.busy = true;" in light and "ink.up = want; else api.busy = true;" in light, (
+    assert "if (rest !== want) api.busy = true;" in light and "if (ink.up !== want) api.busy = true;" in light, (
         "a glow that has arrived must let the page rest"
     )
     gpu = _read("static/js/glass-webgpu.js")
     assert "|| lights.busy;" in gpu
     assert "var lightOn = _litCount > 0" in gpu
     assert "if (lit > 0.0) {" in _read("static/js/glass-core.js")
+
+
+def test_nothing_is_drawn_behind_an_opaque_cover():
+    # Covers hide most of a grid card, yet the page and the glass were both shaded under them:
+    # 44% of the final pass.
+    light = _read("static/js/glass-light.js")
+    gpu = _read("static/js/glass-webgpu.js")
+    hidden = light.split("var HIDDEN_WGSL", 1)[1].split("`;", 1)[0]
+    # A card that is fading or arriving, or whose picture isn't in, may still show its glass.
+    assert "panel.opac.y <= 0.0 || panel.opac.x < 0.999" in hidden
+    assert "if (lightOn && !_glassPaused) {" in gpu, "cards may be gone from under their glass during a page change"
+    assert "presentFormat, null, BEHIND_COVERS)" in gpu and "depthStencil: BEHIND_COVERS," in gpu
+    # It relies on the art box being opaque even before its image is.
+    art = _read("static/css/library.css").split(".lib-grid-art {", 1)[1].split("}", 1)[0]
+    assert "background: var(--surface-elevated);" in art
+
+
+def test_light_fades_come_to_an_end():
+    # Purely exponential, they kept the page drawing for 4s after the pointer left a cover.
+    light = _read("static/js/glass-light.js")
+    assert "least * dt" in light and "Math.exp(-dt / DOWN_S)" not in light
 
 
 def test_the_cover_pointed_at_flows_into_the_background():

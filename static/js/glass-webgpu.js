@@ -377,7 +377,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // ====================================================================
     // Pipeline creation helpers
     // ====================================================================
-    function createFullscreenPipelineAsync(label, fsCode, bindGroupLayout, targetFormat, blend) {
+    function createFullscreenPipelineAsync(label, fsCode, bindGroupLayout, targetFormat, blend, depth) {
         var module = device.createShaderModule({
             label: label,
             code: QUAD_VS_WGSL + '\n' + fsCode
@@ -396,6 +396,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         if (blend) {
             desc.fragment.targets[0].blend = blend;
         }
+        if (depth) desc.depthStencil = depth;
         return device.createRenderPipelineAsync(desc);
     }
 
@@ -472,8 +473,8 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         entries: [
             { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
             { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
-            { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { viewDimension: '2d-array' } },
-            { binding: 6, visibility: GPUShaderStage.FRAGMENT, sampler: {} }
+            { binding: 5, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: { viewDimension: '2d-array' } },
+            { binding: 6, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, sampler: {} }
         ]
     });
 
@@ -494,7 +495,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     var glassModule = device.createShaderModule({
         label: 'glass',
         code: GLASS_VS_WGSL + '\n@group(0) @binding(6) var covers: texture_2d_array<f32>;\n@group(0) @binding(7) var coverSampler: sampler;\n'
-            + lightKit.WASH_VS_WGSL + GLASS_FS_WGSL
+            + lightKit.WASH_VS_WGSL + lightKit.HIDDEN_WGSL + GLASS_FS_WGSL
     });
     // Shares the panel structs with the glass shader; only the bindings differ in visibility.
     var fieldModule = device.createShaderModule({ label: 'light', code: core.emitGlassConstsWGSL()
@@ -562,7 +563,11 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     var _litCount = 0;           // lit panels drawn this frame
     var _fieldDirty = false, _fieldScrollY = -1, _fieldShown = false;
     var texField = null, viewField = null, blitLitBindGroup = null, fieldBindGroup = null;
-    var fieldPipeline = null, blitLitPipeline = null;
+    var fieldPipeline = null, blitLitPipeline = null, hiddenPipeline = null;
+    // What covers hide (glass-light.js HIDDEN_WGSL): cleared to 0, their boxes at 1. The
+    // page and the glass are drawn at 0 and only where nothing nearer is.
+    var DEPTH_FORMAT = 'depth16unorm', texDepth = null, viewDepth = null;
+    var BEHIND_COVERS = { format: DEPTH_FORMAT, depthCompare: 'greater-equal', depthWriteEnabled: false };
     var panelStorageBuf = device.createBuffer({
         label: 'panel storage',
         size: MAX_PANELS * PANEL_STRIDE * 4,
@@ -674,6 +679,9 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         var scale = Math.min(window.devicePixelRatio || 1, MAX_CANVAS_SCALE);
         canvas.width = Math.max(Math.round(vpW * scale), 1);
         canvas.height = Math.max(Math.round(vpH * scale), 1);
+        if (texDepth) texDepth.destroy();
+        texDepth = device.createTexture({ label: 'depth', size: [canvas.width, canvas.height], format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+        viewDepth = texDepth.createView();
 
         // A quarter of the screen's pixels, not of CSS px: on a scaled display the coarser
         // grid softened the page before the glass ever bent it.
@@ -1903,8 +1911,15 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 loadOp: 'clear',
                 storeOp: 'store',
                 clearValue: { r: 0, g: 0, b: 0, a: 1 }
-            }]
+            }],
+            depthStencilAttachment: { view: viewDepth, depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 0 }
         });
+        // Not while a page is being swapped: its cards may be gone from under their glass.
+        if (lightOn && !_glassPaused) {
+            compositePass.setPipeline(hiddenPipeline);
+            compositePass.setBindGroup(0, glassBindGroup);
+            compositePass.draw(4, panelCount);
+        }
         compositePass.setPipeline(lightOn ? blitLitPipeline : blitPipeline);
         compositePass.setBindGroup(0, lightOn ? blitLitBindGroup : blitBindGroup);
         compositePass.draw(4);
@@ -2103,7 +2118,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     Promise.all([
         createFullscreenPipelineAsync('flow', flow.FS_WGSL, auroraLayout, halfResFormat, null),
         createFullscreenPipelineAsync('flow-up', flow.UPSCALE_FS_WGSL, blitLayout, halfResFormat, null),
-        createFullscreenPipelineAsync('blit',   BLIT_FS_WGSL,   blitLayout,   presentFormat, null),
+        createFullscreenPipelineAsync('blit',   BLIT_FS_WGSL,   blitLayout,   presentFormat, null, BEHIND_COVERS),
         createFullscreenPipelineAsync('gauss',  GAUSS_FS_WGSL,  blurLayout,   halfResFormat, null),
         device.createRenderPipelineAsync({
             label: 'glass',
@@ -2120,6 +2135,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                     }
                 }]
             },
+            depthStencil: BEHIND_COVERS,
             primitive: { topology: 'triangle-strip' }
         }),
         device.createRenderPipelineAsync({
@@ -2140,7 +2156,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             },
             primitive: { topology: 'triangle-strip' }
         }),
-        createFullscreenPipelineAsync('blit-lit', BLIT_LIT_FS_WGSL, blitLitLayout, presentFormat, null),
+        createFullscreenPipelineAsync('blit-lit', BLIT_LIT_FS_WGSL, blitLitLayout, presentFormat, null, BEHIND_COVERS),
         device.createRenderPipelineAsync({
             label: 'light',
             layout: device.createPipelineLayout({ bindGroupLayouts: [fieldLayout] }),
@@ -2151,6 +2167,14 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 targets: [{ format: halfResFormat, blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } } }]
             },
             primitive: { topology: 'triangle-strip' }
+        }),
+        device.createRenderPipelineAsync({
+            label: 'hidden',
+            layout: device.createPipelineLayout({ bindGroupLayouts: [glassLayout] }),
+            vertex: { module: glassModule, entryPoint: 'vsHidden' },
+            fragment: { module: glassModule, entryPoint: 'fsHidden', targets: [{ format: presentFormat }] },
+            depthStencil: { format: DEPTH_FORMAT, depthCompare: 'always', depthWriteEnabled: true },
+            primitive: { topology: 'triangle-strip' }
         })
     ]).then(function (pipelines) {
         auroraPipeline    = pipelines[0];
@@ -2160,6 +2184,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         glassPipeline     = pipelines[4];
         backdropPipeline  = pipelines[5];
         blitLitPipeline   = pipelines[6];
+        hiddenPipeline    = pipelines[8];
         fieldPipeline     = pipelines[7];
 
         // First render — deferred one frame so the browser can paint LCP first.

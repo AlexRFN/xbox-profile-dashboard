@@ -69,6 +69,12 @@
         return levels;
     }
 
+    // Exponential, but never slower than `least` a second, so it arrives.
+    function ease(v, to, dt, tau, least) {
+        var gap = to - v, step = Math.max(Math.abs(gap) * (1 - Math.exp(-dt / tau)), least * dt);
+        return Math.abs(gap) <= step ? to : v + Math.sign(gap) * step;
+    }
+
     // hooks: upload(layer, levels), wake() — ask for frames
     function create(hooks) {
         var memo = new WeakMap();       // panel → its light, or null
@@ -140,18 +146,20 @@
                 ink.x = x; ink.y = y; ink.hw = hw; ink.hh = hh; ink.layer = l.layer; ink.placed = true;
             },
             // Once a frame, before the panels.
+            // Fades end: a pure exponential kept the whole page drawing for 3-4s after the
+            // pointer left, the last two of them for changes too small to see.
             begin: function (dt) {
                 api.busy = false;
                 var want = hot && hot.panel.isConnected && hot.on > 0 ? DIMMED : REST;
-                rest += (want - rest) * (1 - Math.exp(-dt / DOWN_S));
-                if (Math.abs(want - rest) < 0.003) rest = want; else api.busy = true;
+                rest = ease(rest, want, dt, DOWN_S, 0.05);
+                if (rest !== want) api.busy = true;
             },
             // Once a frame, after the panels: true if the background has to be drawn again.
             settle: function (dt) {
                 var moved = false;
                 for (var i = api.inks.length - 1; i >= 0; i--) {
                     var ink = api.inks[i];
-                    if (!ink.placed) { ink.up *= Math.exp(-dt / DOWN_S); ink.moved = true; if (ink.up < 0.004) ink.up = 0; }
+                    if (!ink.placed) { ink.up = ease(ink.up, 0, dt, DOWN_S, 0.15); ink.moved = true; }
                     if (ink.moved) { moved = true; api.busy = true; }
                     ink.placed = ink.moved = false;
                     if (ink.up <= 0) api.inks.splice(i, 1);
@@ -184,8 +192,8 @@
                 if (l.layer < 0) { l.on = 0; return 0; }
                 if (l.on < 1) { l.on += (1 - l.on) * (1 - Math.exp(-dt / EASE_S)); if (l.on > 0.996) l.on = 1; else api.busy = true; }
                 if (ink.up !== want) {
-                    ink.up += (want - ink.up) * (1 - Math.exp(-dt / (want ? UP_S : DOWN_S)));
-                    if (Math.abs(want - ink.up) < 0.004) ink.up = want; else api.busy = true;
+                    ink.up = ease(ink.up, want, dt, want ? UP_S : DOWN_S, 0.15);
+                    if (ink.up !== want) api.busy = true;
                     ink.moved = true;
                 }
                 return l.on * (rest + (1 - rest) * ink.up);
@@ -237,6 +245,7 @@ struct FieldOut {
     @location(2) @interpolate(flat) lit: f32,
     @location(3) @interpolate(flat) power: f32,
     @location(4) @interpolate(flat) spread: vec2f,     // px: where it ends, over which most of it fades
+    @location(5) @interpolate(flat) all: vec3f,        // the cover's signature colour
 };
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> FieldOut {
     let panel = panels[ii];
@@ -249,6 +258,7 @@ struct FieldOut {
     out.halfSize = panel.light.zw;
     let glow = fract(out.lit) / LIGHT_GLOW_MAX;
     out.spread = vec2f(LIGHT_REACH, LIGHT_FALL);
+    out.all = textureSampleLevel(covers, coverSampler, vec2f(0.5), i32(out.lit) - 1, 4.0).rgb;
     out.power = panel.opac.x * glow;
     out.q = corner * (panel.light.zw + out.spread.x);
     let ndc = (ctr + out.q) / uniforms.viewport * 2.0 - 1.0;
@@ -262,7 +272,7 @@ struct FieldOut {
     let uv = clamp(on / in.halfSize * 0.5 + 0.5, vec2f(0.03), vec2f(0.97));
     let layer = i32(in.lit) - 1;
     let edge = textureSampleLevel(covers, coverSampler, uv, layer, clamp(log2(1.0 + away / 16.0) + 0.3, 0.0, 3.0)).rgb;
-    let all = textureSampleLevel(covers, coverSampler, vec2f(0.5), layer, 4.0).rgb;
+    let all = in.all;
     // A black strip along a cover's edge sheds no light, but it doesn't put any out either.
     let shed = pow(mix(max(edge, all * 0.7), all, 0.04 + 0.5 * x), vec3f(1.0 / 2.2));
     let window = 1.0 - x * x;
@@ -272,6 +282,29 @@ struct FieldOut {
     return vec4f(shed * weight, weight);
 }
 `;
+    // Pixels nobody sees: a cover is an opaque picture over the canvas, and in the grid it
+    // hides most of its card. Its box is drawn first, at a depth the page and the glass
+    // can't pass, so the GPU drops those pixels before running their shaders. In a little
+    // from the edge: past the cover's round corners, and with room for a card being lifted.
+    // Painted in the card's own colour, not left empty, should a frame ever show it.
+    var HIDDEN_WGSL = /* wgsl */`
+struct HiddenOut { @builtin(position) position: vec4f, @location(0) @interpolate(flat) colour: vec3f };
+@vertex fn vsHidden(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> HiddenOut {
+    let panel = panels[ii];
+    var out: HiddenOut;
+    out.position = vec4f(2.0, 2.0, 0.0, 1.0);
+    // Lit means its picture is there; anything fading or arriving may still show the glass.
+    if (panel.opac.y <= 0.0 || panel.opac.x < 0.999) { return out; }
+    let corner = vec2f(f32(vi & 1u), f32((vi >> 1u) & 1u)) * 2.0 - 1.0;
+    let ctr = vec2f(panel.rect.x, panel.rect.y - uniforms.scrollY * panel.scrollPad.x) + panel.rect.zw * 0.5 + panel.light.xy;
+    let ndc = (ctr + corner * max(panel.light.zw - HIDDEN_INSET, vec2f(0.0))) / uniforms.viewport * 2.0 - 1.0;
+    out.position = vec4f(ndc.x, -ndc.y, 1.0, 1.0);
+    out.colour = washOf(panel.opac.y).rgb * 0.8;
+    return out;
+}
+@fragment fn fsHidden(in: HiddenOut) -> @location(0) vec4f { return vec4f(in.colour, 1.0); }
+`;
+
     // The page under the light. Near a cover the page's own colours give way to the light:
     // added on top of a bright page it only made grey. The light then fades with distance, so
     // it pools around the covers and what is behind the text stays bounded.
@@ -302,7 +335,7 @@ fn washOf(lit: f32) -> vec4f {
 `;
 
     global.__glassLight = {
-        WASH_VS_WGSL: WASH_VS_WGSL,
+        WASH_VS_WGSL: WASH_VS_WGSL, HIDDEN_WGSL: HIDDEN_WGSL,
         GLOW_MAX: GLOW_MAX,
         SIZE: SIZE, MIPS: MIPS, LAYERS: LAYERS, create: create,
         FIELD_WGSL: FIELD_WGSL, MIX_WGSL: MIX_WGSL
