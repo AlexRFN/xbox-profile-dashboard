@@ -55,29 +55,21 @@
         return;
     }
 
-    // HDR speculars. On an HDR display the swapchain is rgba16float with
-    // extended tone mapping, so the glass rim crest can exceed SDR white the way
-    // real specular glints do. Everything else stays clamped to [0,1], so the
-    // material itself is unchanged — only the highlights gain headroom. SDR
-    // displays keep the 8-bit preferred format: bit-identical to before, no
-    // extra bandwidth. `localStorage['glass-hdr']='1'` forces the HDR path for
-    // debugging on SDR hardware (extended mode clips >1 there, so it looks the same).
-    var _forceHdr = false;
-    try { _forceHdr = localStorage.getItem('glass-hdr') === '1'; } catch (_) {}
-    var _hdr = _forceHdr || window.matchMedia('(dynamic-range: high)').matches;
-    var presentFormat = _hdr ? 'rgba16float' : navigator.gpu.getPreferredCanvasFormat();
-    var HDR_SPEC_GAIN = _hdr ? 2.2 : 1.0;   // crest peak ≈ 2.2× SDR white on HDR panels
-    try {
-        ctx.configure(_hdr
-            ? { device: device, format: presentFormat, alphaMode: 'opaque', toneMapping: { mode: 'extended' } }
-            : { device: device, format: presentFormat, alphaMode: 'opaque' });
-    } catch (e) {
-        // Extended tone mapping unsupported — fall back to plain SDR.
-        _hdr = false; HDR_SPEC_GAIN = 1.0;
-        presentFormat = navigator.gpu.getPreferredCanvasFormat();
-        ctx.configure({ device: device, format: presentFormat, alphaMode: 'opaque' });
-    }
-    window.__glassHdr = _hdr;
+    // 8-bit on every display. HDR screens used to get a float canvas (twice the memory and
+    // bandwidth of every frame) so the rim could go past white; the calmer rim never does.
+    var presentFormat = navigator.gpu.getPreferredCanvasFormat();
+    ctx.configure({ device: device, format: presentFormat, alphaMode: 'opaque' });
+
+    // A driver reset or a sleeping laptop can take the device away for good. Hand the page
+    // to the CSS glass (the canvas would otherwise sit there frozen) until the next load.
+    var _lost = false;
+    device.lost.then(function (info) {
+        if (info && info.reason === 'destroyed') return;
+        _lost = true;
+        canvas.style.opacity = '0';
+        document.documentElement.classList.remove('glass-refract', 'glass-refract-bd-active');
+        useCssFallback('device lost: ' + ((info && info.message) || 'unknown'));
+    });
 
     document.documentElement.classList.add('glass-refract');
 
@@ -87,11 +79,16 @@
     // ====================================================================
     var core = window.__glassCore;
     if (!core) { console.error('Glass: glass-core.js must load before this script'); return; }
-    var PI = Math.PI, TAU = PI * 2;
+    var lightKit = window.__glassLight;
+    if (!lightKit) { console.error('Glass: glass-light.js must load before this script'); return; }
+    var flow = window.__glassFlow;
+    if (!flow) { console.error('Glass: glass-flow.js must load before this script'); return; }
     var HALF_RES = core.HALF_RES;
+    var LEVEL0_SPREAD = 0.55;
+    var MAX_CANVAS_SCALE = 2;
     var MAX_PANELS = core.MAX_PANELS;
     var MAX_CACHED = core.MAX_CACHED;
-    // IOR / THICKNESS / BEZEL / SPECULAR / SHADOW_MARGIN / REVEAL_MULT are
+    // The tuning constants (GLASS_TUNING) are
     // emitted into the shader const block via core.emitGlassConstsWGSL().
 
     // ====================================================================
@@ -118,56 +115,6 @@ struct VSOutput {
 }
 `;
 
-    // -- Aurora fragment --
-    var AURORA_FS_WGSL = /* wgsl */`
-struct AuroraUniforms {
-    nodes: array<vec4f, 5>,   // xy = position, zw = unused
-    colors: array<vec4f, 5>,  // rgb = linear color, w = k falloff
-};
-
-@group(0) @binding(0) var<uniform> u: AuroraUniforms;
-
-fn s2l(c: f32) -> f32 {
-    if (c <= 0.04045) { return c / 12.92; }
-    return pow((c + 0.055) / 1.055, 2.4);
-}
-
-fn l2s(c: f32) -> f32 {
-    if (c <= 0.0031308) { return c * 12.92; }
-    return 1.055 * pow(c, 1.0 / 2.4) - 0.055;
-}
-
-@fragment fn fs(@location(0) uv: vec2f) -> @location(0) vec4f {
-    let BASE_W: f32 = 0.16;
-    var wSum: f32 = BASE_W;
-    let bgL = vec3f(0.0, s2l(1.0 / 255.0), 0.0);
-    var acc = bgL * BASE_W;
-    var bloom = vec3f(0.0);
-
-    for (var i = 0u; i < 5u; i++) {
-        let nodePos = u.nodes[i].xy;
-        let nodeColor = u.colors[i].rgb;
-        let k = u.colors[i].w;
-        let d = uv - nodePos;
-        let d2 = dot(d, d);
-        let w = exp(-d2 * k);
-        wSum += w;
-        acc += nodeColor * w;
-        bloom += nodeColor * w * 0.01;
-    }
-
-    let m = acc / wSum;
-    var col = vec3f(l2s(m.r), l2s(m.g), l2s(m.b)) + bloom;
-    let inf = clamp(wSum - BASE_W, 0.0, 1.0);
-    let cv = uv - 0.5;
-    let dd = length(cv) * 1.28;
-    let vig = max(1.0 - pow(min(dd, 1.0), 1.6), 0.24);
-    col *= vig * (0.12 + 0.88 * inf) * 0.94;
-
-    return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), 1.0);
-}
-`;
-
     // -- Blit fragment (with dithering) --
     // Prepend the full tuning block — shader compiler dead-strips unused consts.
     var BLIT_FS_WGSL = /* wgsl */`
@@ -186,6 +133,11 @@ fn ign(p: vec2f) -> f32 {
     return vec4f(col, 1.0);
 }
 `;
+
+    // The same page, lit by the covers on it.
+    var BLIT_LIT_FS_WGSL = BLIT_FS_WGSL
+        .replace('fn ign(', '@group(0) @binding(2) var lightField: texture_2d<f32>;\n' + lightKit.MIX_WGSL + 'fn ign(')
+        .replace('let n = ign(', 'col = lightPage(col, textureSampleLevel(lightField, texSampler, uv, 0.0));\n    let n = ign(');
 
     // -- Separable Gaussian fragment (σ=2, 7 bilinear fetches) --
     // Ported from liquid-dom. `dir` is (1,0) for the horizontal pass, (0,1) for
@@ -219,19 +171,18 @@ struct GaussUniforms {
     // WebGPU concatenates VS+FS into one shader module below.
     var GLASS_VS_WGSL = /* wgsl */`
 ${core.emitGlassConstsWGSL()}
-const HDR_SPEC_GAIN: f32 = ${HDR_SPEC_GAIN.toFixed(2)};
 struct GlassUniforms {
     viewport: vec2f,
-    mouse: vec2f,
-    time: f32,
     scrollY: f32,   // doc-space scroll offset; VS subtracts this per stable panel
+    lit: f32,           // 1 = covers light this page
 };
 
 struct PanelData {
     rect: vec4f,        // x, docY-or-screenY, w, h. y is doc-relative when scrollMul=1, viewport-relative when scrollMul=0.
     extra: vec4f,       // radius, saturation, brightness, tintAlpha
-    opacReveal: vec2f,  // opacity, reveal
+    opac: vec2f,        // opacity, cover light: (layer + 1) + glow / 2, 0 = none
     scrollPad: vec2f,   // x = scrollMul (0 fixed/sticky/animating/exit, 1 stable), y = blurLod (tier mip LOD)
+    light: vec4f,       // the cover, from the panel's centre: centre xy, half size
 };
 
 @group(0) @binding(0) var<uniform> uniforms: GlassUniforms;
@@ -248,8 +199,10 @@ struct VSOutput {
     @location(6) brightness: f32,
     @location(7) tintAlpha: f32,
     @location(8) opacity: f32,
-    @location(9) reveal: f32,
-    @location(10) blurLod: f32,
+    @location(9) blurLod: f32,
+    @location(10) @interpolate(flat) edge: vec3f,   // shortHalf, bezelW, shadeReach
+    @location(11) @interpolate(flat) lit: f32,
+    @location(12) @interpolate(flat) wash: vec4f,   // this card's own cover: colour, share
 };
 
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VSOutput {
@@ -275,8 +228,13 @@ struct VSOutput {
     out.saturation = panel.extra.y;
     out.brightness = panel.extra.z;
     out.tintAlpha = panel.extra.w;
-    out.opacity = panel.opacReveal.x;
-    out.reveal = panel.opacReveal.y;
+    out.opacity = panel.opac.x;
+    out.lit = uniforms.lit;
+    out.wash = washOf(panel.opac.y);
+    let shortHalf = min(hs.x, hs.y);
+    out.edge = vec3f(shortHalf,
+        min(REFRACT_BEZEL * mix(BEZEL_SCALE_SMALL, BEZEL_SCALE_LARGE, smoothstep(SIZE_SMALL_PX, SIZE_LARGE_PX, shortHalf)), shortHalf),
+        clamp(shortHalf * 2.0 * INNER_REACH, INNER_REACH_MIN, INNER_REACH_MAX));
     out.blurLod = panel.scrollPad.y;
     // UV into blur texture: viewport-relative (WebGPU: no Y-flip needed,
     // texture UV(0,0) = top-left = viewport Y=0)
@@ -294,6 +252,8 @@ struct VSOutput {
 @group(0) @binding(2) var blurSampler: sampler;
 @group(0) @binding(3) var blurTex: texture_2d<f32>;
 @group(0) @binding(4) var backdropTex: texture_2d<f32>;
+@group(0) @binding(5) var lightField: texture_2d<f32>;
+${lightKit.MIX_WGSL}
 
 // Tuning constants are emitted at the top of GLASS_VS_WGSL — both shaders
 // share the same WebGPU module so the const block is visible here too.
@@ -303,12 +263,6 @@ struct VSOutput {
 fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     let q = abs(p) - b + r;
     return min(max(q.x, q.y), 0.0) + length(max(q, vec2f(0.0))) - r;
-}
-
-// Quartic dome profile — radial slope from 0 at center to vertical at edge.
-fn surfaceHeight(t: f32) -> f32 {
-    let s = 1.0 - t;
-    return sqrt(sqrt(1.0 - s * s * s * s));
 }
 
 @fragment fn fs(
@@ -321,9 +275,14 @@ fn surfaceHeight(t: f32) -> f32 {
     @location(6) brightness: f32,
     @location(7) tintAlpha: f32,
     @location(8) opacity: f32,
-    @location(9) reveal: f32,
-    @location(10) blurLod: f32,
+    @location(9) blurLod: f32,
+    @location(10) @interpolate(flat) edge: vec3f,
+    @location(11) @interpolate(flat) lit: f32,
+    @location(12) @interpolate(flat) wash: vec4f,
 ) -> @location(0) vec4f {
+    let shortHalf = edge.x;
+    let bezelW = edge.y;
+    let shadeReach = edge.z;
 ${core.buildGlassFSBody()}
 }
 `;
@@ -446,9 +405,13 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
 
     // Aurora: uniform buffer
     var auroraLayout = device.createBindGroupLayout({
-        label: 'aurora',
+        label: 'flow',
         entries: [
-            { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }
+            { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+            { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+            { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { viewDimension: '2d-array' } }
         ]
     });
 
@@ -488,7 +451,29 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
             { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
             { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} },
-            { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: {} }
+            { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+            { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+            { binding: 6, visibility: GPUShaderStage.VERTEX, texture: { viewDimension: '2d-array' } },
+            { binding: 7, visibility: GPUShaderStage.VERTEX, sampler: {} }
+        ]
+    });
+
+    // The page, lit by the covers on it
+    var blitLitLayout = device.createBindGroupLayout({
+        label: 'blit-lit',
+        entries: [
+            { binding: 0, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+            { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+            { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: {} }
+        ]
+    });
+    var fieldLayout = device.createBindGroupLayout({
+        label: 'light',
+        entries: [
+            { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+            { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+            { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { viewDimension: '2d-array' } },
+            { binding: 6, visibility: GPUShaderStage.FRAGMENT, sampler: {} }
         ]
     });
 
@@ -508,11 +493,16 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // so the JS thread is never blocked waiting for the driver to compile shaders.
     var glassModule = device.createShaderModule({
         label: 'glass',
-        code: GLASS_VS_WGSL + '\n' + GLASS_FS_WGSL
+        code: GLASS_VS_WGSL + '\n@group(0) @binding(6) var covers: texture_2d_array<f32>;\n@group(0) @binding(7) var coverSampler: sampler;\n'
+            + lightKit.WASH_VS_WGSL + GLASS_FS_WGSL
     });
+    // Shares the panel structs with the glass shader; only the bindings differ in visibility.
+    var fieldModule = device.createShaderModule({ label: 'light', code: core.emitGlassConstsWGSL()
+        + GLASS_VS_WGSL.slice(GLASS_VS_WGSL.indexOf('struct GlassUniforms'), GLASS_VS_WGSL.indexOf('struct VSOutput'))
+        + lightKit.FIELD_WGSL });
 
     // Declared here, assigned inside Promise.all below.
-    var auroraPipeline, blitPipeline, gaussPipeline, glassPipeline, backdropPipeline;
+    var auroraPipeline, upscalePipeline, blitPipeline, gaussPipeline, glassPipeline, backdropPipeline;
 
     var backdropModule = device.createShaderModule({
         label: 'backdrop',
@@ -536,13 +526,13 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // ====================================================================
     // Uniform buffers
     // ====================================================================
-    // Aurora uniforms: 5 * vec4 (nodes xy + pad) + 5 * vec4 (color rgb + k) = 160 bytes
+    // Flow background uniforms: aspect, time, scroll, mix between the two covers.
     var auroraUniformBuf = device.createBuffer({
-        label: 'aurora uniforms',
-        size: 160,
+        label: 'flow uniforms',
+        size: 16 + flow.INKS * 32,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
-    var auroraUniformData = new Float32Array(40); // 10 vec4s
+    var auroraUniformData = new Float32Array(4 + flow.INKS * 8);
 
     // Glass uniforms: vec2 viewport + vec2 mouse + f32 time + f32 scrollY = 24 bytes (round to 32)
     var glassUniformBuf = device.createBuffer({
@@ -552,8 +542,27 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     });
     var glassUniformData = new Float32Array(8);
 
-    // Panel storage buffer: each panel = rect(4) + extra(4) + opacReveal(2) + pad(2) = 12 floats = 48 bytes
-    var PANEL_STRIDE = 12; // floats per panel
+    // Panel storage buffer: each panel = rect(4) + extra(4) + opac(2) + pad(2) + light(4) = 16 floats = 64 bytes
+    var PANEL_STRIDE = 16; // floats per panel
+    // Cover light (glass-light.js): the covers' colours, one small mipped layer each
+    var coverTex = device.createTexture({
+        label: 'covers', size: [lightKit.SIZE, lightKit.SIZE, lightKit.LAYERS], mipLevelCount: lightKit.MIPS, format: 'rgba8unorm-srgb',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
+    });
+    var coverView = coverTex.createView({ dimension: '2d-array' });
+    var coverSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
+    var lights = lightKit.create({
+        upload: function (layer, levels) {
+            levels.forEach(function (l, mip) {
+                device.queue.writeTexture({ texture: coverTex, mipLevel: mip, origin: [0, 0, layer] }, l.data, { bytesPerRow: l.size * 4 }, [l.size, l.size]);
+            });
+        },
+        wake: function () { if (_forceFrames < 2) _forceFrames = 2; }
+    });
+    var _litCount = 0;           // lit panels drawn this frame
+    var _fieldDirty = false, _fieldScrollY = -1, _fieldShown = false;
+    var texField = null, viewField = null, blitLitBindGroup = null, fieldBindGroup = null;
+    var fieldPipeline = null, blitLitPipeline = null;
     var panelStorageBuf = device.createBuffer({
         label: 'panel storage',
         size: MAX_PANELS * PANEL_STRIDE * 4,
@@ -589,6 +598,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // ====================================================================
     var vpW = 0, vpH = 0, halfW = 0, halfH = 0;
     var texAurora = null, viewAurora = null;
+    var texFlow = null, viewFlow = null, upscaleBindGroup = null;
     var auroraBindGroup = null;
     var blitBindGroup = null;
     var glassBindGroup = null; // cached — only recreated on resize
@@ -658,18 +668,26 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         if (newW === vpW && newH === vpH) return;
         vpW = newW; vpH = newH;
 
-        canvas.width = vpW;
-        canvas.height = vpH;
+        // Drawn at the screen's own resolution: at one pixel per CSS px the browser
+        // stretched the canvas on a scaled display and the thin rim came out jagged.
+        // Everything else (panels, blur, art) stays in CSS px.
+        var scale = Math.min(window.devicePixelRatio || 1, MAX_CANVAS_SCALE);
+        canvas.width = Math.max(Math.round(vpW * scale), 1);
+        canvas.height = Math.max(Math.round(vpH * scale), 1);
 
-        halfW = Math.max(Math.round(vpW / HALF_RES), 1);
-        halfH = Math.max(Math.round(vpH / HALF_RES), 1);
+        // A quarter of the screen's pixels, not of CSS px: on a scaled display the coarser
+        // grid softened the page before the glass ever bent it.
+        halfW = Math.max(Math.round(canvas.width / HALF_RES), 1);
+        halfH = Math.max(Math.round(canvas.height / HALF_RES), 1);
 
         // Force aurora pass on the next render — new textures are empty/black and the
         // blit would show a blank frame if the render happens to be a non-aurora frame.
-        _auroraFrame = 0;
+        _lastFlowAt = -1e9;
 
         // Destroy old textures + uniform buffers
         if (texAurora) texAurora.destroy();
+        if (texFlow) texFlow.destroy();
+        if (texField) texField.destroy();
         if (texBlurA) texBlurA.destroy();
         if (texBlurB) texBlurB.destroy();
         if (texBackdrop) texBackdrop.destroy();
@@ -684,6 +702,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
         });
         viewBackdrop = texBackdrop.createView();
+        if (_bdDrawn) _bdDrawn.count = -1;     // a new, empty target
 
         // Pyramid level count — capped, and bounded by the half-res dimensions. >=1.
         blurMipCount = Math.max(1, Math.min(
@@ -695,6 +714,18 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         // A and B both carry the full mip chain; pyramid level L lives in mip L.
         texAurora = createRT(halfW, halfH);
         viewAurora = texAurora.createView();
+        texFlow = createRT(Math.max(halfW >> 1, 1), Math.max(halfH >> 1, 1));
+        viewFlow = texFlow.createView();
+        texField = createRT(halfW, halfH);
+        viewField = texField.createView();
+        _fieldDirty = true;
+        upscaleBindGroup = device.createBindGroup({
+            layout: blitLayout,
+            entries: [
+                { binding: 0, resource: linearSampler },
+                { binding: 1, resource: viewFlow }
+            ]
+        });
         texBlurA = createRT(halfW, halfH, blurMipCount);
         texBlurB = createRT(halfW, halfH, blurMipCount);
         viewBlurAAll = texBlurA.createView();
@@ -724,8 +755,9 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         }
 
         // Level 0: separable Gaussian over the aurora — H (→B.mip0) then V (→A.mip0).
-        addGauss(viewAurora,      viewBlurBMip[0], 1.0 / halfW, 1.0 / halfH, 1.0, 0.0);
-        addGauss(viewBlurBMip[0], viewBlurAMip[0], 1.0 / halfW, 1.0 / halfH, 0.0, 1.0);
+        // LEVEL0_SPREAD < 1 keeps the page crisp enough for the edge to have something to bend.
+        addGauss(viewAurora,      viewBlurBMip[0], 1.0 / halfW, 1.0 / halfH, LEVEL0_SPREAD, 0.0);
+        addGauss(viewBlurBMip[0], viewBlurAMip[0], 1.0 / halfW, 1.0 / halfH, 0.0, LEVEL0_SPREAD);
         // Higher levels: H reads the finer level A.mip(L-1) at the coarser level's
         // texel size (downsample folded in) → B.mipL; V blurs B.mipL → A.mipL.
         for (var L = 1; L < blurMipCount; L++) {
@@ -735,10 +767,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         }
 
         // Rebuild bind groups that reference these textures
-        auroraBindGroup = device.createBindGroup({
-            layout: auroraLayout,
-            entries: [{ binding: 0, resource: { buffer: auroraUniformBuf } }]
-        });
 
         blitBindGroup = device.createBindGroup({
             layout: blitLayout,
@@ -757,88 +785,118 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 { binding: 1, resource: { buffer: panelStorageBuf } },
                 { binding: 2, resource: linearSampler },
                 { binding: 3, resource: viewBlurAAll },
-                { binding: 4, resource: viewBackdrop }
+                { binding: 4, resource: viewBackdrop },
+                { binding: 5, resource: viewField },
+                { binding: 6, resource: coverView },
+                { binding: 7, resource: coverSampler }
+            ]
+        });
+        blitLitBindGroup = device.createBindGroup({
+            layout: blitLitLayout,
+            entries: [
+                { binding: 0, resource: linearSampler },
+                { binding: 1, resource: viewAurora },
+                { binding: 2, resource: viewField }
+            ]
+        });
+        fieldBindGroup = device.createBindGroup({
+            layout: fieldLayout,
+            entries: [
+                { binding: 0, resource: { buffer: glassUniformBuf } },
+                { binding: 1, resource: { buffer: panelStorageBuf } },
+                { binding: 5, resource: coverView },
+                { binding: 6, resource: coverSampler }
             ]
         });
 
     }
 
     // ====================================================================
-    // Node physics
+    // Flow background (glass-flow.js): two covers, and the mix between them
     // ====================================================================
-    function srgbToLinear(c) {
-        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    var FLOW_SPEED = 1.5, FLOW_MIX_S = 1.1;
+    // Scrolling carries the folds along: by its speed, never by its position. Tied to the
+    // position, every jump of the page (a tab change sends it to the top) was a jump of the
+    // background, 150px in one frame. Speed is eased and capped, so nothing can snap it.
+    var FLOW_CARRY = 0.08;       // share of the scroll speed
+    var FLOW_CARRY_MAX = 0.28;   // viewport heights per second
+    var FLOW_CARRY_EASE = 0.12;  // s
+    var _flowTime = 40, _flowOffset = 0, _flowVel = 0, _flowScrollY = 0;
+    try {
+        var _flowSaved = (sessionStorage.getItem('flow-at') || '').split(',').map(parseFloat);
+        if (_flowSaved.length === 2 && isFinite(_flowSaved[0]) && isFinite(_flowSaved[1])) { _flowTime = _flowSaved[0]; _flowOffset = _flowSaved[1]; }
+    } catch (e) {}
+    function advanceFlow(scrollY) {
+        // After a held frame the folds go on at their own pace instead of catching up.
+        var dt = Math.min(_frameDt, 0.034);
+        var speed = (scrollY - _flowScrollY) / Math.max(vpH, 1) / Math.max(_frameDt, 0.001) * FLOW_CARRY;
+        _flowScrollY = scrollY;
+        speed = Math.max(-FLOW_CARRY_MAX, Math.min(FLOW_CARRY_MAX, speed));
+        _flowVel += (speed - _flowVel) * (1 - Math.exp(-dt / FLOW_CARRY_EASE));
+        if (Math.abs(_flowVel) < 0.0005) _flowVel = 0;
+        _flowOffset += _flowVel * dt;
+        _flowTime += dt * _drift * FLOW_SPEED;
+        if (_flowMix < 1) _flowMix = Math.min(1, _flowMix + _frameDt / FLOW_MIX_S);
     }
-
-    var nodes = [
-        { r: 0,   g: 200, b: 70,  ax: 0.15, ay: 0.20 },
-        { r: 0,   g: 180, b: 220, ax: 0.75, ay: 0.30 },
-        { r: 130, g: 20,  b: 210, ax: 0.85, ay: 0.80 },
-        { r: 20,  g: 160, b: 80,  ax: 0.10, ay: 0.85 },
-        { r: 200, g: 120, b: 0,   ax: 0.50, ay: 0.55 }
-    ];
-
-    var SOFT_MIN = -0.08, SOFT_MAX = 1.08;
-    var SPRING = 0.055, DAMPING = 0.885, MAX_SPEED = 0.008;
-
-    var saved = null;
-    try { saved = JSON.parse(sessionStorage.getItem('aurora')); } catch (e) {}
-
-    nodes.forEach(function (n, idx) {
-        n.x = n.ax; n.y = n.ay;
-        n.phaseX = Math.random() * TAU;
-        n.phaseY = Math.random() * TAU;
-        n.freqX = 0.24 + idx * 0.030 + Math.random() * 0.06;
-        n.freqY = 0.22 + idx * 0.026 + Math.random() * 0.06;
-        n.ampX = 0.13 + Math.random() * 0.10;
-        n.ampY = 0.11 + Math.random() * 0.09;
-        n.k = 24 + Math.random() * 16;
-        n.lr = srgbToLinear(n.r / 255);
-        n.lg = srgbToLinear(n.g / 255);
-        n.lb = srgbToLinear(n.b / 255);
-        if (saved && saved.length === nodes.length) {
-            if (Number.isFinite(saved[idx].x)) n.x = saved[idx].x;
-            if (Number.isFinite(saved[idx].y)) n.y = saved[idx].y;
-            n.vx = Number.isFinite(saved[idx].vx) ? saved[idx].vx : 0;
-            n.vy = Number.isFinite(saved[idx].vy) ? saved[idx].vy : 0;
-        } else {
-            var spd = 0.003 + Math.random() * 0.002;
-            var ang = Math.random() * TAU;
-            n.vx = Math.cos(ang) * spd;
-            n.vy = Math.sin(ang) * spd;
-        }
-        n.x = Math.max(SOFT_MIN, Math.min(SOFT_MAX, n.x));
-        n.y = Math.max(SOFT_MIN, Math.min(SOFT_MAX, n.y));
+    var _flowSampler = device.createSampler({
+        magFilter: 'linear', minFilter: 'linear', addressModeU: 'mirror-repeat', addressModeV: 'mirror-repeat'
     });
-
-    // True while any blob still visibly moves. With the drift clock stopped
-    // (see AURORA_AWAKE_MS) the springs settle onto fixed targets, and once
-    // they have, the aurora is a still image and needs no more frames.
-    var _nodesMoving = true;
-    function updatePhysics(ts) {
-        var dtRatio = _frameDt * 60;
-        var dampingDt = Math.pow(DAMPING, dtRatio);
-        var maxSpd = MAX_SPEED * dtRatio;
-        var vmax = 0;
-        for (var i = 0; i < nodes.length; i++) {
-            var n = nodes[i];
-            var tx = n.ax + Math.sin((ts * n.freqX * TAU) + n.phaseX) * n.ampX;
-            var ty = n.ay + Math.cos((ts * n.freqY * TAU) + n.phaseY) * n.ampY;
-            n.vx += (tx - n.x) * SPRING * dtRatio;
-            n.vy += (ty - n.y) * SPRING * dtRatio;
-            n.vx *= dampingDt; n.vy *= dampingDt;
-            var s = Math.sqrt(n.vx * n.vx + n.vy * n.vy);
-            if (s > maxSpd) { n.vx = (n.vx / s) * maxSpd; n.vy = (n.vy / s) * maxSpd; }
-            n.x += n.vx * dtRatio; n.y += n.vy * dtRatio;
-            if (n.x < SOFT_MIN) { n.x = SOFT_MIN; n.vx = Math.abs(n.vx) * 0.55; }
-            if (n.x > SOFT_MAX) { n.x = SOFT_MAX; n.vx = -Math.abs(n.vx) * 0.55; }
-            if (n.y < SOFT_MIN) { n.y = SOFT_MIN; n.vy = Math.abs(n.vy) * 0.55; }
-            if (n.y > SOFT_MAX) { n.y = SOFT_MAX; n.vy = -Math.abs(n.vy) * 0.55; }
-            vmax = Math.max(vmax, Math.abs(n.vx), Math.abs(n.vy));
-        }
-        // ~1e-5/frame of a unit-square canvas is far below a pixel per second.
-        _nodesMoving = vmax > 1e-5;
+    function flowTexture(field) {
+        var tex = device.createTexture({
+            label: 'flow art', size: [flow.SIZE, flow.SIZE], format: 'rgba8unorm-srgb',
+            usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
+        });
+        device.queue.writeTexture({ texture: tex }, field, { bytesPerRow: flow.SIZE * 4 }, [flow.SIZE, flow.SIZE]);
+        return tex;
     }
+    var _flowField = flow.defaultField(), _flowFieldFrom = _flowField;      // what the two textures hold
+    var _flowFrom = flowTexture(_flowField), _flowTo = _flowFrom;
+    var _flowMix = 1, _flowUrl = null, _flowShown = false;
+    function bindFlow() {
+        auroraBindGroup = device.createBindGroup({
+            layout: auroraLayout,
+            entries: [
+                { binding: 0, resource: { buffer: auroraUniformBuf } },
+                { binding: 1, resource: _flowSampler },
+                { binding: 2, resource: _flowFrom.createView() },
+                { binding: 3, resource: _flowTo.createView() },
+                { binding: 4, resource: coverView }
+            ]
+        });
+    }
+    bindFlow();
+    // Take the colours of whatever cover the page names now. Resolves once they are in.
+    function syncFlowArt() {
+        var url = flow.currentArt();
+        if (url === _flowUrl) return Promise.resolve();
+        _flowUrl = url;
+        var got = url ? flow.loadField(url).catch(function () { return flow.defaultField(); }) : Promise.resolve(flow.defaultField());
+        return got.then(function (field) {
+            if (url !== _flowUrl) return;           // a newer page asked meanwhile
+            var oldFrom = _flowFrom, oldTo = _flowTo;
+            if (_flowMix > 0 && _flowMix < 1) {
+                // Another page before the last blend finished: carry on from what is on screen.
+                _flowFieldFrom = flow.blendFields(_flowFieldFrom, _flowField, _flowMix * _flowMix * (3 - 2 * _flowMix));
+                _flowFrom = flowTexture(_flowFieldFrom);
+                oldTo.destroy();
+            } else if (_flowMix >= 1) {
+                _flowFieldFrom = _flowField;
+                _flowFrom = oldTo;
+            } else if (oldTo !== oldFrom) {
+                oldTo.destroy();
+            }
+            if (oldFrom !== _flowFrom) oldFrom.destroy();
+            _flowField = field;
+            _flowTo = flowTexture(field);
+            _flowMix = _flowShown && !reduced ? 0 : 1;
+            bindFlow();
+            wakeAurora();
+            if (_flowShown && reduced) { collectPanels(window.scrollY); render(true, window.scrollY); }
+        });
+    }
+    document.addEventListener('htmx:afterSwap', function (e) {
+        if (e.target && e.target.id === 'main') syncFlowArt();
+    });
 
     // ====================================================================
     // Theme-aware tier system — values + functions live in glass-core.js.
@@ -856,22 +914,9 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     });
 
     // ====================================================================
-    // Key light (was: mouse tracking)
-    // ====================================================================
-    // Highlights no longer follow the cursor (2026-12-14). The shader's
-    // `mouse` uniform is now a fixed point far along the upper-left key light
-    // — the liquid layer's LIGHT (−0.62, −0.78) — so every panel's rim light
-    // falls the same way (top-left curve, with its bottom-right bounce), and
-    // the hover reveal glow (which needs the cursor over the panel) never
-    // shows. A moving mouse no longer re-renders the canvas.
-    var _mouseX = -62000, _mouseY = -78000;
-
-
-    // ====================================================================
     // Panel position tracking — selectors live in glass-core.js
     // ====================================================================
     var GLASS_SEL = core.GLASS_SEL;
-    var REVEAL_SEL = core.REVEAL_SEL;
 
     var _isMobile = false;
     var _cachedEls = [];
@@ -889,13 +934,12 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // reveals to +120, the cull stops at +50) or a card in the hidden grid view
     // kept the loop drawing every frame until the user scrolled.
     var _drawnNow = new Uint8Array(MAX_CACHED);
-    var _cachedReveal = new Uint8Array(MAX_CACHED);
     // Effective opacity per cached panel, written by collectPanels each frame.
     // Used by _collectBackdrops so the backdrop fades during tab-exit / page-fade
     // alongside the glass panel that contains it.
     var _cachedOpacity = new Float32Array(MAX_CACHED);
-    var _revealAnim = new Float32Array(MAX_CACHED);   // smooth 0→1 reveal intensity per panel
     var _cachedZIndex = new Float32Array(MAX_CACHED);
+    var _cachedLight = [];                              // cover light per panel (glass-light.js), or null
     var _cachedSticky = new Uint8Array(MAX_CACHED);   // 1 = sticky, viewport top derived arithmetically each frame
     var _cachedFixed  = new Uint8Array(MAX_CACHED);   // 1 = fixed, viewport rect is scroll-invariant
     var _cachedStickyAnc = new Uint8Array(MAX_CACHED); // 1 = has a sticky ancestor — visual position drifts with scroll independent of own docTop, so stable-cache path is unsafe
@@ -914,11 +958,11 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         var el = _wakeBy && _cachedEls[_wakeBy[1]];
         return {
             panel: _wakeBy && { reason: _wakeBy[0], el: el && (el.tagName + '.' + String(el.className).split(' ').slice(0, 3).join('.')),
-                opacity: el && getComputedStyle(el).opacity, fullyOpaque: _fullyOpaque[_wakeBy[1]], reveal: _revealAnim[_wakeBy[1]],
+                opacity: el && getComputedStyle(el).opacity, fullyOpaque: _fullyOpaque[_wakeBy[1]], 
                 drawn: _drawnNow[_wakeBy[1]], animActive: _animActive[_wakeBy[1]], inViewport: _inViewport[_wakeBy[1]],
                 rect: el && (function (r) { return [r.top | 0, r.width | 0, r.height | 0]; })(el.getBoundingClientRect()) },
             jsMoving: _jsMoving.size, forceFrames: _forceFrames, backdrops: _backdropDrawCount,
-            drift: _drift, nodesMoving: _nodesMoving, paused: _glassPaused,
+            drift: _drift, flowMix: _flowMix, paused: _glassPaused,
         };
     };
     var _jsMoving = new Set();   // elements under JS-driven motion (trackGlassMotion)
@@ -1212,8 +1256,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             fixed: pos === 'fixed' ? 1 : 0,
             stickyTop: pos === 'sticky' ? (parseFloat(style.top) || 0) : 0,
             stickyAnc: 0,
-            tierName: getTierName(el),
-            reveal: el.matches(REVEAL_SEL) ? 1 : 0
+            tierName: getTierName(el)
         };
         // Ancestor position detection — static children of sticky parents need
         // the stuck-offset compensation (see collectPanels), and static children
@@ -1242,7 +1285,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         _cachedEls = [];
         _cachedTierValues = [];
         _fullyOpaque.fill(0);
-        _revealAnim.fill(0);
         _cachedAnimAncestor = [];
         _backdrop.resetBindings();
         _cachedBackdropTexId.fill(-1);
@@ -1281,8 +1323,8 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             var st = _elStatics(el);
             _cachedRadius[idx] = st.radius;
             _cachedTierValues[idx] = getTierValues(st.tierName);
-            _cachedReveal[idx] = st.reveal;
             _cachedZIndex[idx] = st.z;
+            _cachedLight[idx] = lights.of(el);
             _cachedSticky[idx] = st.sticky;
             _cachedFixed[idx] = st.fixed;
             if (st.sticky) {
@@ -1356,6 +1398,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     var _sortRects = new Float32Array(MAX_PANELS * 4);
     var _sortExtra = new Float32Array(MAX_PANELS * 4);
     var _sortOR = new Float32Array(MAX_PANELS * 2);
+    var _sortLight = new Float32Array(MAX_PANELS * 4);
     // scrollMul per visible panel — 1.0 for stable (rect.y stored as docTop, shader
     // subtracts scrollY each frame), 0.0 for animating/sticky/fixed/exit (rect.y is
     // viewport-relative). Lets stable panels' buffer entries be scroll-invariant.
@@ -1376,6 +1419,8 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         // to the GPU as garbage rect coords.
         if (curScrollY === undefined) curScrollY = window.scrollY;
         var visCount = 0;
+        _litCount = 0;
+        lights.begin(_frameDt);
 
         var mainSlideAnimating = _mainEl && (
             _mainEl.classList.contains('tab-exit-forward') ||
@@ -1510,7 +1555,9 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 rHeight = _rectHeight[i];
             }
             if (rWidth < 10 || rHeight < 10) continue;
-            if (rTop + rHeight < -50 || rTop > vpH + 50) continue;
+            // A cover past the edge of the screen still lights the page inside it.
+            var margin = _cachedLight[i] ? core.LIGHT_REACH_PX : 50;
+            if (rTop + rHeight < -margin || rTop > vpH + margin) continue;
             if (rLeft + rWidth < -50 || rLeft > vpW + 50) continue;
 
             // Stable = no per-frame rect drift on the CPU. Buffer entry stores doc-top
@@ -1580,19 +1627,17 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 _fullyOpaque[i] = 0;
             }
             _cachedOpacity[i] = _sortOR[or2];
-            // Smooth reveal fade — lerp toward 1 when mouse inside, 0 when outside.
-            // With the fixed key light (_mouseX far off-screen) it stays 0.
-            var revealTarget = 0;
-            if (_cachedReveal[i] && _mouseX > -9000) {
-                if (_mouseX >= rLeft && _mouseX <= rLeft + rWidth &&
-                    _mouseY >= rTop && _mouseY <= rTop + rHeight) {
-                    revealTarget = 1;
-                }
+            var lamp = _cachedLight[i], glow = lamp ? lights.step(lamp, _frameDt) : 0;
+            var box = glow > 0.004 ? lights.box(lamp, rWidth / rHeight) : null;
+            _sortOR[or2 + 1] = box ? lamp.layer + 1 + Math.min(glow, 1) * lightKit.GLOW_MAX : 0;
+            _sortLight[idx4]     = box ? box[0] * rWidth : 0;
+            _sortLight[idx4 + 1] = box ? box[1] * rHeight : 0;
+            _sortLight[idx4 + 2] = box ? box[2] * rWidth : 0;
+            _sortLight[idx4 + 3] = box ? box[3] * rHeight : 0;
+            if (box) {
+                _litCount++;
+                lights.place(lamp, rLeft + rWidth * (0.5 + box[0]), rTop + rHeight * (0.5 + box[1]), rWidth * box[2], rHeight * box[3]);
             }
-            var revealSpeed = revealTarget ? 3.0 : 4.0;
-            _revealAnim[i] += (revealTarget - _revealAnim[i]) * Math.min(revealSpeed * _frameDt, 1.0);
-            if (_revealAnim[i] < 0.002) _revealAnim[i] = 0;
-            _sortOR[or2 + 1] = _revealAnim[i];
 
             _sortZ[visCount] = _cachedZIndex[i];
             _sortIndices[visCount] = visCount;
@@ -1617,7 +1662,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         // unchanged. Force-upload whenever panelCount grows.
         if (panelCount > _lastBuffPanelCount) _buffDirty = true;
 
-        // Pack into storage buffer format: rect(4) + extra(4) + opacReveal(2) + scrollPad(2) = 12 floats.
+        // Pack into storage buffer format: rect(4) + extra(4) + opac(2) + scrollPad(2) + light(4) = 16 floats.
         // CONTRACT: keep the cell list below in sync across BOTH branches here
         // (sorted + unsorted pack). Also update PANEL_STRIDE,
         // the WGSL PanelData struct, and panelStorageBuf size if cell count changes.
@@ -1652,6 +1697,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 nv = _sortOR[s2 + 1];     if (panelStorageData[dOff + 9]  !== nv) { panelStorageData[dOff + 9]  = nv; _buffDirty = true; }
                 nv = _sortMul[si];        if (panelStorageData[dOff + 10] !== nv) { panelStorageData[dOff + 10] = nv; _buffDirty = true; }
                 nv = _sortBlur[si];       if (panelStorageData[dOff + 11] !== nv) { panelStorageData[dOff + 11] = nv; _buffDirty = true; }
+                for (var lk = 0; lk < 4; lk++) { nv = _sortLight[s4 + lk]; if (panelStorageData[dOff + 12 + lk] !== nv) { panelStorageData[dOff + 12 + lk] = nv; _buffDirty = true; } }
             }
         } else {
             for (var p = 0; p < visCount; p++) {
@@ -1670,6 +1716,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 nv2 = _sortOR[p2 + 1];     if (panelStorageData[pOff + 9]  !== nv2) { panelStorageData[pOff + 9]  = nv2; _buffDirty = true; }
                 nv2 = _sortMul[p];         if (panelStorageData[pOff + 10] !== nv2) { panelStorageData[pOff + 10] = nv2; _buffDirty = true; }
                 nv2 = _sortBlur[p];        if (panelStorageData[pOff + 11] !== nv2) { panelStorageData[pOff + 11] = nv2; _buffDirty = true; }
+                for (var lj = 0; lj < 4; lj++) { nv2 = _sortLight[p4 + lj]; if (panelStorageData[pOff + 12 + lj] !== nv2) { panelStorageData[pOff + 12 + lj] = nv2; _buffDirty = true; } }
             }
         }
     }
@@ -1677,9 +1724,26 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // ====================================================================
     // Render pipeline
     // ====================================================================
-    var _auroraFrame = 0;
-    var _lastRenderMouseX = -9999, _lastRenderMouseY = -9999;
+    var FLOW_INTERVAL_MS = 1000 / 30;
+    var _lastFlowAt = -1e9;
+    var _pausedFrames = 0;
     var _lastRenderScrollY = 0;
+
+    // Cover art is drawn into its own target, and only when something about it changed: it
+    // used to ride along with the background, so scrolling past one art card redrew the
+    // whole page background and its blur on every frame.
+    var _bdDrawn = { count: -1, rect: new Float32Array(BACKDROP_MAX_TEXTURES * 4), look: new Float32Array(BACKDROP_MAX_TEXTURES * 2), tex: [] };
+    var _bdGroups = [];          // per uniform slot: { entry, group }
+    function backdropsChanged() {
+        var n = _backdropDrawCount, d = _bdDrawn, i;
+        if (n === 0 && d.count <= 0) return false;
+        if (n !== d.count) return true;
+        for (i = 0; i < n * 4; i++) if (_backdropDrawRect[i] !== d.rect[i]) return true;
+        for (i = 0; i < n; i++) {
+            if (_backdropDrawRadius[i] !== d.look[i * 2] || _backdropDrawOpacity[i] !== d.look[i * 2 + 1] || _backdropDrawTex[i] !== d.tex[i]) return true;
+        }
+        return false;
+    }
 
     function render(doAurora, frameScrollY) {
         var canvasTexture;
@@ -1694,93 +1758,40 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
 
         // Pass 1+2: Aurora + Blur (every 2nd frame, controlled by frame())
         if (doAurora) {
-            // Upload aurora uniforms
-            for (var i = 0; i < 5; i++) {
-                // nodes: vec4(x, y, 0, 0)
-                auroraUniformData[i * 4]     = nodes[i].x;
-                auroraUniformData[i * 4 + 1] = nodes[i].y;
-                auroraUniformData[i * 4 + 2] = 0;
-                auroraUniformData[i * 4 + 3] = 0;
-                // colors: vec4(lr, lg, lb, k)
-                auroraUniformData[20 + i * 4]     = nodes[i].lr;
-                auroraUniformData[20 + i * 4 + 1] = nodes[i].lg;
-                auroraUniformData[20 + i * 4 + 2] = nodes[i].lb;
-                auroraUniformData[20 + i * 4 + 3] = nodes[i].k;
+            auroraUniformData[0] = vpW / Math.max(vpH, 1);
+            auroraUniformData[1] = _flowTime;
+            auroraUniformData[2] = _flowOffset;
+            auroraUniformData[3] = _flowMix * _flowMix * (3 - 2 * _flowMix);
+            // The strongest covers in the background, in viewport heights.
+            var inks = lights.inks;
+            if (inks.length > flow.INKS) inks.sort(function (a, b) { return b.up - a.up; });
+            for (var ik = 0; ik < flow.INKS; ik++) {
+                var ink = inks[ik], io = 4 + ik * 8;
+                auroraUniformData[io + 5] = ink ? ink.up : 0;
+                if (!ink) continue;
+                auroraUniformData[io] = ink.x / vpH; auroraUniformData[io + 1] = ink.y / vpH;
+                auroraUniformData[io + 2] = ink.hw / vpH; auroraUniformData[io + 3] = ink.hh / vpH;
+                auroraUniformData[io + 4] = ink.layer;
             }
             device.queue.writeBuffer(auroraUniformBuf, 0, auroraUniformData);
 
-            // Pass 1: Aurora → RT_AURORA
-            var auroraPass = encoder.beginRenderPass({
-                label: 'aurora',
-                colorAttachments: [{
-                    view: viewAurora,
-                    loadOp: 'clear',
-                    storeOp: 'store',
-                    clearValue: { r: 0, g: 0, b: 0, a: 1 }
-                }]
-            });
-            auroraPass.setPipeline(auroraPipeline);
-            auroraPass.setBindGroup(0, auroraBindGroup);
-            auroraPass.draw(4);
-            auroraPass.end();
-
-            // Pass 1b: Backdrop images → RT_AURORA (preserves aurora via loadOp:'load')
-            // Each backdropped panel draws its pre-blurred image into the panel rect with
-            // a rounded-rect mask. The subsequent blur passes treat the composite as one
-            // image, and the glass shader's refraction + CA samples through it naturally.
-            // Backdrop art → RT_BACKDROP (full-res, screen-space), cleared transparent
-            // each aurora frame. Art panels sample this sharp instead of the quarter-res
-            // blurred aurora; the aurora itself stays a pure gradient (blurs cleanly).
-            {
-                var bdPass = encoder.beginRenderPass({
-                    label: 'backdrop',
+            // Pass 1: the folds at half size, then brought up to the page texture.
+            var steps = [[viewFlow, auroraPipeline, auroraBindGroup, 'flow'], [viewAurora, upscalePipeline, upscaleBindGroup, 'flow-up']];
+            for (var fs = 0; fs < 2; fs++) {
+                var flowPass = encoder.beginRenderPass({
+                    label: steps[fs][3],
                     colorAttachments: [{
-                        view: viewBackdrop,
+                        view: steps[fs][0],
                         loadOp: 'clear',
                         storeOp: 'store',
-                        clearValue: { r: 0, g: 0, b: 0, a: 0 }
+                        clearValue: { r: 0, g: 0, b: 0, a: 1 }
                     }]
                 });
-                if (_backdropDrawCount > 0 && backdropPipeline) {
-                    bdPass.setPipeline(backdropPipeline);
-                    for (var bd = 0; bd < _backdropDrawCount; bd++) {
-                        var d4 = bd * 4;
-                        backdropScratch[0]  = _backdropDrawRect[d4];
-                        backdropScratch[1]  = _backdropDrawRect[d4 + 1];
-                        backdropScratch[2]  = _backdropDrawRect[d4 + 2];
-                        backdropScratch[3]  = _backdropDrawRect[d4 + 3];
-                        backdropScratch[4]  = _backdropDrawRadius[bd];
-                        backdropScratch[5]  = _backdropDrawOpacity[bd];
-                        backdropScratch[6]  = _backdropDrawTex[bd].aspect || 1.0;
-                        backdropScratch[7]  = 0;
-                        backdropScratch[8]  = vpW;
-                        backdropScratch[9]  = vpH;
-                        backdropScratch[10] = 0;
-                        backdropScratch[11] = 0;
-                        device.queue.writeBuffer(backdropUniformBufs[bd], 0, backdropScratch);
-                        var entry = _backdropDrawTex[bd];
-                        if (!entry._view) entry._view = entry.tex.createView();
-                        var bg = device.createBindGroup({
-                            layout: backdropLayout,
-                            entries: [
-                                { binding: 0, resource: { buffer: backdropUniformBufs[bd] } },
-                                { binding: 1, resource: linearSampler },
-                                { binding: 2, resource: entry._view }
-                            ]
-                        });
-                        bdPass.setBindGroup(0, bg);
-                        bdPass.draw(4);
-                    }
-                }
-                bdPass.end();
+                flowPass.setPipeline(steps[fs][1]);
+                flowPass.setBindGroup(0, steps[fs][2]);
+                flowPass.draw(4);
+                flowPass.end();
             }
-            // Signal CSS layer that GPU is currently drawing the backdrop. Re-evaluated
-            // every aurora frame so LRU eviction or panel removal flips the class back
-            // off and the CSS overlay re-takes over.
-            var clsHas = document.documentElement.classList.contains('glass-refract-bd-active');
-            var clsWant = _backdropDrawCount > 0;
-            if (clsWant && !clsHas) document.documentElement.classList.add('glass-refract-bd-active');
-            else if (!clsWant && clsHas) document.documentElement.classList.remove('glass-refract-bd-active');
 
             // Pass 2: Adaptive Gaussian blur pyramid. blurSteps is the pre-built
             // ordered list: level-0 H/V over the aurora, then per level a box
@@ -1804,22 +1815,84 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             }
         }
 
+        // Pass 1b: cover art → RT_BACKDROP (screen-space), sampled sharp by the art panels.
+        if (backdropsChanged()) {
+            var bdPass = encoder.beginRenderPass({
+                label: 'backdrop',
+                colorAttachments: [{
+                    view: viewBackdrop,
+                    loadOp: 'clear',
+                    storeOp: 'store',
+                    clearValue: { r: 0, g: 0, b: 0, a: 0 }
+                }]
+            });
+            bdPass.setPipeline(backdropPipeline);
+            for (var bd = 0; bd < _backdropDrawCount; bd++) {
+                var d4 = bd * 4, entry = _backdropDrawTex[bd];
+                for (var rk = 0; rk < 4; rk++) backdropScratch[rk] = _bdDrawn.rect[d4 + rk] = _backdropDrawRect[d4 + rk];
+                backdropScratch[4] = _bdDrawn.look[bd * 2] = _backdropDrawRadius[bd];
+                backdropScratch[5] = _bdDrawn.look[bd * 2 + 1] = _backdropDrawOpacity[bd];
+                backdropScratch[6] = entry.aspect || 1.0;
+                backdropScratch[8] = vpW;
+                backdropScratch[9] = vpH;
+                device.queue.writeBuffer(backdropUniformBufs[bd], 0, backdropScratch);
+                _bdDrawn.tex[bd] = entry;
+                var cached = _bdGroups[bd];
+                if (!cached || cached.entry !== entry) {
+                    cached = _bdGroups[bd] = { entry: entry, group: device.createBindGroup({
+                        layout: backdropLayout,
+                        entries: [
+                            { binding: 0, resource: { buffer: backdropUniformBufs[bd] } },
+                            { binding: 1, resource: linearSampler },
+                            { binding: 2, resource: entry.tex.createView() }
+                        ]
+                    }) };
+                }
+                bdPass.setBindGroup(0, cached.group);
+                bdPass.draw(4);
+            }
+            bdPass.end();
+            // Let go of art that is no longer drawn, or the LRU could not free it.
+            _bdDrawn.tex.length = _backdropDrawCount;
+            _bdGroups.length = _backdropDrawCount;
+            if ((_bdDrawn.count > 0) !== (_backdropDrawCount > 0)) {
+                // The CSS layer paints the art itself while the GPU isn't.
+                document.documentElement.classList.toggle('glass-refract-bd-active', _backdropDrawCount > 0);
+            }
+            _bdDrawn.count = _backdropDrawCount;
+        }
+
         // Glass uniforms + panel storage for this frame's scroll and positions.
         if (panelCount > 0) {
             glassUniformData[0] = vpW;
             glassUniformData[1] = vpH;
-            glassUniformData[2] = _mouseX;
-            glassUniformData[3] = _mouseY;
-            glassUniformData[4] = _time;
-            glassUniformData[5] = frameScrollY;   // VS subtracts scrollY * scrollMul
+            glassUniformData[2] = frameScrollY;   // VS subtracts scrollY * scrollMul
+            glassUniformData[3] = _litCount > 0 && fieldPipeline !== null ? 1 : 0;
             device.queue.writeBuffer(glassUniformBuf, 0, glassUniformData);
             if (_buffDirty) {
                 device.queue.writeBuffer(panelStorageBuf, 0,
                     panelStorageData, 0, panelCount * PANEL_STRIDE);
                 _lastBuffPanelCount = panelCount;
                 _buffDirty = false;
+                _fieldDirty = true;
             }
         }
+
+        // The covers' light, a quarter of the size: redrawn when a lit card moved or changed.
+        var lightOn = _litCount > 0 && fieldPipeline !== null;
+        if (lightOn && (_fieldDirty || !_fieldShown || frameScrollY !== _fieldScrollY)) {
+            var fieldPass = encoder.beginRenderPass({
+                label: 'light',
+                colorAttachments: [{ view: viewField, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }]
+            });
+            fieldPass.setPipeline(fieldPipeline);
+            fieldPass.setBindGroup(0, fieldBindGroup);
+            fieldPass.draw(4, panelCount);
+            fieldPass.end();
+            _fieldDirty = false;
+            _fieldScrollY = frameScrollY;
+        }
+        _fieldShown = lightOn;
 
         // Pass 3: Composite → screen
         // 3a: Blit aurora
@@ -1832,8 +1905,8 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 clearValue: { r: 0, g: 0, b: 0, a: 1 }
             }]
         });
-        compositePass.setPipeline(blitPipeline);
-        compositePass.setBindGroup(0, blitBindGroup);
+        compositePass.setPipeline(lightOn ? blitLitPipeline : blitPipeline);
+        compositePass.setBindGroup(0, lightOn ? blitLitBindGroup : blitBindGroup);
         compositePass.draw(4);
 
         // 3b: Glass panels (instanced) — uniforms + storage already uploaded above.
@@ -1854,11 +1927,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var _prevFrameTime = 0;
     var _frameDt = 0.016;
-    var _time = 0;
-    // Simulation time: accumulates only capped frame deltas so blob targets never jump
-    // ahead of what the spring integrator has actually stepped through. Prevents the
-    // "pauses then accelerates" artifact when the main thread drops frames during SPA nav.
-    var _simTime = 0;
 
     // ---- Ambient drift only while the user is active.
     // The aurora used to wander forever, so the canvas changed every other frame
@@ -1903,13 +1971,26 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             q.length = 0;
         }
 
-        // Skip all GPU/render work while paused (SPA nav) or hidden (tab switch).
-        // Canvas holds its last presented frame — no blank flash, zero GPU submissions.
-        if (_glassPaused) return;
-
+        if (_lost) return;
         _frameDt = _prevFrameTime ? Math.min((t - _prevFrameTime) * 0.001, 0.1) : 0.016;
         _prevFrameTime = t;
-        _time = t * 0.001;
+
+        // Paused while a page is being swapped: the panels hold still where they were last
+        // drawn, but the background goes on. It used to stop dead with them, for as long as
+        // the new page took to arrive, and then lurch. The first paused frame stays free: it
+        // is the one a click is waiting for.
+        if (_glassPaused) {
+            if (_pausedFrames++ > 0 && glassPipeline && _drift > 0 && t - _lastFlowAt >= FLOW_INTERVAL_MS - 4) {
+                _flowScrollY = window.lenis ? window.lenis.scroll : _flowScrollY;   // the jump to the top is not scrolling
+                _frameDt = Math.min((t - _lastFlowAt) * 0.001, 0.034);
+                _lastFlowAt = t;
+                advanceFlow(_flowScrollY);
+                lights.settle(_frameDt);
+                render(true, _lastRenderScrollY);
+            }
+            return;
+        }
+        _pausedFrames = 0;
 
         // Scrolling counts as activity (Lenis owns wheel → scroll, so read its value).
         var lenisNow = window.lenis;
@@ -1926,22 +2007,19 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         var tau = awake ? 0.4 : (_auroraHeld ? 0.1 : 1.1);
         _drift += ((awake ? 1 : 0) - _drift) * (1 - Math.exp(-_frameDt / tau));
         if (!awake && _drift < 0.002) _drift = 0;
-        _simTime += _frameDt * _drift;  // ≤100ms per frame — never wall-clock jumps
+        advanceFlow(syNow);
 
         resizeTargets();
-        var auroraLive = _drift > 0 || _nodesMoving;
-        if (auroraLive) updatePhysics(_simTime);
+        var auroraLive = _drift > 0 || _flowMix < 1 || _flowVel !== 0;
 
-        // Determine aurora parity before any early-return so the counter stays accurate.
-        // When a backdrop panel *moves* (scroll, entrance), run the aurora block
-        // every frame: the backdrop draw lives inside it and tracks the panel's
-        // position, so a half-rate aurora produces visible lag where the glass
-        // panel moves at full rate but the refracted image inside still
-        // references the previous frame's RT_BLUR. A panel at rest is fine at the
-        // drift's 30Hz, and a still aurora needs no pass at all.
-        var parity = (_auroraFrame++ & 1) === 0;
-        var doAurora = (auroraLive && parity) ||
-            (_backdropDrawCount > 0 && (_anyAnimating || syNow !== _lastRenderScrollY));
+        // The background redraws 30 times a second whatever the screen's refresh rate: every
+        // other frame would be 72 on a 144Hz display. The slack lets 60Hz hit every second one.
+        // As the drift eases off the frames thin out with it, down to half: the last seconds
+        // hardly move, and every frame makes the browser redo the topbar's glass as well. No
+        // lower: a few steps a second read as ticks, however small each one is.
+        var pace = _flowMix < 1 || _flowVel !== 0 ? 1 : Math.max(_drift, 0.5);
+        var doAurora = auroraLive && t - _lastFlowAt >= FLOW_INTERVAL_MS / pace - 4;
+        if (doAurora) _lastFlowAt = t;
 
         // Cooldown: skip heavy layout work for a few frames after DOM changes
         if (_layoutCooldown > 0) { _layoutCooldown--; render(doAurora, _cachedScrollY); return; }
@@ -1963,10 +2041,9 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         // Done BEFORE cacheElements() so idle frames don't pay the layout-flush cost
         // of getComputedStyle on every cached panel — they aren't going to render anyway.
         if (_jsMoving.size) _jsMoving.forEach(function (el) { if (!el.isConnected) _jsMoving.delete(el); });
-        var jsMotion = _jsMoving.size > 0 || _forceFrames > 0;
+        var jsMotion = _jsMoving.size > 0 || _forceFrames > 0 || lights.busy;
         if (!doAurora && !_anyAnimating && !jsMotion &&
-            frameScrollY === _lastRenderScrollY &&
-            _mouseX === _lastRenderMouseX && _mouseY === _lastRenderMouseY) return;
+            frameScrollY === _lastRenderScrollY) return;
 
         // Rebuild the panel cache only on frames that will actually render. Aurora
         // frames bypass the early-return above, so cache stays in sync within ≤16ms
@@ -1980,6 +2057,8 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
 
         collectPanels(frameScrollY);
         _collectBackdrops(frameScrollY);
+        // A cover's colour spreading, fading or scrolling along: the background can't wait its turn.
+        if (lights.settle(_frameDt)) { doAurora = true; _lastFlowAt = t; }
 
         // Update idle flag: false once all visible panels confirm fully opaque and no reveals.
         _anyAnimating = false;
@@ -1991,7 +2070,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             // cards never run theirs — so _animActive can't be trusted for it.) It
             // is drawn, and checked again, the frame it comes into view.
             if (_cachedAnimIn[_ai] && !_fullyOpaque[_ai] && _drawnNow[_ai]) { _anyAnimating = true; _wakeBy = ['entrance', _ai]; break; }
-            if (_revealAnim[_ai] > 0.002) { _anyAnimating = true; _wakeBy = ['reveal', _ai]; break; }
         }
 
 
@@ -2003,20 +2081,16 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             var canSkip = frameScrollY === _lastRenderScrollY;
             if (canSkip) {
                 for (var _sci = 0; _sci < _cachedEls.length; _sci++) {
-                    if (_revealAnim[_sci] > 0.002) { canSkip = false; break; }
                     if (_cachedAnimIn[_sci] && !_fullyOpaque[_sci] && _drawnNow[_sci]) { canSkip = false; break; }
                 }
             }
-            if (canSkip && (_mouseX !== _lastRenderMouseX || _mouseY !== _lastRenderMouseY)) canSkip = false;
-            if (canSkip && jsMotion) canSkip = false;
+            if (canSkip && (jsMotion || backdropsChanged())) canSkip = false;
             if (canSkip) return;
         }
 
         if (_forceFrames > 0) _forceFrames--;
         render(doAurora, frameScrollY);
         _lastRenderScrollY = frameScrollY;
-        _lastRenderMouseX = _mouseX;
-        _lastRenderMouseY = _mouseY;
     }
 
     // ====================================================================
@@ -2027,7 +2101,8 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // so the page is never blank while shaders compile.
     // ====================================================================
     Promise.all([
-        createFullscreenPipelineAsync('aurora', AURORA_FS_WGSL, auroraLayout, halfResFormat, null),
+        createFullscreenPipelineAsync('flow', flow.FS_WGSL, auroraLayout, halfResFormat, null),
+        createFullscreenPipelineAsync('flow-up', flow.UPSCALE_FS_WGSL, blitLayout, halfResFormat, null),
         createFullscreenPipelineAsync('blit',   BLIT_FS_WGSL,   blitLayout,   presentFormat, null),
         createFullscreenPipelineAsync('gauss',  GAUSS_FS_WGSL,  blurLayout,   halfResFormat, null),
         device.createRenderPipelineAsync({
@@ -2064,22 +2139,38 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 }]
             },
             primitive: { topology: 'triangle-strip' }
+        }),
+        createFullscreenPipelineAsync('blit-lit', BLIT_LIT_FS_WGSL, blitLitLayout, presentFormat, null),
+        device.createRenderPipelineAsync({
+            label: 'light',
+            layout: device.createPipelineLayout({ bindGroupLayouts: [fieldLayout] }),
+            vertex: { module: fieldModule, entryPoint: 'vs' },
+            fragment: {
+                module: fieldModule,
+                entryPoint: 'fs',
+                targets: [{ format: halfResFormat, blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } } }]
+            },
+            primitive: { topology: 'triangle-strip' }
         })
     ]).then(function (pipelines) {
         auroraPipeline    = pipelines[0];
-        blitPipeline      = pipelines[1];
-        gaussPipeline     = pipelines[2];
-        glassPipeline     = pipelines[3];
-        backdropPipeline  = pipelines[4];
+        upscalePipeline   = pipelines[1];
+        blitPipeline      = pipelines[2];
+        gaussPipeline     = pipelines[3];
+        glassPipeline     = pipelines[4];
+        backdropPipeline  = pipelines[5];
+        blitLitPipeline   = pipelines[6];
+        fieldPipeline     = pipelines[7];
 
         // First render — deferred one frame so the browser can paint LCP first.
-        requestAnimationFrame(function () {
+        // The cover is a small local file, so it is nearly always here first; if not, the
+        // page starts on the default colours and blends over.
+        Promise.race([syncFlowArt(), new Promise(function (ok) { setTimeout(ok, 400); })]).then(function () { requestAnimationFrame(function () {
             resizeTargets();
-            updatePhysics(0);
+            _flowShown = true;
             cacheElements();
             var initScY = window.scrollY;
             collectPanels(initScY);
-            _auroraFrame = 0; // ensure first render includes aurora pass
             render(true, initScY);
 
             // Fade in canvas over the CSS aurora now that glass is ready
@@ -2088,7 +2179,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             if (_hideStyle) _hideStyle.remove();
 
             if (!reduced) requestAnimationFrame(frame);
-        });
+        }); });
     }).catch(function (err) {
         console.error('[glass-webgpu] pipeline compilation failed:', err);
         // CSS aurora background remains visible — page is still usable without glass
@@ -2125,7 +2216,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             // _prevFrameTime reset so the next frame() call recomputes _frameDt from scratch
             // rather than treating the hidden duration as one giant delta.
             _prevFrameTime = 0;
-            updatePhysics(_simTime);  // resume from where simulation left off — no jump
             // One-time layout flush on visibility resume; pass scrollY through everywhere
             // so render(true) doesn't get undefined and write NaN into glassUniformData[5].
             var scY = window.scrollY;
@@ -2141,9 +2231,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // ====================================================================
     window.addEventListener('pagehide', function () {
         try {
-            sessionStorage.setItem('aurora', JSON.stringify(nodes.map(function (n) {
-                return { x: n.x, y: n.y, vx: n.vx, vy: n.vy };
-            })));
+            sessionStorage.setItem('flow-at', _flowTime + ',' + _flowOffset);
         } catch (e) {}
     });
 
@@ -2173,7 +2261,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // new elements are already laid out. Eliminates the first-frame stutter caused by
     // getBoundingClientRect + GPU buffer allocation coinciding with animate-in.
     window.prewarmGlassPanels = function () {
-        if (_glassPaused) return;
+        if (_glassPaused || _lost) return;
         _layoutDirty = false;
         _layoutCooldown = 0;
         cacheElements();

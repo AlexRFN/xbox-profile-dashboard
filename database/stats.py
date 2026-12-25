@@ -320,10 +320,18 @@ async def get_page_context_data() -> dict:
     sync_row = await cursor.fetchone()
     cursor = await conn.execute("SELECT value FROM settings WHERE key = 'gamerpic'")
     pic_row = await cursor.fetchone()
+    # The page background takes its colours from the last played game's cover.
+    cursor = await conn.execute(
+        """SELECT display_image FROM games
+           WHERE last_played IS NOT NULL AND COALESCE(display_image, '') != ''
+           ORDER BY last_played DESC LIMIT 1"""
+    )
+    art_row = await cursor.fetchone()
     result = {
         "rate_used": get_api_calls_last_hour(),
         "last_sync": dict(sync_row) if sync_row else None,
         "gamerpic": pic_row["value"] if pic_row else None,
+        "flow_art": art_row["display_image"] if art_row else None,
     }
     _cache_set(CacheKey.PAGE_CONTEXT, result)
     return dict(result)

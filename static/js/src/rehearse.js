@@ -31,6 +31,12 @@ const Rehearse = (() => {
         return lens && { lens, off: () => lens.destroy() };
     }
 
+    // A picture that is on the page already, so a stand-in never loads anything.
+    function someCover() {
+        const img = [...document.images].find((i) => i.complete && i.naturalWidth > 20 && i.src.includes('/img?'));
+        return img ? img.src : '';
+    }
+
     // `hold`: ms on stage when it has a motion to play.
     const ACTS = [
         // A game's art behind a card (glass-core.js createBackdropManager)
@@ -39,14 +45,55 @@ const Rehearse = (() => {
         { name: 'press', here: 'body', hold: 480, play: () => stage(
             '<button type="button" class="outline" style="position:absolute;left:30vw;top:30vh">Select</button>',
             (el) => { Press.tap(el); return () => Press.cancel(el); }) },
+        // The first game opened: its rounded covers, the greyed-out icons of locked
+        // achievements, the captures' cards and the 100% diamond each need a program, and
+        // building them held four frames of the entrance for 90-170ms. The pieces wear the
+        // page's own classes and really move, because a layer in motion is drawn differently.
+        { name: 'game', here: '[href^="/game/"], [data-href^="/game/"]', hold: 620, play() {
+            const src = someCover();
+            const card = (cls, img, extra = 'common') => `<div class="${cls}" style="position:relative;width:240px;margin:8px"><div class="ach-grid-border ach-grid-border-${extra}"></div><div class="ach-grid-body"><div class="ach-grid-icon-wrap"><img class="${img}" src="${src}" width="85" height="48" alt=""><div class="ach-grid-icon-glow ach-grid-icon-glow-${extra}"></div></div></div></div>`;
+            return stage('<div style="position:absolute;left:12vw;top:14vh;width:60vw">'
+                // The hero: its blurred backdrop fading out, the glow behind the cover, the 100% diamond
+                + `<article class="game-hero"><div class="hero-bg" style="opacity:.6;background-image:url('${src}')"></div><div class="game-hero-grid">`
+                + `<div class="hero-image-wrap" style="background:url('${src}') center/cover"><img class="hero-image" src="${src}" alt=""></div><div class="game-hero-info"><h1>Game <span class="completion-diamond completion-diamond-lg">`
+                + '<svg viewBox="0 0 24 24" width="28" height="28"><defs><linearGradient id="rh-dg" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#67e8f9"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs><path d="M12 2L2 9l10 13L22 9z" fill="url(#rh-dg)"/></svg></span></h1>'
+                + '<div class="profile-hero-milestone"><div class="profile-hero-milestone-bar"><i style="width:100%"></i></div></div></div></div></article>'
+                // A finished game's bar and its rare achievements, and a row's cover growing under the pointer
+                + '<div class="progress-bar-track" style="width:200px"><div class="progress-bar-fill progress-bar-complete" style="width:100%"></div></div>'
+                + `<div style="width:60px"><img class="game-thumb" src="${src}" width="40" height="40" alt=""></div>`
+                + card('ach-grid-card ach-grid-locked', 'ach-grid-icon ach-grid-icon-locked') + card('ach-grid-card ach-grid-unlocked ach-grid-rarity-legendary', 'ach-grid-icon', 'legendary')
+                + card('ach-grid-card ach-grid-unlocked ach-grid-rarity-epic', 'ach-grid-icon', 'epic')
+                + `<div class="capture-card" style="width:240px"><div class="capture-thumb"><img src="${src}" alt=""></div></div>`
+                // The status switch: its label is cut away under the sliding glass
+                + '<div class="view-toggle track-status" data-seg-instant><button type="button" class="view-btn active">None</button><button type="button" class="view-btn">Backlog</button></div>'
+                + '</div>', (el) => {
+                Segmented.scan(el);
+                const moves = [...el.children].map((c, i) => c.animate(
+                    [{ transform: 'translateY(16px) scale(0.98)', opacity: 0.2 }, { transform: 'none', opacity: 1 }],
+                    { duration: 480, delay: i * 20, fill: 'both' }));
+                const bg = el.querySelector('.hero-bg').animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 480, fill: 'both' });
+                const grow = el.querySelector('.game-thumb').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }], { duration: 480, fill: 'both' });
+                return () => { moves.forEach((m) => m.cancel()); bg.cancel(); grow.cancel(); };
+            });
+        } },
         // Filter menus, calendars
         { name: 'panel', here: '.filters-inline, .date-field, .calendar-dropdown', hold: 520, play: () => stage(
             '<div class="fmenu is-opening" data-liquid="panel" style="position:absolute;left:30vw;top:30vh;width:240px;height:300px"><div class="fmenu-item">Any</div></div>',
             (el) => glass(el, 'panel')?.off) },
-        { name: 'viewer', here: '#lightbox', play() {
-            const lb = document.getElementById('lightbox');
+        // The screenshot viewer. Pages that only link to games play a stand-in: waiting for
+        // the first page that has one put its 200-300ms right after the first game opened.
+        { name: 'viewer', here: '#lightbox, [href^="/game/"], [data-href^="/game/"]', play() {
+            const real = document.getElementById('lightbox'), lb = real || document.createElement('div');
+            if (!real) {
+                lb.className = 'lightbox';
+                lb.inert = true;
+                lb.setAttribute('aria-hidden', 'true');
+                lb.innerHTML = `<div class="lightbox-content"><div class="lightbox-frame"><img src="${someCover()}" alt=""></div></div>`
+                    + `<div class="lightbox-blur-bar">${'<div class="blur-layer"></div>'.repeat(4)}<div class="blur-gradient"></div></div>`;
+                document.body.appendChild(lb);
+            }
             lb.classList.add('is-rehearsing');
-            return () => lb.classList.remove('is-rehearsing');
+            return () => { if (real) lb.classList.remove('is-rehearsing'); else lb.remove(); };
         } },
         // The captures selection bar itself
         { name: 'select', here: '#captures-select-bar:not(.is-open)', hold: 520, play() {

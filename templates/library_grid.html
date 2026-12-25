@@ -3,7 +3,7 @@
 <a href="/game/{{ game.title_id }}" class="lib-grid-card reveal-item anim-pop" style="--i: {{ loop.index0 }}; transition-delay: calc(var(--stagger, 60ms) * {{ loop.index0 }})"
    hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
    hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-    <div class="lib-grid-art">
+    <div class="lib-grid-art" data-light>
         <img src="{{ game.display_image|thumb(240) }}" alt=""
              {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
              {% if loop.index0 < 7 and page == 1 %}fetchpriority="high" decoding="async"{% else %}loading="lazy" decoding="async"{% endif %} width="240" height="240">

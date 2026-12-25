@@ -1,0 +1,310 @@
+/*
+ * Cover light — covers light the page around them, and the glass shows the lit page.
+ *
+ * Opt in from a template: put data-light on the element that holds the cover <img>,
+ * anywhere inside a GPU glass panel (glass-core.js GLASS_SEL).
+ *
+ * Loaded before glass-core.js, whose shader includes it. This file owns the covers' colours
+ * (a texture array, one small layer each) and how brightly each one glows. The renderer
+ * draws them into one small layer, the light field (FIELD_WGSL); the page and the glass both
+ * read it through lightPage() (MIX_WGSL), so a card shows its neighbours' light as well.
+ */
+(function (global) {
+    'use strict';
+
+    var SIZE = 16, MIPS = 5;            // 16px of cover, down to the one colour that stands for it
+    var LAYERS = 96;                    // covers held at once: about three screens of the grid
+    var IN_FLIGHT = 4;                  // covers read at a time, in a worker
+    var EASE_S = 0.22;                  // how fast a glow comes on
+    var UP_S = 0.30, DOWN_S = 0.75;     // under the pointer: it spreads quickly and lingers, like ink
+    var REST = 0.36;                    // a cover nobody points at; the one under the pointer is at 1
+    var DIMMED = 0.20;                  // the others while one is pointed at, so its colour has the room
+    var GLOW_MAX = 0.98;                // the glow travels as the fraction behind a layer number
+    var LUM = 0.17;                     // luminance of a glow, whatever its hue: white text on it keeps ~4.5:1
+
+    function s2l(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+    function l2s(c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }
+    function lum(r, g, b) { return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
+
+    // Cover pixels → the mip levels of its layer. Exposed as a whole, so a dark cover still
+    // lights its card and a white one doesn't wash it out; the hues stay the cover's own.
+    // The last level is its signature colour: an average that listens to the colourful parts,
+    // because the plain average of most covers is brown.
+    function toLevels(d) {
+        var n = SIZE * SIZE, lin = new Float32Array(n * 3), lums = new Float32Array(n), i, k;
+        for (i = 0; i < n; i++) {
+            for (k = 0; k < 3; k++) lin[i * 3 + k] = s2l(d[i * 4 + k] / 255);
+            lums[i] = lum(lin[i * 3], lin[i * 3 + 1], lin[i * 3 + 2]);
+        }
+        var bright = lums.slice().sort()[Math.floor(n * 0.9)];
+        var expose = Math.min(2.5, LUM * 1.15 / Math.max(bright, 0.01));
+        var sig = [0, 0, 0], sum = 0;
+        for (i = 0; i < n * 3; i++) lin[i] = Math.min(1, lin[i] * expose);
+        for (i = 0; i < n; i++) {
+            var r = lin[i * 3], g = lin[i * 3 + 1], b = lin[i * 3 + 2], hi = Math.max(r, g, b);
+            var chroma = (hi - Math.min(r, g, b)) / Math.max(hi, 0.001);
+            var w = chroma * chroma * hi + 0.001;
+            sig[0] += r * w; sig[1] += g * w; sig[2] += b * w; sum += w;
+        }
+        var top = Math.max(sig[0], sig[1], sig[2]) / sum;
+        // Even by luminance, not by the brightest channel: yellow would glare where red glows.
+        var lift = Math.min(6, 0.85 / Math.max(top, 0.02), LUM / Math.max(lum(sig[0], sig[1], sig[2]) / sum, 0.004)) / sum;
+        var levels = [], size = SIZE, cur = lin;
+        for (var m = 0; m < MIPS; m++) {
+            if (m > 0) {
+                var half = size >> 1, next = new Float32Array(half * half * 3);
+                for (var y = 0; y < half; y++) for (var x = 0; x < half; x++) for (k = 0; k < 3; k++) {
+                    var a = (y * 2 * size + x * 2) * 3 + k;
+                    next[(y * half + x) * 3 + k] = (cur[a] + cur[a + 3] + cur[a + size * 3] + cur[a + size * 3 + 3]) / 4;
+                }
+                cur = next; size = half;
+            }
+            var out = new Uint8Array(size * size * 4);
+            for (i = 0; i < size * size; i++) {
+                for (k = 0; k < 3; k++) out[i * 4 + k] = Math.round(255 * l2s(m === MIPS - 1 ? sig[k] * lift : cur[i * 3 + k]));
+                out[i * 4 + 3] = 255;
+            }
+            levels.push({ size: size, data: out });
+        }
+        return levels;
+    }
+
+    // hooks: upload(layer, levels), wake() — ask for frames
+    function create(hooks) {
+        var memo = new WeakMap();       // panel → its light, or null
+        var boxes = new Map();          // kind and shape of card → where its cover sits
+        var layers = new Map();         // cover url → { layer, used } ; layer -1 while loading
+        var free = [], queue = [], busyLoads = 0, hot = null, rest = REST;
+        for (var i = LAYERS - 1; i >= 0; i--) free.push(i);
+        // Reading a cover on the page's own thread cost a fast scroll a dozen frames.
+        var worker = null, waiting = new Map();
+        function read(url, done) {
+            if (!worker) {
+                worker = new Worker(URL.createObjectURL(new Blob([
+                    'var SIZE=' + SIZE + ',MIPS=' + MIPS + ',LUM=' + LUM + ';',
+                    'var s2l=' + s2l + ',l2s=' + l2s + ',lum=' + lum + ',toLevels=' + toLevels + ';',
+                    'var ctx=new OffscreenCanvas(SIZE,SIZE).getContext("2d",{willReadFrequently:true});' +
+                    'onmessage=function(e){fetch(e.data).then(function(r){return r.blob();})' +
+                    '.then(function(b){return createImageBitmap(b,{resizeWidth:SIZE,resizeHeight:SIZE,resizeQuality:"medium"});})' +
+                    '.then(function(b){ctx.clearRect(0,0,SIZE,SIZE);ctx.drawImage(b,0,0);b.close();' +
+                    'postMessage({url:e.data,levels:toLevels(ctx.getImageData(0,0,SIZE,SIZE).data)});})' +
+                    '.catch(function(){postMessage({url:e.data});});};'
+                ], { type: 'text/javascript' })));
+                worker.onmessage = function (e) {
+                    var cb = waiting.get(e.data.url);
+                    waiting.delete(e.data.url);
+                    if (cb) cb(e.data.levels);
+                };
+            }
+            waiting.set(url, done);
+            worker.postMessage(url);
+        }
+        function takeLayer() {
+            if (free.length) return free.pop();
+            var oldest = null, key = null, now = performance.now();
+            layers.forEach(function (e, k) { if (e.layer >= 0 && (!oldest || e.used < oldest.used)) { oldest = e; key = k; } });
+            if (!oldest || now - oldest.used < 1000) return -1;     // all on screen: do without
+            layers.delete(key);
+            return oldest.layer;
+        }
+        function pump() {
+            while (busyLoads < IN_FLIGHT && queue.length) {
+                busyLoads++;
+                start(queue.pop());             // newest first: that is what is on screen
+            }
+        }
+        function start(job) {
+            read(job.key, function (levels) {
+                var layer = levels ? takeLayer() : -1;  // a cover that can't be read stays unlit
+                if (layer >= 0) {
+                    hooks.upload(layer, levels);
+                    job.entry.layer = layer;
+                    job.entry.used = performance.now();
+                    hooks.wake();
+                } else if (levels) layers.delete(job.key);
+                busyLoads--;
+                pump();
+            });
+        }
+
+        var api = {
+            busy: false,                // some glow is still on its way
+            // Covers whose colour is in the background now (drawn by glass-flow.js). They live
+            // on their own, so the colour fades out even when its card is gone with the page.
+            inks: [],
+            place: function (l, x, y, hw, hh) {
+                var ink = l.ink;
+                if (ink.up <= 0) return;
+                if (api.inks.indexOf(ink) < 0) api.inks.push(ink);
+                if (ink.x !== x || ink.y !== y || ink.layer !== l.layer) ink.moved = true;
+                ink.x = x; ink.y = y; ink.hw = hw; ink.hh = hh; ink.layer = l.layer; ink.placed = true;
+            },
+            // Once a frame, before the panels.
+            begin: function (dt) {
+                api.busy = false;
+                var want = hot && hot.panel.isConnected && hot.on > 0 ? DIMMED : REST;
+                rest += (want - rest) * (1 - Math.exp(-dt / DOWN_S));
+                if (Math.abs(want - rest) < 0.003) rest = want; else api.busy = true;
+            },
+            // Once a frame, after the panels: true if the background has to be drawn again.
+            settle: function (dt) {
+                var moved = false;
+                for (var i = api.inks.length - 1; i >= 0; i--) {
+                    var ink = api.inks[i];
+                    if (!ink.placed) { ink.up *= Math.exp(-dt / DOWN_S); ink.moved = true; if (ink.up < 0.004) ink.up = 0; }
+                    if (ink.moved) { moved = true; api.busy = true; }
+                    ink.placed = ink.moved = false;
+                    if (ink.up <= 0) api.inks.splice(i, 1);
+                }
+                return moved;
+            },
+            of: function (panel) {
+                var l = memo.get(panel);
+                if (l !== undefined) return l;
+                var cover = panel.hasAttribute('data-light') ? panel : panel.querySelector('[data-light]');
+                var img = cover && (cover.tagName === 'IMG' ? cover : cover.querySelector('img'));
+                l = img ? { panel: panel, cover: cover, img: img, awaited: false, on: 0, ink: { up: 0 }, layer: -1, box: null } : null;
+                memo.set(panel, l);
+                return l;
+            },
+            // Once a frame for each lit panel that is drawn. The glow, eased; 0 = unlit.
+            step: function (l, dt) {
+                var want = hot === l ? 1 : 0, ink = l.ink;
+                var key = l.img.currentSrc || l.img.src, e = layers.get(key);
+                if (!e && l.img.complete && l.img.naturalWidth > 8) {
+                    e = { layer: -1, used: 0 };
+                    layers.set(key, e);
+                    queue.push({ key: key, entry: e });
+                    pump();
+                } else if (!e && !l.awaited) {
+                    l.awaited = true;           // nothing else may be drawing when it arrives
+                    l.img.addEventListener('load', hooks.wake, { once: true });
+                }
+                if (e && e.layer >= 0) { e.used = performance.now(); l.layer = e.layer; } else l.layer = -1;
+                if (l.layer < 0) { l.on = 0; return 0; }
+                if (l.on < 1) { l.on += (1 - l.on) * (1 - Math.exp(-dt / EASE_S)); if (l.on > 0.996) l.on = 1; else api.busy = true; }
+                if (ink.up !== want) {
+                    ink.up += (want - ink.up) * (1 - Math.exp(-dt / (want ? UP_S : DOWN_S)));
+                    if (Math.abs(want - ink.up) < 0.004) ink.up = want; else api.busy = true;
+                    ink.moved = true;
+                }
+                return l.on * (rest + (1 - rest) * ink.up);
+            },
+            // Where the cover sits in its panel, as shares of the panel's size, so an entrance
+            // that scales the card needs no second look. [centre x, centre y, half w, half h]
+            box: function (l, aspect) {
+                if (l.box && Math.abs(l.box[4] - aspect) < 0.01) return l.box;
+                // Cards of one kind and shape hold their cover in the same place.
+                var kind = l.cover.className + '|' + aspect.toFixed(2);
+                if (boxes.has(kind)) return (l.box = boxes.get(kind));
+                var p = l.panel.getBoundingClientRect(), c = l.cover.getBoundingClientRect();
+                if (!(p.width > 0) || !(c.width > 0)) return null;
+                l.box = [((c.left + c.right) - (p.left + p.right)) / 2 / p.width, ((c.top + c.bottom) - (p.top + p.bottom)) / 2 / p.height,
+                    c.width / 2 / p.width, c.height / 2 / p.height, aspect];
+                if (boxes.size > 40) boxes.clear();
+                boxes.set(kind, l.box);
+                return l.box;
+            }
+        };
+        function point(e) {
+            var to = null;
+            if (e && e.pointerType !== 'touch') {
+                for (var el = e.target, i = 0; el && el.nodeType === 1 && i < 8; el = el.parentElement, i++) { if (memo.get(el)) { to = memo.get(el); break; } }
+            }
+            if (to === hot) return;
+            hot = to;
+            hooks.wake();
+        }
+        document.addEventListener('pointerover', point, { passive: true });
+        document.addEventListener('focusin', function (e) { if (e.target.matches(':focus-visible')) point(e); });
+        document.documentElement.addEventListener('pointerleave', function () { point(null); });
+        return api;
+    }
+
+    // The light field: one quad per lit cover, the light right around it and in the glass of
+    // its card. (What the cover under the pointer does to the background further out is in
+    // glass-flow.js.) Every point gathers the covers near it, each weighted by how close it
+    // is: rgb = colour × weight, a = weight.
+    //   near a cover's edge  — the colours along that stretch of the edge
+    //   further away         — wider and wider parts of the cover, towards its signature colour
+    var FIELD_WGSL = /* wgsl */`
+@group(0) @binding(5) var covers: texture_2d_array<f32>;
+@group(0) @binding(6) var coverSampler: sampler;
+struct FieldOut {
+    @builtin(position) position: vec4f,
+    @location(0) q: vec2f,
+    @location(1) @interpolate(flat) halfSize: vec2f,
+    @location(2) @interpolate(flat) lit: f32,
+    @location(3) @interpolate(flat) power: f32,
+    @location(4) @interpolate(flat) spread: vec2f,     // px: where it ends, over which most of it fades
+};
+@vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> FieldOut {
+    let panel = panels[ii];
+    var out: FieldOut;
+    out.position = vec4f(2.0, 2.0, 0.0, 1.0);         // unlit: off screen
+    out.lit = panel.opac.y;
+    if (out.lit <= 0.0) { return out; }
+    let corner = vec2f(f32(vi & 1u), f32((vi >> 1u) & 1u)) * 2.0 - 1.0;
+    let ctr = vec2f(panel.rect.x, panel.rect.y - uniforms.scrollY * panel.scrollPad.x) + panel.rect.zw * 0.5 + panel.light.xy;
+    out.halfSize = panel.light.zw;
+    let glow = fract(out.lit) / LIGHT_GLOW_MAX;
+    out.spread = vec2f(LIGHT_REACH, LIGHT_FALL);
+    out.power = panel.opac.x * glow;
+    out.q = corner * (panel.light.zw + out.spread.x);
+    let ndc = (ctr + out.q) / uniforms.viewport * 2.0 - 1.0;
+    out.position = vec4f(ndc.x, -ndc.y, 0.0, 1.0);
+    return out;
+}
+@fragment fn fs(in: FieldOut) -> @location(0) vec4f {
+    let on = clamp(in.q, -in.halfSize, in.halfSize);
+    let away = length(in.q - on);
+    let x = min(away / in.spread.x, 1.0);
+    let uv = clamp(on / in.halfSize * 0.5 + 0.5, vec2f(0.03), vec2f(0.97));
+    let layer = i32(in.lit) - 1;
+    let edge = textureSampleLevel(covers, coverSampler, uv, layer, clamp(log2(1.0 + away / 16.0) + 0.3, 0.0, 3.0)).rgb;
+    let all = textureSampleLevel(covers, coverSampler, vec2f(0.5), layer, 4.0).rgb;
+    // A black strip along a cover's edge sheds no light, but it doesn't put any out either.
+    let shed = pow(mix(max(edge, all * 0.7), all, 0.04 + 0.5 * x), vec3f(1.0 / 2.2));
+    let window = 1.0 - x * x;
+    // Falls from the very edge of the cover: any plateau there draws a box around it.
+    let weight = in.power * window * window
+        * (0.68 * exp(-away / in.spread.y) + 0.32 * exp(-away / (in.spread.y * 3.2)));
+    return vec4f(shed * weight, weight);
+}
+`;
+    // The page under the light. Near a cover the page's own colours give way to the light:
+    // added on top of a bright page it only made grey. The light then fades with distance, so
+    // it pools around the covers and what is behind the text stays bounded.
+    var MIX_WGSL = /* wgsl */`
+fn lightPage(page: vec3f, field: vec4f) -> vec3f {
+    let hue = field.rgb / max(field.a, 0.001);
+    let rich = max(mix(vec3f(dot(hue, vec3f(0.2126, 0.7152, 0.0722))), hue, LIGHT_CHROMA), vec3f(0.0));
+    // Squared where it is thin, or the faint tail would only darken the page around the glow.
+    let taken = 1.0 - exp(-field.a * field.a / (field.a + 0.2) * LIGHT_POWER);
+    let level = LIGHT_LEVEL * (LIGHT_FAR + (1.0 - LIGHT_FAR) * (1.0 - exp(-1.5 * field.a)));
+    // The page's own folds stay in the light: it recolours the background, not covers it.
+    let folds = 0.74 + 0.8 * dot(page, vec3f(0.2126, 0.7152, 0.0722));
+    return mix(page, rich * level * folds, taken);
+}
+`;
+
+    // The glass of a cover's own card: an even wash of the one colour that stands for the
+    // cover. Reading only the light around it, the panel was bright under the picture and
+    // faded downwards, as if a lamp were hidden behind it. The colour is looked up once per
+    // panel, in the vertex shader; what is left of the page and its light still shows through.
+    var WASH_VS_WGSL = /* wgsl */`
+fn washOf(lit: f32) -> vec4f {
+    if (lit <= 0.0) { return vec4f(0.0); }
+    let glow = fract(lit) / LIGHT_GLOW_MAX;
+    let sign = textureSampleLevel(covers, coverSampler, vec2f(0.5), i32(lit) - 1, 4.0).rgb;
+    return vec4f(pow(sign, vec3f(1.0 / 2.2)) * WASH_LEVEL, WASH * smoothstep(0.0, 0.36, glow));
+}
+`;
+
+    global.__glassLight = {
+        WASH_VS_WGSL: WASH_VS_WGSL,
+        GLOW_MAX: GLOW_MAX,
+        SIZE: SIZE, MIPS: MIPS, LAYERS: LAYERS, create: create,
+        FIELD_WGSL: FIELD_WGSL, MIX_WGSL: MIX_WGSL
+    };
+})(window);

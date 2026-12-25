@@ -17,7 +17,7 @@
 
 <!-- Hero -->
 <article class="game-hero anim-blur-scale"
-         {% if game.display_image %}data-glass-backdrop="{{ game.display_image|thumb(480) }}"{% endif %}>
+         {% if game.display_image %}data-glass-backdrop="{{ game.display_image|thumb(480) }}" data-flow-art="{{ game.display_image|thumb(48) }}"{% endif %}>
     {# No inline background-image: blurhash.js paints a placeholder instantly and
        swaps the real image in only after an off-thread decode (initDeferredBg). #}
     <div class="hero-bg"

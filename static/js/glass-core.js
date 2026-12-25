@@ -28,7 +28,8 @@
     // full-res radius ≈ DENSE_RADIUS_PX * 2^level. Per-tier blur radii select a level via
     // log2(radius / DENSE_RADIUS_PX); panels sample that (fractional) level by LOD.
     // Max pyramid levels (bounded again by the actual half-res dimensions at runtime).
-    var BLUR_MIP_MAX = 4;
+    // Two: the frostiest tier (overlay, 9.4px) reads LOD 0.65, so nothing ever reaches a third.
+    var BLUR_MIP_MAX = 2;
     var DENSE_RADIUS_PX = 6;     // radius represented by level 0 (their 13-tap dense radius)
     // Separable Gaussian — liquid-dom's 13-tap σ=3 default. Collapsed to 7 texture
     // fetches via bilinear tap pairing: one centre sample + three symmetric pairs.
@@ -41,11 +42,7 @@
 
     var MAX_CACHED = 512;
     var IOR = 1.5;   // liquid-dom Container.ior default (ground truth; was 3.0 stylized)
-    var THICKNESS = 50.0;
-    var BEZEL = 60.0;
-    var SPECULAR = 0.50;
-    var SHADOW_MARGIN = 6.0;
-    var REVEAL_MULT = 2.5;
+    var SHADOW_MARGIN = 1.0;     // quad overdraw past the panel; the glass casts no outer shadow
 
     // Backdrop image cache
     // Art behind text: soft enough that lettering in a cover can't be read as text.
@@ -84,21 +81,6 @@
         '.calendar-dropdown'
     ].join(',');
 
-    // Elements that get the pointer reveal glow (interactive items, not structural containers).
-    var REVEAL_SEL = [
-        '.friend-card', '.timeline-event-card',
-        '.ach-grid-card', '.ach-card', '.showcase-card', '.near-completion-row',
-        '.grid-rows .game-row', '.grid-rows .recent-row', '.lib-grid-card',
-        '.captures-game-header',
-        'button.outline', 'button.secondary',
-        '[role="button"].outline', '[role="button"].secondary',
-        'input[type="search"]', 'select',
-        '.tracking-form select', '.tracking-form textarea', '.tracking-form input[type="date"]',
-        '.view-toggle', '.view-toggle-captures',
-        '.hm-seg', '.hm-year-btn', '.calendar-toggle-btn',
-        '.filters-inline button', '.cal-nav', '.quick-nav-pill'
-    ].join(',');
-
     // ====================================================================
     // Theme-aware tier system
     // Hierarchy: surface (recessive) < nested < chrome (persistent)
@@ -129,12 +111,14 @@
     // DENSE_RADIUS_PX (6) is the level-0 radius, so radii <= 6 read the base level.
     var TIER_VALUES = {
         dark: {
-            surface: {sat:1.80, bright:0.78, tint:0.04, blurRadius:6.0},
-            nested:  {sat:2.20, bright:0.88, tint:0.07, blurRadius:6.0},
-            control: {sat:1.90, bright:0.85, tint:0.05, blurRadius:6.0},
-            chrome:  {sat:2.00, bright:0.92, tint:0.06, blurRadius:7.6},
-            overlay: {sat:2.40, bright:0.96, tint:0.08, blurRadius:9.4},
-            button:  {sat:2.60, bright:1.00, tint:0.07, blurRadius:7.4}
+            // sat ~1.14 only makes up for the colour the blur takes out: the glass shows
+            // the backdrop's own colours. The old 1.8-2.6 pushed them to flat primaries.
+            surface: {sat:1.14, bright:0.90, tint:0.04, blurRadius:6.0},
+            nested:  {sat:1.16, bright:0.94, tint:0.07, blurRadius:6.0},
+            control: {sat:1.14, bright:0.92, tint:0.05, blurRadius:6.0},
+            chrome:  {sat:1.16, bright:0.95, tint:0.06, blurRadius:7.6},
+            overlay: {sat:1.20, bright:0.97, tint:0.08, blurRadius:9.4},
+            button:  {sat:1.24, bright:1.00, tint:0.07, blurRadius:7.4}
         }
     };
 
@@ -184,36 +168,53 @@
     var GLASS_TUNING = {
         // Geometry + optics (also exported as plain JS — see top of file).
         IOR:                          { type: 'float', value: IOR },
-        THICKNESS:                    { type: 'float', value: THICKNESS },
-        BEZEL:                        { type: 'float', value: BEZEL },
-        SPECULAR:                     { type: 'float', value: SPECULAR },
         SHADOW_MARGIN:                { type: 'float', value: SHADOW_MARGIN },
-        REVEAL_MULT:                  { type: 'float', value: REVEAL_MULT },
 
         EDGE_AA_PX:                   { type: 'float', value: 1.5 },
-        THICKNESS_EDGE_BOOST:         { type: 'float', value: 0.4 },
 
         // Bend: liquid.js bendPhys, sized for cards (see the refraction stage).
-        REFRACT_THICKNESS:            { type: 'float', value: 48.0 },
+        REFRACT_THICKNESS:            { type: 'float', value: 72.0 },
         REFRACT_BEZEL:                { type: 'float', value: 24.0 }, // liquid.js `sheet`
+        // Big panels read as thicker glass: the bezel grows with the short side.
+        BEZEL_SCALE_SMALL:            { type: 'float', value: 0.8 },
+        BEZEL_SCALE_LARGE:            { type: 'float', value: 1.35 },
+        SIZE_SMALL_PX:                { type: 'float', value: 30.0 },  // half the short side
+        SIZE_LARGE_PX:                { type: 'float', value: 130.0 },
         REFRACT_CAP:                  { type: 'float', value: 0.84 }, // of the half short side = 0.42 of the side
         ART_KNEE:                     { type: 'float', value: 0.18 },
         ART_KNEE_SLOPE:               { type: 'float', value: 0.32 },
-        BEND_EPSILON_PX:              { type: 'float', value: 0.02 },
         SLOPE_MAX:                    { type: 'float', value: 12.0 }, // rim's steepest slope, ~tan 85°
 
-        // Rim light: the numbers of liquid.js `sheet` / specAt.
-        RIM_SPEC:                     { type: 'float', value: 2.1 },
+        // Rim light: the curve of liquid.js specAt, but thin and uneven. A strong, even
+        // line reads as a drawn outline and hides the fold that gives the glass its depth.
+        RIM_SPEC:                     { type: 'float', value: 1.0 },
         RIM_EDGE:                     { type: 'float', value: 0.24 },
-        RIM_WHITE:                    { type: 'float', value: 0.42 },
+        RIM_WHITE:                    { type: 'float', value: 0.34 },
         RIM_TINT:                     { type: 'float', value: 1.1 },
-        RIM_INSET_PX:                 { type: 'float', value: 0.8 },
-        RIM_SIGMA_PX:                 { type: 'float', value: 0.6 },
+        RIM_INSET_PX:                 { type: 'float', value: 1.1 },
+        RIM_SIGMA_PX:                 { type: 'float', value: 0.72 }, // any thinner and it breaks up on curves
+        RIM_LINE:                     { type: 'float', value: 0.16 }, // fine line, only as bright as the light the edge catches
+        RIM_LINE_FLOOR:               { type: 'float', value: 0.05 }, // over a black page: just enough to close the edge
 
-        SHADOW_BASE_ALPHA:            { type: 'float', value: 0.22 },
-        SHADOW_FALLOFF_SIGMA2:        { type: 'float', value: 18.0 },
-        SHADOW_LUM_SCALE:             { type: 'float', value: 0.25 },
-        SHADOW_CHROMA_SCALE:          { type: 'float', value: 0.9 },
+        // Inner shade: the panel's own outline slid downwards, so it wraps the corners.
+        INNER_REACH:                  { type: 'float', value: 0.15 }, // of the short side
+        INNER_REACH_MIN:              { type: 'float', value: 10.0 },
+        INNER_REACH_MAX:              { type: 'float', value: 48.0 },
+        INNER_SLIDE:                  { type: 'float', value: 0.42 }, // of the reach
+        INNER_DENSITY:                { type: 'float', value: 0.39 },
+        // Cover light (glass-light.js): covers light the page around them and the glass on it.
+        LIGHT_REACH:                  { type: 'float', value: 190.0 }, // px from a cover to where its light ends
+        LIGHT_FALL:                   { type: 'float', value: 26.0 },  // px over which most of it fades
+        LIGHT_GLOW_MAX:               { type: 'float', value: 0.98 },  // glass-light.js GLOW_MAX
+        WASH:                         { type: 'float', value: 0.80 },  // how much of a card's glass is its own cover's colour
+        WASH_LEVEL:                   { type: 'float', value: 0.95 },
+        LIGHT_FAR:                    { type: 'float', value: 0.30 },  // brightness left where it thins out
+        LIGHT_CHROMA:                 { type: 'float', value: 1.60 },  // makes up for neighbours' colours averaging out
+        LIGHT_POWER:                  { type: 'float', value: 5.0 },   // how far it takes the page over
+        LIGHT_LEVEL:                  { type: 'float', value: 1.00 },  // brightness; makes up for the glass tier's dimming
+        // Glass over black stays faintly visible instead of vanishing.
+        BLACK_LIFT:                   { type: 'float', value: 0.032 },
+        BLACK_LIFT_END:               { type: 'float', value: 0.30 },
 
         // Fresnel (Schlick) — F0 is dielectric base reflectance; F90 ≈ 1−F0.
         FRESNEL_F0:                   { type: 'float', value: 0.04 },
@@ -223,28 +224,23 @@
         // IOR ± δ) is invisible here — the backdrop is the heavily-blurred low-frequency
         // aurora (σ ≈ 12px screen), so the sub-σ per-channel offset difference carries no
         // color to split, and IOR−δ caps out near 1.0 (~δ=0.4) before it could overcome
-        // the blur. A direct ± multiplier on the offset is what actually reads. Defaulted
-        // strong because IOR=1.5 displaces less than the old 3.0. Dial: 0.2 (subtle) →
-        // 0.35 (clear) → 0.6 (prismatic). Most visible between aurora blobs / on art panels.
-        CA_STRENGTH:                  { type: 'float', value: 0.35 },
+        // the blur. A direct ± multiplier on the offset is what actually reads. It grows
+        // towards the corners and is zero along the middle of an edge, where it drew
+        // coloured streaks that are not in the backdrop.
+        CA_STRENGTH:                  { type: 'float', value: 0.24 },
+        CA_EPSILON:                   { type: 'float', value: 0.004 }, // below this one sample serves all three channels
+        CA_CORNER_LO:                 { type: 'float', value: 0.35 },
+        CA_CORNER_HI:                 { type: 'float', value: 0.95 },
 
-        // Luma-gated edge reflection (liquid-dom GLASS_SHADER reflection term).
-        // Sample the blurred backdrop offset along the rim normal; reveal it only
-        // where the reflected sample is bright AND the refracted sample beneath is
-        // dark. REFLECTION_OFFSET_PX = their reflectionOffset (specularSecondary.z).
-        // PRESENCE/ACCEPT bands are their exact smoothstep thresholds.
-        REFLECTION_OFFSET_PX:         { type: 'float', value: 18.0 },
-        REFLECT_PRESENCE_LO:          { type: 'float', value: 0.2 },
-        REFLECT_PRESENCE_HI:          { type: 'float', value: 0.85 },
-        REFLECT_ACCEPT_LO:            { type: 'float', value: 0.35 },
-        REFLECT_ACCEPT_HI:            { type: 'float', value: 0.85 },
-        // Rim band the reflection is confined to (px from edge). Their gate is a
-        // ~1px directional specular band; we use a small distance band since our
-        // specular model is cursor-driven, not static-light.
-        REFLECT_BAND_PX:              { type: 'float', value: 8.0 },
+        // Edge mirror: the curved edge shows what is around the panel, from further away
+        // the further out on the curve, plus a little light carried across the slab. This
+        // is what makes the edge look thick, and it differs on every side by itself.
+        EDGE_NEAR_PX:                 { type: 'float', value: 14.0 },
+        EDGE_FAR_PX:                  { type: 'float', value: 110.0 },
+        EDGE_ACROSS:                  { type: 'float', value: 0.22 },
+        EDGE_ACROSS_MAX_PX:           { type: 'float', value: 150.0 },
+        EDGE_STRENGTH:                { type: 'float', value: 0.60 },
 
-        ABSORPTION:                   { type: 'float', value: 0.06 },
-        ABSORPTION_TINT:              { type: 'vec3',  value: [0.96, 0.97, 1.0] },
 
         // Adaptive tint (liquid-dom ADAPTIVE_TINT.md). The frosted-glass tint target
         // is a NEUTRAL grayscale whose brightness tracks the backdrop luminance instead
@@ -259,10 +255,7 @@
         // darker than the backdrop itself (tintLevel = max(mapped, lum)). Keeps bright
         // backdrops from being dulled by the tint. Below it, use the mapped value as-is.
         TINT_FLOOR_LUM:               { type: 'float', value: 0.50 },
-        // Gamma fix: their thresholds are authored for LINEAR luminance, but our blur
-        // target is gamma-encoded (rgba8unorm). Linearize the tint luminance only
-        // (~sRGB→linear) so the curve sits where they intended. 1.0 = no conversion.
-        TINT_GAMMA:                   { type: 'float', value: 2.2 },
+
 
         // Fraction of bezel width across which the inner shadow fades.
 
@@ -282,19 +275,6 @@
         ENV_COLOR_LOW:                { type: 'vec3',  value: [0.6, 0.65, 0.75] },
         ENV_COLOR_HIGH:               { type: 'vec3',  value: [0.85, 0.9, 1.0] },
         ENV_INTENSITY:                { type: 'float', value: 0.03 },
-
-        REVEAL_RIM_COLOR:             { type: 'vec3',  value: [0.2, 0.9, 0.45] },
-        // Reveal-stage standalone tunables. The 8-layer Gaussian/color/weight
-        // stack inside the reveal `if` is still inline — it's a coupled visual
-        // signature and needs array support before it can land here.
-        REVEAL_EPSILON:               { type: 'float', value: 0.001 },
-        REVEAL_REFRACT_SCALE:         { type: 'float', value: 0.18 },
-        REVEAL_PANEL_DIAG_REF:        { type: 'float', value: 280.0 },
-        REVEAL_PANEL_DIAG_FLOOR:      { type: 'float', value: 0.25 },
-        REVEAL_CAUSTIC_BOOST:         { type: 'float', value: 1.5 },
-        REVEAL_RIM_CAUSTIC_BOOST:     { type: 'float', value: 2.0 },
-        REVEAL_EDGE_PROX_PX:          { type: 'float', value: 4.0 },
-        REVEAL_RIM_SIGMA:             { type: 'float', value: 2000.0 },
 
         // Surface grain. Kept deliberately faint: Liquid Glass reads as a clean
         // optical material, not frosted plastic. The blur pyramid is rgba16float
@@ -346,17 +326,18 @@
     // STAGE FLOW
     //   Stages run in one shared function scope. Variables declared in earlier
     //   stages are visible in later ones:
-    //     surfaceSlope produces  h, dh, thicknessLocal
-    //     sdfGradient  produces  grad
-    //     refraction   produces  dispR, dispG, dispB, displacement, invSqrtX2p1
-    //     fresnel      produces  fresnel
-    //     colorGrade   produces  col (mutated by rim/shadow/reveal/grain)
+    //     edgeSetup    produces  distFromEdge, alpha, inEdge, invVp, isArt
+    //     refraction   produces  grad, bend, split, grazing (all zero in the flat middle)
+    //     backdropSample produces blurred
+    //     colorGrade   produces  lum, col (then shaded, mirrored and lit)
+    //     edgeMirror OPENS an inEdge block that envReflection closes.
     //   Reordering stages will break later ones — assume forward dependencies.
     //
     // IDENTIFIER CONVENTIONS
     //   localPos, panelSize, blurUV, screenPos, radius, saturation,
-    //   brightness, tintAlpha, opacity, reveal, blurLod,
-    //   uniforms.viewport, uniforms.mouse, uniforms.time
+    //   brightness, tintAlpha, opacity, blurLod,
+    //   shortHalf, bezelW, shadeReach (flat, per panel, from the vertex shader),
+    //   uniforms.viewport
     //
     // ADDING A NEW STAGE
     //   1. Insert { name, wgsl } in the right position (mind dependencies).
@@ -378,117 +359,73 @@
 `
         },
         {
-            name: 'dropShadow',
+            name: 'outside',
             wgsl: `
-    // === Drop shadow (outside panel) ===
-    // Color-matched to local backdrop so the cast shadow takes on the hue
-    // of what's behind the panel instead of being flat black.
-    if (sd > 0.0) {
-        if (sd > SHADOW_MARGIN) { discard; }
-        let shadowFalloff = exp(-sd * sd / SHADOW_FALLOFF_SIGMA2);
-        let shadowAlpha = SHADOW_BASE_ALPHA * shadowFalloff;
-        let shadowBackdrop = textureSampleLevel(blurTex, blurSampler, blurUV, 0.0).rgb;
-        // Boost chroma while preserving low luminance — keeps the shadow dark
-        // but emphasizes color cast from whatever's behind the panel.
-        let shadowLum = dot(shadowBackdrop, LUMA_WEIGHTS);
-        let shadowChroma = shadowBackdrop - vec3f(shadowLum);
-        let shadowColor = max(vec3f(shadowLum) * SHADOW_LUM_SCALE + shadowChroma * SHADOW_CHROMA_SCALE, vec3f(0.0));
-        return vec4f(shadowColor, shadowAlpha * opacity);
-    }
+    // No outer shadow: depth comes from the shading inside the panel.
+    if (sd > 0.0) { discard; }
 `
         },
         {
-            name: 'edgeBezel',
+            // Everything about the edge (bend, colour split, mirror, rim light) lives in the
+            // outer `bezelW` px. Most of a panel is its flat middle, where all of it comes
+            // out as nothing, so the middle skips it. bezelW, shadeReach and shortHalf are
+            // the same for every pixel of a panel and come from the vertex shader.
+            name: 'edgeSetup',
             wgsl: `
-    // === Edge alpha + bezel zone ===
     let distFromEdge = -sd;
     let alpha = smoothstep(0.0, EDGE_AA_PX, distFromEdge);
-    // Bezel slab clamped by both corner radius and panel size — keeps it
-    // inside the rounded area so the SDF's diagonal discontinuity stays
-    // hidden, and scales down on small panels so buttons act like small glass.
-    let bezel = max(1.0, min(BEZEL, min(radius, min(panelSize.x, panelSize.y)) - 1.0));
-    let t = clamp(distFromEdge / bezel, 0.0, 1.0);
-`
-        },
-        {
-            name: 'surfaceSlope',
-            wgsl: `
-    // === Surface profile + slope ===
-    let h = surfaceHeight(t);
-    let dt: f32 = 0.001;
-    let h2 = surfaceHeight(min(t + dt, 1.0));
-    let dh = (h2 - h) / dt;
-    // Depth-varying thickness — edge gets a boost to strengthen rim bending.
-    let thicknessLocal = THICKNESS * (1.0 + (1.0 - h * h) * THICKNESS_EDGE_BOOST);
-`
-        },
-        {
-            name: 'sdfGradient',
-            wgsl: `
-    // === SDF gradient (finite differences) ===
-    // Used as the surface-normal direction for refraction sampling. Continuous
-    // everywhere on the SDF, so wide bezels don't expose the axis-switch seam
-    // the analytical formulation produced near diagonals.
-    let sd_dx = rboxSDF(localPos + vec2f(0.5, 0.0), panelSize, radius);
-    let sd_dy = rboxSDF(localPos + vec2f(0.0, 0.5), panelSize, radius);
-    // Length-guard the normalize: along a wide panel's horizontal medial axis the
-    // forward +0.5 difference straddles the abs() vertex symmetrically, so both
-    // components are exactly 0 → normalize(0,0) = NaN → black band after blur.
-    let gradVec = vec2f(sd_dx - sd, sd_dy - sd);
-    let gradLen = length(gradVec);
-    let grad = select(vec2f(0.0, 0.0), gradVec / gradLen, gradLen > 1e-5);
+    let inEdge = distFromEdge < bezelW;
+    let invVp = 1.0 / uniforms.viewport;
+    let isArt = blurLod < 0.0;
+    var grad = vec2f(0.0);       // outward surface normal, in the plane of the page
+    var bend = vec2f(0.0);       // how far this pixel looks, px
+    var split = 0.0;             // colour splitting
+    var grazing = 0.0;           // Schlick term: 1 where the curve is steepest
 `
         },
         {
             // The bend of the DOM liquid layer (liquid.js bendPhys), exact per pixel:
             // a convex squircle bezel over a slab, Snell once on the way in, smoothly
-            // capped so the rim never samples past the middle of a thin panel. It used
-            // to read a blurred half-res normal field: three more passes on every
-            // scroll frame, and an edge as soft as that field.
+            // capped so the rim never samples past the middle of a thin panel.
+            // The normal is a finite difference: the analytical one shows an axis-switch
+            // seam near diagonals. Guarded, because on a wide panel's middle line both
+            // differences are exactly 0 and normalize(0) is NaN.
             name: 'refraction',
             wgsl: `
-    let bezelW = min(REFRACT_BEZEL, min(panelSize.x, panelSize.y));
-    let csU = 1.0 - clamp(distFromEdge / bezelW, 0.0, 1.0);
-    let csInside = max(1.0 - csU * csU * csU * csU, 0.0001);
-    let slope = SLOPE_MAX * tanh(2.0 * csU * csU * csU / sqrt(csInside) / SLOPE_MAX);
-    let refractNormal = normalize(vec3f(grad * slope, 1.0));
-    let invSqrtX2p1 = refractNormal.z;                 // incidence cosine → Fresnel
-    let ray = refract(vec3f(0.0, 0.0, -1.0), refractNormal, 1.0 / IOR);
-    let slab = REFRACT_THICKNESS + sqrt(csInside) * bezelW * 0.35;
-    let bendCap = min(panelSize.x, panelSize.y) * REFRACT_CAP;
-    let rawBend = length(ray.xy) / max(-ray.z, 0.0001) * slab;
-    let displacement = bendCap * tanh(rawBend / bendCap);
-    let dispG = -grad * displacement;
-    let dispR = dispG * (1.0 + CA_STRENGTH);
-    let dispB = dispG * (1.0 - CA_STRENGTH);
-`
-        },
-        {
-            name: 'fresnel',
-            wgsl: `
-    // === Fresnel (Schlick) ===
-    let cosTheta = invSqrtX2p1;
-    let omc = 1.0 - cosTheta;
-    let omc2 = omc * omc;
-    let fresnel = FRESNEL_F0 + (1.0 - FRESNEL_F0) * omc2 * omc2 * omc;
+    if (inEdge) {
+        let gradVec = vec2f(rboxSDF(localPos + vec2f(0.5, 0.0), panelSize, radius) - sd,
+                            rboxSDF(localPos + vec2f(0.0, 0.5), panelSize, radius) - sd);
+        let gradLen = length(gradVec);
+        grad = select(vec2f(0.0, 0.0), gradVec / gradLen, gradLen > 1e-5);
+        let csU = 1.0 - distFromEdge / bezelW;
+        let csU3 = csU * csU * csU;
+        let csInside = sqrt(max(1.0 - csU3 * csU, 0.0001));
+        let slope = SLOPE_MAX * tanh(2.0 * csU3 / csInside / SLOPE_MAX);
+        let refractNormal = normalize(vec3f(grad * slope, 1.0));
+        let ray = refract(vec3f(0.0, 0.0, -1.0), refractNormal, 1.0 / IOR);
+        let slab = REFRACT_THICKNESS + csInside * bezelW * 0.35;
+        let bendCap = shortHalf * REFRACT_CAP;
+        bend = -grad * bendCap * tanh(length(ray.xy) / max(-ray.z, 0.0001) * slab / bendCap);
+        split = CA_STRENGTH * smoothstep(CA_CORNER_LO, CA_CORNER_HI, abs(localPos.x * localPos.y) / (panelSize.x * panelSize.y));
+        let omc = 1.0 - refractNormal.z;
+        grazing = (1.0 - FRESNEL_F0) * omc * omc * omc * omc * omc;
+    }
 `
         },
         {
             name: 'backdropSample',
             wgsl: `
     // === Backdrop, refracted ===
-    // blurTex is the aurora's blur pyramid, read at the tier's LOD; blurLod < 0 marks
-    // an art panel, whose image comes from the full-res backdropTex on top. In the flat
-    // middle nothing bends, so all three channels read one point: one fetch, not three
-    // (six on art). It is most of the glass area on screen.
-    let invVp = 1.0 / uniforms.viewport;
-    let isArt = blurLod < 0.0;
-    var blurred = textureSampleLevel(blurTex, blurSampler, blurUV + dispG * invVp, blurLod).rgb;
+    // blurTex is the page's blur pyramid, read at the tier's LOD; blurLod < 0 marks an art
+    // panel, whose image comes from the full-res backdropTex on top. One fetch serves all
+    // three channels, except in the corners where the colours split.
+    let at = blurUV + bend * invVp;
+    var blurred = textureSampleLevel(blurTex, blurSampler, at, blurLod).rgb;
     var art = vec4f(0.0);
-    if (isArt) { art = textureSampleLevel(backdropTex, blurSampler, blurUV + dispG * invVp, 0.0); }
-    if (displacement > BEND_EPSILON_PX) {
-        let uvR = blurUV + dispR * invVp;
-        let uvB = blurUV + dispB * invVp;
+    if (isArt) { art = textureSampleLevel(backdropTex, blurSampler, at, 0.0); }
+    if (split > CA_EPSILON) {
+        let uvR = blurUV + bend * (1.0 + split) * invVp;
+        let uvB = blurUV + bend * (1.0 - split) * invVp;
         blurred.r = textureSampleLevel(blurTex, blurSampler, uvR, blurLod).r;
         blurred.b = textureSampleLevel(blurTex, blurSampler, uvB, blurLod).b;
         if (isArt) {
@@ -500,24 +437,30 @@
 `
         },
         {
+            // Covers light the page (glass-light.js), so the glass shows it lit.
+            name: 'coverLight',
+            wgsl: `
+    if (lit > 0.0) { blurred = lightPage(blurred, textureSampleLevel(lightField, blurSampler, at, 0.0)); }
+    if (wash.a > 0.0) { blurred = mix(blurred, wash.rgb * (0.86 + 0.4 * dot(blurred, LUMA_WEIGHTS)), wash.a); }
+`
+        },
+        {
             name: 'colorGrade',
             wgsl: `
     // === Color grading ===
     let lum = dot(blurred, LUMA_WEIGHTS);
     let saturated = mix(vec3f(lum), blurred, saturation);
-    var transmitted = saturated * brightness;
-    // Beer's law absorption — slight cool tint at thicker (lower-h) areas.
-    let absorption = (1.0 - h) * ABSORPTION;
-    transmitted *= mix(vec3f(1.0), ABSORPTION_TINT, absorption);
+    let transmitted = saturated * brightness;
     // Adaptive frosted tint (liquid-dom ADAPTIVE_TINT.md): tint toward a NEUTRAL gray
     // whose level follows the backdrop luminance, not fixed white — dark backdrop gets
     // dark tint (no white fog), bright backdrop brightens to match.
-    // Linearized luminance for the tint curve (their thresholds are linear; our blur is gamma).
-    let tintLum = dot(pow(blurred, vec3f(TINT_GAMMA)), LUMA_WEIGHTS);
+    // Squaring is close enough to linear light for a 4-8% tint.
+    let tintLum = dot(blurred * blurred, LUMA_WEIGHTS);
     let tintMapped = TINT_LEVEL_MIN + smoothstep(TINT_LUM_LO, TINT_LUM_HI, tintLum) * TINT_LEVEL_RANGE;
     // Their floor: on bright backdrops (lum >= TINT_FLOOR_LUM) don't tint darker than the backdrop.
     let tintLevel = select(tintMapped, max(tintMapped, tintLum), tintLum >= TINT_FLOOR_LUM);
     var col = mix(transmitted, vec3f(tintLevel), tintAlpha);
+    col += BLACK_LIFT * (1.0 - smoothstep(0.0, BLACK_LIFT_END, dot(col, LUMA_WEIGHTS)));
     // Art panels carry text: compress only the bright part of the picture, hue kept,
     // so a white logo can't sit at the brightness of a title. Dark art is untouched.
     if (isArt) {
@@ -528,105 +471,63 @@
 `
         },
         {
-            name: 'edgeReflection',
+            // Light travels further through a thick slab under its top lip: the panel's
+            // outline, slid down, darkens what is behind it. Denser in the colours the
+            // backdrop lacks, so the shade keeps its hue instead of going grey.
+            name: 'innerShade',
             wgsl: `
-    // === Edge reflection (luma-gated rim reflection) ===
-    // Sample the blurred backdrop offset along the rim normal (grad). Reveal it
-    // where the reflected sample is bright AND the refracted sample beneath is
-    // dark (presence × acceptance). Spatially gated to the rim by a distance band.
-    if (distFromEdge < REFLECT_BAND_PX) {
-        let reflectedUv = blurUV + grad * REFLECTION_OFFSET_PX * invVp;
-        let reflectedColor = textureSampleLevel(blurTex, blurSampler, reflectedUv, blurLod).rgb;
-        let refractedLuma = dot(blurred, LUMA_WEIGHTS);
-        let reflectedLuma = dot(reflectedColor, LUMA_WEIGHTS);
-        let reflectionPresence = smoothstep(REFLECT_PRESENCE_LO, REFLECT_PRESENCE_HI, reflectedLuma);
-        let refractionAcceptance = 1.0 - smoothstep(REFLECT_ACCEPT_LO, REFLECT_ACCEPT_HI, refractedLuma);
-        let reflectionBlend = reflectionPresence * refractionAcceptance;
-        let edgeReflectMask = 1.0 - smoothstep(0.0, REFLECT_BAND_PX, distFromEdge);
-        col = mix(col, reflectedColor, edgeReflectMask * reflectionBlend);
+    if (distFromEdge < shadeReach * (1.0 + INNER_SLIDE)) {
+        let sdSlid = rboxSDF(localPos - vec2f(0.0, shadeReach * INNER_SLIDE), panelSize, radius);
+        let shade = smoothstep(-shadeReach, shadeReach * INNER_SLIDE, sdSlid);
+        let hue = blurred / max(max(blurred.r, max(blurred.g, blurred.b)), 0.04);
+        col *= exp(-INNER_DENSITY * shade * (1.35 - 0.75 * hue));
     }
 `
         },
         {
+            name: 'edgeMirror',
+            wgsl: `
+    if (inEdge) {
+        let curve = 1.0 - distFromEdge / bezelW;
+        let pageLod = max(blurLod, 0.0);
+        let away = textureSampleLevel(blurTex, blurSampler, blurUV + grad * (EDGE_NEAR_PX + EDGE_FAR_PX * curve * curve) * invVp, pageLod).rgb;
+        let across = textureSampleLevel(blurTex, blurSampler, blurUV - grad * min(shortHalf * 1.5, EDGE_ACROSS_MAX_PX) * invVp, pageLod).rgb;
+        let caught = away * (1.0 - 0.5 * EDGE_ACROSS) + across * EDGE_ACROSS;
+        let curve2 = curve * curve;
+        col = mix(col, caught * (1.10 + 0.25 * curve), EDGE_STRENGTH * (0.10 * curve + 0.90 * curve2 * curve2));
+        let up = max(-grad.y, 0.0);
+`
+        },
+        {
             // Rim light of the DOM liquid layer (liquid.js specAt): one light from
-            // straight above — a hairline, bright along the top, a faint bounce at
-            // the bottom — over a dark band just inside it. Coloured by what is
-            // behind the glass, plus a little white.
+            // straight above — a hairline along the top, a faint bounce at the bottom —
+            // over a fine line that follows the light the edge catches.
+            // Coloured by what is behind the glass, and held back where that is bright.
+            // It never darkens: a dark band here covered the fold.
             name: 'rimLight',
             wgsl: `
-    let mouseLocal = uniforms.mouse - (screenPos - localPos);   // for the reveal stage
-    let up = max(-grad.y, 0.0);
-    let key = pow(up, 2.2) * 0.45;
-    let bounce = pow(max(grad.y, 0.0), 3.0) * 0.13;
-    let gd = distFromEdge - RIM_INSET_PX;
-    let gleam = exp(-gd * gd / (2.0 * RIM_SIGMA_PX * RIM_SIGMA_PX));
-    let st = min(distFromEdge / (bezelW * 0.6), 1.0);
-    let sheen = (1.0 - st) * (1.0 - st) * 0.16 * (0.12 + key + 0.6 * bounce);
-    let rimLit = clamp((gleam * (0.05 + 0.9 * key + bounce) + sheen) * RIM_SPEC, 0.0, 1.0);
-    let rimDark = RIM_EDGE * exp(-distFromEdge / (bezelW * 0.3)) * (1.0 - 0.35 * up) * (1.0 - gleam);
-    let rimAmt = clamp(rimLit - rimDark * (1.0 - rimLit), -1.0, 1.0);
-    let rimAdd = rimAmt * (RIM_TINT * col + vec3f(RIM_WHITE));
-    col += rimAdd;
-    let specCrest = max(rimAdd, vec3f(0.0)) * gleam;            // the part HDR lifts
+        let gd = distFromEdge - RIM_INSET_PX;
+        let gleam = exp(-gd * gd / (2.0 * RIM_SIGMA_PX * RIM_SIGMA_PX));
+        if (gleam > 0.002) {
+            let caughtLum = dot(caught, LUMA_WEIGHTS);
+            let key = pow(up, 2.2) * 0.45;
+            let down = max(grad.y, 0.0);
+            let bounce = down * down * down * 0.13;
+            // Eases off over a bright page: feeding it there turned half the edge to pure white.
+            let rimFed = 1.05 - 0.35 * smoothstep(0.10, 0.55, lum);
+            let rimLit = clamp(gleam * (0.02 + 0.9 * key + bounce) * rimFed * RIM_SPEC, 0.0, 1.0);
+            let rimDark = RIM_EDGE * exp(-distFromEdge / (bezelW * 0.3)) * (1.0 - 0.35 * up) * (1.0 - gleam);
+            let rimAmt = max(rimLit - rimDark * (1.0 - rimLit), 0.0);
+            col += rimAmt * (RIM_TINT * col + vec3f(RIM_WHITE)) + gleam * (RIM_LINE_FLOOR * (1.0 - 0.7 * up)
+                + RIM_LINE * smoothstep(0.02, 0.45, caughtLum) * (0.25 * caught / max(caughtLum, 0.06) * min(caughtLum * 4.0, 1.0) + 0.9 * col));
+        }
 `
         },
         {
             name: 'envReflection',
             wgsl: `
-    // === Environment reflection ===
-    // Subtle sky gradient modulated by Fresnel.
-    let envUp = grad.y * -0.5 + 0.5;
-    let envColor = mix(ENV_COLOR_LOW, ENV_COLOR_HIGH, envUp);
-    col += envColor * fresnel * ENV_INTENSITY;
-`
-        },
-        {
-            name: 'reveal',
-            wgsl: `
-    // === Pointer reveal (early-exit when inactive) ===
-    // Saves 9 exp() calls on the ~70% of fragments with no active reveal.
-    if (reveal > REVEAL_EPSILON) {
-        // panelCenter / mouseLocal computed once in the rim-highlight stage above.
-        let refractedPos = localPos - grad * displacement * REVEAL_REFRACT_SCALE;
-        let fragDist = length(refractedPos - mouseLocal);
-
-        let panelDiag = length(panelSize);
-        let ps = max(panelDiag / REVEAL_PANEL_DIAG_REF, REVEAL_PANEL_DIAG_FLOOR);
-        let ps2 = ps * ps;
-
-        let caustic = 1.0 + abs(dh) * h * REVEAL_CAUSTIC_BOOST;
-
-        let d2 = fragDist * fragDist;
-        let g0 = exp(-d2 / (80.0 * ps2));
-        let g1 = exp(-d2 / (250.0 * ps2));
-        let g2 = exp(-d2 / (800.0 * ps2));
-        let g3 = exp(-d2 / (2500.0 * ps2));
-        let g4 = exp(-d2 / (8000.0 * ps2));
-        let g5 = exp(-d2 / (25000.0 * ps2));
-        let g6 = exp(-d2 / (80000.0 * ps2));
-        let g7 = exp(-d2 / (250000.0 * ps2));
-
-        let surfaceMod = h * h;
-
-        let revealLight = (
-            vec3f(0.85, 1.0, 0.88) * g0 * 1.8 +
-            vec3f(0.60, 0.98, 0.70) * g1 * 1.2 +
-            vec3f(0.38, 0.94, 0.52) * g2 * 0.85 +
-            vec3f(0.22, 0.88, 0.40) * g3 * 0.60 +
-            vec3f(0.12, 0.75, 0.32) * g4 * 0.40 +
-            vec3f(0.06, 0.55, 0.22) * g5 * 0.25 +
-            vec3f(0.03, 0.38, 0.14) * g6 * 0.15 +
-            vec3f(0.01, 0.22, 0.08) * g7 * 0.08
-        ) * caustic * surfaceMod;
-
-        // Reveal light transmits through glass — attenuate by Fresnel exit.
-        let revealTransmit = 1.0 - fresnel;
-        col += reveal * revealLight * REVEAL_MULT * revealTransmit;
-
-        let revealEdgeProx = 1.0 - smoothstep(0.0, REVEAL_EDGE_PROX_PX, distFromEdge);
-        let rimCaustic = abs(dh) * h * REVEAL_RIM_CAUSTIC_BOOST;
-        let rimDist = exp(-d2 / (REVEAL_RIM_SIGMA * ps2));
-        col += reveal * REVEAL_RIM_COLOR * rimCaustic * rimDist * revealEdgeProx * REVEAL_MULT * revealTransmit;
+        // Subtle sky gradient at grazing angles.
+        col += mix(ENV_COLOR_LOW, ENV_COLOR_HIGH, grad.y * -0.5 + 0.5) * grazing * ENV_INTENSITY;
     }
 `
         },
@@ -642,11 +543,7 @@
         {
             name: 'output',
             wgsl: `
-    // SDR: clamp is what the 8-bit target did implicitly, so output is unchanged.
-    // HDR (HDR_SPEC_GAIN > 1, float swapchain + extended tone mapping): the body
-    // stays in [0,1] and only the specular crest rides above white.
-    let outCol = min(max(col, vec3f(0.0)), vec3f(1.0)) + specCrest * (HDR_SPEC_GAIN - 1.0);
-    return vec4f(outCol, alpha * opacity);
+    return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), alpha * opacity);
 `
         }
     ];
@@ -663,7 +560,7 @@
     // the driver pastes into its template. Returns the body (also logs it,
     // so `__glassCore.dumpGlassFS()` is one line in the console).
     // For the full compilable source you also need the driver's bindings +
-    // helper fns (rboxSDF, surfaceHeight); this dumps only the function body.
+    // helper fn (rboxSDF); this dumps only the function body.
     function dumpGlassFS() {
         var body = buildGlassFSBody();
         if (typeof console !== 'undefined' && console.log) console.log(body);
@@ -899,19 +796,15 @@
         MAX_PANELS: MAX_PANELS,
         MAX_CACHED: MAX_CACHED,
         IOR: IOR,
-        THICKNESS: THICKNESS,
-        BEZEL: BEZEL,
-        SPECULAR: SPECULAR,
         SHADOW_MARGIN: SHADOW_MARGIN,
-        REVEAL_MULT: REVEAL_MULT,
         BACKDROP_TEX_SIZE: BACKDROP_TEX_SIZE,
         BACKDROP_PREBLUR_PX: BACKDROP_PREBLUR_PX,
         BACKDROP_BRIGHTNESS: BACKDROP_BRIGHTNESS,
         BACKDROP_SATURATE: BACKDROP_SATURATE,
         BACKDROP_MAX_TEXTURES: BACKDROP_MAX_TEXTURES,
+        LIGHT_REACH_PX: GLASS_TUNING.LIGHT_REACH.value,
         // Selectors
         GLASS_SEL: GLASS_SEL,
-        REVEAL_SEL: REVEAL_SEL,
         // Cache-window selection (infinite scroll)
         selectCacheWindow: selectCacheWindow,
         cacheWindowStale: cacheWindowStale,

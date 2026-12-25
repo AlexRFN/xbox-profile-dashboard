@@ -928,6 +928,8 @@ html:not(.glass-refract) #library-table-wrap {
     aspect-ratio: 1 / 1;
     background: var(--surface-elevated);
     overflow: hidden;
+    /* All four corners, the caption side too: the card's radius less its 1px border. */
+    border-radius: calc(var(--radius-md) - 1px);
 }
 
 .lib-grid-art img {

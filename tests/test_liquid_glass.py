@@ -6,9 +6,11 @@ glass systems stack on one element). Pure-logic optics are left to the browser;
 these are cheap source/markup checks in the spirit of test_perf_guards.py.
 """
 
+import re
 from pathlib import Path
 
 import helpers
+from database.cache import _cache_clear_all
 
 BASE_DIR = Path(__file__).parent.parent
 
@@ -138,7 +140,11 @@ def test_rim_is_one_read_of_one_signed_plane():
     assert graph.count("merge('ps', 'noEdge',") == 2
     for preset in ("capsule", "lens", "bar", "header", "panel", "sheet"):
         line = next(ln for ln in src.splitlines() if ln.strip().startswith(preset + ":"))
-        assert "edge: 0.3" in line, f"{preset} lost its dark edge"
+        # `edge` subtracts a fixed amount, which crushes dark pages; --lg-shade multiplies.
+        assert ("edge: 0.18" if preset == "sheet" else "edge: 0,") in line, f"{preset} blackens its edge"
+        # Same colour and rim as the GPU cards, or the two glasses read as two materials.
+        assert float(re.findall(r"saturate: ([\d.]+)", line)[0]) <= 1.2, f"{preset} oversaturates"
+        assert float(re.findall(r"spec: ([\d.]+)", line)[0]) <= 1.5, f"{preset} draws an outline"
 
 
 def test_palette_panel_wears_no_glass_while_the_ghost_flies():
@@ -205,7 +211,7 @@ def test_aurora_rests_when_idle():
     # A perpetually drifting aurora re-ran every liquid backdrop filter 60x/s on
     # an untouched page (~830ms/s GPU). It must ease to rest without input.
     src = _read("static/js/glass-webgpu.js")
-    assert "AURORA_AWAKE_MS" in src and "_nodesMoving" in src
+    assert "AURORA_AWAKE_MS" in src and "auroraLive = _drift > 0 || _flowMix < 1 || _flowVel !== 0" in src
 
 
 def test_profile_content_cards_have_no_ungated_backdrop_blur():
@@ -376,3 +382,198 @@ def test_modal_scrim_is_cut_away_under_the_sheet():
     # that follows the morph's glass each frame (a cheap style write, unlike a mask image).
     pal = _read("static/js/src/cmd-palette.js")
     assert "path(evenodd," in pal and "_cmdHole(backdrop, parseFloat(ghost.style.left)" in pal
+
+
+def test_card_glass_has_depth_not_an_outline():
+    # A strong, even rim read as a drawn outline and covered the fold; an outer shadow
+    # looked heavy. Depth is the shade inside the panel plus the fold itself.
+    core = _read("static/js/glass-core.js")
+    assert "name: 'innerShade'" in core and "name: 'dropShadow'" not in core
+    assert "if (sd > 0.0) { discard; }" in core
+    rim = core.split("name: 'rimLight'", 1)[1].split("name: 'envReflection'", 1)[0]
+    assert "sheen" not in rim and "max(rimLit - rimDark * (1.0 - rimLit), 0.0)" in rim, (
+        "the rim must never darken the fold"
+    )
+    # An even line all round looked drawn on. The edge mirrors what is around the panel,
+    # so it differs on every side; the line only follows that light.
+    assert "name: 'edgeMirror'" in core and "smoothstep(0.02, 0.45, caughtLum)" in rim
+    assert "let rimFed = 1.05 - 0.35 *" in rim, "the light must ease off over a bright page, not grow"
+    # Colour splitting along the middle of an edge drew streaks that are not in the page.
+    assert "CA_STRENGTH * smoothstep(CA_CORNER_LO" in core
+
+
+def test_card_glass_shows_the_page_in_its_own_colours():
+    # Saturation of 1.8-2.6 pushed soft colours to flat primaries.
+    core = _read("static/js/glass-core.js")
+    tiers = core.split("var TIER_VALUES = {", 1)[1].split("};", 1)[0]
+    sats = [float(s) for s in re.findall(r"sat:([\d.]+)", tiers)]
+    assert len(sats) == 6 and max(sats) <= 1.3
+
+
+def test_small_text_has_lighter_greys_on_glass():
+    # The two dimmest greys sat below 3:1 on most of the Friends page.
+    rule = _read("static/css/overhaul.css").split("/* ── Small text on glass and on the page ──", 1)[1].split("}", 1)[0]
+    for name in ("--text-secondary", "--text-tertiary", "--muted-color"):
+        assert name in rule
+
+
+def test_no_css_border_is_drawn_over_gpu_glass():
+    # An even 10% white line sat exactly where the glass folds and mirrors the page.
+    css = _read("static/css/overhaul.css").split("/* ── No drawn border on GPU glass ──", 1)[1]
+    children, panes = css.split(".glass-refract :is(")[1:3]
+    assert "> * {" in children, "controls inside a pane keep their own border"
+    selectors, body = panes.split("{", 1)
+    assert "--glass-border: transparent;" in body.split("}", 1)[0]
+    for name in ("article", ".friend-card", ".stat-card", ".game-row", ".sidebar-widget", ".fchip"):
+        assert name in selectors
+
+
+def test_controls_inside_a_pane_keep_an_edge():
+    # Clearing the borders left the status bar, date button and notes field with no outline
+    # at all: a control inside a pane gets no visible glass edge of its own.
+    css = _read("static/css/overhaul.css").split("A control inside a pane is not a second sheet", 1)[1]
+    selectors, body = css.split("*/", 1)[1].split("{", 1)
+    for name in (".view-toggle", ".hm-seg", "button.outline", "textarea", "select"):
+        assert name in selectors
+    assert "--glass-border: rgba(255, 255, 255, 0.16);" in body.split("}", 1)[0]
+
+
+def test_background_takes_its_colours_from_a_game():
+    # The game page names its own cover; every other page falls back to the canvas's.
+    assert 'data-flow-art="{{ game.display_image|thumb(48) }}"' in _read("templates/game_detail_content.html")
+    assert "data-flow-art=" in _read("templates/_shell_nav_open.html")
+    flow = _read("static/js/glass-flow.js")
+    assert "#main [data-flow-art]" in flow and "defaultField" in flow
+    gpu = _read("static/js/glass-webgpu.js")
+    assert "if (url !== _flowUrl) return;" in gpu, "a slow cover must not overwrite a newer page's colours"
+    close = _read("templates/_shell_main_close.html")
+    assert close.index("glass-core.js") < close.index("glass-flow.js") < close.index("glass-webgpu.js")
+
+
+async def test_background_falls_back_to_the_last_played_game(client):
+    from database import get_page_context_data
+    from database.connection import get_connection
+
+    assert (await get_page_context_data())["flow_art"] is None
+    conn = await get_connection()
+    for tid, played, art in (
+        ("1", "2026-01-01T00:00:00Z", "https://x/old.png"),
+        ("2", "2026-03-01T00:00:00Z", "https://x/new.png"),
+        ("3", "2026-04-01T00:00:00Z", ""),
+        ("4", None, "https://x/never.png"),
+    ):
+        await conn.execute(
+            "INSERT INTO games (title_id, name, last_played, display_image) VALUES (?, ?, ?, ?)",
+            (tid, tid, played, art),
+        )
+    await conn.commit()
+    _cache_clear_all()
+    assert (await get_page_context_data())["flow_art"] == "https://x/new.png"
+    assert 'data-flow-art="https://x/new.png"' in client.get("/library").text
+
+
+def test_glass_renderer_does_no_work_nobody_sees():
+    core = _read("static/js/glass-core.js")
+    gpu = _read("static/js/glass-webgpu.js")
+    # The flat middle of a panel is most of its pixels: bend, mirror and rim stay in the edge.
+    stages = core.split("var GLASS_STAGES = [", 1)[1]
+    assert stages.count("if (inEdge) {") == 2
+    assert "reveal" not in stages and "HDR_SPEC_GAIN" not in core + gpu
+    # Cover art has its own schedule, and the background runs on a clock that slows with the drift.
+    assert "if (backdropsChanged()) {" in gpu
+    assert "FLOW_INTERVAL_MS / pace" in gpu
+    # A lost device must not leave a frozen canvas behind.
+    assert "device.lost.then(" in gpu and "_glassPaused || _lost" in gpu
+
+
+def test_first_game_opened_is_rehearsed_on_the_page_that_links_to_it():
+    # In a browser that has never shown the app, the GPU driver built a dozen programs while
+    # the first game opened: up to 317ms for one frame. They are drawn once, unseen, before.
+    src = _read("static/js/src/rehearse.js")
+    acts = src.split("const ACTS = [", 1)[1]
+    links = """here: '[href^="/game/"], [data-href^="/game/"]'"""
+    assert "name: 'game', " + links in acts
+    assert acts.index("name: 'game'") < acts.index("name: 'panel'"), "opening a game is the likeliest first click"
+    viewer = acts.split("name: 'viewer'", 1)[1].split("name: 'select'", 1)[0]
+    assert '[data-href^="/game/"]' in viewer, "or it lands right after the first game opens"
+    # Real classes from the game page; a rename there would quietly bring the hitch back.
+    page = _read("templates/game_detail_content.html")
+    for cls in ("game-hero", "hero-bg", "hero-image-wrap", "completion-diamond-lg", "track-status"):
+        assert cls in acts and cls in page, cls
+
+
+def test_background_never_snaps_or_stops_with_the_page():
+    # It was tied to the scroll position: a tab change resets that, and the folds jumped 150px
+    # in one frame. And it froze with the panels for as long as the next page took to arrive.
+    src = _read("static/js/glass-webgpu.js")
+    advance = src.split("function advanceFlow(scrollY) {", 1)[1].split("\n    }", 1)[0]
+    assert "FLOW_CARRY_MAX" in advance and "_flowOffset += _flowVel * dt" in advance
+    assert "auroraUniformData[2] = _flowOffset;" in src
+    paused = src.split("if (_glassPaused) {", 1)[1].split("return;", 1)[0]
+    assert "advanceFlow(" in paused and "_pausedFrames++ > 0" in paused
+
+
+def test_covers_light_the_page_and_the_glass_on_it():
+    # One attribute opts a cover in; every game is lit alike, finished or not.
+    assert '<div class="lib-grid-art" data-light>' in _read("templates/library_grid.html")
+    close = _read("templates/_shell_main_close.html")
+    assert close.index("glass-light.js") < close.index("glass-core.js"), "the glass shader includes its code"
+    # The page and the glass read the same light, so a card shows its neighbours' too.
+    core = _read("static/js/glass-core.js")
+    gpu = _read("static/js/glass-webgpu.js")
+    assert "lightPage(blurred, textureSampleLevel(lightField" in core
+    assert "lightPage(col, textureSampleLevel(lightField" in gpu
+    assert core.index("name: 'coverLight'") < core.index("name: 'colorGrade'"), "bend, shade and rim act on the light"
+    # Black covers glow in their logo's colour, and no hue may glare behind the caption.
+    assert "LUM / Math.max(lum(sig[0]" in _read("static/js/glass-light.js")
+    assert "_cachedLight[i] ? core.LIGHT_REACH_PX : 50" in gpu, "light popped at the edge of the screen"
+
+
+def test_cover_light_costs_nothing_where_nothing_is_lit():
+    light = _read("static/js/glass-light.js")
+    assert "new Worker(" in light, "reading covers on the page's thread cost a fling a dozen frames"
+    assert "addEventListener('load', hooks.wake" in light, "a late cover lit up only once something else moved"
+    assert "rest = want; else api.busy = true;" in light and "ink.up = want; else api.busy = true;" in light, (
+        "a glow that has arrived must let the page rest"
+    )
+    gpu = _read("static/js/glass-webgpu.js")
+    assert "|| lights.busy;" in gpu
+    assert "var lightOn = _litCount > 0" in gpu
+    assert "if (lit > 0.0) {" in _read("static/js/glass-core.js")
+
+
+def test_the_cover_pointed_at_flows_into_the_background():
+    light = _read("static/js/glass-light.js")
+    flow = _read("static/js/glass-flow.js")
+    gpu = _read("static/js/glass-webgpu.js")
+    core = _read("static/js/glass-core.js")
+    assert "var want = hot === l ? 1 : 0" in light
+    assert "':focus-visible'" in light, "the keyboard lights a cover like the pointer does"
+    # Its colours go in where the page's own do, moved by the same currents. A tint laid over
+    # the finished background was rejected: it looked like an overlay.
+    shader = flow.split("var FS_WGSL", 1)[1].split("`;", 1)[0]
+    assert "+ 0.34 * r + 0.10 * q - ink.box.xy" in shader and "smoothstep(-0.45, 0.45, h)" in shader
+    assert "array<Ink, ${INKS}>" in shader and "size: 16 + flow.INKS * 32," in gpu
+    # It fades by itself when the card goes away with its page, instead of vanishing.
+    assert "if (!ink.placed)" in light
+    assert gpu.count("lights.settle(_frameDt)") == 2, "while a page is being swapped as well"
+    glow_max = re.search(r"var GLOW_MAX = ([\d.]+);", light)[1]
+    assert float(glow_max) == float(re.search(r"LIGHT_GLOW_MAX: .*?value: ([\d.]+)", core)[1])
+
+
+def test_a_cards_glass_is_evenly_lit_by_its_own_cover():
+    # Lit only by what spilled off the cover, a panel was bright under the picture and faded
+    # downwards: "like the light is hiding underneath the picture".
+    core = _read("static/js/glass-core.js")
+    assert "if (wash.a > 0.0) { blurred = mix(blurred, wash.rgb" in core
+    gpu = _read("static/js/glass-webgpu.js")
+    assert "out.wash = washOf(panel.opac.y);" in gpu, "one lookup per panel, not per pixel"
+
+
+def test_panel_data_matches_the_shader():
+    # A float added on one side only shifts every panel after the first.
+    gpu = _read("static/js/glass-webgpu.js")
+    struct = gpu.split("struct PanelData {", 1)[1].split("};", 1)[0]
+    floats = 4 * struct.count(": vec4f") + 2 * struct.count(": vec2f")
+    assert f"var PANEL_STRIDE = {floats};" in gpu
+    assert gpu.count("dOff + 12 + lk] = nv") == gpu.count("pOff + 12 + lj] = nv2") == 1, "sorted and unsorted packing"

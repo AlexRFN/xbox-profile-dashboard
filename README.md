@@ -15,7 +15,7 @@ No React. No Node.js. Server-rendered HTML, htmx for SPA-like interactivity, and
 - **Activity heatmap** — GitHub-style calendar of your achievement unlocks, by month or year
 - **Background sync** — APScheduler syncs library (every 4h), game details (2h), and friends (30m)
 - **PWA** — installable, with service worker and manifest
-- **WebGPU glass renderer** — physically-based glass panels with Fresnel, chromatic aberration, and aurora background; CSS acrylic fallback where WebGPU is unavailable; iOS 27-style Liquid Glass chrome that refracts the live page
+- **WebGPU glass renderer** — physically-based glass panels with Fresnel, chromatic aberration, a slowly folding background in the colours of a game's cover, and covers that light the page around them; CSS acrylic fallback where WebGPU is unavailable; iOS 27-style Liquid Glass chrome that refracts the live page
 
 ## Quick Start
 
@@ -167,6 +167,8 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
     └── js/
         ├── src/             # 26 JS modules → app.js (built at startup)
         ├── glass-core.js    # Shared glass renderer core
+        ├── glass-flow.js    # Page background in the colours of a game's cover
+        ├── glass-light.js   # Covers light the page and glass around them (data-light)
         ├── glass-webgpu.js  # WebGPU renderer (primary)
         ├── charts.worker.js # Off-main-thread Chart.js
         └── vendor/          # Vendored libs (htmx, chart.umd, lenis, minisearch, hotkeys, confetti)

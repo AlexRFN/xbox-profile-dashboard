@@ -136,25 +136,26 @@
 .liquid-glass [data-liquid] {
     background-color: rgba(255, 255, 255, 0.012);
     border-color: transparent;
-    box-shadow:
-        0 12px 28px -12px rgba(0, 0, 0, 0.55),
-        0 2px 5px -2px rgba(0, 0, 0, 0.3);
+    /* The cards' inner shade (glass-core.js innerShade): under the top lip, round the
+       corners, fading down the sides. */
+    --lg-shade: inset 0 4px 10px rgba(0, 0, 0, 0.30);
+    box-shadow: var(--lg-shade), 0 8px 22px -12px rgba(0, 0, 0, 0.18);
 }
 
 /* Until liquid.js binds the element's filter (deferred script), use a CSS
    approximation of the same material (light frost, same saturate/tone) so the
    switch to the real lens is a refinement, not a visible change of look. */
 .liquid-glass [data-liquid]:not([data-liquid-on]) {
-    backdrop-filter: blur(1.1px) var(--satf-1_5, saturate(1.5)) brightness(0.9);
+    backdrop-filter: blur(1.1px) var(--satf-1_2, saturate(1.2));
 }
 .liquid-glass [data-liquid="bar"]:not([data-liquid-on]) {
-    backdrop-filter: blur(1.6px) var(--satf-1_55, saturate(1.55)) brightness(0.82);
+    backdrop-filter: blur(1.6px) var(--satf-1_2, saturate(1.2)) brightness(0.94);
 }
 .liquid-glass [data-liquid="header"]:not([data-liquid-on]) {
-    backdrop-filter: blur(3px) var(--satf-1_55, saturate(1.55)) brightness(0.72);
+    backdrop-filter: blur(3px) var(--satf-1_2, saturate(1.2)) brightness(0.92);
 }
 .liquid-glass [data-liquid="panel"]:not([data-liquid-on]) {
-    backdrop-filter: blur(4px) var(--satf-1_65, saturate(1.65)) brightness(0.7);
+    backdrop-filter: blur(4px) var(--satf-1_2, saturate(1.2)) brightness(0.86);
 }
 
 /* Press (swell, gel stretch, touch light) is press.js, which drives the
@@ -280,7 +281,7 @@
    plastic. Dark glass with a lit rim is the look; hover still lifts it. */
 .liquid-glass .lightbox [data-liquid] {
     background-color: rgba(255, 255, 255, 0.022);
-    box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.55);
+    box-shadow: var(--lg-shade), 0 8px 22px -12px rgba(0, 0, 0, 0.20);
 }
 .liquid-glass .lightbox [data-liquid]:hover {
     background-color: rgba(255, 255, 255, 0.10);
@@ -305,7 +306,7 @@
 }
 .liquid-glass .cmd-panel {
     background-color: rgba(255, 255, 255, 0.04);
-    box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.24);
 }
 
 /* Morph: while LiquidGlass.morph() grows a lens out of the search capsule
@@ -354,14 +355,14 @@
     pointer-events: none;
     transform-origin: 0 0;
     will-change: transform, opacity;
-    box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.24);
 }
 .lg-morph-ghost {
     position: fixed;
     z-index: 1;
     pointer-events: none;
     background: rgba(255, 255, 255, 0.04);
-    box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.24);
 }
 
 /* ---------- Toasts, captures selection bar ---------- */
@@ -373,10 +374,8 @@
 
 .liquid-glass .toast[data-liquid],
 .liquid-glass .captures-select-bar[data-liquid] {
-    background-color: rgba(14, 15, 21, 0.34);
-    box-shadow:
-        0 18px 40px -14px rgba(0, 0, 0, 0.7),
-        0 2px 6px -2px rgba(0, 0, 0, 0.35);
+    background-color: rgba(14, 15, 21, 0.24);
+    box-shadow: var(--lg-shade), 0 14px 34px -16px rgba(0, 0, 0, 0.28);
 }
 
 /* Toasts materialize where they live instead of sliding in from off-screen:
@@ -434,11 +433,12 @@
    lens show. The shortcuts sheet sits on the blurred overlay like the palette. */
 .liquid-glass .calendar-dropdown[data-liquid] {
     background-color: rgba(12, 13, 18, 0.40);
-    box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.75);
+    --lg-shade: inset 0 12px 30px rgba(0, 0, 0, 0.24);
+    box-shadow: var(--lg-shade), 0 20px 50px -20px rgba(0, 0, 0, 0.28);
 }
 .liquid-glass .shortcuts-panel[data-liquid] {
     background-color: rgba(255, 255, 255, 0.04);
-    box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.24);
 }
 
 /* Both appear by toggling display, which used to make them pop in. A keyframe
@@ -613,3 +613,8 @@
     }
 }
 
+/* Headers lie among the cards, which cast no shadow; glass that floats gets a faint one. */
+html.liquid-glass [data-liquid="header"] {
+    --lg-shade: inset 0 5px 12px rgba(0, 0, 0, 0.28);
+    box-shadow: var(--lg-shade);
+}

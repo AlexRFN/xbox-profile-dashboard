@@ -452,6 +452,57 @@ html:not(.glass-refract) .tracking-form input[type="date"] {
     background-image: none;
 }
 
+/* ── No drawn border on GPU glass ──
+   The edge belongs to the renderer: an even 10% white line on top of it hid the fold and
+   the reflection. Clearing the variable reaches every rule that draws one, whatever its
+   specificity, and leaves hover and focus colours alone. Children get it back: only the
+   pane itself is drawn by the GPU. */
+.glass-refract :is(article, .friend-card, .stat-card, .timeline-event-card, .ach-grid-card, .ach-card,
+    .showcase-card, .near-completion-row, .game-row, .recent-row, .lib-grid-card, .captures-game-header,
+    .sidebar-widget, .rarity-strip-item, .view-toggle, .view-toggle-captures, .hm-seg, .quick-nav-pills,
+    .fchip, .library-filter-input, .tracking-form select, .tracking-form textarea,
+    button.outline, button.secondary, [role="button"].outline, [role="button"].secondary) > * {
+    --glass-border: rgba(255, 255, 255, 0.10);
+    --border-subtle: rgba(255, 255, 255, 0.06);
+}
+.glass-refract :is(article, .friend-card, .stat-card, .timeline-event-card, .ach-grid-card, .ach-card,
+    .showcase-card, .near-completion-row, .game-row, .recent-row, .lib-grid-card, .captures-game-header,
+    .sidebar-widget, .rarity-strip-item, .view-toggle, .view-toggle-captures, .hm-seg, .quick-nav-pills,
+    .fchip, .library-filter-input, .tracking-form select, .tracking-form textarea,
+    button.outline, button.secondary, [role="button"].outline, [role="button"].secondary) {
+    --glass-border: transparent;
+    --border-subtle: transparent;
+}
+/* A control inside a pane is not a second sheet of glass: it is a shallow well in the
+   first one, with its own edge and a little shade so its text reads over a bright page. */
+.glass-refract :is(article, .sidebar-widget) :is(.view-toggle, .hm-seg, button.outline, textarea, select, input[type="date"]) {
+    --glass-border: rgba(255, 255, 255, 0.16);
+}
+.glass-refract :is(article, .sidebar-widget) :is(.view-toggle, .hm-seg, button.outline, textarea, select, input[type="date"]):not(:hover, :focus) {
+    background-color: rgba(8, 8, 14, 0.24);
+}
+.glass-refract :is(article, .sidebar-widget) textarea::placeholder { color: var(--text-secondary); opacity: 0.85; }
+
+/* Two panes tint theirs outright (one with !important); the light the edge catches does that job now. */
+.glass-refract :is(.friend-card, .showcase-card):not(:hover, :focus-within) { border-color: transparent !important; }
+
+/* ── Small text on glass and on the page ──
+   The page takes its colours from a game's cover and the cards let it through, so the
+   two dimmest greys (picked for near-black) need a lighter step everywhere. */
+html.glass-refract {
+    --text-secondary: #b9bdca;
+    --text-tertiary: #9ba0b1;
+    --muted-color: #b9bdca;
+}
+.glass-refract .game-row .pct-zero { color: var(--text-tertiary); }
+.glass-refract .game-row .pct-high { color: #7fb0ff; }
+/* The grid's captions sit in their cover's light: the picture cards' lighter steps. */
+.glass-refract .lib-grid-card .pct-zero { color: #d0d3dd; }
+.glass-refract .lib-grid-card .pct-low { color: #ffd08a; }
+.glass-refract .lib-grid-card .pct-high { color: #c2d8ff; }
+.glass-refract .lib-grid-card .pct-complete { color: #a4f5b9; }
+.glass-refract .lib-grid-card .lib-grid-gs { color: #ffe08f; }
+
 /* ── Text on picture cards ──
    Small grey and green text sits over someone else's colours here, not over the dark
    aurora: lighter steps of the same palette. Bright art itself is held down in the
