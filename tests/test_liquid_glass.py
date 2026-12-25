@@ -105,7 +105,7 @@ def test_maps_are_colour_proof_grey_planes():
     # Whole-map planes are box-filtered below SS: Chromium re-processes a backdrop
     # filter's feImage pixels every frame the backdrop moves (the nav pill's SS=3
     # planes, 431K px, were ~2.5ms compositor + ~4ms main thread per scroll frame).
-    assert "const k = SS / 1.5;" in src
+    assert "const k = SS / (d || 1.5);" in src
     # ...and the planes must not be repacked into a *coloured* map: Chromium converts
     # any feImage-derived result as a colour when feDisplacementMap reads it, so a
     # (R dx, G dy) map leaked ~20% of dy into dx (the reflection leaned a few degrees).
@@ -263,6 +263,27 @@ def test_heatmap_mode_is_one_glass_track():
     assert 'class="hm-seg"' in tpl and "data-seg-key" in tpl
     core = _read("static/js/glass-core.js")
     assert "'.hm-seg'" in core and "'.hm-tab'" not in core, "segments must not be separate GPU glass panels"
+
+
+def test_nav_glass_sends_no_repeated_map_texels():
+    # Chromium copies every map texel again on each frame the page submits. The nav bar's long
+    # middle is one column repeated: kept once and stretched, the same picture.
+    src = _read("static/js/src/liquid.js")
+    assert "cut: cutPlanes({ x, y, s })" in src
+    assert "cutPlanes.toString(), planeTree.toString()," in src, "the worker needs it too"
+    assert "wholePixels.toString() + cutPlanes.toString()" in src, "or old maps stay cached"
+    assert "< 30000) return null;" in src, "more pieces cost more than a chip's texels"
+
+
+def test_parked_drop_wears_finished_maps():
+    # 20 slices pasted into 3 planes, at 2 texels/px: at 1.5 the swap was visible.
+    src = _read("static/js/src/liquid.js")
+    assert "id + '-flat'" in src and "Math.round(hgt * SS)), 2);" in src
+    # Moving or lifted, it must be back on the slices, which stretch without a new map.
+    layout = src.split("this.w = w; this.h = hgt;", 1)[1][:60]
+    assert "this.unflatten();" in layout
+    lifted = src.split("this.lifted = on;", 1)[1][:60]
+    assert "this.unflatten();" in lifted
 
 
 def test_filter_cost_stays_flat():

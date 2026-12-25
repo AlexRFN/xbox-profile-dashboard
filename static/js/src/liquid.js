@@ -296,7 +296,7 @@ const LiquidGlass = (() => {
     // stale tiles automatically — nothing to remember to bump.
     const _codeSig = (() => {
         const src = bendPhys.toString() + bendAt.toString() + bendMag.toString() + specAt.toString() + cornerSample.toString() +
-            tilePixels.toString() + wholePixels.toString() + planeTree.toString() +
+            tilePixels.toString() + wholePixels.toString() + cutPlanes.toString() + planeTree.toString() +
             '|' + SS + '|' + AA + '|' + TILE_OV;
         let h = 2166136261;
         for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -493,10 +493,42 @@ const LiquidGlass = (() => {
         return { w: W, h: H, px };
     }
 
+    // Whole planes → the same picture in fewer texels: a bar's long middle is one column
+    // repeated, so it is kept once and stretched between the two ends. Chromium copies
+    // every map texel again on each frame the page submits; the nav's capsules went from
+    // 156K texels to a fifth of that. The middle is found by comparing columns, not from
+    // the shape. Ends overlap it by 2 texels, so no seam reads the flood underneath.
+    // null for short shapes: five more pieces cost about what 16K texels do (measured),
+    // so it takes a nav bar, not a chip. m is left out where it is neutral.
+    function cutPlanes(pl) {
+        const w = pl.x.w, all = [pl.x, pl.y, pl.s], mid = w >> 1;
+        const same = (c) => all.every((n) => {
+            for (let y = 0; y < n.h; y++) if (n.px[(y * w + c) * 4] !== n.px[(y * w + mid) * 4]) return false;
+            return true;
+        });
+        let a = mid, b = mid;
+        while (a > 0 && same(a - 1)) a--;
+        while (b < w - 1 && same(b + 1)) b++;
+        if ((b - a) * pl.x.h * 3 < 30000) return null;
+        const crop = (n, from, cw) => {
+            const px = new Uint8ClampedArray(cw * n.h * 4);
+            for (let y = 0; y < n.h; y++) px.set(n.px.subarray((y * w + from) * 4, (y * w + from + cw) * 4), y * cw * 4);
+            return { w: cw, h: n.h, px };
+        };
+        const out = { w, a, b: b + 1 };
+        for (const k in pl) {
+            const m = crop(pl[k], mid, 1);
+            out[k] = { l: crop(pl[k], 0, a + 2), r: crop(pl[k], b - 1, w - b + 1) };
+            if (m.px.some((v, i) => i % 4 < 3 && v !== 128)) out[k].m = m;
+        }
+        return out;
+    }
+
     // tilePixels' RGBA (R,G = displacement, B = specular) → grey planes, in the
     // whole (W given) or sliced layout. Leaves are {w, h, px}; encodeTree turns
     // them into PNG data URLs.
-    function planeTree(t, W, H) {
+    // d: texels per CSS px of a whole map (1.5 unless given).
+    function planeTree(t, W, H, d) {
         const grey = (src, ch) => {
             const m = src.w * src.h, px = new Uint8ClampedArray(m * 4);
             for (let i = 0; i < m; i++) {
@@ -548,8 +580,9 @@ const LiquidGlass = (() => {
         };
         if (W) {
             const all = wholePixels(t, W, H);
-            const k = SS / 1.5;
-            return { scale: t.scale, x: box(all, 0, k), y: box(all, 1, k), s: box(all, 2, k) };
+            const k = SS / (d || 1.5);
+            const x = box(all, 0, k), y = box(all, 1, k), s = box(all, 2, k);
+            return { scale: t.scale, x, y, s, cut: cutPlanes({ x, y, s }) };
         }
         const pick = (set, names, ch) => { const o = {}; for (const s of names) o[s] = grey(set[s], ch); return o; };
         const out = { scale: t.scale, x: pick(t, XS, 0), y: pick(t, YS, 1), s: pick(t, SLICES, 2) };
@@ -575,7 +608,7 @@ const LiquidGlass = (() => {
                 'const clamp=' + clamp.toString() + ';',
                 'const SLICES=' + JSON.stringify(SLICES) + ',XS=' + JSON.stringify(XS) + ',YS=' + JSON.stringify(YS) + ';',
                 bendPhys.toString(), bendAt.toString(), bendMag.toString(), specAt.toString(), cornerSample.toString(), tilePixels.toString(),
-                wholePixels.toString(), planeTree.toString(),
+                wholePixels.toString(), cutPlanes.toString(), planeTree.toString(),
                 // One OffscreenCanvas per image is cheap and lets the encodes
                 // run concurrently. A profile's pixels are kept for the whole
                 // maps of every size an element of that profile takes.
@@ -602,10 +635,10 @@ const LiquidGlass = (() => {
                     return rd.readAsDataURL(await cv.convertToBlob({type:'image/png'}));}
                   if(n&&typeof n==='object'){const o={};await Promise.all(Object.keys(n).map(async(k)=>{o[k]=await enc(n[k]);}));return o;}
                   return n;};
-                onmessage=async(e)=>{const{key,pkey,c,r,o,W,H}=e.data;try{
+                onmessage=async(e)=>{const{key,pkey,c,r,o,W,H,D}=e.data;try{
                   let t=px.get(pkey);
                   if(!t){t=tilePixels(c,r,o);px.set(pkey,t);if(px.size>24)px.delete(px.keys().next().value);}
-                  postMessage({key,tiles:await enc(planeTree(t,W,H))});
+                  postMessage({key,tiles:await enc(planeTree(t,W,H,D))});
                 }catch(err){postMessage({key,error:String(err)});}};`,
             ].join('\n');
             _worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
@@ -639,9 +672,9 @@ const LiquidGlass = (() => {
             if (rank > bestRank) { best = key; bestRank = rank; }
         }
         if (best === null) return;
-        const [c, r, o, W, H] = _waiting.get(best).args;
+        const [c, r, o, W, H, D] = _waiting.get(best).args;
         _building = true;
-        _worker.postMessage({ key: best, pkey: tileKey(c, r, o), c, r, o, W, H });
+        _worker.postMessage({ key: best, pkey: tileKey(c, r, o), c, r, o, W, H, D });
     }
     // The worker can't run (CSP, OOM, unsupported encode): everything still
     // waiting is built here instead, and later requests skip the worker.
@@ -660,13 +693,13 @@ const LiquidGlass = (() => {
         persistTiles(key, tiles);
         for (const cb of cbs) cb(tiles);
     }
-    // args: [c, r, o, W, H] — W/H only for a whole map.
+    // args: [c, r, o, W, H, D] — W/H only for a whole map, D its texels per CSS px.
     const _syncPx = new Map();
     function buildSync(args) {
         const pk = tileKey(args[0], args[1], args[2]);
         let t = _syncPx.get(pk);
         if (!t) { t = tilePixels(args[0], args[1], args[2]); _syncPx.set(pk, t); if (_syncPx.size > 8) _syncPx.delete(_syncPx.keys().next().value); }
-        return encodeSync(planeTree(t, args[3], args[4]));
+        return encodeSync(planeTree(t, args[3], args[4], args[5]));
     }
 
     // Synchronous fallback (no OffscreenCanvas / worker failed): encode here.
@@ -697,9 +730,9 @@ const LiquidGlass = (() => {
     // map: returned immediately when cached (memory or localStorage); otherwise
     // null, and `cb(tiles)` fires when the worker delivers them. `sync` forces
     // an immediate main-thread build.
-    function tilesFor(c, r, o, cb, sync, W, H) {
+    function tilesFor(c, r, o, cb, sync, W, H, D) {
         const pkey = tileKey(c, r, o);
-        const key = W ? pkey + '|W' + W + 'x' + H : pkey;
+        const key = W ? pkey + '|W' + W + 'x' + H + (D ? '@' + D : '') : pkey;
         const hit = _tileCache.get(key);
         if (hit) return hit;
         const stored = tileStore()[key];
@@ -708,12 +741,12 @@ const LiquidGlass = (() => {
         if (w) {
             const job = _waiting.get(key);
             if (job) { if (cb) job.cbs.push(cb); return null; }
-            _waiting.set(key, { args: [c, r, o, W, H], cbs: cb ? [cb] : [] });
+            _waiting.set(key, { args: [c, r, o, W, H, D], cbs: cb ? [cb] : [] });
             // After the current task, so a whole scan is ranked together.
             if (!_pumpQueued) { _pumpQueued = true; queueMicrotask(pump); }
             return null;
         }
-        const tiles = buildSync([c, r, o, W, H]);
+        const tiles = buildSync([c, r, o, W, H, D]);
         finish(key, tiles, []);
         return tiles;
     }
@@ -856,23 +889,49 @@ const LiquidGlass = (() => {
         // when there is dispersion — a stage can't read another stage's results).
         // Member planes for a group: placed, hrefs set now (a group is rebuilt
         // when its members' maps change), rescaled toward neutral when k < 1.
+        // Returns the results to merge, one per piece (see cutPlanes).
         const groupPlane = (k, i, m) => {
-            const e = img('g' + k + i);
-            setRect(e, m.x, m.y, m.w, m.h);
-            e.setAttribute('href', m.tiles[k]);
-            if (k === 's' || Math.abs(m.k - 1) < 1e-3) return 'g' + k + i;
-            const ct = mk('feComponentTransfer', { in: 'g' + k + i, result: 'g' + k + i + 'k' });
-            for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) {
-                ct.appendChild(mk(ch, { type: 'linear', slope: m.k.toFixed(5), intercept: (0.5 * (1 - m.k)).toFixed(5) }));
+            const id = 'g' + k + i, cut = m.tiles.cut, names = [];
+            const put = (name, url, x, w) => {
+                const e = img(name);
+                setRect(e, +x.toFixed(3), m.y, +w.toFixed(3), m.h);
+                e.setAttribute('href', url);
+                names.push(name);
+            };
+            if (cut) {
+                const u = m.w / cut.w, c = cut[k];
+                if (c.m) put(id + 'm', c.m, m.x + cut.a * u, (cut.b - cut.a) * u);
+                put(id + 'l', c.l, m.x, (cut.a + 2) * u);
+                put(id + 'r', c.r, m.x + (cut.b - 2) * u, (cut.w - cut.b + 2) * u);
+            } else put(id, m.tiles[k], m.x, m.w);
+            return names;
+        };
+        // One displacement plane of the whole group. Members that need the same rescaling
+        // share it: one merge and one transfer for all of them.
+        const groupMap = (k) => {
+            const byScale = new Map(), ins = [];
+            grp.forEach((m, i) => {
+                const s = Math.abs(m.k - 1) < 1e-3 ? '1' : m.k.toFixed(5);
+                byScale.set(s, (byScale.get(s) || []).concat(groupPlane(k, i, m)));
+            });
+            for (const [s, names] of byScale) {
+                if (s === '1') { ins.push(...names); continue; }
+                const id = 'g' + k + '@' + ins.length;
+                merge(id, null, names);
+                const ct = mk('feComponentTransfer', { in: id, result: id + 'k' });
+                for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) {
+                    ct.appendChild(mk(ch, { type: 'linear', slope: s, intercept: (0.5 * (1 - s)).toFixed(5) }));
+                }
+                f.appendChild(ct);
+                ins.push(id + 'k');
             }
-            f.appendChild(ct);
-            return 'g' + k + i + 'k';
+            return ins;
         };
         const buildMap = () => {
             if (mode === 'group') {
                 f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'zero' }));
-                merge('gmx', 'zero', grp.map((m, i) => groupPlane('x', i, m)));
-                merge('gmy', 'zero', grp.map((m, i) => groupPlane('y', i, m)));
+                merge('gmx', 'zero', groupMap('x'));
+                merge('gmy', 'zero', groupMap('y'));
                 pack('gmx', 'gmy', 'map');
                 return;
             }
@@ -989,7 +1048,7 @@ const LiquidGlass = (() => {
         f = fc;
         if (mode === 'group') {
             f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'noEdge' }));
-            merge('ps', 'noEdge', grp.map((m, i) => groupPlane('s', i, m)));
+            merge('ps', 'noEdge', grp.flatMap((m, i) => groupPlane('s', i, m)));
         } else if (mode === 'whole') {
             planes.push({ k: 's', alt: false, els: img('pr') });
             // Opaque again where the last pixel row is only partly covered.
@@ -1115,11 +1174,17 @@ const LiquidGlass = (() => {
             ? buildFilter(id + '-rest', Object.assign({}, o, { caLive: 0, lift: null }), false, 'sliced') : null;
         const fxs = fxRest ? [fx, fxRest] : [fx];
         const restOn = () => fxRest && !h.lifted && h.restReady;
-        const ref = () => (restOn() ? fxRest.ref : fx.ref);
+        // Once parked at a size for a moment, the twin's 20 slices are pasted into three
+        // whole planes (16 steps instead of 35). At 2 texels/px they match the slices to
+        // within a few levels on a few dozen pixels; at 1.5 the swap showed.
+        const fxFlat = fxRest
+            ? buildFilter(id + '-flat', Object.assign({}, o, { caLive: 0, lift: null }), false, 'whole') : null;
+        const flatOn = () => restOn() && h.flatReady;
+        const ref = () => (flatOn() ? fxFlat.ref : restOn() ? fxRest.ref : fx.ref);
         // Per-frame work (spring-driven layout, lens strength) touches only the
         // filter being worn — every SVG filter attribute write rebuilds that
         // filter on the main thread. The other is synced when it is swapped in.
-        const worn = () => (!fxRest ? fxs : [restOn() ? fxRest : fx]);
+        const worn = () => (!fxRest ? fxs : [flatOn() ? fxFlat : restOn() ? fxRest : fx]);
         const h = {
             el, o, id, fx, fxRest, lifted: false,
             w: 0, h: 0, key: '',
@@ -1133,6 +1198,7 @@ const LiquidGlass = (() => {
                 if (w <= 0 || hgt <= 0) return;
                 if (w === this.w && hgt === this.h) return;
                 this.w = w; this.h = hgt;
+                this.unflatten();
                 const p = this.lock || profileFor(o, w, hgt, this.cssRadius);
                 // A whole map is per size (in map texels); sliced tiles per profile.
                 const W = mode === 'whole' ? Math.max(1, Math.round(w * SS)) : 0;
@@ -1166,6 +1232,34 @@ const LiquidGlass = (() => {
             _wt: 0,
             // The rest twin shares the lens's tiles (applyTiles): ready with them.
             restReady: false,
+            // The flat twin: any change of size or a lift drops it, and it is asked for
+            // again once the glass has kept still (its map is per size).
+            flatReady: false, _ft: 0,
+            unflatten() {
+                if (!fxFlat) return;
+                clearTimeout(this._ft);
+                if (this.flatReady) { this.flatReady = false; this.sync(); this.wear(); }
+                if (!this.lifted && !this.lock) this._ft = setTimeout(() => this.flatten(), 260);
+            },
+            flatten() {
+                if (this.lifted || this.lock || !this.restReady || _handles.get(el) !== this) return;
+                const w = this.w, hgt = this.h, p = profileFor(o, w, hgt, this.cssRadius);
+                const land = (tiles) => {
+                    if (this.lifted || this.w !== w || this.h !== hgt || _handles.get(el) !== this) return;
+                    for (const pl of fxFlat.planes) pl.els.setAttribute('href', tiles[pl.k]);
+                    this.flatReady = true;
+                    this.sync();
+                    this.wear();
+                };
+                const tiles = tilesFor(p.c, p.r, p.oo, land, false, Math.max(1, Math.round(w * SS)), Math.max(1, Math.round(hgt * SS)), 2);
+                if (tiles) land(tiles);
+            },
+            // Bring the filter being swapped in up to date.
+            sync() {
+                this.place();
+                this._appliedScale = -1;
+                this.applyStrength();
+            },
             // Point the element at the filter it should wear now.
             // Off-screen glass wears no filter (see _io below).
             onScreen: true,
@@ -1205,6 +1299,7 @@ const LiquidGlass = (() => {
                 }
                 this.c = p.c;
                 this.restReady = !!fxRest;
+                this.unflatten();
                 this.baseScale = tiles.scale;
                 this._appliedScale = -1;
                 this.applyStrength();
@@ -1269,10 +1364,8 @@ const LiquidGlass = (() => {
                 on = !!on;
                 if (!fxRest || on === this.lifted) return;
                 this.lifted = on;
-                // Bring the filter being swapped in up to date first.
-                this.place();
-                this._appliedScale = -1;
-                this.applyStrength();
+                this.unflatten();
+                this.sync();
                 this.wear();
             },
             c: 0, live: false,
@@ -1340,9 +1433,10 @@ const LiquidGlass = (() => {
             destroy() {
                 clearTimeout(this._wt);
                 clearTimeout(this._ht);
+                clearTimeout(this._ft);
                 if (_ro) _ro.unobserve(el);
                 if (_io) _io.unobserve(el);
-                for (const x of fxs) for (const st of x.f) st.remove();
+                for (const x of fxFlat ? [...fxs, fxFlat] : fxs) for (const st of x.f) st.remove();
                 el.style.backdropFilter = '';
                 el.removeAttribute('data-liquid-on');
                 _handles.delete(el);
