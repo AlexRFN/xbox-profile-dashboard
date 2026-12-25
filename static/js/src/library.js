@@ -578,7 +578,7 @@ function _alreadyHandledThisSwap(target) {
 // Re-init rows + update result count + retrigger animations after htmx swaps
 document.body.addEventListener('htmx:afterSwap', (evt) => {
     // SPA page swaps (#main) are fully handled by the dedicated handler in nav.js — skip here
-    if (evt.detail.target.id === 'main') return;
+    if (!evt.detail.target || evt.detail.target.id === 'main') return;   // Back sends one without a target
 
     if (_alreadyHandledThisSwap(evt.detail.target)) return;
 

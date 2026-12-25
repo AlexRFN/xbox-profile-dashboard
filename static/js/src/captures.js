@@ -112,9 +112,8 @@ function _openShots(grid, titleId) {
             more.queued = false;
             if (grid._more !== more) return;
             const batch = more.rest.splice(0, _SHOT_BATCH);
-            if (_scrollingFast()) batch.forEach((el) => el.classList.add('animate-in'));   // see revealAppended
             end.before(...batch);
-            if (more.added < _SHOT_FIRST) {
+            if (more.added < _SHOT_FIRST && !_arriveFinished(batch)) {
                 const from = more.added;
                 batch.forEach((el, i) => setTimeout(() => { if (el.isConnected) _queueReveal(el); }, (from + i) * 15));
             } else revealAppended(grid, batch);

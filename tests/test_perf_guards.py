@@ -335,11 +335,22 @@ def test_viewer_shows_a_screen_sized_copy():
     assert "_lightboxSharpen();" in src, "fullscreen must still get the original"
 
 
-def test_cards_added_during_a_fling_do_not_play_their_entrance():
-    # The class alone animated all of them (357 animations after one Library fling).
-    src = (Path(__file__).resolve().parent.parent / "static/js/src/infinite.js").read_text(encoding="utf-8")
-    fast = src.split("} else if (fast) {")[1].split("} else {")[0]
-    assert "_applyReveal(el, true);" in fast
+def test_one_rule_decides_what_animates():
+    # Each path deciding for itself animated hundreds of cards nobody saw, one after the
+    # other: Library rows, By Game, added cards (357), select mode (3900), exits (1489).
+    root = Path(__file__).resolve().parent.parent
+    src = {
+        f: (root / f"static/js/src/{f}.js").read_text(encoding="utf-8")
+        for f in ("animations", "infinite", "captures", "nav")
+    }
+    for f in ("animations", "infinite"):
+        assert "_revealTogether(entries," in src[f], f
+    for f in ("infinite", "captures"):
+        assert "_arriveFinished(" in src[f], f
+    assert "_markLeaving(main);" in src["nav"]
+    css = (root / "static/css/animations.css").read_text(encoding="utf-8")
+    exits = [line for line in css.splitlines() if "main:is(.tab-exit-forward" in line]
+    assert exits and all(".leaving" in line for line in exits)
 
 
 def test_select_mode_animates_only_the_cards_in_sight():
@@ -407,7 +418,7 @@ def test_clicking_back_to_the_current_tab_restores_the_page():
     # Click away, then back before the swap: the page had slid out and stayed blank.
     src = (Path(__file__).resolve().parent.parent / "static/js/src/nav.js").read_text(encoding="utf-8")
     same_page = src.split("if (toPath === location.pathname) {", 1)[1].split("return;", 1)[0]
-    assert "main.classList.remove(...ALL_EXIT_CLASSES)" in same_page
+    assert "_clearExitState(main);" in same_page
 
 
 def test_superseded_entrance_still_reveals_elements_left_on_the_page():

@@ -93,11 +93,40 @@ function _applyReveal(el, snap) {
     if (el.style.transitionDelay !== '0ms') el.style.transitionDelay = '0ms';
     el.classList.add('animate-in');
 }
+// ─── What gets to animate ────────────────────────────────────────────────────
+// One rule for everything that appears, arrives while scrolling or leaves with its
+// page: only what is in sight animates, and nothing does while the page flies past.
+// Whatever is out of sight is simply put in its final state. Each of these used to
+// decide for itself, and each at some point animated hundreds of cards nobody saw
+// (scripts/smoothness.py counts them).
+const _SIGHT_MARGIN = 120;
+function _inSight(el) {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.bottom > -_SIGHT_MARGIN && r.top < window.innerHeight + _SIGHT_MARGIN;
+}
+
+const _REVEAL_SETTLE_CAP = 40;   // cards put in place per frame: cheap, but not free
+function _drainReveals() {
+    if (!_revealQueue || !_revealQueue.length) return;
+    // Reads first, then writes. In sight goes first: after a long fling the cards on
+    // screen waited behind hundreds that had gone by, and stayed blank for a second.
+    const fast = _scrollingFast();
+    const seen = [], passed = [];
+    for (const el of _revealQueue) {
+        if (el.isConnected && !el.classList.contains('animate-in')) (_inSight(el) ? seen : passed).push(el);
+    }
+    const now = seen.splice(0, fast ? _REVEAL_SETTLE_CAP : _REVEAL_FLUSH_CAP);
+    const done = passed.splice(0, _REVEAL_SETTLE_CAP);
+    now.forEach((el) => _applyReveal(el, fast));
+    done.forEach((el) => _applyReveal(el, true));
+    _revealQueue = seen.concat(passed);
+    if (!_revealQueue.length) { _revealQueue = null; return; }
+    _revealFlushScheduled = true;
+    requestAnimationFrame(_flushRevealQueue);
+}
 function _flushRevealQueue() {
     _revealFlushScheduled = false;
     if (!_revealQueue || !_revealQueue.length) return;
-    const count = Math.min(_revealQueue.length, _REVEAL_FLUSH_CAP);
-    const batch = _revealQueue.splice(0, count);
     // Apply animate-in AFTER lenis.raf, not in this standalone rAF. The reveal
     // class writes invalidate layout/style; when they land BEFORE Lenis's
     // per-frame scroll write, scrollTo() forces a synchronous reflow to flush
@@ -110,17 +139,11 @@ function _flushRevealQueue() {
     // has no smooth-scroll write to thrash against (and once glass stops re-arming
     // its rAF there may be no queue drainer), so apply directly there.
     if (_reducedMotion) {
-        for (let i = 0; i < batch.length; i++) _applyReveal(batch[i], false);
-    } else {
-        const snap = _scrollingFast();
-        const q = (window.__rowMutationQueue = window.__rowMutationQueue || []);
-        q.push(() => { for (let i = 0; i < batch.length; i++) _applyReveal(batch[i], snap); });
-    }
-    if (_revealQueue.length) {
-        _revealFlushScheduled = true;
-        requestAnimationFrame(_flushRevealQueue);
-    } else {
+        const all = _revealQueue;
         _revealQueue = null;
+        all.forEach((el) => _applyReveal(el, false));
+    } else {
+        (window.__rowMutationQueue = window.__rowMutationQueue || []).push(_drainReveals);
     }
 }
 function _queueReveal(el) {
@@ -130,6 +153,37 @@ function _queueReveal(el) {
         _revealFlushScheduled = true;
         requestAnimationFrame(_flushRevealQueue);
     }
+}
+
+// Observer entries that came into view together: top to bottom, `unit` ms apart. A whole
+// screenful shares 400ms, or its last card stayed blank for seconds; flying past, there
+// is no cascade to see. `alive` says whether the page they belong to is still the one.
+function _revealTogether(entries, obs, unit, alive) {
+    const visible = entries.filter((e) => e.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+    if (!visible.length) return;
+    const step = _scrollingFast() ? 0 : Math.min(unit, 400 / visible.length);
+    visible.forEach((entry, idx) => {
+        obs.unobserve(entry.target);
+        const go = () => { if (alive(entry.target)) _queueReveal(entry.target); };
+        if (idx * step === 0) go(); else setTimeout(go, idx * step);
+    });
+}
+
+// Cards joining the page below (infinite scroll, Show all). At speed they arrive
+// finished; otherwise the caller lets them cascade in as they come into view.
+// Snapped, not just marked: the page may have been measured with them already, and
+// then the class alone plays every card's whole entrance.
+function _arriveFinished(els) {
+    if (!_scrollingFast()) return false;
+    for (const el of els) _applyReveal(el, true);
+    return true;
+}
+
+// The page is leaving sideways: only what is in sight slides (animations.css .leaving).
+function _markLeaving(main) {
+    const seen = Array.from(main.querySelectorAll('.animate-in')).filter(_inSight);
+    seen.forEach((el) => el.classList.add('leaving'));
 }
 
 function initScrollAnimations(root, forceStagger = false, keepGen = false) {
@@ -162,16 +216,7 @@ function initScrollAnimations(root, forceStagger = false, keepGen = false) {
         const unit = Math.round(stagger * 0.8); // ~48ms per step, above 50ms perception threshold
 
         const obs = new IntersectionObserver((entries) => {
-            const visible = entries
-                .filter(e => e.isIntersecting)
-                .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-            visible.forEach((entry, idx) => {
-                obs.unobserve(entry.target); // captured local — never stale
-                setTimeout(() => {
-                    if (_scrollAnimGen !== gen) return; // stale — discard
-                    _queueReveal(entry.target);
-                }, idx * unit);
-            });
+            _revealTogether(entries, obs, unit, () => _scrollAnimGen === gen);   // captured local — never stale
         }, { threshold: 0, rootMargin: '0px 0px -40px 0px' });
         _scrollAnimObs = obs;
 

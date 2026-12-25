@@ -42,6 +42,7 @@ BROWSERS = [
 # ── Limits ────────────────────────────────────────────────────────────────────
 MAX_UNSEEN = 40  # animations one step may start on things out of sight
 MAX_RUNNING_AFTER_FLING = 60  # animations still going as a fast scroll ends
+MAX_WAITING = 12  # cards in sight still coming in just after a fast scroll stops
 MAX_ENDLESS = 0  # endless animations in sight at rest: the page never goes idle
 
 GREEN, RED, YELLOW, DIM, RESET = "\033[92m", "\033[91m", "\033[93m", "\033[2m", "\033[0m"
@@ -213,6 +214,15 @@ class Tour:
         do()
         after = self.page.js("__smooth.now()") if fling else None
         time.sleep(settle)
+        waiting = 0
+        if fling:
+            waiting = len(self.page.js("__smooth.rest()")["blank"])
+            # still gliding; what comes into view last gets the time of its entrance
+            for _ in range(20):
+                if self.page.js("Math.abs(lenis.velocity) < 0.5"):
+                    break
+                time.sleep(0.1)
+            time.sleep(0.6)
         now, rest = self.page.js("__smooth.now()"), self.page.js("__smooth.rest()")
         wrong = []
         unseen = sum(now["unseen"].values())
@@ -223,6 +233,8 @@ class Tour:
             wrong.append(
                 f"{after['running']} animations still running after the fling (at most {MAX_RUNNING_AFTER_FLING})"
             )
+        if waiting > MAX_WAITING:
+            wrong.append(f"{waiting} cards in sight still blank as the page stopped (at most {MAX_WAITING})")
         if rest["blank"]:
             wrong.append(
                 f"{len(rest['blank'])} things in sight are still blank: " + ", ".join(sorted(set(rest["blank"]))[:3])
@@ -264,6 +276,8 @@ def stop_library(t: Tour) -> None:
     t.top()
     t.step("game page: open", lambda: t.click(".lib-grid-card", 1), 1.7)
     t.step("game page: fast scroll", t.fling, fling=True)
+    t._mouse("mouseMoved", 640, 4)  # off the rows: a hovered one shines on purpose
+    t.step("back to the library", lambda: t.page.js("history.back(); 1"), 1.6)
 
 
 def stop_achievements(t: Tour) -> None:

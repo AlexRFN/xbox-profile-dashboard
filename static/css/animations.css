@@ -30,22 +30,24 @@
 main.tab-exit-forward { --exit-x: calc(var(--slide-distance) * -1); }
 main.tab-exit-back    { --exit-x: var(--slide-distance); }
 
-/* Override animate-in state — forces elements to exit position.
+/* Override animate-in state — forces elements to exit position. Only the ones in sight
+   (.leaving, animations.js _markLeaving): every card of a long page used to slide out,
+   1489 animations from Captures to Friends.
    .scroll-ready needed for specificity parity with the animate-in rules.
    Explicit class selectors (not [class*=...]) so Chrome's rule classifier can
    index these rules by class name — attribute substring selectors force a
    re-scan on every class change anywhere in the ancestor chain. */
-.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-blur-rise.animate-in,
-.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-blur-scale.animate-in,
-.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-slide-blur.animate-in,
-.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-drop.animate-in,
-.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-pop.animate-in {
+.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-blur-rise.leaving,
+.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-blur-scale.leaving,
+.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-slide-blur.leaving,
+.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-drop.leaving,
+.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-pop.leaving {
     transform: translateX(var(--exit-x)) scale(var(--scale-rise));
     opacity: 0;
     /* Over in the time nav.js waits; beats the inline durations of the row reveals. */
     transition-duration: var(--dur-exit) !important;
 }
-.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-grow.animate-in {
+.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-grow.leaving {
     transform: translateX(var(--exit-x)) scale(var(--scale-rise));
     clip-path: none;
     opacity: 0;
@@ -364,18 +366,16 @@ a.outline.reveal-item            { --reveal-intensity: 0.95; --reveal-mid: 0.55;
     100% { background-position: -200% 0; }
 }
 
-/* Pulse exclusions:
-   - settle-target: #heatmap-content + #main own custom loading states
-   - requester:     small chrome buttons where a full-cover shimmer looks wrong
+/* On the element that asks, while it waits; not on small chrome buttons, where a
+   full-cover shimmer looks wrong. Not on settling content: that is every arriving card,
+   for ~20ms, and each started an endless animation nobody could see.
    The .htmx-request > tbody branch was dropped — no <table>/<tr>/<tbody>
    carries htmx attributes anywhere in templates, so it could never fire. */
-.htmx-settling:not(#heatmap-content, #main),
 [hx-target].htmx-request:not(.hm-tab, .hm-year-btn, .cal-nav, .calendar-toggle-btn, .nav-link, .nav-brand, .nav-profile-chip) {
     position: relative;
     pointer-events: none;
 }
 
-.htmx-settling:not(#heatmap-content, #main)::after,
 [hx-target].htmx-request:not(.hm-tab, .hm-year-btn, .cal-nav, .calendar-toggle-btn, .nav-link, .nav-brand, .nav-profile-chip)::after {
     content: '';
     position: absolute;

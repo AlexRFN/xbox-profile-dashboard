@@ -14,7 +14,7 @@
 // layout box, so the observer never reports them intersecting; they arm
 // automatically when their view becomes visible.
 // globals: initInfiniteScroll, revealAppended, _mergeAchGroupContinuations
-// depends on: animations.js (ANIM_SEL, _queueReveal)
+// depends on: animations.js (ANIM_SEL, _revealTogether, _arriveFinished)
 
 const _INF_MARGIN = '1200px 0px';
 let _infObs = null;
@@ -108,31 +108,14 @@ const _appendRevealSeen = new WeakSet();
 function _appendRevealObserver() {
     if (_appendRevealObs) return _appendRevealObs;
     _appendRevealObs = new IntersectionObserver((entries) => {
-        // House reveal cadence (mirrors initScrollAnimations' IO path): entries
-        // landing in the same observer batch reveal top-to-bottom, ~48ms apart,
-        // so appended items cascade in like every other scroll reveal instead
-        // of popping in same-frame clumps. Slow scrolling separates entries
-        // across batches naturally; the stagger only shapes fast-scroll bursts.
-        const visible = entries.filter(e => e.isIntersecting)
-            .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (!visible.length) return;
-        // A whole screenful arriving at once shares 400ms, or its last card stayed
-        // blank for seconds; flying past, there is no cascade to see.
-        const unit = _scrollingFast() ? 0 : Math.min(Math.round((_cssDur('--stagger') || 50) * 0.8), 400 / visible.length);
-        visible.forEach((entry, idx) => {
-            _appendRevealObs.unobserve(entry.target);
-            if (idx === 0) { _queueReveal(entry.target); return; }
-            setTimeout(() => {
-                if (entry.target.isConnected) _queueReveal(entry.target);
-            }, idx * unit);
-        });
+        _revealTogether(entries, _appendRevealObs, Math.round((_cssDur('--stagger') || 50) * 0.8), (el) => el.isConnected);
     }, { threshold: 0, rootMargin: '0px 0px -40px 0px' });
     return _appendRevealObs;
 }
 
 function revealAppended(container, added) {
     const els = added || container.querySelectorAll(ANIM_SEL);
-    const fast = _scrollingFast();
+    const arriving = [];
     for (let i = 0; i < els.length; i++) {
         const el = els[i];
         if (el.classList.contains('animate-in') || _appendRevealSeen.has(el)) continue;
@@ -142,15 +125,11 @@ function revealAppended(container, added) {
             // persistent reveal/unreveal — mirror initScrollAnimations' below-fold
             // row handling: mark revealed, let the entry observer add animate-in.
             el.dataset.revealed = '1';
-        } else if (fast) {
-            // Flying past: it arrives finished, without an observer entry or queue slot.
-            // Snapped, not just marked: the swap has already been measured by now, so
-            // the class alone played every card's whole entrance.
-            _applyReveal(el, true);
         } else {
-            _appendRevealObserver().observe(el);
+            arriving.push(el);
         }
     }
+    if (!_arriveFinished(arriving)) arriving.forEach((el) => _appendRevealObserver().observe(el));
 }
 
 // Filter swaps replace containers holding observed-but-unrevealed elements;

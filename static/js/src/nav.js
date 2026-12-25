@@ -319,6 +319,7 @@ function _handleSamePageNav(gen) {
 function _applySpaExitAnimation(main, dir) {
     if (!main) return;
     if (dir) {
+        _markLeaving(main);
         main.classList.add(dir === 'forward' ? TAB_EXIT_FWD : TAB_EXIT_BACK);
     } else {
         main.style.transition = 'opacity var(--dur-micro) var(--ease-out)';
@@ -350,9 +351,7 @@ document.body.addEventListener('htmx:confirm', (evt) => {
         // was just cancelled, but this page is already sliding out. Bring it back, or
         // it stays blank.
         if (_spaNavInFlight && main) {
-            main.classList.remove(...ALL_EXIT_CLASSES);
-            main.style.opacity = '';
-            main.style.transition = '';
+            _clearExitState(main);
             _spaNavInFlight = false;
             sessionStorage.removeItem('nav-dir');
         }
@@ -385,7 +384,9 @@ document.body.addEventListener('htmx:confirm', (evt) => {
         _pendingSpaNavTimer = null;
         // Scroll reset deferred to end of exit animation — so the slide/fade plays
         // from the user's current scroll position instead of teleporting to top first.
-        // Jump lands under cover of the imminent innerHTML swap, so no visible flash.
+        // Jump lands under cover of the imminent innerHTML swap, so no visible flash:
+        // what was out of sight didn't slide away, so the whole page is hidden first.
+        if (dir && main) { main.style.transition = 'none'; main.style.opacity = '0'; }
         window.scrollTo(0, 0);
         if (window.lenis) window.lenis.scrollTo(0, { immediate: true });
         if (window.pauseGlass) window.pauseGlass();
@@ -466,6 +467,7 @@ function _updateNavActive(path, animate) {
 function _clearExitState(main) {
     if (!main) return;
     main.classList.remove(...ALL_EXIT_CLASSES);
+    main.querySelectorAll('.leaving').forEach((el) => el.classList.remove('leaving'));
     main.style.opacity = '';
     main.style.transition = '';
 }
@@ -574,7 +576,7 @@ function _reinitMain(main) {
 // pipeline once per swap batch; the microtask reset re-arms for the next nav.
 let _mainSwapHandled = false;
 document.body.addEventListener('htmx:afterSwap', (evt) => {
-    if (evt.detail.target.id !== 'main') return;
+    if (evt.detail.target?.id !== 'main') return;   // Back sends one without a target
     if (_mainSwapHandled) return;
     _mainSwapHandled = true;
     queueMicrotask(() => { _mainSwapHandled = false; });
@@ -615,7 +617,7 @@ document.body.addEventListener('htmx:historyRestore', () => {
 });
 
 document.body.addEventListener('htmx:afterSettle', (evt) => {
-    if (evt.detail.target.id !== 'main') return;
+    if (evt.detail.target?.id !== 'main') return;   // Back sends one without a target
     _setNavClasses(location.pathname);
 });
 
