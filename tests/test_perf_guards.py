@@ -468,3 +468,25 @@ def test_text_stays_readable_on_picture_cards():
     rule = css.split("[data-glass-backdrop] {", 1)[1].split("}", 1)[0]
     for name in ("--text-secondary", "--text-tertiary", "--muted-color", "--xbox-green"):
         assert name in rule
+
+
+def test_top_blur_is_never_inside_a_fade():
+    # A parent below full opacity is a Backdrop Root: the blur in it sees no page. It was
+    # missing for the 0.55s fade after every scroll start, then popped in.
+    root = Path(__file__).resolve().parent.parent
+    css = (root / "static/css/liquid.css").read_text(encoding="utf-8")
+    strip = css.split(".liquid-glass .nav-blur-down {", 1)[1].split("}", 1)[0]
+    assert "opacity: 1;" in strip and "transition: none;" in strip
+    assert "classList.toggle('over-page', overPage)" in (root / "static/js/src/nav.js").read_text(encoding="utf-8")
+
+
+def test_no_full_screen_layer_costs_more_than_it_shows():
+    # The film grain moved 99% of pixels by at most 1 level of 255 and took a fifth of the GPU
+    # time while scrolling: a blend mode over the page re-reads the whole screen every frame.
+    root = Path(__file__).resolve().parent.parent
+    base = (root / "static/css/base.css").read_text(encoding="utf-8")
+    assert "body::after" not in base and "body::before" not in base
+    # The blur along the top edge: every layer costs again, wherever its mask lets it show.
+    nav = (root / "templates/_shell_nav_open.html").read_text(encoding="utf-8")
+    strip = nav.split('<div class="nav-blur-down">', 1)[1].split("</div>", 1)[0]
+    assert strip.count("<span></span>") == 2

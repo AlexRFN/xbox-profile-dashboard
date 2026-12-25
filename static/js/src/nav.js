@@ -705,7 +705,7 @@ function initScrollNav() {
     _scrollNavInit = true;
 
     const THRESHOLD = 20;
-    let scrolled = false;
+    let scrolled = false, overPage = false;
 
     // Back-to-top button lives outside <main> (persists across SPA nav). Driven
     // from the same scroll signal as the nav, so there's one scroll subscription.
@@ -713,6 +713,12 @@ function initScrollNav() {
     let backVisible = false;
 
     function check(scrollY) {
+        // The blur along the top edge (liquid.css) starts with the first pixel, before
+        // anything has reached it.
+        if ((scrollY > 0.5) !== overPage) {
+            overPage = !overPage;
+            nav.classList.toggle('over-page', overPage);
+        }
         const isScrolled = scrollY > THRESHOLD;
         if (isScrolled !== scrolled) {
             scrolled = isScrolled;

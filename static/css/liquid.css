@@ -41,10 +41,12 @@
     display: none;
 }
 
-/* Scroll-edge effect: a true *progressive* blur — four stacked backdrop-blur
-   layers of rising strength, each masked to fade out lower down, so content
-   melts into the top edge instead of meeting a hard band (~0.75 → ~6px at
-   the very top).
+/* Scroll-edge effect: a true *progressive* blur — two stacked backdrop-blur
+   layers, the stronger one only at the very top, each masked to fade out lower
+   down, so content melts into the top edge instead of meeting a hard band.
+   Fitted to the four layers it had before (0.75/1.5/3/5px): the strip differs by
+   0.3-0.7 levels on average, for a fifth of the GPU time. Each layer costs by
+   itself and by its size, so a layer ends where its mask does.
    Every layer is cut away under each capsule (--edge-holes, a mask with one
    rounded hole per capsule, built by liquid.js initScrollEdgeHoles): the
    capsules refract the page as it is and apply their own optics, never a
@@ -59,6 +61,11 @@
     -webkit-backdrop-filter: none;
     mask: none;
     -webkit-mask: none;
+    /* Never faded: below full opacity it is a Backdrop Root, and the layers inside
+       see no page to blur. The blur used to be missing for the whole 0.55s fade
+       after a scroll began, then popped in. */
+    opacity: 1;
+    transition: none;
 }
 .liquid-glass .nav-blur-down > span,
 .liquid-glass .nav-blur-down > .nav-blur-gradient {
@@ -67,41 +74,36 @@
     inset: 0;
     pointer-events: none;
 }
+/* Nothing is behind the strip at the very top of a page. nav.js sets .over-page
+   with the first pixel scrolled, while there is still nothing to see switch. */
+.liquid-glass .xbox-nav:not(.over-page) .nav-blur-down > span:not(.nav-blur-gradient) {
+    display: none;
+}
 .liquid-glass .nav-blur-down > span:nth-child(1) {
-    backdrop-filter: blur(0.75px);
-    -webkit-backdrop-filter: blur(0.75px);
-    -webkit-mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
-    mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
+    bottom: auto;
+    height: 96%;
+    backdrop-filter: blur(1.64px);
+    -webkit-backdrop-filter: blur(1.64px);
+    -webkit-mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 48%, transparent 100%);
+    mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 48%, transparent 100%);
     -webkit-mask-composite: source-in;
     mask-composite: intersect;
 }
 .liquid-glass .nav-blur-down > span:nth-child(2) {
-    backdrop-filter: blur(1.5px);
-    -webkit-backdrop-filter: blur(1.5px);
-    -webkit-mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 42%, transparent 78%);
-    mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 42%, transparent 78%);
-    -webkit-mask-composite: source-in;
-    mask-composite: intersect;
-}
-.liquid-glass .nav-blur-down > span:nth-child(3) {
-    backdrop-filter: blur(3px);
-    -webkit-backdrop-filter: blur(3px);
-    -webkit-mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 8%, transparent 36%);
-    mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 8%, transparent 36%);
-    -webkit-mask-composite: source-in;
-    mask-composite: intersect;
-}
-.liquid-glass .nav-blur-down > span:nth-child(4) {
-    backdrop-filter: blur(5px);
-    -webkit-backdrop-filter: blur(5px);
-    -webkit-mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, transparent 20%);
-    mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, transparent 20%);
+    bottom: auto;
+    height: 35%;
+    backdrop-filter: blur(4.35px);
+    -webkit-backdrop-filter: blur(4.35px);
+    -webkit-mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 6%, transparent 100%);
+    mask: var(--edge-holes, linear-gradient(#000, #000)), linear-gradient(to bottom, #000 0%, #000 6%, transparent 100%);
     -webkit-mask-composite: source-in;
     mask-composite: intersect;
 }
 .liquid-glass .nav-blur-down > .nav-blur-gradient {
     /* Lighter than it was (0.40 at the top). Cut away under the capsules like
        the blur layers: the capsules see the page, not this dim. */
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-effect);
     -webkit-mask: var(--edge-holes, linear-gradient(#000, #000));
     mask: var(--edge-holes, linear-gradient(#000, #000));
     background: linear-gradient(to bottom,
@@ -109,6 +111,9 @@
         rgba(4, 5, 9, 0.10) 50%,
         rgba(4, 5, 9, 0.03) 78%,
         rgba(4, 5, 9, 0) 100%);
+}
+.liquid-glass .xbox-nav.over-page .nav-blur-gradient {
+    opacity: 1;
 }
 
 /* Library column header: with no opaque nav bar, pinning at --nav-height (56px)
