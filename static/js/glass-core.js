@@ -207,6 +207,8 @@
         // Glass over black stays faintly visible instead of vanishing.
         BLACK_LIFT:                   { type: 'float', value: 0.032 },
         BLACK_LIFT_END:               { type: 'float', value: 0.30 },
+        CALM_FROM:                    { type: 'float', value: 0.18 },
+        CALM_HOLD:                    { type: 'float', value: 0.55 },  // share of what is above that it takes away
 
         // Fresnel (Schlick) — F0 is dielectric base reflectance; F90 ≈ 1−F0.
         FRESNEL_F0:                   { type: 'float', value: 0.04 },
@@ -483,6 +485,14 @@
     let tintLevel = select(tintMapped, max(tintMapped, tintLum), tintLum >= TINT_FLOOR_LUM);
     var col = mix(transmitted, vec3f(tintLevel), tintAlpha);
     col += BLACK_LIFT * (1.0 - smoothstep(0.0, BLACK_LIFT_END, dot(col, LUMA_WEIGHTS)));
+    // Calmer glass (a setting, off by default): a bright patch behind small text gives way,
+    // the more the brighter it is. It works from the glass itself, whatever the game's
+    // colours, and leaves everything darker than CALM_FROM exactly as it is.
+    if (uniforms.calm > 0.0) {
+        let shine = dot(col, LUMA_WEIGHTS);
+        let over = max(shine - CALM_FROM, 0.0);
+        col *= 1.0 - uniforms.calm * CALM_HOLD * over * over / (over + 0.06) / max(shine, 0.001);
+    }
 `
         },
         {

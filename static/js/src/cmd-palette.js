@@ -13,6 +13,33 @@ const CMD_NAV = [
     { name: 'Friends',      sub: 'Online now & friends list',  href: '/friends',      icon: '◎' },
 ];
 
+// Settings: an entry that does something instead of going somewhere.
+function calmGlass(on) {
+    const root = document.documentElement;
+    if (on === undefined) return root.classList.contains('calm-glass');
+    root.classList.toggle('calm-glass', on);
+    try { localStorage.setItem('calm-glass', on ? '1' : '0'); } catch (e) {}
+    if (window.setGlassCalm) window.setGlassCalm(on);
+    return on;
+}
+const CMD_SETTINGS = [
+    { name: 'Calmer glass', icon: '◐', words: 'calm calmer glass contrast readable text accessibility eyes setting',
+        sub: () => (calmGlass() ? 'On · easier to read over bright colours' : 'Off · turn on for easier reading'), run: () => calmGlass(!calmGlass()) },
+];
+function _cmdSettingsHtml(list, items) {
+    if (!list.length) return '';
+    return '<div class="cmd-section-label">Settings</div>' + list.map((item) => {
+        const idx = items.push({ run: item.run }) - 1;
+        return `<a href="#" role="button" class="cmd-item${idx === _cmdActive ? ' active' : ''}" data-cmd-idx="${idx}">
+            <div class="cmd-item-icon">${item.icon}</div>
+            <div class="cmd-item-text">
+                <div class="cmd-item-name">${item.name}</div>
+                <div class="cmd-item-sub">${item.sub()}</div>
+            </div>
+        </a>`;
+    }).join('');
+}
+
 let _cmdOpen = false;
 let _cmdActive = -1;
 let _cmdItems = [];
@@ -547,6 +574,7 @@ function renderCmdResults(query) {
             </a>`;
             items.push({ href: item.href });
         });
+        html += _cmdSettingsHtml(CMD_SETTINGS, items);
     } else {
         // Nav matches
         const navMatches = CMD_NAV.filter(n => n.name.toLowerCase().includes(q));
@@ -566,6 +594,8 @@ function renderCmdResults(query) {
                 items.push({ href: item.href });
             });
         }
+
+        if (q.length > 1) html += _cmdSettingsHtml(CMD_SETTINGS.filter((s) => s.words.split(' ').some((w) => w.startsWith(q)) || s.name.toLowerCase().startsWith(q)), items);
 
         // MiniSearch game results
         if (_miniSearch) {
@@ -618,8 +648,10 @@ function renderCmdResults(query) {
 
 function _cmdNavigate() {
     if (_cmdActive >= 0 && _cmdItems[_cmdActive]) {
+        const item = _cmdItems[_cmdActive];
         closeCmdPalette();
-        startSpaNav(_cmdItems[_cmdActive].href);
+        if (item.run) item.run();
+        else startSpaNav(item.href);
     }
 }
 
@@ -670,7 +702,11 @@ function initCmdPalette() {
     // Click on results
     document.getElementById('cmd-results')?.addEventListener('click', (e) => {
         const item = e.target.closest('.cmd-item');
-        if (item) closeCmdPalette();
+        if (!item) return;
+        const run = _cmdItems[+item.dataset.cmdIdx]?.run;
+        if (run) e.preventDefault();
+        closeCmdPalette();
+        if (run) run();
     });
 }
 

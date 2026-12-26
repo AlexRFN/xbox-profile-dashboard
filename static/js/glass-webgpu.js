@@ -175,6 +175,7 @@ struct GlassUniforms {
     viewport: vec2f,
     scrollY: f32,   // doc-space scroll offset; VS subtracts this per stable panel
     lit: f32,           // 1 = covers light this page
+    calm: f32,          // 0..1, the "Calmer glass" setting
 };
 
 struct PanelData {
@@ -854,6 +855,9 @@ ${core.buildGlassFSBody()}
         };
     };
     var _jsMoving = new Set();   // elements under JS-driven motion (trackGlassMotion)
+    // The "Calmer glass" setting (cmd-palette.js) fades in and out over a few frames.
+    var _calmTo = document.documentElement.classList.contains('calm-glass') ? 1 : 0, _calm = _calmTo;
+    window.setGlassCalm = function (on) { _calmTo = on ? 1 : 0; _forceFrames = Math.max(_forceFrames, 2); };
     var _forceFrames = 0;        // frames still to draw after JS motion ends
     var _anyAnimating = false; // true while any panel is mid-entrance or reveal-fading
     var panelCount = 0;
@@ -1547,6 +1551,7 @@ ${core.buildGlassFSBody()}
             glassUniformData[1] = vpH;
             glassUniformData[2] = frameScrollY;   // VS subtracts scrollY * scrollMul
             glassUniformData[3] = _litCount > 0 && fieldPipeline !== null ? 1 : 0;
+        glassUniformData[4] = _calm;
             device.queue.writeBuffer(glassUniformBuf, 0, glassUniformData);
             if (_buffDirty) {
                 device.queue.writeBuffer(panelStorageBuf, 0,
@@ -1744,6 +1749,10 @@ ${core.buildGlassFSBody()}
         collectPanels(frameScrollY);
         // A cover's colour spreading, fading or scrolling along: the background can't wait its turn.
         if (lights.settle(_frameDt)) { doAurora = true; _lastFlowAt = t; }
+        if (_calm !== _calmTo) {
+            _calm = Math.abs(_calmTo - _calm) < 0.01 ? _calmTo : _calm + (_calmTo - _calm) * (1 - Math.exp(-_frameDt / 0.09));
+            _forceFrames = Math.max(_forceFrames, 2);
+        }
 
         // Update idle flag: false once all visible panels confirm fully opaque and no reveals.
         _anyAnimating = false;

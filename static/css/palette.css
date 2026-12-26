@@ -93,7 +93,7 @@
 }
 
 .cmd-results {
-    max-height: 400px;
+    max-height: min(520px, 62vh);
     overflow-y: auto;
     overscroll-behavior: contain;
 }

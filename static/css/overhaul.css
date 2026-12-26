@@ -419,6 +419,14 @@ html.glass-refract {
     --text-tertiary: #9ba0b1;
     --muted-color: #b9bdca;
 }
+/* The "Calmer glass" setting (Ctrl+K): the cards hold their bright patches back
+   (glass-core.js CALM_*), and the two dim greys take one more step. */
+html.glass-refract.calm-glass {
+    --text-secondary: #cdd0da;
+    --text-tertiary: #b9bdca;
+    --muted-color: #cdd0da;
+}
+.calm-glass.liquid-glass [data-liquid="header"] { background-color: rgba(10, 11, 16, 0.20); }
 .glass-refract .game-row .pct-zero { color: var(--text-tertiary); }
 .glass-refract .game-row .pct-high { color: #7fb0ff; }
 /* The grid's captions sit in their cover's light: the picture cards' lighter steps. */

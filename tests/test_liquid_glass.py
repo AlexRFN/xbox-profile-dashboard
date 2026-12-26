@@ -688,6 +688,22 @@ def test_corners_turn_gently_and_keep_their_sizes():
         assert "corner-shape" not in css.read_text(encoding="utf-8"), css.name
 
 
+def test_calmer_glass_is_a_quiet_setting():
+    # Matching an iPhone's glass outright (everything lifted) was "honestly too much". This one
+    # is off unless asked for, and only holds bright patches back: dark glass stays as it is.
+    core, gpu = _read("static/js/glass-core.js"), _read("static/js/glass-webgpu.js")
+    value = lambda name: float(re.search(name + r":\s*\{ type: 'float', value: ([\d.]+)", core)[1])  # noqa: E731
+    assert value("CALM_FROM") >= 0.15 and value("CALM_HOLD") <= 0.6
+    assert "if (uniforms.calm > 0.0) {" in core and "max(shine - CALM_FROM, 0.0)" in core
+    assert "glassUniformData[4] = _calm;" in gpu
+    # The saved choice counts before the first paint; without one, the system's contrast setting.
+    head = _read("templates/_shell_head.html")
+    assert "localStorage.getItem('calm-glass')" in head and "(prefers-contrast: more)" in head
+    # An entry that acts must not also navigate.
+    palette = _read("static/js/src/cmd-palette.js")
+    assert "if (run) e.preventDefault();" in palette and "if (item.run) item.run();" in palette
+
+
 def test_page_headers_do_not_zigzag_on_a_tab_switch():
     # Always visible, for the first paint, and given the slide-in as well: on every tab switch
     # the header stood in its place, jumped 40px aside and slid back.
