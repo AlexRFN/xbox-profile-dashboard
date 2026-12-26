@@ -177,8 +177,9 @@ function _cmdGhostSkin(ghost, look, capBg, rest) {
     const b = Math.round(_lerp(capBg[2], F[2], look)), a = _lerp(capBg[3], F[3], look);
     ghost.style.backgroundColor = `rgba(${r},${g},${b},${a.toFixed(3)})`;
     const k = _cmdShadow ? _clamp01((look - 0.1) / 0.3) : 0;   // live → static
-    ghost.style.boxShadow = k >= 1 ? 'none' :
-        `0 ${_lerp(12, 24, look).toFixed(1)}px ${_lerp(28, 60, look).toFixed(1)}px ${_lerp(-12, -20, look).toFixed(1)}px rgba(0,0,0,${(_lerp(0.55, 0.35, look) * (1 - k)).toFixed(3)})`;
+    // The hairline on the glass's sides stays with the ghost all the way: it is part of the glass.
+    ghost.style.boxShadow = k >= 1 ? 'var(--lg-side)' :
+        `var(--lg-side), 0 ${_lerp(12, 24, look).toFixed(1)}px ${_lerp(28, 60, look).toFixed(1)}px ${_lerp(-12, -20, look).toFixed(1)}px rgba(0,0,0,${(_lerp(0.55, 0.35, look) * (1 - k)).toFixed(3)})`;
     if (_cmdShadow) {
         const gl = parseFloat(ghost.style.left), gt = parseFloat(ghost.style.top);
         const sx = parseFloat(ghost.style.width) / rest.width, sy = parseFloat(ghost.style.height) / rest.height;

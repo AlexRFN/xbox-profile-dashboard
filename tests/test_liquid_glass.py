@@ -421,7 +421,7 @@ def test_card_glass_has_depth_not_an_outline():
     # looked heavy. Depth is the shade inside the panel plus the fold itself.
     core = _read("static/js/glass-core.js")
     assert "name: 'innerShade'" in core and "name: 'dropShadow'" not in core
-    assert "if (sd > 0.0) { discard; }" in core
+    assert "if (line <= 0.004) { discard; }" in core, "outside the glass: the side hairline, nothing else"
     rim = core.split("name: 'rimLight'", 1)[1].split("name: 'envReflection'", 1)[0]
     assert "sheen" not in rim and "max(rimLit - rimDark * (1.0 - rimLit), 0.0)" in rim, (
         "the rim must never darken the fold"
@@ -608,6 +608,28 @@ def test_covers_light_their_panels_instead_of_a_blurred_copy():
     assert "fn washToo(" in light
     # A round avatar must not have its glass cut away, nor glow like a grid cover.
     assert "min(panel.light.z, panel.light.w) < 60.0" in light and "/ 90.0, 0.35, 1.0)" in light
+
+
+def test_glass_sides_carry_a_hairline_not_an_outline():
+    # iOS 27's darkened edge, measured on an iPhone: under a pixel wide, a deeper shade of the
+    # page, full at the sides and fading all the way round the corners. A first version ~2px
+    # wide and near-black looked cell-shaded; a second smeared over two pixels.
+    core = _read("static/js/glass-core.js")
+    assert "let px = max(fwidth(localPos.x), 0.001);" in core and "clamp(1.1 - abs(s), 0.0, 1.0)" in core
+    assert "(off - round(off)) * smoothstep(0.90, 1.0, across)" in core, "one pixel on the straight sides, not two"
+    assert "max(behind - vec3f(SIDE_TAKE), behind * SIDE_KEEP)" in core, "it must keep the page's colour"
+    assert "sideways = 1.0 - acos(" in core
+    css = _read("static/css/liquid.css")
+    # Offset less spread is the width at the side; the pairs taper it round the corner.
+    side = re.search(r"--lg-side:([^;]+);", css)[1]
+    pairs = [(float(x), float(s)) for x, s in re.findall(r"(-?[\d.]+)px 0 0 (-[\d.]+)px", side)]
+    assert len(pairs) == 4 and all(abs(abs(x) + s - 0.8) < 0.01 for x, s in pairs)
+    shades = re.findall(r"--lg-shade: ([^;]+);", css)
+    assert shades and all("var(--lg-side)" in s for s in shades)
+    # The nav pill's glass is masked, which cuts its shadow off.
+    assert "box-shadow: var(--lg-side);" in css.split(".liquid-glass .nav-pill::before {", 1)[1].split("}", 1)[0]
+    # The palette's glass keeps it from the button to the open sheet, or it pops in on landing.
+    assert _read("static/js/src/cmd-palette.js").count("var(--lg-side)") == 2
 
 
 def test_nav_selection_follows_a_late_font():

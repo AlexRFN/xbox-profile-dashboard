@@ -133,6 +133,17 @@
 /* The fill is a whisper — the lens, tone and rim do the work. The shadow is a
    soft contact shadow plus a wider ambient one, so capsules float rather than
    sit in a hole. */
+/* The dark side of a lens, as on the cards (glass-core.js SIDE_LINE): a hairline just
+   outside the left and right edges, fading all the way round the corners. A shadow's offset
+   less its negative spread is its width at the side (0.8px each); the first pair is gone by
+   60 degrees, the second by 80, and together they follow the iPhone's fade. See-through, so
+   it stays a deeper shade of the page. */
+.liquid-glass {
+    --lg-side:
+        1.6px 0 0 -0.8px rgba(0, 0, 0, 0.42), -1.6px 0 0 -0.8px rgba(0, 0, 0, 0.42),
+        0.96px 0 0 -0.16px rgba(0, 0, 0, 0.34), -0.96px 0 0 -0.16px rgba(0, 0, 0, 0.34);
+}
+
 /* No white sheen in the fill: a top-down highlight gradient on every surface
    read as a white tint over all the glass. The glass's colour comes from what
    is behind it; the rim light alone gives it volume. */
@@ -141,7 +152,7 @@
     border-color: transparent;
     /* The cards' inner shade (glass-core.js innerShade): under the top lip, round the
        corners, fading down the sides. */
-    --lg-shade: inset 0 4px 10px rgba(0, 0, 0, 0.30);
+    --lg-shade: inset 0 4px 10px rgba(0, 0, 0, 0.30), var(--lg-side);
     box-shadow: var(--lg-shade), 0 8px 22px -12px rgba(0, 0, 0, 0.18);
 }
 
@@ -190,6 +201,15 @@
 .liquid-glass .nav-pill {
     background-color: rgba(255, 255, 255, 0.022);
     border-color: transparent;
+}
+/* The glass below is masked, which would cut its hairline off: this draws it instead. */
+.liquid-glass .nav-pill::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: calc(var(--radius-btn) - 1px);
+    box-shadow: var(--lg-side);
+    pointer-events: none;
 }
 .liquid-glass .nav-pill-glass {
     display: block;
@@ -251,6 +271,7 @@
        a border on top read as a sticker outline around the glass. */
     border-color: transparent;
     box-shadow:
+        var(--lg-side),
         0 0 calc(14px + 10px * var(--seg-speed, 0)) rgba(0, 210, 106, calc(0.22 * (1 - 0.5 * var(--seg-lift, 0)))),
         0 calc(8px * var(--seg-lift, 0)) calc(20px * var(--seg-lift, 0)) -8px rgba(0, 0, 0, calc(0.55 * var(--seg-lift, 0))),
         inset 0 1px 0 rgba(255, 255, 255, calc(0.08 + 0.1 * var(--seg-lift, 0)));
@@ -309,7 +330,7 @@
 }
 .liquid-glass .cmd-panel {
     background-color: rgba(255, 255, 255, 0.04);
-    box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.24);
+    box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, 0.24);
 }
 
 /* Morph: while LiquidGlass.morph() grows a lens out of the search capsule
@@ -365,7 +386,7 @@
     z-index: 1;
     pointer-events: none;
     background: rgba(255, 255, 255, 0.04);
-    box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.24);
+    box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, 0.24);
 }
 
 /* ---------- Toasts, captures selection bar ---------- */
@@ -436,12 +457,12 @@
    lens show. The shortcuts sheet sits on the blurred overlay like the palette. */
 .liquid-glass .calendar-dropdown[data-liquid] {
     background-color: rgba(12, 13, 18, 0.40);
-    --lg-shade: inset 0 12px 30px rgba(0, 0, 0, 0.24);
+    --lg-shade: inset 0 12px 30px rgba(0, 0, 0, 0.24), var(--lg-side);
     box-shadow: var(--lg-shade), 0 20px 50px -20px rgba(0, 0, 0, 0.28);
 }
 .liquid-glass .shortcuts-panel[data-liquid] {
     background-color: rgba(255, 255, 255, 0.04);
-    box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.24);
+    box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, 0.24);
 }
 
 /* Both appear by toggling display, which used to make them pop in. A keyframe
@@ -618,6 +639,6 @@
 
 /* Headers lie among the cards, which cast no shadow; glass that floats gets a faint one. */
 html.liquid-glass [data-liquid="header"] {
-    --lg-shade: inset 0 5px 12px rgba(0, 0, 0, 0.28);
+    --lg-shade: inset 0 5px 12px rgba(0, 0, 0, 0.28), var(--lg-side);
     box-shadow: var(--lg-shade);
 }

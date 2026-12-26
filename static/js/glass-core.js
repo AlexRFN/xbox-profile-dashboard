@@ -42,7 +42,7 @@
 
     var MAX_CACHED = 512;
     var IOR = 1.5;   // liquid-dom Container.ior default (ground truth; was 3.0 stylized)
-    var SHADOW_MARGIN = 1.0;     // quad overdraw past the panel; the glass casts no outer shadow
+    var SHADOW_MARGIN = 1.6;     // quad overdraw past the panel: room for the dark hairline on its sides
 
     // ====================================================================
     // Panel selectors
@@ -178,6 +178,14 @@
         RIM_SIGMA_PX:                 { type: 'float', value: 0.72 }, // any thinner and it breaks up on curves
         RIM_LINE:                     { type: 'float', value: 0.16 }, // fine line, only as bright as the light the edge catches
         RIM_LINE_FLOOR:               { type: 'float', value: 0.05 }, // over a black page: just enough to close the edge
+
+        // Dark hairline on the sides, where a lens turns away from you (iOS 27, measured on
+        // an iPhone). It takes light off the page behind it instead of painting black over
+        // it, so it is a deeper shade of the page. One device pixel wide, with the glass
+        // starting right beside it: any wider, or a soft step between them, looks drawn on.
+        SIDE_LINE:                    { type: 'float', value: 0.92 },
+        SIDE_TAKE:                    { type: 'float', value: 0.32 },  // light it takes off each colour
+        SIDE_KEEP:                    { type: 'float', value: 0.30 },  // but never more than leaves this share: it must not turn black
 
         // Inner shade: the panel's own outline slid downwards, so it wraps the corners.
         INNER_REACH:                  { type: 'float', value: 0.15 }, // of the short side
@@ -344,13 +352,37 @@
         {
             name: 'preamble',
             wgsl: `    let sd = rboxSDF(localPos, panelSize, radius);
+    let px = max(fwidth(localPos.x), 0.001);      // one device pixel
 `
         },
         {
             name: 'outside',
             wgsl: `
-    // No outer shadow: depth comes from the shading inside the panel.
-    if (sd > 0.0) { discard; }
+    // No outer shadow: only the hairline on the sides, fading all the way round the corners.
+    var line = 0.0;
+    var lineCol = vec3f(0.0);
+    var sideways = 0.0;          // 1 at the left and right edges, 0 along the top and bottom
+    var crisp = 0.0;             // how much of this pixel the glass covers there
+    if (sd > -2.0) {
+        let oq = abs(localPos) - panelSize + radius;
+        let across = select(step(oq.y, oq.x), oq.x / max(length(oq), 0.001), oq.x > 0.0 && oq.y > 0.0);
+        sideways = 1.0 - acos(clamp(across, 0.0, 1.0)) / 1.5708;
+        // In device pixels from the edge. An edge between two pixels would smear the line over
+        // both, so the straight sides count from the nearest pixel, easing off into the corners.
+        let off = (abs(localPos.x) - panelSize.x) / px;
+        let s = sd / px - (off - round(off)) * smoothstep(0.90, 1.0, across);
+        crisp = clamp(-s, 0.0, 1.0);
+        line = SIDE_LINE * sideways * clamp(1.1 - abs(s), 0.0, 1.0);
+        if (line > 0.004) {
+            var behind = textureSampleLevel(blurTex, blurSampler, blurUV, 0.0).rgb;
+            if (lit > 0.0) { behind = lightPage(behind, textureSampleLevel(lightField, blurSampler, blurUV, 0.0)); }
+            lineCol = max(behind - vec3f(SIDE_TAKE), behind * SIDE_KEEP);
+        }
+        if (sd > 0.0) {
+            if (line <= 0.004) { discard; }
+            return vec4f(lineCol, line * opacity);
+        }
+    }
 `
         },
         {
@@ -361,7 +393,8 @@
             name: 'edgeSetup',
             wgsl: `
     let distFromEdge = -sd;
-    let alpha = smoothstep(0.0, EDGE_AA_PX, distFromEdge);
+    // Soft along the top and bottom, where the glint is; a clean step beside the hairline.
+    let alpha = mix(smoothstep(0.0, EDGE_AA_PX, distFromEdge), select(crisp, 1.0, sd <= -2.0), smoothstep(0.0, 0.5, sideways));
     let inEdge = distFromEdge < bezelW;
     let invVp = 1.0 / uniforms.viewport;
     var grad = vec2f(0.0);       // outward surface normal, in the plane of the page
@@ -537,7 +570,10 @@
         {
             name: 'output',
             wgsl: `
-    return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), alpha * opacity);
+    // Where the outermost pixel of the glass is see-through, the hairline shows under it.
+    let under = line * (1.0 - alpha);
+    let cover = alpha + under;
+    return vec4f((clamp(col, vec3f(0.0), vec3f(1.0)) * alpha + lineCol * under) / max(cover, 0.001), cover * opacity);
 `
         }
     ];
