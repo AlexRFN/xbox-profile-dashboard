@@ -724,6 +724,23 @@ def test_panes_split_no_colours_and_stay_solid_at_the_edge():
     assert "if (!o.caLive && mode !== 'group') ct.appendChild(mk('feFuncA'" in src
 
 
+def test_cards_frost_like_the_headers_and_evenly_to_the_edge():
+    # The cards blurred the page nearly three times as much as the headers beside them, and the
+    # bend squeezed that frost at the edge, which looked pixelated next to the soft middle.
+    core = _read("static/js/glass-core.js")
+    value = lambda name: float(re.search(name + r":\s*\{ type: 'float', value: ([\d.]+)", core)[1])  # noqa: E731
+    gauss = core.split("var GAUSS = {", 1)[1].split("};", 1)[0]
+    row = lambda name: [float(v) for v in re.search(name + r": \[([^\]]+)\]", gauss)[1].split(",")]  # noqa: E731
+    spread = (2 * sum(w * o * o for w, o in zip(row("pairWeight"), row("pairOffset"), strict=True))) ** 0.5
+    # In texels of a quarter-size image, with 1.25 screen pixels to a CSS pixel.
+    frost = spread * int(re.search(r"var HALF_RES = (\d+);", core)[1]) / 1.25
+    header = next(ln for ln in _read("static/js/src/liquid.js").splitlines() if ln.strip().startswith("header:"))
+    assert abs(frost - float(re.search(r"\bblur: ([\d.]+)", header)[1])) < 0.2
+    assert abs(frost - value("FROST_PX")) < 0.2, "the shader works out what the bend leaves of it"
+    # From nothing: a threshold drew a line where the averaging set in.
+    assert "let missing = EDGE_SOFT_PX * EDGE_SOFT_PX - left * left;" in core and "sqrt(missing)" in core
+
+
 def test_nav_selection_follows_a_late_font():
     # Placed with the fallback font, it kept that position when the real one widened the tabs.
     nav = _read("static/js/src/nav.js")

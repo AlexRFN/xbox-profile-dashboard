@@ -282,6 +282,20 @@ fn cornerField(p: vec2f, b: vec2f, r: f32, n: f32) -> vec3f {
     return vec3f((g - r) / steep, slope / steep * way);
 }
 
+// The bend of the DOM liquid layer (liquid.js bendPhys): how far a pixel this deep in the
+// bezel looks inwards, px, and how flat the glass is there (1 = lying flat).
+fn edgeBend(depth: f32, bezelW: f32, shortHalf: f32) -> vec2f {
+    let u = clamp(1.0 - depth / bezelW, 0.0, 1.0);
+    let u3 = u * u * u;
+    let inside = sqrt(max(1.0 - u3 * u, 0.0001));
+    let slope = SLOPE_MAX * tanh(2.0 * u3 / inside / SLOPE_MAX);
+    let normal = normalize(vec3f(slope, 0.0, 1.0));
+    let ray = refract(vec3f(0.0, 0.0, -1.0), normal, 1.0 / IOR);
+    let slab = REFRACT_THICKNESS + inside * bezelW * 0.35;
+    let cap = shortHalf * REFRACT_CAP;
+    return vec2f(cap * tanh(abs(ray.x) / max(-ray.z, 0.0001) * slab / cap), normal.z);
+}
+
 @fragment fn fs(
     @location(0) localPos: vec2f,
     @location(1) panelSize: vec2f,

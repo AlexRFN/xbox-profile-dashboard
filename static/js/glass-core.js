@@ -37,7 +37,10 @@
     var GAUSS = {
         center: 0.137020,
         pairWeight: [0.239336, 0.139439, 0.052710],
-        pairOffset: [1.458430, 3.403984, 5.351689]
+        // 0.35 of the original kernel's reach (1.458430, 3.403984, 5.351689), which frosted
+        // the cards by ~8.6 CSS px while the floating glass beside them has 3 (liquid.js
+        // `header`) and an iPhone's folders hardly any. Text reads the same either way.
+        pairOffset: [0.510450, 1.191394, 1.873091]
     };
 
     var MAX_CACHED = 512;
@@ -166,6 +169,8 @@
         SIZE_SMALL_PX:                { type: 'float', value: 30.0 },  // half the short side
         SIZE_LARGE_PX:                { type: 'float', value: 130.0 },
         REFRACT_CAP:                  { type: 'float', value: 0.84 }, // of the half short side = 0.42 of the side
+        FROST_PX:                     { type: 'float', value: 3.0 },  // the pyramid's level 0 (GAUSS), CSS px
+        EDGE_SOFT_PX:                 { type: 'float', value: 1.2 },  // the least of it the bend may leave, CSS px
         SLOPE_MAX:                    { type: 'float', value: 12.0 }, // rim's steepest slope, ~tan 85°
 
         // Rim light: the curve of liquid.js specAt, but thin and uneven. A strong, even
@@ -317,7 +322,7 @@
     //   Stages run in one shared function scope. Variables declared in earlier
     //   stages are visible in later ones:
     //     edgeSetup    produces  distFromEdge, alpha, inEdge, invVp
-    //     refraction   produces  grad, bend, grazing (all zero in the flat middle)
+    //     refraction   produces  grad, bend, squeeze, grazing (all zero in the flat middle)
     //     backdropSample produces blurred
     //     colorGrade   produces  lum, col (then shaded, mirrored and lit)
     //     edgeMirror OPENS an inEdge block that envReflection closes.
@@ -412,6 +417,7 @@
     let invVp = 1.0 / uniforms.viewport;
     var grad = vec2f(0.0);       // facing, inside the edge band only
     var bend = vec2f(0.0);       // how far this pixel looks, px
+    var squeeze = 1.0;           // page px per screen px, along the bend
     var grazing = 0.0;           // Schlick term: 1 where the curve is steepest
 `
         },
@@ -423,16 +429,11 @@
             wgsl: `
     if (inEdge) {
         grad = facing;
-        let csU = clamp(1.0 - depth / bezelW, 0.0, 1.0);
-        let csU3 = csU * csU * csU;
-        let csInside = sqrt(max(1.0 - csU3 * csU, 0.0001));
-        let slope = SLOPE_MAX * tanh(2.0 * csU3 / csInside / SLOPE_MAX);
-        let refractNormal = normalize(vec3f(grad * slope, 1.0));
-        let ray = refract(vec3f(0.0, 0.0, -1.0), refractNormal, 1.0 / IOR);
-        let slab = REFRACT_THICKNESS + csInside * bezelW * 0.35;
-        let bendCap = shortHalf * REFRACT_CAP;
-        bend = -grad * bendCap * tanh(length(ray.xy) / max(-ray.z, 0.0001) * slab / bendCap);
-        let omc = 1.0 - refractNormal.z;
+        let here = edgeBend(depth, bezelW, shortHalf);
+        bend = -grad * here.x;
+        // Page px one screen px covers here: the bend squeezes up to ~6 into one.
+        squeeze = abs(1.0 + (edgeBend(depth + 0.5, bezelW, shortHalf).x - here.x) * 2.0);
+        let omc = 1.0 - here.y;
         grazing = (1.0 - FRESNEL_F0) * omc * omc * omc * omc * omc;
     }
 `
@@ -445,6 +446,18 @@
     // not split, which drew coloured fringes in the corners (an iPhone shows none).
     let at = blurUV + bend * invVp;
     var blurred = textureSampleLevel(blurTex, blurSampler, at, blurLod).rgb;
+    // The bend squeezes the frost along with the page: beside a soft middle the edge looked
+    // hard and pixelated. What is missing to EDGE_SOFT_PX is averaged along the bend, from
+    // nothing where it starts to be missing, so there is no line where this sets in.
+    let left = FROST_PX / max(squeeze, 0.001);
+    let missing = EDGE_SOFT_PX * EDGE_SOFT_PX - left * left;
+    if (missing > 0.0) {
+        let strip = grad * sqrt(missing) * squeeze * 1.07 * invVp;
+        let lod = blurLod + clamp(log2(squeeze / 3.0), 0.0, 1.0);    // the samples lie further apart
+        blurred = textureSampleLevel(blurTex, blurSampler, at, lod).rgb * 0.30
+            + (textureSampleLevel(blurTex, blurSampler, at + strip * 0.75, lod).rgb + textureSampleLevel(blurTex, blurSampler, at - strip * 0.75, lod).rgb) * 0.23
+            + (textureSampleLevel(blurTex, blurSampler, at + strip * 1.6, lod).rgb + textureSampleLevel(blurTex, blurSampler, at - strip * 1.6, lod).rgb) * 0.12;
+    }
 `
         },
         {
@@ -500,7 +513,7 @@
             wgsl: `
     if (inEdge) {
         let curve = clamp(1.0 - depth / bezelW, 0.0, 1.0);
-        let pageLod = blurLod;
+        let pageLod = blurLod + curve * curve;       // the mirror squeezes even harder towards the edge
         let awayUV = blurUV + grad * (EDGE_NEAR_PX + EDGE_FAR_PX * curve * curve) * invVp;
         let acrossUV = blurUV - grad * min(shortHalf * 1.5, EDGE_ACROSS_MAX_PX) * invVp;
         var away = textureSampleLevel(blurTex, blurSampler, awayUV, pageLod).rgb;
