@@ -487,6 +487,7 @@ function _reinitMain(main) {
     const inFrame = (fn) => requestAnimationFrame(() => { if (swap === _mainSwap) fn(); });
 
     main.classList.remove(...ALL_EXIT_CLASSES);
+    main.classList.add('swapped');      // headers enter like everything else from here on (animations.css)
     main.style.transition = 'none';
     main.style.opacity = '0';
 

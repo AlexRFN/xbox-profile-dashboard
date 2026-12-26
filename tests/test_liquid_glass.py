@@ -688,6 +688,16 @@ def test_corners_turn_gently_and_keep_their_sizes():
         assert "corner-shape" not in css.read_text(encoding="utf-8"), css.name
 
 
+def test_page_headers_do_not_zigzag_on_a_tab_switch():
+    # Always visible, for the first paint, and given the slide-in as well: on every tab switch
+    # the header stood in its place, jumped 40px aside and slid back.
+    css = _read("static/css/animations.css")
+    assert ".scroll-ready main:not(.swapped) hgroup.anim-drop {" in css
+    assert "\n.scroll-ready hgroup.anim-drop {" not in css
+    reinit = _read("static/js/src/nav.js").split("function _reinitMain(main) {", 1)[1].split("\n}", 1)[0]
+    assert reinit.index("classList.add('swapped')") < reinit.index("inFrame(() => {"), "before anything is shown"
+
+
 def test_nav_selection_follows_a_late_font():
     # Placed with the fallback font, it kept that position when the real one widened the tabs.
     nav = _read("static/js/src/nav.js")

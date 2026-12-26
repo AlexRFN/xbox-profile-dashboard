@@ -279,8 +279,10 @@ a.outline.reveal-item            { --reveal-intensity: 0.95; --reveal-mid: 0.55;
 
 /* Page headers: visible immediately — no entrance animation wait.
    LCP is typically the H1 inside hgroup; hiding it behind anim-drop adds ~1s of
-   render delay because deferred scripts block paint frames. */
-.scroll-ready hgroup.anim-drop {
+   render delay because deferred scripts block paint frames.
+   Only on a full load (nav.js _reinitMain adds .swapped): on a tab switch the header also
+   gets the slide-in, so it stood in its place, jumped 40px aside and slid back. */
+.scroll-ready main:not(.swapped) hgroup.anim-drop {
     opacity: 1;
     transform: none;
 }
