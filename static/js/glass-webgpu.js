@@ -200,7 +200,7 @@ struct VSOutput {
     @location(7) tintAlpha: f32,
     @location(8) opacity: f32,
     @location(9) blurLod: f32,
-    @location(10) @interpolate(flat) edge: vec2f,   // shortHalf, bezelW
+    @location(10) @interpolate(flat) edge: vec4f,   // shortHalf, bezelW; the corner's reach and exponent
     @location(11) @interpolate(flat) lit: f32,
     @location(12) @interpolate(flat) wash: vec4f,   // this card's own cover: colour, share
     @location(13) @interpolate(flat) washB: vec4f,  // wide panels: a second colour, how wide
@@ -236,8 +236,13 @@ struct VSOutput {
     out.washB = washToo(panel.opac.y, out.wash.rgb, hs);
     out.lampX = vec2f(panel.light.x, panel.light.z);
     let shortHalf = min(hs.x, hs.y);
-    out.edge = vec2f(shortHalf,
-        min(REFRACT_BEZEL * mix(BEZEL_SCALE_SMALL, BEZEL_SCALE_LARGE, smoothstep(SIZE_SMALL_PX, SIZE_LARGE_PX, shortHalf)), shortHalf));
+    // The curve reaches up to 1.296x as far along the edge as the CSS radius; where the panel
+    // has no room it falls back towards a circle, so pills stay round. The exponent keeps the
+    // circle's depth at the diagonal: the corner is as big as it was, whatever its size.
+    let reach = clamp(shortHalf / max(panel.extra.x, 0.001), 1.0, CORNER_REACH);
+    out.edge = vec4f(shortHalf,
+        min(REFRACT_BEZEL * mix(BEZEL_SCALE_SMALL, BEZEL_SCALE_LARGE, smoothstep(SIZE_SMALL_PX, SIZE_LARGE_PX, shortHalf)), shortHalf),
+        panel.extra.x * reach, -1.0 / log2(1.0 - 0.292893 / reach));
     out.blurLod = panel.scrollPad.y;
     // UV into blur texture: viewport-relative (WebGPU: no Y-flip needed,
     // texture UV(0,0) = top-left = viewport Y=0)
@@ -260,11 +265,20 @@ ${lightKit.MIX_WGSL}
 // Tuning constants are emitted at the top of GLASS_VS_WGSL — both shaders
 // share the same WebGPU module so the const block is visible here too.
 
-// Signed-distance to a rounded box centered at origin, half-extents b, radius r.
-// Negative inside, zero on the boundary, positive outside.
-fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
+// Distance to a rounded box (negative inside) and the way its edge faces: (d, nx, ny).
+// n = 2 is a circular corner. Above 2 the curve starts gently, as Apple's continuous corner
+// does: with a circle the edge starts turning all at
+// once, and light and bending, which follow its direction, broke visibly at that point.
+fn cornerField(p: vec2f, b: vec2f, r: f32, n: f32) -> vec3f {
     let q = abs(p) - b + r;
-    return min(max(q.x, q.y), 0.0) + length(max(q, vec2f(0.0))) - r;
+    let way = select(vec2f(-1.0), vec2f(1.0), p >= vec2f(0.0));
+    if (q.x <= 0.0 || q.y <= 0.0) {
+        return select(vec3f(q.y - r, 0.0, way.y), vec3f(q.x - r, way.x, 0.0), q.x > q.y);
+    }
+    let g = pow(pow(q.x, n) + pow(q.y, n), 1.0 / n);
+    let slope = pow(q / g, vec2f(n - 1.0));
+    let steep = length(slope);
+    return vec3f((g - r) / steep, slope / steep * way);
 }
 
 @fragment fn fs(
@@ -278,7 +292,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     @location(7) tintAlpha: f32,
     @location(8) opacity: f32,
     @location(9) blurLod: f32,
-    @location(10) @interpolate(flat) edge: vec2f,
+    @location(10) @interpolate(flat) edge: vec4f,
     @location(11) @interpolate(flat) lit: f32,
     @location(12) @interpolate(flat) wash: vec4f,
     @location(13) @interpolate(flat) washB: vec4f,

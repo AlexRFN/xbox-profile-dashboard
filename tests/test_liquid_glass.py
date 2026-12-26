@@ -336,7 +336,7 @@ def test_corner_tiles_overlap_and_continue_past_the_arc():
     # silhouette pixels sample half-bent positions (a noisy outline).
     src = _read("static/js/src/liquid.js")
     assert "TILE_OV" in src and "co = c + TILE_OV" in src
-    assert "bend(Math.max(dc, 0))" in src
+    assert "bend(Math.max(db, 0))" in src
 
 
 def test_nav_pill_is_not_a_backdrop_root(client):
@@ -433,8 +433,8 @@ def test_card_glass_has_depth_not_an_outline():
     # so it differs on every side; the line only follows that light.
     assert "name: 'edgeMirror'" in core and "smoothstep(0.02, 0.45, caughtLum)" in rim
     assert "let rimFed = 1.05 - 0.35 *" in rim, "the light must ease off over a bright page, not grow"
-    # Colour splitting along the middle of an edge drew streaks that are not in the page.
-    assert "CA_STRENGTH * smoothstep(CA_CORNER_LO" in core
+    # Splitting the colours drew fringes in the corners; an iPhone shows none.
+    assert "CA_STRENGTH" not in core and "uvR" not in core
 
 
 def test_card_glass_shows_the_page_in_its_own_colours():
@@ -622,7 +622,6 @@ def test_glass_sides_carry_a_hairline_not_an_outline():
     # Edges that fall between two pixels count from the nearest, for the glint as well: split
     # over two, the same light looked half as bright from one card to the next.
     assert "let slip = (off - floor(off + 0.49)) * px;" in core and "round(off)" not in core
-    assert core.count(" - sdTrue") >= 2, "the edge's direction comes from the true shape"
     assert "max(behind - vec3f(SIDE_TAKE), behind * SIDE_KEEP)" in core, "it must keep the page's colour"
     assert "sideways = 1.0 - acos(" in core
     css = _read("static/css/liquid.css")
@@ -663,6 +662,30 @@ def test_canvas_has_exactly_the_pixels_it_covers():
     assert "clientWidth" not in size and "vpW = devW / dpr" in size, "the layout size keeps its fraction"
     # A page zoom changes the scale without changing the pixels, so no observer reports it.
     assert "dpr !== _sizedAt" in size
+
+
+def test_corners_turn_gently_and_keep_their_sizes():
+    # A circular corner starts turning all at once: the glint broke there. And where the bezel
+    # was wider than the corner's radius, the bend folded into a crease along the diagonal.
+    core, gpu = _read("static/js/glass-core.js"), _read("static/js/glass-webgpu.js")
+    liquid = _read("static/js/src/liquid.js")
+    assert "fn cornerField(" in gpu and "rboxSDF" not in core + gpu
+    assert "bezelW * DEEP_RADIUS" in core and "function bendSample(" in liquid
+    # Both glasses draw the same curve, reaching further where there is room: a pill has none.
+    value = lambda name: float(re.search(name + r":\s*\{ type: 'float', value: ([\d.]+)", core)[1])  # noqa: E731
+    n, reach = value("CORNER_N"), value("CORNER_REACH")
+    assert f"const CORNER_N = {n}, CORNER_REACH = {reach};" in liquid
+    assert "clamp(shortHalf / max(panel.extra.x, 0.001), 1.0, CORNER_REACH)" in gpu
+    assert "Math.min(w, h) / 2 / Math.max(round, 1), 1, CORNER_REACH)" in liquid
+    # The corner keeps the size its CSS radius gives it, so the app's sizes stay apart.
+    depth = lambda r, e: r * (1 - 2 ** (-1 / e))  # noqa: E731
+    for radius in (10, 14, 16, 28, 32):
+        assert abs(depth(radius * reach, n) - depth(radius, 2)) < 0.1
+    # Chrome draws pictures and borders with corner-shape without smoothing their edges.
+    for css in (Path(__file__).resolve().parent.parent / "static/css").glob("*.css"):
+        if css.name == "bundle.css":
+            continue  # built from the others
+        assert "corner-shape" not in css.read_text(encoding="utf-8"), css.name
 
 
 def test_nav_selection_follows_a_late_font():

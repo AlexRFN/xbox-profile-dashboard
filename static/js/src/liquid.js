@@ -41,6 +41,7 @@ const LiquidGlass = (() => {
     // Corner tiles extend this far (CSS px) past their quadrant on the inner
     // sides, so neighbouring tiles always overlap (see place()).
     const TILE_OV = 1;
+    const CORNER_N = 2.706, CORNER_REACH = 1.296;   // continuous corners, as glass-core.js
     const SLOPE_MAX = 12.0;       // ≈ tan(85°) — the rim's steepest slope (smooth-clamped)
     const SQUEEZE_MAX = 2.6;      // the fold may compress the backdrop at most this much
 
@@ -264,13 +265,27 @@ const LiquidGlass = (() => {
     // Corner geometry (top-left corner, element coords, corner circle centre at
     // (r, r)). Returns [distInside, outwardNx, outwardNy]. Exact for points within
     // c of both near edges as long as the element is ≥ 2c in both dimensions.
-    function cornerSample(x, y, r) {
+    // n = 2 is a circular corner; above it the curve starts gently, as Apple's continuous
+    // corner does (glass-core.js CORNER_REACH, CORNER_N).
+    function cornerSample(x, y, r, n) {
         const qx = r - x, qy = r - y;
         if (qx > 0 && qy > 0) {
-            const L = Math.hypot(qx, qy) || 1e-6;
-            return [r - L, -qx / L, -qy / L];
+            const L = Math.pow(Math.pow(qx, n) + Math.pow(qy, n), 1 / n) || 1e-6;
+            const gx = Math.pow(qx / L, n - 1), gy = Math.pow(qy / L, n - 1), k = Math.hypot(gx, gy);
+            return [(r - L) / k, -gx / k, -gy / k];
         }
         return qx > qy ? [r - qx, -1, 0] : [r - qy, 0, -1];
+    }
+    // What the bend follows. A bezel wider than the corner's radius reaches past the corner's
+    // centre, where the plain distance folds into a crease along the diagonal, so going in it
+    // hands over to a corner rounder than the bezel is wide (o.deep). As in glass-core.js.
+    function bendSample(x, y, r, o) {
+        const a = cornerSample(x, y, r, o.n);
+        if (o.deep <= r || a[0] <= 0) return a;
+        const b = cornerSample(x, y, o.deep, o.nDeep);
+        const s = clamp(a[0] / (o.bezel * 0.45), 0, 1), t = s * s * (3 - 2 * s);
+        const nx = a[1] + (b[1] - a[1]) * t, ny = a[2] + (b[2] - a[2]) * t, k = Math.hypot(nx, ny) || 1e-6;
+        return [a[0] + (b[0] - a[0]) * t, nx / k, ny / k];
     }
 
     // The tile profile for an element of size w×h. Integer radius/corner and a
@@ -278,12 +293,18 @@ const LiquidGlass = (() => {
     // live layout and a morph's pinned profile, so a morph that lands on its
     // target produces the *identical* tiles the target element uses.
     function profileFor(o, w, h, cssRadius) {
-        const r = Math.floor(Math.min(cssRadius, w / 2, h / 2));
-        const c = Math.floor(Math.min(Math.max(r, o.bezel), w / 2, h / 2));
+        const round = Math.min(cssRadius, w / 2, h / 2);
+        // As the cards' corners (glass-webgpu.js): the curve reaches further along the edge
+        // than the circle and keeps its depth; a pill has no room for that and stays round.
+        const reach = clamp(Math.min(w, h) / 2 / Math.max(round, 1), 1, CORNER_REACH);
+        const r = Math.floor(round * reach);
+        const n = Math.round(-100 / Math.log2(1 - 0.292893 / reach)) / 100;
+        const deep = r < o.bezel * 1.35 ? Math.floor(Math.min(o.bezel * 1.35, w / 2, h / 2)) : r;
+        const c = Math.floor(Math.min(Math.max(r, deep, o.bezel), w / 2, h / 2));
         const k = Math.round(clamp(Math.min(w, h) / 40, 0.85, 1.6) * 10) / 10;
         const maxBend = Math.round(Math.min(w, h) * 0.42);
-        const oo = Object.assign({}, o, { bezel: Math.min(o.bezel, Math.max(c, 1)), thickness: o.thickness * k, maxBend });
-        return { r, c, oo, key: c + '|' + r + '|' + k + '|' + maxBend };
+        const oo = Object.assign({}, o, { bezel: Math.min(o.bezel, Math.max(c, 1)), thickness: o.thickness * k, maxBend, n, deep, nDeep: deep > r ? CORNER_N : n });
+        return { r, c, oo, key: c + '|' + r + '|' + k + '|' + maxBend + '|' + n };
     }
 
     const _tileCache = new Map();
@@ -294,7 +315,7 @@ const LiquidGlass = (() => {
     // own source plus the resolution constants: changing the maths invalidates
     // stale tiles automatically — nothing to remember to bump.
     const _codeSig = (() => {
-        const src = bendPhys.toString() + bendAt.toString() + bendMag.toString() + specAt.toString() + cornerSample.toString() +
+        const src = bendPhys.toString() + bendAt.toString() + bendMag.toString() + specAt.toString() + cornerSample.toString() + bendSample.toString() +
             tilePixels.toString() + wholePixels.toString() + cutPlanes.toString() + planeTree.toString() +
             '|' + SS + '|' + AA + '|' + TILE_OV;
         let h = 2166136261;
@@ -375,13 +396,14 @@ const LiquidGlass = (() => {
             for (let j = 0; j < nc; j++) for (let i = 0; i < nc; i++) {
                 const si = flipX ? nc - 1 - i : i, sj = flipY ? nc - 1 - j : j;
                 const fx = flipX ? -1 : 1, fy = flipY ? -1 : 1;
-                const [dc, ncx, ncy] = cornerSample((si + 0.5) / SS, (sj + 0.5) / SS, r);
+                const [dc, ncx, ncy] = cornerSample((si + 0.5) / SS, (sj + 0.5) / SS, r, o.n);
+                const [db, bnx, bny] = bendSample((si + 0.5) / SS, (sj + 0.5) / SS, r, o);
                 // Outside the arc the edge's bend is *continued*, not dropped to
                 // zero: the map is bilinearly scaled, and a full-bend → no-bend
                 // step right on the silhouette made the edge pixels sample
                 // half-bent positions — a noisy, aliased outline. Those pixels
                 // are clipped by the border-radius anyway.
-                const m = bend(Math.max(dc, 0));
+                const m = bend(Math.max(db, 0));
                 // Specular: area-average the mask over the texel (box filter) so
                 // curved rims and the boundary resolve without stair-steps. Only
                 // the thin gleam ring near the boundary has detail worth
@@ -392,14 +414,14 @@ const LiquidGlass = (() => {
                 else {
                     let acc = 0;
                     for (let sy = 0; sy < AA; sy++) for (let sx = 0; sx < AA; sx++) {
-                        const [d, nx, ny] = cornerSample((si + (sx + 0.5) / AA) / SS, (sj + (sy + 0.5) / AA) / SS, r);
+                        const [d, nx, ny] = cornerSample((si + (sx + 0.5) / AA) / SS, (sj + (sy + 0.5) / AA) / SS, r, o.n);
                         acc += specAt(d, fx * nx, fy * ny, o);
                     }
                     a = acc * inv;
                 }
                 const p = (j * nc + i) * 4;
-                px[p] = enc(-fx * ncx * m);          // inward = −outward normal
-                px[p + 1] = enc(-fy * ncy * m);
+                px[p] = enc(-fx * bnx * m);          // inward = −outward normal
+                px[p + 1] = enc(-fy * bny * m);
                 px[p + 2] = encS(a);
                 px[p + 3] = 255;
             }
@@ -606,7 +628,7 @@ const LiquidGlass = (() => {
                 'const SS=' + SS + ',AA=' + AA + ',TILE_OV=' + TILE_OV + ',SLOPE_MAX=' + SLOPE_MAX + ',SQUEEZE_MAX=' + SQUEEZE_MAX + ';',
                 'const clamp=' + clamp.toString() + ';',
                 'const SLICES=' + JSON.stringify(SLICES) + ',XS=' + JSON.stringify(XS) + ',YS=' + JSON.stringify(YS) + ';',
-                bendPhys.toString(), bendAt.toString(), bendMag.toString(), specAt.toString(), cornerSample.toString(), tilePixels.toString(),
+                bendPhys.toString(), bendAt.toString(), bendMag.toString(), specAt.toString(), cornerSample.toString(), bendSample.toString(), tilePixels.toString(),
                 wholePixels.toString(), cutPlanes.toString(), planeTree.toString(),
                 // One OffscreenCanvas per image is cheap and lets the encodes
                 // run concurrently. A profile's pixels are kept for the whole
@@ -722,7 +744,7 @@ const LiquidGlass = (() => {
     }
 
     const tileKey = (c, r, o) =>
-        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA, SQUEEZE_MAX, o.edge,
+        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA, SQUEEZE_MAX, o.edge, o.n, o.deep,
             o.lift ? o.lift.mag : 0, o.lift ? o.lift.fall : 0].map((v) => v.toFixed(2)).join('|');
 
     // Planes for a profile — sliced tiles, or (W, H given) one whole W×H-texel

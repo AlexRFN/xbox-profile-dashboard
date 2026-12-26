@@ -453,7 +453,8 @@ def test_card_glass_shares_the_liquid_rim_and_needs_no_normal_prepass():
     liquid = (root / "static/js/src/liquid.js").read_text(encoding="utf-8")
     assert "Math.pow(up, 2.2) * 0.45" in liquid and "pow(up, 2.2) * 0.45" in core
     # The flat middle of a card takes one sample, not one per colour channel.
-    assert "if (split > CA_EPSILON) {" in core
+    sample = core.split("name: 'backdropSample'", 1)[1].split("name: 'coverLight'", 1)[0]
+    assert sample.count("textureSampleLevel(") == 1, "one read of the page per pixel"
 
 
 def test_text_stays_readable_on_lit_cards():

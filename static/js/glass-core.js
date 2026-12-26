@@ -211,18 +211,13 @@
         // Fresnel (Schlick) — F0 is dielectric base reflectance; F90 ≈ 1−F0.
         FRESNEL_F0:                   { type: 'float', value: 0.04 },
 
-        // Chromatic aberration strength — R/B sample the backdrop at (1 ± CA_STRENGTH)×
-        // the green refraction offset. NOTE: physical per-channel dispersion (refract at
-        // IOR ± δ) is invisible here — the backdrop is the heavily-blurred low-frequency
-        // aurora (σ ≈ 12px screen), so the sub-σ per-channel offset difference carries no
-        // color to split, and IOR−δ caps out near 1.0 (~δ=0.4) before it could overcome
-        // the blur. A direct ± multiplier on the offset is what actually reads. It grows
-        // towards the corners and is zero along the middle of an edge, where it drew
-        // coloured streaks that are not in the backdrop.
-        CA_STRENGTH:                  { type: 'float', value: 0.24 },
-        CA_EPSILON:                   { type: 'float', value: 0.004 }, // below this one sample serves all three channels
-        CA_CORNER_LO:                 { type: 'float', value: 0.35 },
-        CA_CORNER_HI:                 { type: 'float', value: 0.95 },
+        // Continuous corners, as on Apple's panels: how much further along the edge the curve
+        // reaches than a circle's (measured on an iPhone's folders), and its exponent there.
+        // The CSS outlines stay circles, a fraction of a pixel away: Chrome draws pictures and
+        // borders with corner-shape without smoothing, and they came out stepped.
+        CORNER_REACH:                 { type: 'float', value: 1.296 },
+        CORNER_N:                     { type: 'float', value: 2.706 },
+        DEEP_RADIUS:                  { type: 'float', value: 1.35 },  // of the bezel: how round the inner end of the bend is
 
         // Edge mirror: the curved edge shows what is around the panel, from further away
         // the further out on the curve, plus a little light carried across the slab. This
@@ -320,7 +315,7 @@
     //   Stages run in one shared function scope. Variables declared in earlier
     //   stages are visible in later ones:
     //     edgeSetup    produces  distFromEdge, alpha, inEdge, invVp
-    //     refraction   produces  grad, bend, split, grazing (all zero in the flat middle)
+    //     refraction   produces  grad, bend, grazing (all zero in the flat middle)
     //     backdropSample produces blurred
     //     colorGrade   produces  lum, col (then shaded, mirrored and lit)
     //     edgeMirror OPENS an inEdge block that envReflection closes.
@@ -348,11 +343,13 @@
     var GLASS_STAGES = [
         {
             name: 'preamble',
-            wgsl: `    let sdTrue = rboxSDF(localPos, panelSize, radius);
+            wgsl: `    let rad = edge.z;            // where the corner's curve starts, and its exponent (2 = circle)
+    let shape = edge.w;
+    let outline = cornerField(localPos, panelSize, rad, shape);
+    let sdTrue = outline.x;
     let px = max(fwidth(localPos.x), 0.001);      // one device pixel
     // How far this part of the edge faces sideways: 1 at the left and right, 0 at the top and bottom.
-    let oq = abs(localPos) - panelSize + radius;
-    let across = select(step(oq.y, oq.x), oq.x / max(length(oq), 0.001), oq.x > 0.0 && oq.y > 0.0);
+    let across = abs(outline.y);
     // A straight edge between two pixels smears its hairline and glint over both, so two cards
     // with the same light looked different. The straight parts count from the nearest pixel,
     // easing off into the corners. (0.49: an edge exactly between two must not pick both.)
@@ -388,7 +385,7 @@
 `
         },
         {
-            // Everything about the edge (bend, colour split, mirror, rim light) lives in the
+            // Everything about the edge (bend, mirror, rim light) lives in the
             // outer `bezelW` px. Most of a panel is its flat middle, where all of it comes
             // out as nothing, so the middle skips it. bezelW and shortHalf are
             // the same for every pixel of a panel and come from the vertex shader.
@@ -397,11 +394,22 @@
     let distFromEdge = -sd;
     // Soft along the top and bottom, where the glint is; a clean step beside the hairline.
     let alpha = mix(smoothstep(0.0, EDGE_AA_PX, distFromEdge), select(crisp, 1.0, sd <= -2.0), smoothstep(0.0, 0.5, sideways));
-    let inEdge = distFromEdge < bezelW;
+    // Depth for the bend and the reflection. A bezel wider than the corner's radius reaches
+    // past the corner's centre, where the plain distance folds into a crease along the
+    // diagonal, so going in it hands over to a corner that is rounder than the bezel is wide.
+    var depth = distFromEdge;
+    var facing = outline.yz;     // outward surface normal, in the plane of the page
+    if (depth < bezelW * DEEP_RADIUS) {
+        let deepR = min(max(rad, bezelW * DEEP_RADIUS), shortHalf);
+        let deep = cornerField(localPos, panelSize, deepR, max(shape, select(2.0, CORNER_N, deepR > rad + 0.5)));
+        let into = smoothstep(0.0, bezelW * 0.45, depth);
+        depth = mix(depth, -deep.x, into);
+        facing = normalize(mix(facing, deep.yz, into) + vec2f(0.00001, 0.0));
+    }
+    let inEdge = depth < bezelW;
     let invVp = 1.0 / uniforms.viewport;
-    var grad = vec2f(0.0);       // outward surface normal, in the plane of the page
+    var grad = vec2f(0.0);       // facing, inside the edge band only
     var bend = vec2f(0.0);       // how far this pixel looks, px
-    var split = 0.0;             // colour splitting
     var grazing = 0.0;           // Schlick term: 1 where the curve is steepest
 `
         },
@@ -409,17 +417,11 @@
             // The bend of the DOM liquid layer (liquid.js bendPhys), exact per pixel:
             // a convex squircle bezel over a slab, Snell once on the way in, smoothly
             // capped so the rim never samples past the middle of a thin panel.
-            // The normal is a finite difference: the analytical one shows an axis-switch
-            // seam near diagonals. Guarded, because on a wide panel's middle line both
-            // differences are exactly 0 and normalize(0) is NaN.
             name: 'refraction',
             wgsl: `
     if (inEdge) {
-        let gradVec = vec2f(rboxSDF(localPos + vec2f(0.5, 0.0), panelSize, radius) - sdTrue,
-                            rboxSDF(localPos + vec2f(0.0, 0.5), panelSize, radius) - sdTrue);
-        let gradLen = length(gradVec);
-        grad = select(vec2f(0.0, 0.0), gradVec / gradLen, gradLen > 1e-5);
-        let csU = 1.0 - distFromEdge / bezelW;
+        grad = facing;
+        let csU = clamp(1.0 - depth / bezelW, 0.0, 1.0);
         let csU3 = csU * csU * csU;
         let csInside = sqrt(max(1.0 - csU3 * csU, 0.0001));
         let slope = SLOPE_MAX * tanh(2.0 * csU3 / csInside / SLOPE_MAX);
@@ -428,7 +430,6 @@
         let slab = REFRACT_THICKNESS + csInside * bezelW * 0.35;
         let bendCap = shortHalf * REFRACT_CAP;
         bend = -grad * bendCap * tanh(length(ray.xy) / max(-ray.z, 0.0001) * slab / bendCap);
-        split = CA_STRENGTH * smoothstep(CA_CORNER_LO, CA_CORNER_HI, abs(localPos.x * localPos.y) / (panelSize.x * panelSize.y));
         let omc = 1.0 - refractNormal.z;
         grazing = (1.0 - FRESNEL_F0) * omc * omc * omc * omc * omc;
     }
@@ -438,16 +439,10 @@
             name: 'backdropSample',
             wgsl: `
     // === Backdrop, refracted ===
-    // blurTex is the page's blur pyramid, read at the tier's LOD. One fetch serves all three
-    // channels, except in the corners where the colours split.
+    // blurTex is the page's blur pyramid, read at the tier's LOD. One fetch: the colours are
+    // not split, which drew coloured fringes in the corners (an iPhone shows none).
     let at = blurUV + bend * invVp;
     var blurred = textureSampleLevel(blurTex, blurSampler, at, blurLod).rgb;
-    if (split > CA_EPSILON) {
-        let uvR = blurUV + bend * (1.0 + split) * invVp;
-        let uvB = blurUV + bend * (1.0 - split) * invVp;
-        blurred.r = textureSampleLevel(blurTex, blurSampler, uvR, blurLod).r;
-        blurred.b = textureSampleLevel(blurTex, blurSampler, uvB, blurLod).b;
-    }
 `
         },
         {
@@ -494,7 +489,7 @@
             name: 'edgeMirror',
             wgsl: `
     if (inEdge) {
-        let curve = 1.0 - distFromEdge / bezelW;
+        let curve = clamp(1.0 - depth / bezelW, 0.0, 1.0);
         let pageLod = blurLod;
         let awayUV = blurUV + grad * (EDGE_NEAR_PX + EDGE_FAR_PX * curve * curve) * invVp;
         let acrossUV = blurUV - grad * min(shortHalf * 1.5, EDGE_ACROSS_MAX_PX) * invVp;
@@ -582,7 +577,7 @@
     // the driver pastes into its template. Returns the body (also logs it,
     // so `__glassCore.dumpGlassFS()` is one line in the console).
     // For the full compilable source you also need the driver's bindings +
-    // helper fn (rboxSDF); this dumps only the function body.
+    // helper fn (cornerField); this dumps only the function body.
     function dumpGlassFS() {
         var body = buildGlassFSBody();
         if (typeof console !== 'undefined' && console.log) console.log(body);
