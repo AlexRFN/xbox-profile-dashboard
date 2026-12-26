@@ -328,6 +328,43 @@ STOPS = {
 }
 
 
+# ── Sharpness at any window size ──────────────────────────────────────────────
+CANVAS = """new Promise(r => {
+    const c = document.getElementById('aurora-canvas');
+    if (!document.documentElement.classList.contains('glass-refract')) return r(null);
+    const o = new ResizeObserver(e => {
+        o.disconnect();
+        const s = e[0].devicePixelContentBoxSize[0];
+        r([c.width, c.height, s.inlineSize, s.blockSize]);
+    });
+    o.observe(c, { box: 'device-pixel-content-box' });
+})"""
+
+
+def window_sizes(t: Tour) -> list[str]:
+    """The glass canvas has exactly the pixels it covers, whatever the window's size.
+
+    A pixel too many and the browser squeezes the picture to fit: every hairline goes soft.
+    That hit one window size in five, and for a day not the one this check happened to use.
+    """
+    b = t.page
+    t.load("/friends", 2.0)
+    window = b.call("Browser.getWindowForTarget")
+    bounds = {k: window["bounds"][k] for k in ("width", "height")}
+    wrong = []
+    for step in range(1, 9):
+        size = {"width": bounds["width"] - step, "height": bounds["height"] - step}
+        b.call("Browser.setWindowBounds", windowId=window["windowId"], bounds=size)
+        time.sleep(0.45)
+        got = b.js(CANVAS)
+        if got is None:
+            break  # no WebGPU here: nothing to compare
+        if got[:2] != got[2:]:
+            wrong.append(f"{got[0]}x{got[1]} drawn for {got[2]}x{got[3]} on screen")
+    b.call("Browser.setWindowBounds", windowId=window["windowId"], bounds=bounds)
+    return [f"glass is stretched at {len(wrong)} of 8 window sizes ({wrong[0]})"] if wrong else []
+
+
 # ── Work per frame while scrolling ────────────────────────────────────────────
 def frame_cost(t: Tour, page_name: str) -> str:
     """Work per frame of the page and the compositor, on this computer.
@@ -424,6 +461,7 @@ def main() -> int:
             except RuntimeError as e:
                 faults.append(f"{name}: {e}")
         faults += tour.faults()
+        faults += window_sizes(tour)
         for f in faults:
             print(f"{RED}FAIL{RESET} {f}")
 
