@@ -73,13 +73,9 @@ const LiquidGlass = (() => {
     //               alone can't outline glass over bright content; dark next to
     //               light reads over anything (iOS 27's darkened edge).
     //   specWhite — white in the rim light, on top of the backdrop's own colour.
-    //   ca        — chromatic aberration: R/B displacement = (1 ± ca) × G. Only
-    //               on frosted bars/sheets, where the blur turns it into a soft
-    //               prismatic hint. On capsules the rim is near-sharp, so even
-    //               7% split a hard white/black edge behind a lightbox button
-    //               into a crisp blue/cyan crescent (isolated by A/B: gone with
-    //               ca 0, unchanged with the specular off). 0 also skips the
-    //               per-channel path entirely (two fewer displacement passes).
+    //   ca        — chromatic aberration: R/B displacement = (1 ± ca) × G. 0 on every pane,
+    //               as on the cards and on an iPhone: even 5% left coloured fringes along the
+    //               edges and in the corners. Only the lifted selection drop ramps it up.
     //
     // Colour and rim match the GPU cards (glass-core.js), so both glasses read as one:
     // saturate only makes up for what the frost takes out (1.5+ pushed soft colours to
@@ -97,7 +93,7 @@ const LiquidGlass = (() => {
         // Sliding selection indicator: the clearest glass in the app — a magnifier.
         lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 1, caLive: 1, lift: { mag: 2.2, fall: 1.4 }, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.12,  tone: 0.98, knee: 0.42, spec: 1.25,  edge: 0, specWhite: 0.34,  ca: 0 },
         // Floating bars with body text (toasts, captures selection bar): light frost.
-        bar:     { bezel: 17, thickness: 24, ior: 1.5, ss: 1, blur: 1.6, rimBlur: 1.6,  rimGain: 2.2, saturate: 1.15,  tone: 0.94,  knee: 0.42, spec: 1.4, edge: 0, specWhite: 0.34,  ca: 0.05 },
+        bar:     { bezel: 17, thickness: 24, ior: 1.5, ss: 1, blur: 1.6, rimBlur: 1.6,  rimGain: 2.2, saturate: 1.15,  tone: 0.94,  knee: 0.42, spec: 1.4, edge: 0, specWhite: 0.34,  ca: 0 },
         // Sticky section headers (timeline months, the library column header):
         // the bar's optics with a little more frost and shade (3px, tone 0.92) —
         // rows scroll right under small column labels, and at the bar's 1.6px a
@@ -106,7 +102,7 @@ const LiquidGlass = (() => {
         // compositor from 3 to 9ms a frame while scrolling (44fps on the iGPU),
         // sliced 5ms at 60fps. Scrolling re-sends a header's map every frame —
         // the content under it moves — so it pays where a toast never does.
-        header:  { bezel: 17, thickness: 24, ior: 1.5, ss: 1, blur: 3,   rimBlur: 3,    rimGain: 2.2, saturate: 1.15,  tone: 0.92, knee: 0.7, spec: 1.3, edge: 0, specWhite: 0.34,  ca: 0.05, sliced: 1 },
+        header:  { bezel: 17, thickness: 24, ior: 1.5, ss: 1, blur: 3,   rimBlur: 3,    rimGain: 2.2, saturate: 1.15,  tone: 0.92, knee: 0.7, spec: 1.3, edge: 0, specWhite: 0.34,  ca: 0, sliced: 1 },
         // Large floating panels (command palette): the most frost, since
         // lists of text sit on it — still half what it was (8px read as fog).
         // sliced: a sheet's whole map is mostly neutral interior, and Chromium
@@ -114,7 +110,7 @@ const LiquidGlass = (() => {
         // submits (a caret blink, a keystroke): the palette's whole maps were
         // ~3.2M texels a frame, ~25ms of compositor time — 13fps while typing.
         // Its nine-slice tiles carry ~1/27 of that: 60fps, same glass.
-        panel:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4,   rimBlur: 4,    rimGain: 1.3, saturate: 1.18, tone: 0.86,  knee: 0.45, spec: 1.35,  edge: 0, specWhite: 0.32, ca: 0.05, sliced: 1 },
+        panel:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4,   rimBlur: 4,    rimGain: 1.3, saturate: 1.18, tone: 0.86,  knee: 0.45, spec: 1.35,  edge: 0, specWhite: 0.32, ca: 0, sliced: 1 },
         // Modal sheets (command palette, shortcuts) — iOS Control Center: the
         // page around the sheet is blurred by the overlay's scrim, which is cut
         // away under the sheet (cmd-palette.js _cmdHole), so the sheet refracts
@@ -123,7 +119,7 @@ const LiquidGlass = (() => {
         // contrast comes from the content modules on the sheet (liquid.css),
         // not from fogging the glass: at frost 6 the sheet matched the blurred
         // page around it and lost its edge.
-        sheet:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4.5, rimBlur: 4.5,    rimGain: 1.3, saturate: 1.18,  tone: 0.98, knee: 0.6,  spec: 1.15,  edge: 0, specWhite: 0.34,  ca: 0.05, sliced: 1 },
+        sheet:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4.5, rimBlur: 4.5,    rimGain: 1.3, saturate: 1.18,  tone: 0.98, knee: 0.6,  spec: 1.15,  edge: 0, specWhite: 0.34,  ca: 0, sliced: 1 },
     };
 
     // How strongly the rim light and dark edge follow the glass's own colour.
@@ -1100,6 +1096,10 @@ const LiquidGlass = (() => {
             nodes.tone.push(fn);
             ct.appendChild(fn);
         }
+        // The frost leaves a pane a little see-through along its edge, which let the page's
+        // black in: a dark band all round. Solid again, in a step that runs anyway. (A group
+        // reads past its members' edges, and the held drop needs its soft one.)
+        if (!o.caLive && mode !== 'group') ct.appendChild(mk('feFuncA', { type: 'table', tableValues: '1 1' }));
         f.appendChild(ct);
         // ---- Rim: light and dark edge, coloured by what is behind the glass (a
         // green card gives a green glint, a white screenshot a white one). One step

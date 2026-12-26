@@ -698,6 +698,16 @@ def test_page_headers_do_not_zigzag_on_a_tab_switch():
     assert reinit.index("classList.add('swapped')") < reinit.index("inFrame(() => {"), "before anything is shown"
 
 
+def test_panes_split_no_colours_and_stay_solid_at_the_edge():
+    # Even 5% of colour splitting left fringes round headers and sheets; an iPhone shows none.
+    src = _read("static/js/src/liquid.js")
+    for preset in ("capsule", "bar", "header", "panel", "sheet"):
+        line = next(ln for ln in src.splitlines() if ln.strip().startswith(preset + ":"))
+        assert re.search(r"\bca: 0(?![.\d])", line), preset
+    # The splitting also filled the edge the frost thins; without it a dark band showed there.
+    assert "if (!o.caLive && mode !== 'group') ct.appendChild(mk('feFuncA'" in src
+
+
 def test_nav_selection_follows_a_late_font():
     # Placed with the fallback font, it kept that position when the real one widened the tabs.
     nav = _read("static/js/src/nav.js")
