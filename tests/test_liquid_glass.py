@@ -610,6 +610,14 @@ def test_covers_light_their_panels_instead_of_a_blurred_copy():
     assert "min(panel.light.z, panel.light.w) < 60.0" in light and "/ 90.0, 0.35, 1.0)" in light
 
 
+def test_nav_selection_follows_a_late_font():
+    # Placed with the fallback font, it kept that position when the real one widened the tabs.
+    nav = _read("static/js/src/nav.js")
+    replace = nav.split("const replace = () => {", 1)[1].split("};", 1)[0]
+    assert replace.index("_invalidatePillCache();") < replace.index("_positionPill(active, false)")
+    assert "new ResizeObserver(replace).observe(pill);" in nav and "document.fonts.ready.then(replace)" in nav
+
+
 def test_light_fades_come_to_an_end():
     # Purely exponential, they kept the page drawing for 4s after the pointer left a cover.
     light = _read("static/js/glass-light.js")

@@ -211,7 +211,6 @@ function _positionPill(el, animate) {
     _lastPillAnimate = wantAnimate;
 }
 window.addEventListener('resize', _invalidatePillCache, { passive: true });
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(_invalidatePillCache);
 document.addEventListener('htmx:afterSwap', (e) => {
     if (e.target && e.target.id === 'main') _invalidatePillCache();
 });
@@ -715,11 +714,16 @@ function initNavPillTrack() {
         }));
     }
 
-    new ResizeObserver(() => {
+    // Measure again, never from the cache: a font arriving after the first placement widens
+    // the tabs, and the selection stayed up to 28px off its label.
+    const replace = () => {
+        _invalidatePillCache();
         if (_spaNavInFlight || _pillInitialSlidePending) return;
         const active = pill.querySelector('.nav-link.active');
         if (active) _positionPill(active, false);
-    }).observe(pill);
+    };
+    new ResizeObserver(replace).observe(pill);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(replace);
 }
 
 // ─── Scroll-aware nav ─────────────────────────────────────────────────────────
