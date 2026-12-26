@@ -1,7 +1,9 @@
 """Unit tests for pure utility functions in helpers.py."""
 
-from datetime import date
+from datetime import date, timedelta
+from itertools import pairwise
 
+import helpers
 from helpers import (
     _compute_streaks,
     _quartile_level_fn,
@@ -114,6 +116,16 @@ class TestBuildHeatmapGrid:
         rows = [{"day": today, "count": 7}]
         result = build_heatmap_grid(rows)
         assert result["total_achievements"] == 7
+
+    def test_month_names_never_overlap(self, monkeypatch):
+        # The rolling year can open on a month's last days, a column or two from the next name.
+        for day in range(1, 366, 3):
+            today = date(2026, 1, 1) + timedelta(days=day)
+            monkeypatch.setattr(helpers, "date", type("Day", (date,), {"today": classmethod(lambda cls, t=today: t)}))
+            months = build_heatmap_grid([])["months"]
+            cols = [m["col"] for m in months]
+            assert all(b - a >= 3 for a, b in pairwise(cols)), (today, months)
+            assert len(months) >= 12
 
     def test_year_mode_12_months(self):
         result = build_heatmap_grid([], year=2024)

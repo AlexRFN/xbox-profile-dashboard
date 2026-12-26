@@ -680,6 +680,10 @@ def build_heatmap_grid(heatmap_rows: list[dict], year: int | None = None) -> dic
                 month_key = (d.year, d.month)
                 if month_key not in seen_months:
                     seen_months.add(month_key)
+                    # The window can open on the last days of a month: with no room for its
+                    # name, "Dec" and "Jan" were printed on top of each other.
+                    if months and week_idx - months[-1]["col"] < 3:
+                        months.pop()
                     months.append({"label": d.strftime("%b"), "col": week_idx})
         grid.append(week)
 
