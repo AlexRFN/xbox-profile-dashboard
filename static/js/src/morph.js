@@ -271,6 +271,9 @@ const Morph = (() => {
         }
 
         const cs = getComputedStyle(el);
+        // Up to the element's own opacity: a disabled button came in bright and dimmed at
+        // the end, when the run let go of it.
+        const full = parseFloat(cs.opacity) || 1;
         const size = X ? el.offsetWidth : el.offsetHeight;
         const [pS, pE] = X ? [cs.paddingLeft, cs.paddingRight] : [cs.paddingTop, cs.paddingBottom];
         const [bS, bE] = X ? [cs.borderLeftWidth, cs.borderRightWidth] : [cs.borderTopWidth, cs.borderBottomWidth];
@@ -298,7 +301,7 @@ const Morph = (() => {
                 [P[1]]: 'calc(' + pS + ' * ' + q.toFixed(4) + ')',
                 [P[2]]: 'calc(' + pE + ' * ' + q.toFixed(4) + ')',
                 [P[3]]: (m0 + (mOn - m0) * Math.min(1, q)).toFixed(2) + 'px',
-                opacity: Math.max(0, Math.min(1, (p - 0.12) / 0.6)).toFixed(3),
+                opacity: (full * Math.max(0, Math.min(1, (p - 0.12) / 0.6))).toFixed(3),
             };
             // A control in a row buds out of the gap; a full-width row in a
             // column just unrolls (scaling it reads as a zoom).
