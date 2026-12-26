@@ -607,11 +607,9 @@ const FilterBar = (() => {
 
     // Build before the page entrance runs, so the chips enter with the row:
     // DOMContentLoaded here is registered ahead of animations.js / init.js, and
-    // on SPA swaps the capture phase runs ahead of nav.js's (bubbling) re-init.
+    // after a page swap nav.js calls enter() before it shows the page.
     document.addEventListener('DOMContentLoaded', () => scan(document));
-    document.addEventListener('htmx:afterSwap', (e) => {
-        if (e.target && e.target.id === 'main') { current = null; scan(e.target); }
-    }, true);
+    function enter(main) { current = null; scan(main); }
 
-    return { scan, refresh, addChip, addSource };
+    return { scan, enter, refresh, addChip, addSource };
 })();

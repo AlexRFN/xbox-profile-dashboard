@@ -377,9 +377,9 @@ document.body.addEventListener('htmx:confirm', (evt) => {
     // The new page waits for this, and it is usually preloaded already: at 340ms the
     // exit was most of the time between a tab click and the page. Both stay under
     // htmx's ~200ms issueRequest invalidation window.
-    // The ease-out has the old page invisible at ~95-130ms of its 180; the rest was
-    // a blank screen.
-    const exitDelay = dir ? _cssDur('--dur-exit') * 0.72 : _cssDur('--dur-micro');
+    // The ease-out has the old page all but gone (~5%) at 0.62 of its 180ms; the rest was
+    // a blank screen. The new page needs that time: it is set up over three frames.
+    const exitDelay = dir ? _cssDur('--dur-exit') * 0.62 : _cssDur('--dur-micro');
     _pendingSpaNavTimer = setTimeout(() => {
         _pendingSpaNavTimer = null;
         // Scroll reset deferred to end of exit animation — so the slide/fade plays
@@ -475,20 +475,26 @@ function _clearExitState(main) {
 // Run the full re-init pipeline on a freshly-swapped <main>. Shared by afterSwap
 // and historyRestore so cached back-nav content gets glass, entrance, reveal, and
 // idle-deferred modules just like a forward nav does.
+//
+// Over three frames, <main> hidden until the last. Done in one, it held a 40-65ms frame at
+// every tab switch: the page showed no sooner, and the tab highlight and the background
+// stood still meanwhile.
+//   1. the swap itself (the caller) and this: the page is laid out, unseen
+//   2. measuring and glass: the layout is there already
+//   3. shown, with its entrance
+let _mainSwap = 0;      // newest swap; an older one's frames stop
 function _reinitMain(main) {
-    _clearExitState(main);
+    const swap = ++_mainSwap;
+    const inFrame = (fn) => requestAnimationFrame(() => { if (swap === _mainSwap) fn(); });
+
+    main.classList.remove(...ALL_EXIT_CLASSES);
+    main.style.transition = 'none';
+    main.style.opacity = '0';
 
     _gridDirty = true;
     _tableDirty = false;
 
     window.scrollTo(0, 0);
-    if (window.lenis) {
-        window.lenis.scrollTo(0, { immediate: true });
-        // New page = new height; don't leave the scroll limit stale for the
-        // ~250ms Lenis ResizeObserver debounce.
-        window.lenis.resize();
-    }
-
     // Skip .anim-persist — bottom-of-page elements whose
     // anim-blur-rise hidden state translates them off the document, so the IO can
     // never see them cross into view to re-add animate-in. Keeping animate-in
@@ -497,9 +503,25 @@ function _reinitMain(main) {
     main.querySelectorAll('.animate-in:not(.anim-persist)').forEach(el => el.classList.remove('animate-in'));
     _lightboxDirty = true;
 
+    inFrame(() => {
+        _measureMain(main);
+        inFrame(() => _enterMain(main));
+    });
+}
+
+function _measureMain(main) {
+    if (typeof FilterBar !== 'undefined') FilterBar.enter(main);
+    if (typeof _initTimelineDateChip === 'function') _initTimelineDateChip();   // a chip in that row
+    if (window.lenis) {
+        window.lenis.scrollTo(0, { immediate: true });
+        // New page = new height; don't leave the scroll limit stale for the
+        // ~250ms Lenis ResizeObserver debounce.
+        window.lenis.resize();
+    }
+
     // Segmented controls turn their plain button row into a fit-width rounded
-    // track. Do it here, in the swap task, before the GPU prewarm measures the
-    // page and before the first paint, the same order as a full load (init.js).
+    // track. Do it here, before the GPU prewarm measures the page and before
+    // anything is shown, the same order as a full load (init.js).
     // Waiting for htmx:afterSettle was wrong twice over: on a real htmx request
     // the full-width row was visible (and measured as GPU glass) for ~140ms,
     // and preload.js's cache-hit / back-forward swaps dispatch only a synthetic
@@ -507,13 +529,14 @@ function _reinitMain(main) {
     if (window.Segmented) Segmented.scan(main);
 
     // Re-initialize page modules in priority order:
-    //   This frame: glass resume + prewarm, then entrance direction + scroll animations
-    //   Next rAF:   reveal highlight + blurhash + ambient glow
+    //   This frame: glass resume + prewarm
+    //   Next rAF:   entrance direction + scroll animations (_enterMain)
+    //   Then:       reveal highlight + blurhash + ambient glow
     //   Idle:       non-visual-critical modules
     //
     // Glass must prewarm BEFORE initPageEntrance so the GPU panel list is populated
-    // in the same frame that the tab-switch class triggers the CSS entrance. Deferring
-    // prewarm to the next rAF left glass 1 frame behind CSS on tab switches.
+    // when the tab-switch class triggers the CSS entrance. Deferring prewarm past it
+    // left glass 1 frame behind CSS on tab switches.
     if (window.resumeGlass) window.resumeGlass();
     if (window.prewarmGlassPanels) window.prewarmGlassPanels();
 
@@ -522,6 +545,12 @@ function _reinitMain(main) {
     // the idle-deferred bucket switches to grid ~680ms later, producing a
     // visible table-flash on SPA nav. Mirrors the SSR-time inline script.
     if (typeof applyEarlyLibraryView === 'function') applyEarlyLibraryView();
+}
+
+function _enterMain(main) {
+    // Another tab was clicked in between: this page stays hidden for that swap to replace.
+    // (_recoverSpaNav shows it again if the request fails.)
+    if (!_spaNavInFlight) _clearExitState(main);
 
     initPageEntrance();
     initScrollAnimations(main, true);

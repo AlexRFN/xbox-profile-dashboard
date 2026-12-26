@@ -515,3 +515,25 @@ def test_work_after_an_append_is_split_glass_first():
     assert len(groups) == 5
     for g in groups:
         assert g.split("=>")[1].strip().startswith("requestGlassPanelsUpdate()"), "or a fling shows cards without glass"
+
+
+def test_a_page_change_is_spread_over_frames():
+    # Inserting, measuring and showing a page in one task held a 40-65ms frame at every tab
+    # switch, with the tab highlight and the background standing still.
+    js = Path(__file__).resolve().parent.parent / "static/js/src"
+    nav = (js / "nav.js").read_text(encoding="utf-8")
+    swap = nav.split("function _reinitMain(main) {", 1)[1].split("\n}\n", 1)[0]
+    assert "main.style.opacity = '0';" in swap, "unseen until it is ready"
+    assert swap.index("_measureMain(main);") < swap.index("inFrame(() => _enterMain(main));")
+    assert "if (swap === _mainSwap) fn();" in swap, "a newer page change stops an older one's frames"
+    # A click on another tab in between: this page must not flash up over its exit.
+    assert "if (!_spaNavInFlight) _clearExitState(main);" in nav
+    # These used to set themselves up in the swap itself, which is what made it long.
+    measure = nav.split("function _measureMain(main) {", 1)[1].split("\n}\n", 1)[0]
+    chips, date, tabs, glass = (
+        measure.index(s)
+        for s in ("FilterBar.enter(main)", "_initTimelineDateChip()", "Segmented.scan(main)", "prewarmGlassPanels()")
+    )
+    assert chips < date < tabs < glass
+    assert "htmx:afterSwap'" not in (js / "filterbar.js").read_text(encoding="utf-8")
+    assert "e.detail?.target?.id !== 'main'" in (js / "segmented.js").read_text(encoding="utf-8")

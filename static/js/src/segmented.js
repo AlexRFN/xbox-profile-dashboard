@@ -540,7 +540,8 @@ const Segmented = (() => {
         // afterSwap: set up before the swapped content's first paint (the
         // settle delay would show the plain button row for a frame or two);
         // afterSettle stays as a backstop for anything laid out later.
-        const onSwap = (e) => { if (e.target) scan(e.target); };
+        // Not for a whole page: nav.js sets that up in the frame after the swap (_measureMain).
+        const onSwap = (e) => { if (e.target && e.detail?.target?.id !== 'main') scan(e.target); };
         document.addEventListener('htmx:afterSwap', onSwap);
         document.addEventListener('htmx:afterSettle', onSwap);
     }

@@ -108,13 +108,10 @@ function _placeCalUnder(btn) {
     if (nav && _cal.visible) closeCal();
 }, true));
 
-// The Date chip is built with the row (right after filterbar.js builds it —
-// these listeners are registered after its own), so it enters with the other
-// chips instead of popping in when the deferred calendar init runs.
+// The Date chip is built with the row, right after filterbar.js builds it (this listener
+// is registered after its own; nav.js does the same after a page swap), so it enters with
+// the other chips instead of popping in when the deferred calendar init runs.
 document.addEventListener('DOMContentLoaded', () => _initTimelineDateChip());
-document.addEventListener('htmx:afterSwap', (e) => {
-    if (e.target && e.target.id === 'main') _initTimelineDateChip();
-}, true);
 
 function _initTimelineDateChip() {
     const row = _timelineRow();
