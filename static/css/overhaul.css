@@ -166,19 +166,6 @@
     width: 100%;
 }
 
-/* Bottom green glow line for online cards */
-.friend-card-online::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, var(--xbox-green), transparent);
-    opacity: 0.6;
-    z-index: 2;
-}
-
 .friend-presence-active {
     color: var(--xbox-green) !important;
     font-size: 0.78rem;

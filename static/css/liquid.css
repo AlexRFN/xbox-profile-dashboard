@@ -150,10 +150,7 @@
 .liquid-glass [data-liquid] {
     background-color: rgba(255, 255, 255, 0.012);
     border-color: transparent;
-    /* The cards' inner shade (glass-core.js innerShade): under the top lip, round the
-       corners, fading down the sides. */
-    --lg-shade: inset 0 4px 10px rgba(0, 0, 0, 0.30), var(--lg-side);
-    box-shadow: var(--lg-shade), 0 8px 22px -12px rgba(0, 0, 0, 0.18);
+    box-shadow: var(--lg-side), 0 8px 22px -12px rgba(0, 0, 0, 0.18);
 }
 
 /* Until liquid.js binds the element's filter (deferred script), use a CSS
@@ -305,7 +302,7 @@
    plastic. Dark glass with a lit rim is the look; hover still lifts it. */
 .liquid-glass .lightbox [data-liquid] {
     background-color: rgba(255, 255, 255, 0.022);
-    box-shadow: var(--lg-shade), 0 8px 22px -12px rgba(0, 0, 0, 0.20);
+    box-shadow: var(--lg-side), 0 8px 22px -12px rgba(0, 0, 0, 0.20);
 }
 .liquid-glass .lightbox [data-liquid]:hover {
     background-color: rgba(255, 255, 255, 0.10);
@@ -399,7 +396,7 @@
 .liquid-glass .toast[data-liquid],
 .liquid-glass .captures-select-bar[data-liquid] {
     background-color: rgba(14, 15, 21, 0.24);
-    box-shadow: var(--lg-shade), 0 14px 34px -16px rgba(0, 0, 0, 0.28);
+    box-shadow: var(--lg-side), 0 14px 34px -16px rgba(0, 0, 0, 0.28);
 }
 
 /* Toasts materialize where they live instead of sliding in from off-screen:
@@ -457,8 +454,7 @@
    lens show. The shortcuts sheet sits on the blurred overlay like the palette. */
 .liquid-glass .calendar-dropdown[data-liquid] {
     background-color: rgba(12, 13, 18, 0.40);
-    --lg-shade: inset 0 12px 30px rgba(0, 0, 0, 0.24), var(--lg-side);
-    box-shadow: var(--lg-shade), 0 20px 50px -20px rgba(0, 0, 0, 0.28);
+    box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, 0.28);
 }
 .liquid-glass .shortcuts-panel[data-liquid] {
     background-color: rgba(255, 255, 255, 0.04);
@@ -639,6 +635,5 @@
 
 /* Headers lie among the cards, which cast no shadow; glass that floats gets a faint one. */
 html.liquid-glass [data-liquid="header"] {
-    --lg-shade: inset 0 5px 12px rgba(0, 0, 0, 0.28), var(--lg-side);
-    box-shadow: var(--lg-shade);
+    box-shadow: var(--lg-side);
 }

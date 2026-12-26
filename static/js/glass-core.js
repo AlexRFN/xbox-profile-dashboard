@@ -177,6 +177,8 @@
         RIM_INSET_PX:                 { type: 'float', value: 1.1 },
         RIM_SIGMA_PX:                 { type: 'float', value: 0.72 }, // any thinner and it breaks up on curves
         RIM_LINE:                     { type: 'float', value: 0.16 }, // fine line, only as bright as the light the edge catches
+        RIM_BOTTOM:                   { type: 'float', value: 0.75 }, // the bottom's light, as a share of the top's
+        RIM_SIDES:                    { type: 'float', value: 0.15 }, // what the sides keep of that line
         RIM_LINE_FLOOR:               { type: 'float', value: 0.05 }, // over a black page: just enough to close the edge
 
         // Dark hairline on the sides, where a lens turns away from you (iOS 27, measured on
@@ -187,12 +189,6 @@
         SIDE_TAKE:                    { type: 'float', value: 0.32 },  // light it takes off each colour
         SIDE_KEEP:                    { type: 'float', value: 0.30 },  // but never more than leaves this share: it must not turn black
 
-        // Inner shade: the panel's own outline slid downwards, so it wraps the corners.
-        INNER_REACH:                  { type: 'float', value: 0.15 }, // of the short side
-        INNER_REACH_MIN:              { type: 'float', value: 10.0 },
-        INNER_REACH_MAX:              { type: 'float', value: 48.0 },
-        INNER_SLIDE:                  { type: 'float', value: 0.42 }, // of the reach
-        INNER_DENSITY:                { type: 'float', value: 0.39 },
         // Cover light (glass-light.js): covers light the page around them and the glass on it.
         LIGHT_REACH:                  { type: 'float', value: 190.0 }, // px from a cover to where its light ends
         LIGHT_FALL:                   { type: 'float', value: 26.0 },  // px over which most of it fades
@@ -236,6 +232,7 @@
         EDGE_ACROSS:                  { type: 'float', value: 0.22 },
         EDGE_ACROSS_MAX_PX:           { type: 'float', value: 150.0 },
         EDGE_STRENGTH:                { type: 'float', value: 0.60 },
+        EDGE_SIDES:                   { type: 'float', value: 0.55 },
 
 
         // Adaptive tint (liquid-dom ADAPTIVE_TINT.md). The frosted-glass tint target
@@ -332,7 +329,7 @@
     // IDENTIFIER CONVENTIONS
     //   localPos, panelSize, blurUV, screenPos, radius, saturation,
     //   brightness, tintAlpha, opacity, blurLod,
-    //   shortHalf, bezelW, shadeReach (flat, per panel, from the vertex shader),
+    //   shortHalf, bezelW (flat, per panel, from the vertex shader),
     //   uniforms.viewport
     //
     // ADDING A NEW STAGE
@@ -351,26 +348,31 @@
     var GLASS_STAGES = [
         {
             name: 'preamble',
-            wgsl: `    let sd = rboxSDF(localPos, panelSize, radius);
+            wgsl: `    let sdTrue = rboxSDF(localPos, panelSize, radius);
     let px = max(fwidth(localPos.x), 0.001);      // one device pixel
+    // How far this part of the edge faces sideways: 1 at the left and right, 0 at the top and bottom.
+    let oq = abs(localPos) - panelSize + radius;
+    let across = select(step(oq.y, oq.x), oq.x / max(length(oq), 0.001), oq.x > 0.0 && oq.y > 0.0);
+    // A straight edge between two pixels smears its hairline and glint over both, so two cards
+    // with the same light looked different. The straight parts count from the nearest pixel,
+    // easing off into the corners. (0.49: an edge exactly between two must not pick both.)
+    let off = (abs(localPos) - panelSize) / px;
+    let slip = (off - floor(off + 0.49)) * px;
+    let sd = sdTrue - (1.0 - smoothstep(4.0, 8.0, -sdTrue))
+        * (slip.x * smoothstep(0.90, 1.0, across) + slip.y * (1.0 - smoothstep(0.0, 0.44, across)));
 `
         },
         {
             name: 'outside',
             wgsl: `
-    // No outer shadow: only the hairline on the sides, fading all the way round the corners.
+    // No shadow, outside or in: only the hairline on the sides, fading all the way round the corners.
     var line = 0.0;
     var lineCol = vec3f(0.0);
     var sideways = 0.0;          // 1 at the left and right edges, 0 along the top and bottom
     var crisp = 0.0;             // how much of this pixel the glass covers there
     if (sd > -2.0) {
-        let oq = abs(localPos) - panelSize + radius;
-        let across = select(step(oq.y, oq.x), oq.x / max(length(oq), 0.001), oq.x > 0.0 && oq.y > 0.0);
         sideways = 1.0 - acos(clamp(across, 0.0, 1.0)) / 1.5708;
-        // In device pixels from the edge. An edge between two pixels would smear the line over
-        // both, so the straight sides count from the nearest pixel, easing off into the corners.
-        let off = (abs(localPos.x) - panelSize.x) / px;
-        let s = sd / px - (off - round(off)) * smoothstep(0.90, 1.0, across);
+        let s = sd / px;             // device pixels from the edge
         crisp = clamp(-s, 0.0, 1.0);
         line = SIDE_LINE * sideways * clamp(1.1 - abs(s), 0.0, 1.0);
         if (line > 0.004) {
@@ -388,7 +390,7 @@
         {
             // Everything about the edge (bend, colour split, mirror, rim light) lives in the
             // outer `bezelW` px. Most of a panel is its flat middle, where all of it comes
-            // out as nothing, so the middle skips it. bezelW, shadeReach and shortHalf are
+            // out as nothing, so the middle skips it. bezelW and shortHalf are
             // the same for every pixel of a panel and come from the vertex shader.
             name: 'edgeSetup',
             wgsl: `
@@ -413,8 +415,8 @@
             name: 'refraction',
             wgsl: `
     if (inEdge) {
-        let gradVec = vec2f(rboxSDF(localPos + vec2f(0.5, 0.0), panelSize, radius) - sd,
-                            rboxSDF(localPos + vec2f(0.0, 0.5), panelSize, radius) - sd);
+        let gradVec = vec2f(rboxSDF(localPos + vec2f(0.5, 0.0), panelSize, radius) - sdTrue,
+                            rboxSDF(localPos + vec2f(0.0, 0.5), panelSize, radius) - sdTrue);
         let gradLen = length(gradVec);
         grad = select(vec2f(0.0, 0.0), gradVec / gradLen, gradLen > 1e-5);
         let csU = 1.0 - distFromEdge / bezelW;
@@ -489,20 +491,6 @@
 `
         },
         {
-            // Light travels further through a thick slab under its top lip: the panel's
-            // outline, slid down, darkens what is behind it. Denser in the colours the
-            // backdrop lacks, so the shade keeps its hue instead of going grey.
-            name: 'innerShade',
-            wgsl: `
-    if (distFromEdge < shadeReach * (1.0 + INNER_SLIDE)) {
-        let sdSlid = rboxSDF(localPos - vec2f(0.0, shadeReach * INNER_SLIDE), panelSize, radius);
-        let shade = smoothstep(-shadeReach, shadeReach * INNER_SLIDE, sdSlid);
-        let hue = blurred / max(max(blurred.r, max(blurred.g, blurred.b)), 0.04);
-        col *= exp(-INNER_DENSITY * shade * (1.35 - 0.75 * hue));
-    }
-`
-        },
-        {
             name: 'edgeMirror',
             wgsl: `
     if (inEdge) {
@@ -521,14 +509,17 @@
         }
         let caught = away * (1.0 - 0.5 * EDGE_ACROSS) + across * EDGE_ACROSS;
         let curve2 = curve * curve;
-        col = mix(col, caught * (1.10 + 0.25 * curve), EDGE_STRENGTH * (0.10 * curve + 0.90 * curve2 * curve2));
+        // Less at the sides, or the mirrored light fills in the dark hairline there.
+        col = mix(col, caught * (1.10 + 0.25 * curve), EDGE_STRENGTH * mix(EDGE_SIDES, 1.0, grad.y * grad.y) * (0.10 * curve + 0.90 * curve2 * curve2));
         let up = max(-grad.y, 0.0);
 `
         },
         {
-            // Rim light of the DOM liquid layer (liquid.js specAt): one light from
-            // straight above — a hairline along the top, a faint bounce at the bottom —
-            // over a fine line that follows the light the edge catches.
+            // Rim light of the DOM liquid layer (liquid.js specAt): a hairline along the top and
+            // a weaker one along the bottom, each fading round the corners to nothing at the
+            // sides, where the dark hairline is (measured on an iPhone: it goes with the square
+            // of how far the edge faces up or down), over a fine line that follows the light
+            // the edge catches.
             // Coloured by what is behind the glass, and held back where that is bright.
             // It never darkens: a dark band here covered the fold.
             name: 'rimLight',
@@ -539,13 +530,14 @@
             let caughtLum = dot(caught, LUMA_WEIGHTS);
             let key = pow(up, 2.2) * 0.45;
             let down = max(grad.y, 0.0);
-            let bounce = down * down * down * 0.13;
+            let bounce = pow(down, 2.2) * 0.405 * RIM_BOTTOM;
             // Eases off over a bright page: feeding it there turned half the edge to pure white.
             let rimFed = 1.05 - 0.35 * smoothstep(0.10, 0.55, lum);
-            let rimLit = clamp(gleam * (0.02 + 0.9 * key + bounce) * rimFed * RIM_SPEC, 0.0, 1.0);
+            let rimLit = clamp(gleam * (0.9 * key + bounce) * rimFed * RIM_SPEC, 0.0, 1.0);
             let rimDark = RIM_EDGE * exp(-distFromEdge / (bezelW * 0.3)) * (1.0 - 0.35 * up) * (1.0 - gleam);
             let rimAmt = max(rimLit - rimDark * (1.0 - rimLit), 0.0);
-            col += rimAmt * (RIM_TINT * col + vec3f(RIM_WHITE)) + gleam * (RIM_LINE_FLOOR * (1.0 - 0.7 * up)
+            let facing = mix(RIM_SIDES, 1.0, grad.y * grad.y);
+            col += rimAmt * (RIM_TINT * col + vec3f(RIM_WHITE)) + gleam * facing * (RIM_LINE_FLOOR * (1.0 - 0.7 * up)
                 + RIM_LINE * smoothstep(0.02, 0.45, caughtLum) * (0.25 * caught / max(caughtLum, 0.06) * min(caughtLum * 4.0, 1.0) + 0.9 * col));
         }
 `

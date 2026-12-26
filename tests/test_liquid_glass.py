@@ -140,8 +140,8 @@ def test_rim_is_one_read_of_one_signed_plane():
     assert graph.count("merge('ps', 'noEdge',") == 2
     for preset in ("capsule", "lens", "bar", "header", "panel", "sheet"):
         line = next(ln for ln in src.splitlines() if ln.strip().startswith(preset + ":"))
-        # `edge` subtracts a fixed amount, which crushes dark pages; --lg-shade multiplies.
-        assert ("edge: 0.18" if preset == "sheet" else "edge: 0,") in line, f"{preset} blackens its edge"
+        # `edge` is a wide dark band inside the glass, which crushes dark pages.
+        assert "edge: 0," in line, f"{preset} blackens its edge"
         # Same colour and rim as the GPU cards, or the two glasses read as two materials.
         assert float(re.findall(r"saturate: ([\d.]+)", line)[0]) <= 1.2, f"{preset} oversaturates"
         assert float(re.findall(r"spec: ([\d.]+)", line)[0]) <= 1.5, f"{preset} draws an outline"
@@ -418,9 +418,12 @@ def test_modal_scrim_is_cut_away_under_the_sheet():
 
 def test_card_glass_has_depth_not_an_outline():
     # A strong, even rim read as a drawn outline and covered the fold; an outer shadow
-    # looked heavy. Depth is the shade inside the panel plus the fold itself.
+    # looked heavy, and so in the end did a shade inside the top edge (the iPhone has none,
+    # and it made the top's glint and the bottom's look unequal). Depth is the fold itself.
     core = _read("static/js/glass-core.js")
-    assert "name: 'innerShade'" in core and "name: 'dropShadow'" not in core
+    assert "name: 'innerShade'" not in core and "name: 'dropShadow'" not in core
+    css = _read("static/css/liquid.css")
+    assert "--lg-shade" not in css and "inset 0 4px 10px rgba(0" not in css
     assert "if (line <= 0.004) { discard; }" in core, "outside the glass: the side hairline, nothing else"
     rim = core.split("name: 'rimLight'", 1)[1].split("name: 'envReflection'", 1)[0]
     assert "sheen" not in rim and "max(rimLit - rimDark * (1.0 - rimLit), 0.0)" in rim, (
@@ -616,7 +619,10 @@ def test_glass_sides_carry_a_hairline_not_an_outline():
     # wide and near-black looked cell-shaded; a second smeared over two pixels.
     core = _read("static/js/glass-core.js")
     assert "let px = max(fwidth(localPos.x), 0.001);" in core and "clamp(1.1 - abs(s), 0.0, 1.0)" in core
-    assert "(off - round(off)) * smoothstep(0.90, 1.0, across)" in core, "one pixel on the straight sides, not two"
+    # Edges that fall between two pixels count from the nearest, for the glint as well: split
+    # over two, the same light looked half as bright from one card to the next.
+    assert "let slip = (off - floor(off + 0.49)) * px;" in core and "round(off)" not in core
+    assert core.count(" - sdTrue") >= 2, "the edge's direction comes from the true shape"
     assert "max(behind - vec3f(SIDE_TAKE), behind * SIDE_KEEP)" in core, "it must keep the page's colour"
     assert "sideways = 1.0 - acos(" in core
     css = _read("static/css/liquid.css")
@@ -624,12 +630,27 @@ def test_glass_sides_carry_a_hairline_not_an_outline():
     side = re.search(r"--lg-side:([^;]+);", css)[1]
     pairs = [(float(x), float(s)) for x, s in re.findall(r"(-?[\d.]+)px 0 0 (-[\d.]+)px", side)]
     assert len(pairs) == 4 and all(abs(abs(x) + s - 0.8) < 0.01 for x, s in pairs)
-    shades = re.findall(r"--lg-shade: ([^;]+);", css)
-    assert shades and all("var(--lg-side)" in s for s in shades)
+    assert css.count("var(--lg-side)") >= 9, "every kind of floating glass"
     # The nav pill's glass is masked, which cuts its shadow off.
     assert "box-shadow: var(--lg-side);" in css.split(".liquid-glass .nav-pill::before {", 1)[1].split("}", 1)[0]
     # The palette's glass keeps it from the button to the open sheet, or it pops in on landing.
     assert _read("static/js/src/cmd-palette.js").count("var(--lg-side)") == 2
+
+
+def test_glint_runs_along_the_top_and_bottom_only():
+    # On an iPhone the light goes with how far the edge faces up or down, and the sides, where
+    # the dark hairline is, get none. Ours lit the sides and hardly the bottom.
+    core = _read("static/js/glass-core.js")
+    value = lambda name: float(re.search(name + r":\s*\{ type: 'float', value: ([\d.]+)", core)[1])  # noqa: E731
+    assert value("RIM_SIDES") <= 0.2 and value("EDGE_SIDES") < 1.0
+    # Below the top's: a strong light at the bottom hid the folded lip there.
+    assert 0.5 <= value("RIM_BOTTOM") < 1.0
+    assert "mix(RIM_SIDES, 1.0, grad.y * grad.y)" in core
+    # Online friends had a green line over it, which made their bottom edge the brightest.
+    assert ".friend-card-online::after" not in _read("static/css/overhaul.css")
+    # The floating glass follows the same rule.
+    spec = _read("static/js/src/liquid.js").split("function specAt(", 1)[1].split("\n    }", 1)[0]
+    assert "Math.pow(Math.max(ny, 0), 2.2) * 0.405 * 0.75" in spec
 
 
 def test_nav_selection_follows_a_late_font():

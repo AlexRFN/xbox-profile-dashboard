@@ -160,7 +160,6 @@
     min-height: 104px;
     border-color: rgba(255, 255, 255, 0.06) !important;
 }
-.friend-card-idle::after { display: none; }            /* drop the green bottom glow */
 /* Away — plain glass row, unlit */
 .friend-card-away {
     min-height: 80px;

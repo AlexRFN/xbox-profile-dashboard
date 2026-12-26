@@ -83,9 +83,8 @@ const LiquidGlass = (() => {
     // Colour and rim match the GPU cards (glass-core.js), so both glasses read as one:
     // saturate only makes up for what the frost takes out (1.5+ pushed soft colours to
     // flat primaries), and the rim is a thin light from above, not an outline.
-    // The shade inside the edge is --lg-shade in liquid.css: painted black multiplies, so
-    // folds stay visible through it. `edge` here takes a fixed amount off instead, which
-    // crushed dark pages to black; only the sheets, over their blurred scrim, still use it.
+    // No shade inside the edge, as on the iPhone: the dark hairline on the sides is --lg-side
+    // (liquid.css), and `edge`, a wide dark band, stays at 0.
     const PRESETS = {
         // Nav pill / chips / small buttons. Near-clear: Liquid Glass reads as
         // glass because you see *through* it and the rim bends what you see.
@@ -123,7 +122,7 @@ const LiquidGlass = (() => {
         // contrast comes from the content modules on the sheet (liquid.css),
         // not from fogging the glass: at frost 6 the sheet matched the blurred
         // page around it and lost its edge.
-        sheet:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4.5, rimBlur: 4.5,    rimGain: 1.3, saturate: 1.18,  tone: 0.98, knee: 0.6,  spec: 1.15,  edge: 0.18, specWhite: 0.34,  ca: 0.05, sliced: 1 },
+        sheet:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4.5, rimBlur: 4.5,    rimGain: 1.3, saturate: 1.18,  tone: 0.98, knee: 0.6,  spec: 1.15,  edge: 0, specWhite: 0.34,  ca: 0.05, sliced: 1 },
     };
 
     // How strongly the rim light and dark edge follow the glass's own colour.
@@ -244,20 +243,20 @@ const LiquidGlass = (() => {
     //   dark  - the darkened edge: clear of the gleam's hairline (so the unlit
     //           sides keep their outline), deepest right inside it, gone by
     //           mid-bezel, a little lighter on the lit side.
-    // Lit from straight above, as iOS 27 is: the whole top rim catches the light and
-    // it fades round the ends; the bottom gets a faint bounce. Kept under full
-    // strength, and top well above bottom — an even ring of light reads as a drawn
-    // outline, not as glass catching light.
+    // Lit along the top and, a little less, along the bottom, as iOS 27 is; it fades round
+    // the ends to nothing at the sides, where the dark hairline is (--lg-side, liquid.css).
+    // Kept under full strength and the top above the bottom: an even ring of light reads as
+    // a drawn outline, not as glass catching light.
     // Callers area-average this over AA x AA sub-samples, so d <= 0 (outside the
     // shape) contributes 0 and the boundary is properly filtered.
     function specAt(d, nx, ny, o) {
         if (d <= 0) return 0;
         const up = Math.max(-ny, 0);
         const key = Math.pow(up, 2.2) * 0.45;
-        const bounce = Math.pow(Math.max(ny, 0), 3) * 0.13;
+        const bounce = Math.pow(Math.max(ny, 0), 2.2) * 0.405 * 0.75;
         const g = d - 0.8;
         const gleam = Math.exp(-(g * g) / (2 * 0.6 * 0.6));
-        const light = clamp(gleam * (0.03 + 0.9 * key + bounce) * o.spec, 0, 1);
+        const light = clamp(gleam * (0.01 + 0.9 * key + bounce) * o.spec, 0, 1);
         const dark = o.edge * Math.exp(-d / (o.bezel * 0.3)) * (1 - 0.35 * up) * (1 - gleam);
         return clamp(light - dark * (1 - light), -1, 1);
     }

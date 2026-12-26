@@ -200,7 +200,7 @@ struct VSOutput {
     @location(7) tintAlpha: f32,
     @location(8) opacity: f32,
     @location(9) blurLod: f32,
-    @location(10) @interpolate(flat) edge: vec3f,   // shortHalf, bezelW, shadeReach
+    @location(10) @interpolate(flat) edge: vec2f,   // shortHalf, bezelW
     @location(11) @interpolate(flat) lit: f32,
     @location(12) @interpolate(flat) wash: vec4f,   // this card's own cover: colour, share
     @location(13) @interpolate(flat) washB: vec4f,  // wide panels: a second colour, how wide
@@ -236,9 +236,8 @@ struct VSOutput {
     out.washB = washToo(panel.opac.y, out.wash.rgb, hs);
     out.lampX = vec2f(panel.light.x, panel.light.z);
     let shortHalf = min(hs.x, hs.y);
-    out.edge = vec3f(shortHalf,
-        min(REFRACT_BEZEL * mix(BEZEL_SCALE_SMALL, BEZEL_SCALE_LARGE, smoothstep(SIZE_SMALL_PX, SIZE_LARGE_PX, shortHalf)), shortHalf),
-        clamp(shortHalf * 2.0 * INNER_REACH, INNER_REACH_MIN, INNER_REACH_MAX));
+    out.edge = vec2f(shortHalf,
+        min(REFRACT_BEZEL * mix(BEZEL_SCALE_SMALL, BEZEL_SCALE_LARGE, smoothstep(SIZE_SMALL_PX, SIZE_LARGE_PX, shortHalf)), shortHalf));
     out.blurLod = panel.scrollPad.y;
     // UV into blur texture: viewport-relative (WebGPU: no Y-flip needed,
     // texture UV(0,0) = top-left = viewport Y=0)
@@ -279,7 +278,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     @location(7) tintAlpha: f32,
     @location(8) opacity: f32,
     @location(9) blurLod: f32,
-    @location(10) @interpolate(flat) edge: vec3f,
+    @location(10) @interpolate(flat) edge: vec2f,
     @location(11) @interpolate(flat) lit: f32,
     @location(12) @interpolate(flat) wash: vec4f,
     @location(13) @interpolate(flat) washB: vec4f,
@@ -287,7 +286,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
 ) -> @location(0) vec4f {
     let shortHalf = edge.x;
     let bezelW = edge.y;
-    let shadeReach = edge.z;
 ${core.buildGlassFSBody()}
 }
 `;
