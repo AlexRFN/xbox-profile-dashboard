@@ -1,7 +1,8 @@
 // === infinite.js ===
 // Infinite scroll: a single shared IntersectionObserver watches .inf-sentinel
 // elements and fires their htmx request (hx-trigger="inf-load once") when they
-// come within _INF_MARGIN of the viewport — content is fetched well before the
+// come within _INF_MARGIN of the viewport, or earlier while the page is at rest
+// (_restTopUp) — content is fetched well before the
 // user reaches the bottom, so scrolling never waits on the network.
 //
 // Each sentinel replaces ITSELF (hx-swap="outerHTML") with the next page of
@@ -52,7 +53,35 @@ function _infObserver() {
     return _infObs;
 }
 
+// Topping up at rest. The first batch ends 1-2 screens down, so the first scroll on
+// nearly every page crossed the margin above and paid for the next batch in its first
+// frames: that was the stutter when starting to scroll. A page that has been still for a
+// moment fetches what a scroll is about to need; the observer remains for the rest.
+const _INF_REST_PX = 3000;      // list left below the screen
+const _INF_REST_MS = 600;
+let _infRestTimer = 0;
+function _restTopUp() {
+    _infRestTimer = 0;
+    if (document.hidden) return;
+    for (const el of document.querySelectorAll('.inf-sentinel[hx-get]')) {
+        const r = el.getBoundingClientRect();
+        // No box: the list's other view, not shown.
+        if ((!r.width && !r.height && !el.offsetParent) || r.top - window.innerHeight > _INF_REST_PX) continue;
+        if (_infObs) _infObs.unobserve(el);
+        _fireSentinel(el);      // its batch brings the next sentinel, and this runs again
+    }
+}
+function _scheduleTopUp(delay) {
+    clearTimeout(_infRestTimer);
+    _infRestTimer = setTimeout(() => {
+        if (window.requestIdleCallback) requestIdleCallback(_restTopUp, { timeout: 400 });
+        else _restTopUp();
+    }, delay);
+}
+window.addEventListener('scroll', () => _scheduleTopUp(_INF_REST_MS), { passive: true });
+
 function initInfiniteScroll(root) {
+    _scheduleTopUp(1200);       // past the entrance
     const scope = root || document;
     if (!scope.querySelectorAll) return;
     const els = scope.querySelectorAll('.inf-sentinel[hx-get]');

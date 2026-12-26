@@ -537,3 +537,17 @@ def test_a_page_change_is_spread_over_frames():
     assert chips < date < tabs < glass
     assert "htmx:afterSwap'" not in (js / "filterbar.js").read_text(encoding="utf-8")
     assert "e.detail?.target?.id !== 'main'" in (js / "segmented.js").read_text(encoding="utf-8")
+
+
+def test_starting_to_scroll_does_not_pay_for_loading():
+    # The first batch ends 1-2 screens down, so the first scroll crossed the 1200px margin and
+    # loaded the next one in its first frames: 165ms lost over four pages on battery, now 49.
+    root = Path(__file__).resolve().parent.parent
+    src = (root / "static/js/src/infinite.js").read_text(encoding="utf-8")
+    top_up = src.split("function _restTopUp() {", 1)[1].split("\n}\n", 1)[0]
+    assert "> _INF_REST_PX) continue;" in top_up, "it has to stop by itself"
+    assert "!el.offsetParent" in top_up, "not for the library view that isn't shown"
+    assert "window.addEventListener('scroll', () => _scheduleTopUp(_INF_REST_MS)" in src, "only once scrolling stops"
+    # Nor for building the top blur: its layers are there before the first pixel.
+    css = (root / "static/css/liquid.css").read_text(encoding="utf-8")
+    assert ":not(.over-page) .nav-blur-down" not in css

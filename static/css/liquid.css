@@ -74,11 +74,9 @@
     inset: 0;
     pointer-events: none;
 }
-/* Nothing is behind the strip at the very top of a page. nav.js sets .over-page
-   with the first pixel scrolled, while there is still nothing to see switch. */
-.liquid-glass .xbox-nav:not(.over-page) .nav-blur-down > span:not(.nav-blur-gradient) {
-    display: none;
-}
+/* The layers are there at the top of a page too, with nothing behind them: switched on
+   by the first pixel scrolled, they were built in the first frames of the scroll. Only
+   the dim waits for that (.over-page, set by nav.js). */
 .liquid-glass .nav-blur-down > span:nth-child(1) {
     bottom: auto;
     height: 96%;

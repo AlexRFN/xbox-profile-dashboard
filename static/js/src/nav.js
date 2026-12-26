@@ -742,7 +742,7 @@ function initScrollNav() {
     let backVisible = false;
 
     function check(scrollY) {
-        // The blur along the top edge (liquid.css) starts with the first pixel, before
+        // The dim along the top edge (liquid.css) starts with the first pixel, before
         // anything has reached it.
         if ((scrollY > 0.5) !== overPage) {
             overPage = !overPage;
