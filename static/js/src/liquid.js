@@ -1021,7 +1021,7 @@ const LiquidGlass = (() => {
         const stages = [fa];
         if (withCA) {
             // Dispersion as a small *extra* bend of the already-refracted image:
-            // R pushed a further +ca of the local bend, B −ca, G as is. Two
+            // the further colours are pushed along the local bend, one as is. Two
             // passes, and no rim mask needed — the extra bend is proportional to
             // the bend itself, so the middle of the pane (no bend) stays clean.
             // Its own stage: the frosted lens arrives as SourceGraphic, so the
@@ -1029,11 +1029,21 @@ const LiquidGlass = (() => {
             f = stage(id + '-b');
             stages.push(f);
             buildMap();
-            nodes.caR = [dmap('SourceGraphic', 'lr', o.ca)];
-            nodes.caB = [dmap('SourceGraphic', 'lb', -o.ca)];
-            f.appendChild(mk('feColorMatrix', { in: 'lr', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cr' }));
-            f.appendChild(mk('feColorMatrix', { in: 'SourceGraphic', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'cg' }));
-            f.appendChild(mk('feColorMatrix', { in: 'lb', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0', result: 'cb' }));
+            // Panes bend inwards: R by 2ca more, G by ca, B stays. Around G (R +ca, B −ca)
+            // blue read past the pane's edge, where there is nothing, and every header,
+            // menu and sheet had a yellow line round it. The selection drop is a magnifier
+            // and keeps the split around G.
+            nodes.around = !!o.caLive;
+            nodes.caR = [dmap('SourceGraphic', 'lr', nodes.around ? o.ca : 2 * o.ca)];
+            nodes.caB = [dmap('SourceGraphic', 'lb', nodes.around ? -o.ca : o.ca)];
+            // The frost leaves the pane a little see-through along its edge, and the three
+            // colours are read at different distances from it: each at full strength, or
+            // blue, read nearest, came out weaker.
+            const alpha = nodes.around ? '0 0 0 1 0' : '0 0 0 0 1';
+            const [gIn, bIn] = nodes.around ? ['SourceGraphic', 'lb'] : ['lb', 'SourceGraphic'];
+            f.appendChild(mk('feColorMatrix', { in: 'lr', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ' + alpha, result: 'cr' }));
+            f.appendChild(mk('feColorMatrix', { in: gIn, type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  ' + alpha, result: 'cg' }));
+            f.appendChild(mk('feColorMatrix', { in: bIn, type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  ' + alpha, result: 'cb' }));
             f.appendChild(mk('feComposite', { in: 'cr', in2: 'cg', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'crg' }));
             f.appendChild(mk('feComposite', { in: 'crg', in2: 'cb', operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: 0, result: 'lens' }));
             // The colour split is point-sampled too, after the frost: without
@@ -1411,7 +1421,7 @@ const LiquidGlass = (() => {
                 }
                 if (fx.nodes.caR) this.setDispersion(L('ca'));
             },
-            // Chromatic dispersion: R bends (1 + ca)× as far as G, B (1 − ca)×.
+            // Chromatic dispersion: R bends furthest, then G, then B, ca apart.
             // Only shows in the rim band (the dispersion path is masked there).
             setDispersion(ca) {
                 const n = fx.nodes;
@@ -1425,8 +1435,10 @@ const LiquidGlass = (() => {
                 if (q === this._ca) return;
                 this._ca = q;
                 const sc = this._appliedScale > 0 ? this._appliedScale : Math.round(this.baseScale * this.strength * 100) / 100;
-                for (const e of n.caR) { e.k = q; e.node.setAttribute('scale', (sc * q).toFixed(2)); }   // extra bend on top of the lens (see buildFilter)
-                for (const e of n.caB) { e.k = -q; e.node.setAttribute('scale', (-sc * q).toFixed(2)); }
+                // Extra bend on top of the lens (see buildFilter).
+                const kr = n.around ? q : 2 * q, kb = n.around ? -q : q;
+                for (const e of n.caR) { e.k = kr; e.node.setAttribute('scale', (sc * kr).toFixed(2)); }
+                for (const e of n.caB) { e.k = kb; e.node.setAttribute('scale', (sc * kb).toFixed(2)); }
             },
             _ca: -1,
             refreshRadius() { this.cssRadius = radiusOf(el); this.w = 0; },

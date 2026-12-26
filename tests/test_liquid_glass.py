@@ -286,6 +286,17 @@ def test_parked_drop_wears_finished_maps():
     assert "this.unflatten();" in lifted
 
 
+def test_dispersion_never_reads_past_the_edge_of_a_pane():
+    # Split around green, blue was read outside the pane, where there is nothing: red and green
+    # alone drew a yellow line round every header, filter menu and sheet.
+    src = _read("static/js/src/liquid.js")
+    assert "nodes.around = !!o.caLive;" in src, "only the selection drop, a magnifier, splits both ways"
+    assert "nodes.around ? o.ca : 2 * o.ca" in src and "nodes.around ? -o.ca : o.ca" in src
+    assert "n.around ? q : 2 * q, kb = n.around ? -q : q" in src, "live changes keep the same split"
+    # The frost thins out along the edge; summed at that strength, blue was the weakest.
+    assert "nodes.around ? '0 0 0 1 0' : '0 0 0 0 1'" in src
+
+
 def test_filter_cost_stays_flat():
     # Measured: every filter primitive is a render pass re-run each frame the
     # backdrop moves (~0.05-0.08ms per element). 4x supersampling plus a
@@ -376,7 +387,7 @@ def test_filter_is_a_chain_of_stages():
     src = _read("static/js/src/liquid.js")
     graph = src.split("function buildFilter", 1)[1].split("function setRect", 1)[0]
     assert "stage(id + '-a')" in graph and "stage(id + '-b')" in graph and "stage(id + '-c')" in graph
-    assert "dmap('SourceGraphic', 'lr', o.ca)" in graph, "dispersion must read the lens stage, not re-run it"
+    assert "dmap('SourceGraphic', 'lr'," in graph, "dispersion must read the lens stage, not re-run it"
     assert "nodes.sat = mk('feColorMatrix', { in: withCA ? 'SourceGraphic' : 'lensFrost'" in graph
     # No dispersion = nothing read twice, so one filter: same pixels, ~15% less compositor time.
     assert "const fc = withCA ? stage(id + '-c') : fa;" in graph
@@ -610,6 +621,16 @@ def test_a_cards_glass_is_evenly_lit_by_its_own_cover():
     assert "if (wash.a > 0.0) { blurred = mix(blurred, wash.rgb" in core
     gpu = _read("static/js/glass-webgpu.js")
     assert "out.wash = washOf(panel.opac.y);" in gpu, "one lookup per panel, not per pixel"
+
+
+def test_a_lit_cards_edge_mirrors_the_light():
+    # The mirror along the edge read the bare background: a lit card was rimmed in the page's
+    # purple instead of its own colour and its neighbours' light.
+    core = _read("static/js/glass-core.js")
+    mirror = core.split("name: 'edgeMirror'", 1)[1].split("name: 'rimLight'", 1)[0]
+    assert "if (lit > 0.0) {" in mirror
+    assert "away = lightPage(away," in mirror and "lightPage(across," in mirror
+    assert "wash.rgb, wash.a * EDGE_OWN" in mirror
 
 
 def test_panel_data_matches_the_shader():

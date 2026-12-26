@@ -209,6 +209,7 @@
         HIDDEN_INSET:                 { type: 'float', value: 6.0 },   // px in from a cover's edge that nothing is drawn behind it
         WASH:                         { type: 'float', value: 0.80 },  // how much of a card's glass is its own cover's colour
         WASH_LEVEL:                   { type: 'float', value: 0.95 },
+        EDGE_OWN:                     { type: 'float', value: 0.55 },  // how much of a lit card's edge is its own colour, not the page's
         LIGHT_FAR:                    { type: 'float', value: 0.30 },  // brightness left where it thins out
         LIGHT_CHROMA:                 { type: 'float', value: 1.60 },  // makes up for neighbours' colours averaging out
         LIGHT_POWER:                  { type: 'float', value: 5.0 },   // how far it takes the page over
@@ -491,8 +492,17 @@
     if (inEdge) {
         let curve = 1.0 - distFromEdge / bezelW;
         let pageLod = max(blurLod, 0.0);
-        let away = textureSampleLevel(blurTex, blurSampler, blurUV + grad * (EDGE_NEAR_PX + EDGE_FAR_PX * curve * curve) * invVp, pageLod).rgb;
-        let across = textureSampleLevel(blurTex, blurSampler, blurUV - grad * min(shortHalf * 1.5, EDGE_ACROSS_MAX_PX) * invVp, pageLod).rgb;
+        let awayUV = blurUV + grad * (EDGE_NEAR_PX + EDGE_FAR_PX * curve * curve) * invVp;
+        let acrossUV = blurUV - grad * min(shortHalf * 1.5, EDGE_ACROSS_MAX_PX) * invVp;
+        var away = textureSampleLevel(blurTex, blurSampler, awayUV, pageLod).rgb;
+        var across = textureSampleLevel(blurTex, blurSampler, acrossUV, pageLod).rgb;
+        // The page it mirrors is lit by the covers, and what comes from across is the inside
+        // of this card: without either, a lit card had the bare background's colours round it.
+        if (lit > 0.0) {
+            away = lightPage(away, textureSampleLevel(lightField, blurSampler, awayUV, 0.0));
+            across = mix(lightPage(across, textureSampleLevel(lightField, blurSampler, acrossUV, 0.0)), wash.rgb, wash.a);
+            away = mix(away, wash.rgb, wash.a * EDGE_OWN);
+        }
         let caught = away * (1.0 - 0.5 * EDGE_ACROSS) + across * EDGE_ACROSS;
         let curve2 = curve * curve;
         col = mix(col, caught * (1.10 + 0.25 * curve), EDGE_STRENGTH * (0.10 * curve + 0.90 * curve2 * curve2));
