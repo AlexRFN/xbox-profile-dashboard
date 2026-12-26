@@ -517,39 +517,49 @@ ${core.buildGlassFSBody()}
         ];
     }
 
-    // Track canvas size via ResizeObserver to avoid forced reflow every frame
-    var _pendingW = 0, _pendingH = 0, _resizePending = false;
+    // The canvas must have exactly the pixels it covers on screen: one too many and the browser
+    // squeezes the whole picture to fit, which softens every hairline. Only the browser knows
+    // that number (device-pixel-content-box): rounding the CSS size and then multiplying it by
+    // the scale was a pixel out for one window size in five at 125%.
+    // The observer also saves a forced reflow every frame.
+    var _pendingW = 0, _pendingH = 0, _resizePending = false;   // device px
+    var _cssW = 0, _cssH = 0;
+    var _sizedAt = 0;            // the scale the canvas was last sized for
     if (typeof ResizeObserver !== 'undefined') {
         new ResizeObserver(function (entries) {
-            var cr = entries[0].contentRect;
-            var rw = Math.round(cr.width);
-            var rh = Math.round(cr.height);
-            if (rw !== vpW || rh !== vpH) {
-                _pendingW = rw; _pendingH = rh; _resizePending = true;
-            }
-        }).observe(canvas);
+            var box = entries[0].devicePixelContentBoxSize[0];
+            _pendingW = box.inlineSize; _pendingH = box.blockSize; _resizePending = true;
+            _cssW = entries[0].contentRect.width; _cssH = entries[0].contentRect.height;
+        }).observe(canvas, { box: 'device-pixel-content-box' });
     }
 
     function resizeTargets() {
-        // Use cached ResizeObserver values to avoid forced reflow from clientWidth/clientHeight
-        var newW, newH;
+        var dpr = window.devicePixelRatio || 1;
+        var devW, devH;
         if (_resizePending) {
-            newW = _pendingW; newH = _pendingH; _resizePending = false;
-        } else if (vpW === 0) {
-            // First call — no observer data yet, must read DOM
-            newW = canvas.clientWidth; newH = canvas.clientHeight;
+            devW = _pendingW; devH = _pendingH; _resizePending = false;
+            // DevTools' device emulation reports a scale its pixel count doesn't follow.
+            if (Math.abs(devW - _cssW * dpr) > 1.5) devW = Math.round(_cssW * dpr);
+            if (Math.abs(devH - _cssH * dpr) > 1.5) devH = Math.round(_cssH * dpr);
+        } else if (vpW === 0 || dpr !== _sizedAt) {
+            // First call, or a page zoom: that changes the scale and can leave the pixels alone,
+            // so nothing is observed. The DOM's fractional size is the closest.
+            var box = canvas.getBoundingClientRect();
+            devW = Math.round(box.width * dpr); devH = Math.round(box.height * dpr);
         } else {
             return; // No resize detected
         }
-        if (newW === vpW && newH === vpH) return;
-        vpW = newW; vpH = newH;
-
         // Drawn at the screen's own resolution: at one pixel per CSS px the browser
         // stretched the canvas on a scaled display and the thin rim came out jagged.
-        // Everything else (panels, blur, art) stays in CSS px.
-        var scale = Math.min(window.devicePixelRatio || 1, MAX_CANVAS_SCALE);
-        canvas.width = Math.max(Math.round(vpW * scale), 1);
-        canvas.height = Math.max(Math.round(vpH * scale), 1);
+        // Everything else (panels, blur, art) stays in CSS px, fractions included, or the
+        // glass drifts off its element towards the far side of the screen.
+        _sizedAt = dpr;
+        var scale = Math.min(dpr, MAX_CANVAS_SCALE) / dpr;
+        var cw = Math.max(Math.round(devW * scale), 1), ch = Math.max(Math.round(devH * scale), 1);
+        if (cw === canvas.width && ch === canvas.height && vpW === devW / dpr && vpH === devH / dpr) return;
+        vpW = devW / dpr; vpH = devH / dpr;
+        canvas.width = cw;
+        canvas.height = ch;
         if (texDepth) texDepth.destroy();
         texDepth = device.createTexture({ label: 'depth', size: [canvas.width, canvas.height], format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT });
         viewDepth = texDepth.createView();

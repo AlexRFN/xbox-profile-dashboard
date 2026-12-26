@@ -653,6 +653,18 @@ def test_glint_runs_along_the_top_and_bottom_only():
     assert "Math.pow(Math.max(ny, 0), 2.2) * 0.405 * 0.75" in spec
 
 
+def test_canvas_has_exactly_the_pixels_it_covers():
+    # Sized from the rounded CSS size times the scale, it was a pixel too big for one window
+    # size in five at 125%: the browser squeezed the picture to fit and the hairlines blurred
+    # (-64% to -42%). Seen in a real maximised window, never in the test one.
+    gpu = _read("static/js/glass-webgpu.js")
+    size = gpu.split("function resizeTargets() {", 1)[1].split("texDepth.destroy()", 1)[0]
+    assert "box: 'device-pixel-content-box'" in gpu and "devicePixelContentBoxSize[0]" in gpu
+    assert "clientWidth" not in size and "vpW = devW / dpr" in size, "the layout size keeps its fraction"
+    # A page zoom changes the scale without changing the pixels, so no observer reports it.
+    assert "dpr !== _sizedAt" in size
+
+
 def test_nav_selection_follows_a_late_font():
     # Placed with the fallback font, it kept that position when the real one widened the tabs.
     nav = _read("static/js/src/nav.js")
