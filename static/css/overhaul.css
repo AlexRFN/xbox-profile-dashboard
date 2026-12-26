@@ -156,68 +156,6 @@
     border-color: rgba(0, 210, 106, 0.15) !important;
 }
 
-.friend-card-art {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    overflow: hidden;
-}
-
-.friend-art-bg {
-    position: absolute;
-    inset: 0;
-    background-size: cover;
-    background-position: center;
-    filter: blur(24px) brightness(0.55) var(--satf-1_5, saturate(1.5));
-    opacity: 0.9;
-    transform: scale(1.15);
-    transition: transform 6s var(--ease-spatial), opacity 220ms var(--ease-out, ease);
-}
-
-/* GPU glass backdrop active — fade the CSS layer out, then drop it from the
-   render tree via `visibility: hidden` so the expensive `filter: blur(...)`
-   stops compositing. Delaying the visibility transition by 220ms keeps the
-   fade visible; the change applies only after opacity has already finished
-   animating. See profile-hero.css for the gating rationale. */
-.friend-card .friend-art-bg,
-.timeline-event-card-celebration .timeline-celebration-art,
-.showcase-card .showcase-card-art,
-.game-hero .hero-bg {
-    visibility: visible;
-}
-.friend-card.glass-bd-on .friend-art-bg,
-.timeline-event-card-celebration.glass-bd-on .timeline-celebration-art,
-.showcase-card.glass-bd-on .showcase-card-art,
-.game-hero.glass-bd-on .hero-bg {
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 220ms var(--ease-out, ease),
-                visibility 0s linear 220ms;
-}
-@media (prefers-reduced-motion: reduce) {
-    .friend-card.glass-bd-on .friend-art-bg,
-    .timeline-event-card-celebration.glass-bd-on .timeline-celebration-art,
-    .showcase-card.glass-bd-on .showcase-card-art,
-    .game-hero.glass-bd-on .hero-bg {
-        transition: none;
-    }
-}
-
-.friend-card-online:hover .friend-art-bg {
-    transform: scale(1.25);
-}
-
-.friend-art-overlay {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-        135deg,
-        rgba(0, 210, 106, 0.08) 0%,
-        transparent 50%,
-        rgba(0, 0, 0, 0.3) 100%
-    );
-}
-
 .friend-card-content {
     position: relative;
     z-index: 1;
@@ -251,25 +189,25 @@
     position: relative;
     overflow: hidden;
     padding: 0;
-    flex-direction: column;
+    align-items: center;
     min-height: 80px;
     border-color: rgba(34, 211, 238, 0.25) !important;
     border-left: 3px solid var(--cyan) !important;
     box-shadow: 0 4px 20px rgba(34, 211, 238, 0.12), inset 0 0 20px -8px rgba(34, 211, 238, 0.08) !important;
 }
 
-.timeline-celebration-art {
-    position: absolute;
-    inset: 0;
-    background-size: cover;
-    background-position: center;
-    filter: blur(20px) brightness(0.55) var(--satf-1_5, saturate(1.5));
-    opacity: 0.9;
-    transform: scale(1.1);
-    z-index: 0;
+/* The finished game's cover: it lights the card (data-light, glass-light.js). */
+.timeline-celebration-cover {
+    flex-shrink: 0;
+    width: 56px;
+    height: 56px;
+    margin-left: 0.85rem;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
 }
-
 .timeline-celebration-body {
+    flex: 1;
+    min-width: 0;
     position: relative;
     z-index: 1;
     padding: 0.85rem 1rem;
@@ -503,11 +441,10 @@ html.glass-refract {
 .glass-refract .lib-grid-card .pct-complete { color: #a4f5b9; }
 .glass-refract .lib-grid-card .lib-grid-gs { color: #ffe08f; }
 
-/* ── Text on picture cards ──
-   Small grey and green text sits over someone else's colours here, not over the dark
-   aurora: lighter steps of the same palette. Bright art itself is held down in the
-   glass shader (ART_KNEE, glass-core.js). */
-[data-glass-backdrop] {
+/* ── Text on cards lit by a cover ──
+   Small grey and green text sits over the cover's colours here, not over the dark page:
+   lighter steps of the same palette. (The grid's captions have their own, below.) */
+:is(.profile-np, .game-hero, .showcase-card, .friend-card, .timeline-event-card):has([data-light]) {
     --text-secondary: #d0d3dd;
     --text-tertiary: #c6cad5;
     --muted-color: #d0d3dd;

@@ -39,8 +39,6 @@ const Rehearse = (() => {
 
     // `hold`: ms on stage when it has a motion to play.
     const ACTS = [
-        // A game's art behind a card (glass-core.js createBackdropManager)
-        { name: 'art', here: 'html.glass-refract', play: () => { if (window.rehearseCardArt) window.rehearseCardArt(); return () => {}; } },
         // The touch light and sink of the first click anywhere
         { name: 'press', here: 'body', hold: 480, play: () => stage(
             '<button type="button" class="outline" style="position:absolute;left:30vw;top:30vh">Select</button>',
@@ -53,8 +51,8 @@ const Rehearse = (() => {
             const src = someCover();
             const card = (cls, img, extra = 'common') => `<div class="${cls}" style="position:relative;width:240px;margin:8px"><div class="ach-grid-border ach-grid-border-${extra}"></div><div class="ach-grid-body"><div class="ach-grid-icon-wrap"><img class="${img}" src="${src}" width="85" height="48" alt=""><div class="ach-grid-icon-glow ach-grid-icon-glow-${extra}"></div></div></div></div>`;
             return stage('<div style="position:absolute;left:12vw;top:14vh;width:60vw">'
-                // The hero: its blurred backdrop fading out, the glow behind the cover, the 100% diamond
-                + `<article class="game-hero"><div class="hero-bg" style="opacity:.6;background-image:url('${src}')"></div><div class="game-hero-grid">`
+                // The hero: the glow behind the cover, the 100% diamond
+                + `<article class="game-hero"><div class="game-hero-grid">`
                 + `<div class="hero-image-wrap" style="background:url('${src}') center/cover"><img class="hero-image" src="${src}" alt=""></div><div class="game-hero-info"><h1>Game <span class="completion-diamond completion-diamond-lg">`
                 + '<svg viewBox="0 0 24 24" width="28" height="28"><defs><linearGradient id="rh-dg" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#67e8f9"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs><path d="M12 2L2 9l10 13L22 9z" fill="url(#rh-dg)"/></svg></span></h1>'
                 + '<div class="profile-hero-milestone"><div class="profile-hero-milestone-bar"><i style="width:100%"></i></div></div></div></div></article>'
@@ -71,9 +69,8 @@ const Rehearse = (() => {
                 const moves = [...el.children].map((c, i) => c.animate(
                     [{ transform: 'translateY(16px) scale(0.98)', opacity: 0.2 }, { transform: 'none', opacity: 1 }],
                     { duration: 480, delay: i * 20, fill: 'both' }));
-                const bg = el.querySelector('.hero-bg').animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 480, fill: 'both' });
                 const grow = el.querySelector('.game-thumb').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }], { duration: 480, fill: 'both' });
-                return () => { moves.forEach((m) => m.cancel()); bg.cancel(); grow.cancel(); };
+                return () => { moves.forEach((m) => m.cancel()); grow.cancel(); };
             });
         } },
         // Filter menus, calendars

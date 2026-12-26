@@ -1,7 +1,7 @@
 /* Xbox Dashboard — friends */
 
 /* ========== Friends — three tiers, one shell ==========
-   All tiers share .friend-card glass + .friend-card-art backdrop.
+   All tiers share .friend-card glass; online ones are lit by their avatar.
    Difference is grid density, card height, and presence tint — NOT material.
    playing → big cinematic, green tint, rich presence
    idle    → medium, neutral tint
@@ -161,12 +161,7 @@
     border-color: rgba(255, 255, 255, 0.06) !important;
 }
 .friend-card-idle::after { display: none; }            /* drop the green bottom glow */
-.friend-card-idle .friend-art-overlay {
-    background: linear-gradient(135deg,
-        rgba(255, 255, 255, 0.04) 0%, transparent 50%, rgba(0, 0, 0, 0.35) 100%);
-}
-
-/* Away — plain glass row, no art backdrop */
+/* Away — plain glass row, unlit */
 .friend-card-away {
     min-height: 80px;
     border-color: rgba(255, 255, 255, 0.05) !important;

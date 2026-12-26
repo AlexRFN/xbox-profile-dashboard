@@ -44,21 +44,6 @@
     var IOR = 1.5;   // liquid-dom Container.ior default (ground truth; was 3.0 stylized)
     var SHADOW_MARGIN = 1.0;     // quad overdraw past the panel; the glass casts no outer shadow
 
-    // Backdrop image cache
-    // Art behind text: soft enough that lettering in a cover can't be read as text.
-    // At this blur 256px holds all the detail there is, for a quarter of the memory.
-    var BACKDROP_TEX_SIZE = 256;
-    var BACKDROP_PREBLUR_PX = 5;
-    var BACKDROP_BRIGHTNESS = 1.0;
-    var BACKDROP_SATURATE = 1.0;
-    var BACKDROP_MAX_TEXTURES = 16;     // backdrop draws per frame (uniform pool size)
-    // Textures kept resident. Above the draw cap so the images just outside the
-    // viewport (prefetched for scrolling) fit beside the visible ones.
-    var BACKDROP_CACHE_TEXTURES = 32;
-    // A texture drawn or prefetched within this window is never evicted: evicting
-    // one that is still wanted only reloads it on the next frame.
-    var BACKDROP_KEEP_MS = 1000;
-
     // ====================================================================
     // Panel selectors
     // ====================================================================
@@ -181,8 +166,6 @@
         SIZE_SMALL_PX:                { type: 'float', value: 30.0 },  // half the short side
         SIZE_LARGE_PX:                { type: 'float', value: 130.0 },
         REFRACT_CAP:                  { type: 'float', value: 0.84 }, // of the half short side = 0.42 of the side
-        ART_KNEE:                     { type: 'float', value: 0.18 },
-        ART_KNEE_SLOPE:               { type: 'float', value: 0.32 },
         SLOPE_MAX:                    { type: 'float', value: 12.0 }, // rim's steepest slope, ~tan 85°
 
         // Rim light: the curve of liquid.js specAt, but thin and uneven. A strong, even
@@ -209,6 +192,9 @@
         HIDDEN_INSET:                 { type: 'float', value: 6.0 },   // px in from a cover's edge that nothing is drawn behind it
         WASH:                         { type: 'float', value: 0.80 },  // how much of a card's glass is its own cover's colour
         WASH_LEVEL:                   { type: 'float', value: 0.95 },
+        WIDE_DARK:                    { type: 'float', value: 0.42 },  // wide panels: brightness of a hollow
+        WIDE_FOLDS:                   { type: 'float', value: 1.5 },   // how much brighter the ridges are
+        WIDE_FAR:                     { type: 'float', value: 0.55 },  // share of the light left at the far end
         EDGE_OWN:                     { type: 'float', value: 0.55 },  // how much of a lit card's edge is its own colour, not the page's
         LIGHT_FAR:                    { type: 'float', value: 0.30 },  // brightness left where it thins out
         LIGHT_CHROMA:                 { type: 'float', value: 1.60 },  // makes up for neighbours' colours averaging out
@@ -328,7 +314,7 @@
     // STAGE FLOW
     //   Stages run in one shared function scope. Variables declared in earlier
     //   stages are visible in later ones:
-    //     edgeSetup    produces  distFromEdge, alpha, inEdge, invVp, isArt
+    //     edgeSetup    produces  distFromEdge, alpha, inEdge, invVp
     //     refraction   produces  grad, bend, split, grazing (all zero in the flat middle)
     //     backdropSample produces blurred
     //     colorGrade   produces  lum, col (then shaded, mirrored and lit)
@@ -378,7 +364,6 @@
     let alpha = smoothstep(0.0, EDGE_AA_PX, distFromEdge);
     let inEdge = distFromEdge < bezelW;
     let invVp = 1.0 / uniforms.viewport;
-    let isArt = blurLod < 0.0;
     var grad = vec2f(0.0);       // outward surface normal, in the plane of the page
     var bend = vec2f(0.0);       // how far this pixel looks, px
     var split = 0.0;             // colour splitting
@@ -418,24 +403,16 @@
             name: 'backdropSample',
             wgsl: `
     // === Backdrop, refracted ===
-    // blurTex is the page's blur pyramid, read at the tier's LOD; blurLod < 0 marks an art
-    // panel, whose image comes from the full-res backdropTex on top. One fetch serves all
-    // three channels, except in the corners where the colours split.
+    // blurTex is the page's blur pyramid, read at the tier's LOD. One fetch serves all three
+    // channels, except in the corners where the colours split.
     let at = blurUV + bend * invVp;
     var blurred = textureSampleLevel(blurTex, blurSampler, at, blurLod).rgb;
-    var art = vec4f(0.0);
-    if (isArt) { art = textureSampleLevel(backdropTex, blurSampler, at, 0.0); }
     if (split > CA_EPSILON) {
         let uvR = blurUV + bend * (1.0 + split) * invVp;
         let uvB = blurUV + bend * (1.0 - split) * invVp;
         blurred.r = textureSampleLevel(blurTex, blurSampler, uvR, blurLod).r;
         blurred.b = textureSampleLevel(blurTex, blurSampler, uvB, blurLod).b;
-        if (isArt) {
-            art.r = textureSampleLevel(backdropTex, blurSampler, uvR, 0.0).r;
-            art.b = textureSampleLevel(backdropTex, blurSampler, uvB, 0.0).b;
-        }
     }
-    if (isArt) { blurred = blurred * (1.0 - art.a) + art.rgb; }
 `
         },
         {
@@ -443,7 +420,20 @@
             name: 'coverLight',
             wgsl: `
     if (lit > 0.0) { blurred = lightPage(blurred, textureSampleLevel(lightField, blurSampler, at, 0.0)); }
-    if (wash.a > 0.0) { blurred = mix(blurred, wash.rgb * (0.86 + 0.4 * dot(blurred, LUMA_WEIGHTS)), wash.a); }
+    if (wash.a > 0.0) {
+        let page = dot(blurred, LUMA_WEIGHTS);
+        if (washB.a <= 0.0) {
+            blurred = mix(blurred, wash.rgb * (0.86 + 0.4 * page), wash.a);
+        } else {
+            // A wide panel would be a slab in one even colour. The light thins out across it,
+            // and the page's own folds stay, recoloured: hollows in one of the cover's
+            // colours, ridges in the other.
+            let across = clamp((abs(localPos.x - lampX.x) - lampX.y) / max(panelSize.x * 2.0 - lampX.y * 2.0, 1.0), 0.0, 1.0);
+            let folds = min(WIDE_DARK + WIDE_FOLDS * page, 1.12);
+            let own = mix(wash.rgb, washB.rgb, smoothstep(0.12, 0.5, page) * 0.55 + across * 0.45);
+            blurred = mix(blurred, own * folds, wash.a * mix(1.0, WIDE_FAR, across * (2.0 - across)));
+        }
+    }
 `
         },
         {
@@ -463,13 +453,6 @@
     let tintLevel = select(tintMapped, max(tintMapped, tintLum), tintLum >= TINT_FLOOR_LUM);
     var col = mix(transmitted, vec3f(tintLevel), tintAlpha);
     col += BLACK_LIFT * (1.0 - smoothstep(0.0, BLACK_LIFT_END, dot(col, LUMA_WEIGHTS)));
-    // Art panels carry text: compress only the bright part of the picture, hue kept,
-    // so a white logo can't sit at the brightness of a title. Dark art is untouched.
-    if (isArt) {
-        let artLum = dot(col, LUMA_WEIGHTS);
-        let artTone = select(artLum, ART_KNEE + (artLum - ART_KNEE) * ART_KNEE_SLOPE, artLum > ART_KNEE);
-        col *= mix(1.0, artTone / max(artLum, 0.001), art.a);
-    }
 `
         },
         {
@@ -491,7 +474,7 @@
             wgsl: `
     if (inEdge) {
         let curve = 1.0 - distFromEdge / bezelW;
-        let pageLod = max(blurLod, 0.0);
+        let pageLod = blurLod;
         let awayUV = blurUV + grad * (EDGE_NEAR_PX + EDGE_FAR_PX * curve * curve) * invVp;
         let acrossUV = blurUV - grad * min(shortHalf * 1.5, EDGE_ACROSS_MAX_PX) * invVp;
         var away = textureSampleLevel(blurTex, blurSampler, awayUV, pageLod).rgb;
@@ -579,176 +562,6 @@
     }
 
     // ====================================================================
-    // Backdrop image cache (URL-keyed + LRU, loaded on demand).
-    //
-    // Driver supplies texture create/destroy callbacks; the rest is shared.
-    // Returns a per-driver instance — drivers never share GPU texture handles.
-    //
-    // bindPanel only records a panel's URL. Images load when the driver asks
-    // for them with want(url) — for panels on or near the screen — never for
-    // every panel in the page: a timeline of 50 completion cards once bound 50
-    // URLs against a 16-texture cache, every new texture was evicted on arrival
-    // (it was the only unpinned entry), and each arrival rebuilt the layout,
-    // which re-requested the evicted images — 200-500 texture builds a second
-    // for as long as anything moved.
-    //
-    // driver.createTexture(canvas, w, h, url) → texHandle
-    // driver.destroyTexture(texHandle)
-    // driver.onImageLoaded()  // called when an async image finishes; the
-    //                            driver only needs to draw a frame (the draw
-    //                            list looks textures up by URL every frame).
-    // ====================================================================
-    function createBackdropManager(driver) {
-        var cache = new Map();    // url → { tex, lastUsed, aspect }
-        var pending = new Map();  // url → { promise }
-        var failed = new Set();   // urls that failed to load (CORS, 404) — never retry
-        var cachedUrl = new Array(MAX_CACHED);
-
-        // Drop least-recently-wanted textures down to the cap. Never the one just
-        // added, never one wanted within BACKDROP_KEEP_MS; if everything is still
-        // wanted the cache runs over the cap until some of it scrolls away.
-        function evictLRU(keepUrl) {
-            var keepAfter = performance.now() - BACKDROP_KEEP_MS;
-            while (cache.size > BACKDROP_CACHE_TEXTURES) {
-                var oldestUrl = null, oldestT = keepAfter;
-                cache.forEach(function (entry, url) {
-                    if (url === keepUrl) return;
-                    if (entry.lastUsed < oldestT) { oldestT = entry.lastUsed; oldestUrl = url; }
-                });
-                if (!oldestUrl) return;
-                var victim = cache.get(oldestUrl);
-                if (victim.tex) driver.destroyTexture(victim.tex);
-                cache.delete(oldestUrl);
-            }
-        }
-
-        // Softened and dimmed art, as the texture source.
-        function drawArt(img, tw, th) {
-            var canvas = ('OffscreenCanvas' in global)
-                ? new OffscreenCanvas(tw, th)
-                : Object.assign(document.createElement('canvas'), { width: tw, height: th });
-            var cctx = canvas.getContext('2d');
-            cctx.filter = 'blur(' + BACKDROP_PREBLUR_PX + 'px) brightness(' + BACKDROP_BRIGHTNESS + ') saturate(' + BACKDROP_SATURATE + ')';
-            // Past the edges by the blur's reach: it would fade them out otherwise.
-            var bleed = BACKDROP_PREBLUR_PX * 2;
-            cctx.drawImage(img, -bleed, -bleed, tw + bleed * 2, th + bleed * 2);
-            return canvas;
-        }
-
-        // The first art of a session made the GPU set up the blur and the upload in the
-        // middle of the first game page's entrance (~40ms). Once on a blank picture,
-        // in a quiet moment (rehearse.js), and that page finds them ready.
-        function rehearse() {
-            if (cache.size) return;
-            var blank = document.createElement('canvas');
-            blank.width = blank.height = 64;
-            blank.getContext('2d').fillRect(0, 0, 64, 64);
-            driver.destroyTexture(driver.createTexture(drawArt(blank, 64, 64), 64, 64, 'rehearsal'));
-        }
-
-        function loadImage(url) {
-            var existing = cache.get(url);
-            if (existing) { existing.lastUsed = performance.now(); return Promise.resolve(existing); }
-            if (failed.has(url)) return Promise.resolve(null);
-            var p = pending.get(url);
-            if (p) return p.promise;
-
-            // <img> path (img-src CSP) instead of fetch (connect-src CSP). Must be
-            // CORS-clean for copyExternalImageToTexture / texImage2D. CDN failures
-            // land in `failed` and never retry.
-            var promise = new Promise(function (resolve, reject) {
-                var img = new Image();
-                img.crossOrigin = 'anonymous';
-                img.decoding = 'async';
-                img.referrerPolicy = 'no-referrer';
-                img.onload = function () { resolve(img); };
-                img.onerror = function () { reject(new Error('image load failed')); };
-                img.src = url;
-            })
-                .then(function (img) { return img.decode ? img.decode().then(function () { return img; }) : img; })
-                .then(function (img) {
-                    // Idle gate: the finalize below (canvas pre-blur + GPU texture
-                    // upload) is main-thread work that otherwise lands mid-entrance-
-                    // animation on first page view. The fetch/decode above already
-                    // overlapped the animation; only the CPU tail waits for idle.
-                    return new Promise(function (resolve) {
-                        if (global.requestIdleCallback) {
-                            global.requestIdleCallback(function () { resolve(img); }, { timeout: 600 });
-                        } else {
-                            setTimeout(function () { resolve(img); }, 200);
-                        }
-                    });
-                })
-                .then(function (img) {
-                    // Preserve native aspect — texture tracks the image's natural ratio
-                    // (max side = BACKDROP_TEX_SIZE). Shader uses texAspect for
-                    // cover-style UV sampling, matching CSS background-size:cover.
-                    var iw = img.naturalWidth || img.width || 1;
-                    var ih = img.naturalHeight || img.height || 1;
-                    var scale = BACKDROP_TEX_SIZE / Math.max(iw, ih);
-                    var tw = Math.max(1, Math.round(iw * scale));
-                    var th = Math.max(1, Math.round(ih * scale));
-                    var tex = driver.createTexture(drawArt(img, tw, th), tw, th, url);
-                    var entry = { tex: tex, lastUsed: performance.now(), aspect: tw / th };
-                    cache.set(url, entry);
-                    pending.delete(url);
-                    evictLRU(url);
-                    if (driver.onImageLoaded) driver.onImageLoaded();
-                    return entry;
-                })
-                .catch(function () {
-                    pending.delete(url);
-                    failed.add(url);   // permanent — silent CSS-overlay fallback
-                    return null;
-                });
-            pending.set(url, { promise: promise });
-            return promise;
-        }
-
-        function resolveUrl(el) {
-            var raw = el.getAttribute('data-glass-backdrop');
-            if (!raw) return null;
-            return new URL(raw, document.baseURI).href;
-        }
-
-        var boundCount = 0;
-        function bindPanel(idx, el) {
-            var url = resolveUrl(el) || undefined;
-            cachedUrl[idx] = url;
-            if (url) boundCount++;
-        }
-
-        // The panel showing `url` is on or near the screen: return its texture
-        // entry (marking it recently wanted), or start loading it and return null.
-        function want(url) {
-            var entry = cache.get(url);
-            if (entry) { entry.lastUsed = performance.now(); return entry; }
-            loadImage(url);
-            return null;
-        }
-
-        function resetBindings() {
-            for (var i = 0; i < MAX_CACHED; i++) cachedUrl[i] = undefined;
-            boundCount = 0;
-            document.documentElement.classList.remove('glass-refract-bd-active');
-        }
-
-        return {
-            cache: cache,
-            pending: pending,
-            failed: failed,
-            cachedUrl: cachedUrl,
-            bindPanel: bindPanel,
-            want: want,
-            rehearse: rehearse,
-            hasBound: function () { return boundCount > 0; },
-            resetBindings: resetBindings,
-            getUrl: function (idx) { return cachedUrl[idx]; },
-            getEntry: function (url) { return cache.get(url); }
-        };
-    }
-
-    // ====================================================================
     // Cache-window selection — infinite scroll can put thousands of glass
     // candidates in the DOM (library rows, timeline events, achievement
     // cards), far past MAX_CACHED. Registering the first 512 in document
@@ -808,11 +621,6 @@
         MAX_CACHED: MAX_CACHED,
         IOR: IOR,
         SHADOW_MARGIN: SHADOW_MARGIN,
-        BACKDROP_TEX_SIZE: BACKDROP_TEX_SIZE,
-        BACKDROP_PREBLUR_PX: BACKDROP_PREBLUR_PX,
-        BACKDROP_BRIGHTNESS: BACKDROP_BRIGHTNESS,
-        BACKDROP_SATURATE: BACKDROP_SATURATE,
-        BACKDROP_MAX_TEXTURES: BACKDROP_MAX_TEXTURES,
         LIGHT_REACH_PX: GLASS_TUNING.LIGHT_REACH.value,
         // Selectors
         GLASS_SEL: GLASS_SEL,
@@ -827,7 +635,6 @@
         detectTheme: detectTheme,
         getTierName: getTierName,
         getTierValues: getTierValues,
-        createBackdropManager: createBackdropManager,
         GLASS_TUNING: GLASS_TUNING,
         emitGlassConstsWGSL: emitGlassConstsWGSL,
         GLASS_STAGES: GLASS_STAGES,

@@ -314,9 +314,6 @@ def test_first_use_effects_are_rehearsed():
     root = Path(__file__).resolve().parent.parent
     for f in ("init.js", "nav.js"):
         assert "Rehearse.schedule(" in (root / "static/js/src" / f).read_text(encoding="utf-8"), f
-    # The first art behind a card is prepared before the first game page needs it.
-    assert "rehearseCardArt" in (root / "static/js/src/rehearse.js").read_text(encoding="utf-8")
-    assert "window.rehearseCardArt" in (root / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
 
 
 def test_animated_label_blur_stays_out_of_the_slow_range():
@@ -459,13 +456,11 @@ def test_card_glass_shares_the_liquid_rim_and_needs_no_normal_prepass():
     assert "if (split > CA_EPSILON) {" in core
 
 
-def test_text_stays_readable_on_picture_cards():
-    # A white logo in a cover sat right behind the title: contrast 1.2-1.8, now 4.8+.
+def test_text_stays_readable_on_lit_cards():
+    # Small grey and green text over a cover's colours needs the lighter steps.
     root = Path(__file__).resolve().parent.parent
-    core = (root / "static/js/glass-core.js").read_text(encoding="utf-8")
-    assert "artTone / max(artLum, 0.001), art.a)" in core, "bright art must be held down in the shader"
     css = (root / "static/css/overhaul.css").read_text(encoding="utf-8")
-    rule = css.split("[data-glass-backdrop] {", 1)[1].split("}", 1)[0]
+    rule = css.split(":has([data-light]) {", 1)[1].split("}", 1)[0]
     for name in ("--text-secondary", "--text-tertiary", "--muted-color", "--xbox-green"):
         assert name in rule
 

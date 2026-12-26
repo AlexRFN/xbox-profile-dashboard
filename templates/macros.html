@@ -92,7 +92,7 @@
 {% endmacro %}
 
 {# Timeline event card — used by timeline.html and timeline_events.html #}
-{% macro timeline_event_card(event, i=0, backdrop=true) %}
+{% macro timeline_event_card(event, i=0) %}
 {% if event.event_type == 'achievement_batch' %}
 {# Achievement batch: collapsed group of same-game same-day achievements #}
 <div class="timeline-event timeline-event-achievement timeline-batch">
@@ -144,10 +144,11 @@
    hx-get="/game/{{ event.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
    hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
     <div class="timeline-dot timeline-dot-completion anim-pop" style="--i: {{ i }}"></div>
-    <div class="timeline-event-card timeline-event-card-celebration reveal-item anim-slide-blur" style="--i: {{ i }}"
-         {% if backdrop and event.game_image %}data-glass-backdrop="{{ event.game_image|thumb(48) }}"{% endif %}>
+    <div class="timeline-event-card timeline-event-card-celebration reveal-item anim-slide-blur" style="--i: {{ i }}">
         {% if event.game_image %}
-        <div class="timeline-celebration-art" style="background-image: url('{{ event.game_image|thumb(48) }}')"></div>
+        <img src="{{ event.game_image|thumb(160) }}" alt="" class="timeline-celebration-cover" data-light
+             {% if event.game_blurhash %}data-blurhash="{{ event.game_blurhash }}"{% endif %}
+             loading="lazy" decoding="async" width="56" height="56">
         {% endif %}
         <div class="timeline-celebration-body">
             <div class="timeline-event-header">

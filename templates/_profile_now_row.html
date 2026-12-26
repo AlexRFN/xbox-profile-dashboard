@@ -6,24 +6,18 @@
     {# --- Now playing (most recently played game) --- #}
     {% set np = stats.recently_played[0] if stats.recently_played else None %}
     {% if np %}
-    <article class="profile-np anim-blur-rise" style="--i:0"
-             {% if np.display_image %}data-glass-backdrop="{{ np.display_image|thumb(480) }}"{% endif %}>
+    <article class="profile-np anim-blur-rise" style="--i:0">
         <a class="profile-np-link" href="/game/{{ np.title_id }}"
            hx-get="/game/{{ np.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
            hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'
            aria-label="{{ np.name }} — open game detail"></a>
-        {% if np.display_image %}
-        <div class="profile-np-bg"
-             data-bg-src="{{ np.display_image|thumb(480) }}"
-             {% if np.blurhash %}data-bh-bg="{{ np.blurhash }}"{% endif %}></div>
-        {% endif %}
         <div class="profile-np-head">
             <span class="profile-np-live">Recently played</span>
             <span class="muted">· {{ np.last_played | timeago }}</span>
         </div>
         <div class="profile-np-body">
             <img src="{{ np.display_image|thumb(160) }}" alt="{{ np.name }}"
-                 class="profile-np-art"
+                 class="profile-np-art" data-light
                  {% if np.blurhash %}data-blurhash="{{ np.blurhash }}"{% endif %}
                  loading="eager" decoding="async" width="96" height="96">
             <div class="profile-np-info">

@@ -67,7 +67,7 @@
         if (info && info.reason === 'destroyed') return;
         _lost = true;
         canvas.style.opacity = '0';
-        document.documentElement.classList.remove('glass-refract', 'glass-refract-bd-active');
+        document.documentElement.classList.remove('glass-refract');
         useCssFallback('device lost: ' + ((info && info.message) || 'unknown'));
     });
 
@@ -203,6 +203,8 @@ struct VSOutput {
     @location(10) @interpolate(flat) edge: vec3f,   // shortHalf, bezelW, shadeReach
     @location(11) @interpolate(flat) lit: f32,
     @location(12) @interpolate(flat) wash: vec4f,   // this card's own cover: colour, share
+    @location(13) @interpolate(flat) washB: vec4f,  // wide panels: a second colour, how wide
+    @location(14) @interpolate(flat) lampX: vec2f,  // and where the cover is: centre x, half width
 };
 
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VSOutput {
@@ -231,6 +233,8 @@ struct VSOutput {
     out.opacity = panel.opac.x;
     out.lit = uniforms.lit;
     out.wash = washOf(panel.opac.y);
+    out.washB = washToo(panel.opac.y, out.wash.rgb, hs);
+    out.lampX = vec2f(panel.light.x, panel.light.z);
     let shortHalf = min(hs.x, hs.y);
     out.edge = vec3f(shortHalf,
         min(REFRACT_BEZEL * mix(BEZEL_SCALE_SMALL, BEZEL_SCALE_LARGE, smoothstep(SIZE_SMALL_PX, SIZE_LARGE_PX, shortHalf)), shortHalf),
@@ -251,7 +255,6 @@ struct VSOutput {
     var GLASS_FS_WGSL = /* wgsl */`
 @group(0) @binding(2) var blurSampler: sampler;
 @group(0) @binding(3) var blurTex: texture_2d<f32>;
-@group(0) @binding(4) var backdropTex: texture_2d<f32>;
 @group(0) @binding(5) var lightField: texture_2d<f32>;
 ${lightKit.MIX_WGSL}
 
@@ -279,98 +282,13 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     @location(10) @interpolate(flat) edge: vec3f,
     @location(11) @interpolate(flat) lit: f32,
     @location(12) @interpolate(flat) wash: vec4f,
+    @location(13) @interpolate(flat) washB: vec4f,
+    @location(14) @interpolate(flat) lampX: vec2f,
 ) -> @location(0) vec4f {
     let shortHalf = edge.x;
     let bezelW = edge.y;
     let shadeReach = edge.z;
 ${core.buildGlassFSBody()}
-}
-`;
-
-    // -- Backdrop pass (per-panel art image into the full-res RT_BACKDROP) --
-    // Operates in full-res screen-pixel space: the glass shader later samples this
-    // target sharp for art panels (blurLod < 0), so the art bypasses the quarter-res
-    // blurred aurora. SDF mask + cover-style UV + pre-multiplied alpha output.
-    var BACKDROP_WGSL = /* wgsl */`
-struct BackdropU {
-    rect: vec4f,        // x, y, w, h — half-res pixels
-    radii: vec4f,       // radius (half-res px), opacity, texAspect, _pad
-    vp: vec4f,          // halfW, halfH, _pad, _pad
-};
-@group(0) @binding(0) var<uniform> u: BackdropU;
-@group(0) @binding(1) var s: sampler;
-@group(0) @binding(2) var t: texture_2d<f32>;
-
-struct VSOut {
-    @builtin(position) position: vec4f,
-    @location(0) localPos: vec2f,
-    @location(1) baseUv: vec2f,
-    @location(2) panelHalfSize: vec2f,
-    @location(3) radius: f32,
-    @location(4) opacity: f32,
-    @location(5) texAspect: f32,
-};
-
-@vertex fn vs(@builtin(vertex_index) vi: u32) -> VSOut {
-    let x = f32((vi & 1u)) * 2.0 - 1.0;
-    let y = f32((vi >> 1u) & 1u) * 2.0 - 1.0;
-    let q = vec2f(x, y);
-
-    let halfSize = u.rect.zw * 0.5;
-    let center = u.rect.xy + halfSize;
-    let pos = center + q * halfSize;            // half-res pixel position
-
-    var out: VSOut;
-    out.localPos = q * halfSize;
-    out.panelHalfSize = halfSize;
-    out.baseUv = vec2f((q.x + 1.0) * 0.5, (q.y + 1.0) * 0.5);
-    out.radius = u.radii.x;
-    out.opacity = u.radii.y;
-    out.texAspect = u.radii.z;
-    var ndc = (pos / u.vp.xy) * 2.0 - 1.0;
-    ndc.y = -ndc.y;
-    out.position = vec4f(ndc, 0.0, 1.0);
-    return out;
-}
-
-fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
-    let q = abs(p) - b + r;
-    return min(max(q.x, q.y), 0.0) + length(max(q, vec2f(0.0))) - r;
-}
-
-@fragment fn fs(
-    @location(0) localPos: vec2f,
-    @location(1) baseUv: vec2f,
-    @location(2) panelHalfSize: vec2f,
-    @location(3) radius: f32,
-    @location(4) opacity: f32,
-    @location(5) texAspect: f32,
-) -> @location(0) vec4f {
-    // Inset half a quarter-res pixel (~2 screen px) so the whole edge ramp sits
-    // inside the geometric panel — without this the Kawase blur smears the
-    // half-alpha pixels outward past the glass shader's clip and the image
-    // appears to bleed past the rounded edge.
-    let sd = rboxSDF(localPos, panelHalfSize, radius) + 0.5;
-    if (sd > 0.0) { discard; }
-    // Cover-style UV sampling, mirroring CSS background-size:cover. The texture
-    // already has the image's native aspect; we shrink the sampled UV range along
-    // whichever axis would otherwise letterbox so the image fills the panel and the
-    // overflow is symmetrically cropped.
-    let panelAspect = panelHalfSize.x / panelHalfSize.y;
-    var uvMul = vec2f(1.0, 1.0);
-    if (panelAspect > texAspect) {
-        uvMul.y = texAspect / panelAspect;
-    } else {
-        uvMul.x = panelAspect / texAspect;
-    }
-    let uv = (baseUv - 0.5) * uvMul + 0.5;
-    // Derivative-based edge AA — feather width auto-scales to screen-pixel
-    // size (via fwidth) so corner stair-steps in the quarter-res rasterization
-    // dissolve into a smooth ramp. The whole gradient sits inside the geometric
-    let edge = smoothstep(0.0, 1.5, -sd);
-    let col = textureSample(t, s, uv).rgb;
-    let a = edge * opacity;
-    return vec4f(col * a, a);   // pre-multiplied
 }
 `;
 
@@ -434,17 +352,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         ]
     });
 
-    // Backdrop: per-panel uniform + sampler + texture
-    var backdropLayout = device.createBindGroupLayout({
-        label: 'backdrop',
-        entries: [
-            { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
-            { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
-            { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: {} }
-        ]
-    });
-
-    // Glass: uniform + storage + sampler + blur + sharp backdrop
+    // Glass: uniform + storage + sampler + blur + covers' light
     var glassLayout = device.createBindGroupLayout({
         label: 'glass',
         entries: [
@@ -452,7 +360,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
             { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
             { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} },
-            { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: {} },
             { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: {} },
             { binding: 6, visibility: GPUShaderStage.VERTEX, texture: { viewDimension: '2d-array' } },
             { binding: 7, visibility: GPUShaderStage.VERTEX, sampler: {} }
@@ -484,10 +391,8 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // Aurora + blur pyramid run in rgba16float: an 8-bit pyramid re-quantizes at
     // every downsample/Gaussian step, which is what produced the stepped banding in
     // the dark aurora falloff seen through glass. At quarter-res the extra bandwidth
-    // is negligible (~64K texels at 1536×674). The full-res art backdrop stays 8-bit
-    // (backdropFormat) — it is sampled once, sharp, and is the big target.
+    // is negligible (~64K texels at 1536×674).
     var halfResFormat = 'rgba16float';
-    var backdropFormat = 'rgba8unorm';
 
     // Shader modules are cheap to create synchronously; pipeline compilation is the
     // expensive GPU JIT step — kick them all off in parallel via createRenderPipelineAsync
@@ -503,12 +408,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         + lightKit.FIELD_WGSL });
 
     // Declared here, assigned inside Promise.all below.
-    var auroraPipeline, upscalePipeline, blitPipeline, gaussPipeline, glassPipeline, backdropPipeline;
-
-    var backdropModule = device.createShaderModule({
-        label: 'backdrop',
-        code: BACKDROP_WGSL
-    });
+    var auroraPipeline, upscalePipeline, blitPipeline, gaussPipeline, glassPipeline;
 
     // ====================================================================
     // Shared sampler
@@ -575,29 +475,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     });
     var panelStorageData = new Float32Array(MAX_PANELS * PANEL_STRIDE);
 
-    // Backdrop uniforms: rect(4) + radii(4) + vp(4) = 48 bytes per panel.
-    // Pool sized to match the texture cache cap.
-    var BACKDROP_UBO_STRIDE = 48;
-    var BACKDROP_POOL_SIZE = core.BACKDROP_MAX_TEXTURES;
-    var backdropUniformBufs = [];
-    var backdropScratch = new Float32Array(12);
-    for (var bi = 0; bi < BACKDROP_POOL_SIZE; bi++) {
-        backdropUniformBufs.push(device.createBuffer({
-            label: 'backdrop uniforms ' + bi,
-            size: BACKDROP_UBO_STRIDE,
-            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
-        }));
-    }
-
-    // Per-frame backdrop draw list — packed by _collectBackdrops, consumed in render.
-    var _backdropDrawCount = 0;
-    // Use BACKDROP_POOL_SIZE here (early-declared) — BACKDROP_MAX_TEXTURES is hoisted
-    // but assigned later, so referencing it here would yield empty TypedArrays.
-    var _backdropDrawRect    = new Float32Array(BACKDROP_POOL_SIZE * 4);
-    var _backdropDrawRadius  = new Float32Array(BACKDROP_POOL_SIZE);
-    var _backdropDrawOpacity = new Float32Array(BACKDROP_POOL_SIZE);
-    var _backdropDrawTex     = new Array(BACKDROP_POOL_SIZE);
-
     // ====================================================================
     // Render targets (half-res)
     // ====================================================================
@@ -623,10 +500,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // Ordered blur passes built at resize. Each: { kind:'gauss'|'box', bindGroup, dstView }.
     var blurSteps = [];
     var blurStepBufs = [];             // uniform buffers (lifetime owner; destroyed on resize)
-
-    // Sharp backdrop target — full-res, screen-space. Backdrop-art panels sample this
-    // (not the quarter-res blurred aurora), so product art reads crisp under the glass.
-    var texBackdrop = null, viewBackdrop = null;
 
     function createRT(w, h, mips, format) {
         var tex = device.createTexture({
@@ -698,19 +571,9 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         if (texField) texField.destroy();
         if (texBlurA) texBlurA.destroy();
         if (texBlurB) texBlurB.destroy();
-        if (texBackdrop) texBackdrop.destroy();
         for (var ob = 0; ob < blurStepBufs.length; ob++) blurStepBufs[ob].destroy();
         blurStepBufs = [];
         blurSteps = [];
-
-        // Full-res screen-space backdrop target (art panels sample this sharp).
-        texBackdrop = device.createTexture({
-            size: [vpW, vpH],
-            format: backdropFormat,
-            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
-        });
-        viewBackdrop = texBackdrop.createView();
-        if (_bdDrawn) _bdDrawn.count = -1;     // a new, empty target
 
         // Pyramid level count — capped, and bounded by the half-res dimensions. >=1.
         blurMipCount = Math.max(1, Math.min(
@@ -793,7 +656,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 { binding: 1, resource: { buffer: panelStorageBuf } },
                 { binding: 2, resource: linearSampler },
                 { binding: 3, resource: viewBlurAAll },
-                { binding: 4, resource: viewBackdrop },
                 { binding: 5, resource: viewField },
                 { binding: 6, resource: coverView },
                 { binding: 7, resource: coverSampler }
@@ -942,10 +804,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // reveals to +120, the cull stops at +50) or a card in the hidden grid view
     // kept the loop drawing every frame until the user scrolled.
     var _drawnNow = new Uint8Array(MAX_CACHED);
-    // Effective opacity per cached panel, written by collectPanels each frame.
-    // Used by _collectBackdrops so the backdrop fades during tab-exit / page-fade
-    // alongside the glass panel that contains it.
-    var _cachedOpacity = new Float32Array(MAX_CACHED);
     var _cachedZIndex = new Float32Array(MAX_CACHED);
     var _cachedLight = [];                              // cover light per panel (glass-light.js), or null
     var _cachedSticky = new Uint8Array(MAX_CACHED);   // 1 = sticky, viewport top derived arithmetically each frame
@@ -969,7 +827,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 opacity: el && getComputedStyle(el).opacity, fullyOpaque: _fullyOpaque[_wakeBy[1]], 
                 drawn: _drawnNow[_wakeBy[1]], animActive: _animActive[_wakeBy[1]], inViewport: _inViewport[_wakeBy[1]],
                 rect: el && (function (r) { return [r.top | 0, r.width | 0, r.height | 0]; })(el.getBoundingClientRect()) },
-            jsMoving: _jsMoving.size, forceFrames: _forceFrames, backdrops: _backdropDrawCount,
+            jsMoving: _jsMoving.size, forceFrames: _forceFrames,
             drift: _drift, flowMix: _flowMix, paused: _glassPaused,
         };
     };
@@ -1000,12 +858,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     // 0 means "never read" or "invalidated" — forces a fresh read before first render,
     // preventing the spawn-snap where a new panel renders one frame at stale/zero coords.
     var _rectFresh = new Uint8Array(MAX_CACHED);
-    // 1 once this panel's rect has been read since the last cacheElements(). Unlike
-    // _rectFresh it survives invalidation; until it is set the rect slots hold the
-    // previous page's values (culled panels are never read), so _collectBackdrops
-    // ignores the panel rather than prefetch its image from a stale position.
-    var _rectKnown = new Uint8Array(MAX_CACHED);
-
     // Viewport culling: IntersectionObserver marks panels that are offscreen so
     // collectPanels can skip their per-frame getBoundingClientRect entirely.
     // Sticky/fixed panels bypass this check (they always stay visible).
@@ -1017,129 +869,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     var _elIndex = new Map(); // element → current index in _cachedEls
     var _ancestorToIdx = new Map(); // ancestor el → Array<idx> of panels nested under it
 
-    // ====================================================================
-    // Backdrop image system
-    //
-    // Panels with `data-glass-backdrop="<url>"` register an image that gets
-    // pre-blurred on upload, then painted into the aurora source texture each
-    // frame before refraction runs — so Snell's law + per-channel CA distort
-    // the image as if it were behind real glass.
-    //
-    // Cache is URL-keyed and refcounted: multiple panels showing the same art
-    // share one GPU texture. LRU eviction caps memory at BACKDROP_MAX_TEXTURES.
-    // ====================================================================
-    // BACKDROP_MAX_TEXTURES is shared with the uniform buffer pool above
-    // (BACKDROP_POOL_SIZE) — both point at core.BACKDROP_MAX_TEXTURES.
-    // Pre-blurred once on upload (size and radius: glass-core.js); the shader bends it
-    // and holds down its highlights (ART_KNEE).
-    var BACKDROP_MAX_TEXTURES = core.BACKDROP_MAX_TEXTURES;
-    var BACKDROP_TEX_SIZE = core.BACKDROP_TEX_SIZE;
-    var BACKDROP_PREBLUR_PX = core.BACKDROP_PREBLUR_PX;
-    // Tonal handling stays at 1.0 — the glass shader's per-tier brightness
-    // (~0.78 dark surface) and saturation (~1.8) are the single source of truth.
-    var BACKDROP_BRIGHTNESS = core.BACKDROP_BRIGHTNESS;
-    var BACKDROP_SATURATE = core.BACKDROP_SATURATE;
-
-    // URL→texture cache lives in glass-core; driver supplies the WebGPU bits.
-    var _backdrop = core.createBackdropManager({
-        createTexture: function (canvas, tw, th, url) {
-            var tex = device.createTexture({
-                label: 'backdrop:' + url,
-                size: [tw, th, 1],
-                format: 'rgba8unorm-srgb',
-                usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT
-            });
-            device.queue.copyExternalImageToTexture({ source: canvas }, { texture: tex }, [tw, th, 1]);
-            return tex;
-        },
-        destroyTexture: function (tex) { if (tex && tex.destroy) tex.destroy(); },
-        // A new texture only needs a frame: _collectBackdrops finds it by URL.
-        // (Rebuilding the layout here re-bound every panel per arrival.)
-        onImageLoaded: function () { if (_forceFrames < 2) _forceFrames = 2; }
-    });
-    window.rehearseCardArt = function () { _backdrop.rehearse(); };
-    // Per-panel texture-bind-group id cache — WebGPU-specific (lazy view cached
-    // on the entry by the render pass, so this array is currently unused but
-    // kept for symmetry with potential future bind-group pooling).
-    var _cachedBackdropTexId = new Int32Array(MAX_CACHED);
-    _cachedBackdropTexId.fill(-1);
-
-    // Diagnostic surface (window.__glassBackdrops). Removed once feature is stable.
-    window.__glassBackdrops = {
-        cache: _backdrop.cache,
-        pending: _backdrop.pending,
-        failed: _backdrop.failed,
-        cachedUrl: _backdrop.cachedUrl,
-        get drawCount() { return _backdropDrawCount; },
-        get drawList() {
-            var out = [];
-            for (var i = 0; i < _backdropDrawCount; i++) {
-                out.push({
-                    rect: [_backdropDrawRect[i*4], _backdropDrawRect[i*4+1], _backdropDrawRect[i*4+2], _backdropDrawRect[i*4+3]],
-                    radius: _backdropDrawRadius[i],
-                    opacity: _backdropDrawOpacity[i]
-                });
-            }
-            return out;
-        }
-    };
-
-    // Pack visible backdropped panels into a draw list, and request the images
-    // of panels within a viewport of the screen (loading is on demand — see
-    // createBackdropManager). Walks _cachedEls only when some panel has a
-    // backdrop; otherwise O(1) — "feature has zero cost when nobody opted in".
-    //
-    // Geometry is stored in full-res screen pixels: the backdrop pass renders into
-    // RT_BACKDROP (full viewport size), and the backdrop shader's SDF + UV math
-    // share that coordinate space.
-    function _collectBackdrops(curScrollY) {
-        _backdropDrawCount = 0;
-        if (!_backdrop.hasBound()) return;
-        var n = _cachedEls.length;
-        var inv = 1.0; // RT_BACKDROP is full-res screen-space (was 1/HALF_RES for the aurora)
-        for (var i = 0; i < n; i++) {
-            var url = _backdrop.cachedUrl[i];
-            if (!url) continue;
-            var elCl = _cachedEls[i].classList;
-            if (!_rectKnown[i]) { elCl.remove('glass-bd-on'); continue; }
-            var pTop = _cachedFixed[i] ? _rectDocTop[i] : (_rectDocTop[i] - curScrollY);
-            if (pTop + _rectHeight[i] < -vpH || pTop > 2 * vpH) { elCl.remove('glass-bd-on'); continue; }
-            var entry = _backdrop.want(url);
-            // Toggle per-panel class so each backdrop's CSS overlay only hides while
-            // its own GPU draw is firing — panels still loading, or past the
-            // per-frame draw cap, keep the CSS overlay visible.
-            if (!entry || !entry.tex || _backdropDrawCount >= BACKDROP_MAX_TEXTURES) {
-                elCl.remove('glass-bd-on');
-                continue;
-            }
-            // _rectDocTop stores doc-relative top for everything except fixed panels
-            // (which cache viewport-top because their rect is scroll-invariant). Subtract
-            // scroll for the rest so the backdrop draws at the panel's *current* viewport
-            // position — sticky / animating panels included. Without this the rect locked
-            // to its doc coordinate and the image stayed pinned during scroll.
-            // Skip panels that haven't entered yet (collectPanels skips these too,
-            // so their _cachedOpacity is stale at 0 — wasteful to issue a 0-alpha draw).
-            if (_cachedHasAnim[i] && !_cachedAnimIn[i]) continue;
-            var rTop = pTop;
-            var rLeft = _rectLeft[i];
-            var rW = _rectWidth[i];
-            var rH = _rectHeight[i];
-            if (rTop + rH < -50 || rTop > vpH + 50) { elCl.remove('glass-bd-on'); continue; }
-            if (rLeft + rW < -50 || rLeft > vpW + 50) { elCl.remove('glass-bd-on'); continue; }
-            var op = _cachedOpacity[i];
-            if (op < 0.01) { elCl.remove('glass-bd-on'); continue; }
-            elCl.add('glass-bd-on');
-            var d4 = _backdropDrawCount * 4;
-            _backdropDrawRect[d4]     = rLeft * inv;
-            _backdropDrawRect[d4 + 1] = rTop  * inv;
-            _backdropDrawRect[d4 + 2] = rW    * inv;
-            _backdropDrawRect[d4 + 3] = rH    * inv;
-            _backdropDrawRadius[_backdropDrawCount]  = Math.min(_cachedRadius[i], rW * 0.5, rH * 0.5) * inv;
-            _backdropDrawOpacity[_backdropDrawCount] = op;
-            _backdropDrawTex[_backdropDrawCount]     = entry;
-            _backdropDrawCount++;
-        }
-    }
     function _markAnim(target, val) {
         var idx = _elIndex.get(target);
         if (idx !== undefined) {
@@ -1289,13 +1018,10 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         _layoutDirty = false;
         _rectValid = false;           // invalidate rect cache on layout change
         _rectFresh.fill(0);           // every panel must be re-read before first render
-        _rectKnown.fill(0);
         _cachedEls = [];
         _cachedTierValues = [];
         _fullyOpaque.fill(0);
         _cachedAnimAncestor = [];
-        _backdrop.resetBindings();
-        _cachedBackdropTexId.fill(-1);
         if (_glassIO) _glassIO.disconnect();
         if (_glassRO) _glassRO.disconnect();
         _elIndex.clear();
@@ -1348,7 +1074,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             _cachedAnimAncestor[idx] = _cachedHasAnim[idx] ? null
                 : el.parentElement && el.parentElement.closest('.anim-blur-rise,.anim-drop,.anim-pop,.anim-blur-scale,.anim-slide-blur,.anim-grow');
             _cachedInMain[idx] = (_mainEl && _mainEl.contains(el)) ? 1 : 0;
-            _backdrop.bindPanel(idx, el);
             _cachedEls.push(el);
             _elIndex.set(el, idx);
             if (_cachedAnimAncestor[idx]) {
@@ -1535,7 +1260,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 _rectWidth[i]  = rWidth;
                 _rectHeight[i] = rHeight;
                 _rectFresh[i]  = 1;   // time-consistent rect/scrollY pair now cached
-                _rectKnown[i]  = 1;
             } else if (stickyArith) {
                 // Refresh sticky doc geometry once after layout-dirty (also primes width/height/left).
                 if (!_rectFresh[i]) {
@@ -1545,7 +1269,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                     _rectWidth[i]  = sRect.width;
                     _rectHeight[i] = sRect.height;
                     _rectFresh[i]  = 1;
-                    _rectKnown[i]  = 1;
                 }
                 rLeft   = _rectLeft[i];
                 rWidth  = _rectWidth[i];
@@ -1580,21 +1303,11 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             _sortMul[visCount]   = stable ? 1.0 : 0.0;
 
             var tv = _cachedTierValues[i];
-            // Backdrop-bearing panels show real product imagery — soften the
-            // per-tier sat/bright/tint so the picture comes through close to its
-            // source instead of being darkened and oversaturated by the glass pass.
-            var _tvSat = tv.sat, _tvBright = tv.bright, _tvTint = tv.tint, _tvBlur = tv.blur;
-            if (_backdrop.cachedUrl[i]) {
-                _tvSat = Math.min(_tvSat, 1.20);
-                _tvBright = Math.max(_tvBright, 0.92);
-                _tvTint = Math.min(_tvTint, 0.02);
-                _tvBlur = -1.0; // sentinel: sample the sharp full-res RT_BACKDROP, not the blurred aurora
-            }
             _sortExtra[idx4]     = Math.min(_cachedRadius[i], rWidth * 0.5, rHeight * 0.5);
-            _sortExtra[idx4 + 1] = _tvSat;
-            _sortExtra[idx4 + 2] = _tvBright;
-            _sortExtra[idx4 + 3] = _tvTint;
-            _sortBlur[visCount]  = _tvBlur;
+            _sortExtra[idx4 + 1] = tv.sat;
+            _sortExtra[idx4 + 2] = tv.bright;
+            _sortExtra[idx4 + 3] = tv.tint;
+            _sortBlur[visCount]  = tv.blur;
 
             _drawnNow[i] = 1;
             var animTarget = isExiting ? _cachedEls[i]
@@ -1634,7 +1347,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 _sortOR[or2] *= mainOpacity;
                 _fullyOpaque[i] = 0;
             }
-            _cachedOpacity[i] = _sortOR[or2];
             var lamp = _cachedLight[i], glow = lamp ? lights.step(lamp, _frameDt) : 0;
             var box = glow > 0.004 ? lights.box(lamp, rWidth / rHeight) : null;
             _sortOR[or2 + 1] = box ? lamp.layer + 1 + Math.min(glow, 1) * lightKit.GLOW_MAX : 0;
@@ -1737,22 +1449,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
     var _pausedFrames = 0;
     var _lastRenderScrollY = 0;
 
-    // Cover art is drawn into its own target, and only when something about it changed: it
-    // used to ride along with the background, so scrolling past one art card redrew the
-    // whole page background and its blur on every frame.
-    var _bdDrawn = { count: -1, rect: new Float32Array(BACKDROP_MAX_TEXTURES * 4), look: new Float32Array(BACKDROP_MAX_TEXTURES * 2), tex: [] };
-    var _bdGroups = [];          // per uniform slot: { entry, group }
-    function backdropsChanged() {
-        var n = _backdropDrawCount, d = _bdDrawn, i;
-        if (n === 0 && d.count <= 0) return false;
-        if (n !== d.count) return true;
-        for (i = 0; i < n * 4; i++) if (_backdropDrawRect[i] !== d.rect[i]) return true;
-        for (i = 0; i < n; i++) {
-            if (_backdropDrawRadius[i] !== d.look[i * 2] || _backdropDrawOpacity[i] !== d.look[i * 2 + 1] || _backdropDrawTex[i] !== d.tex[i]) return true;
-        }
-        return false;
-    }
-
     function render(doAurora, frameScrollY) {
         var canvasTexture;
         try {
@@ -1821,53 +1517,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                 blurPass.draw(4);
                 blurPass.end();
             }
-        }
-
-        // Pass 1b: cover art → RT_BACKDROP (screen-space), sampled sharp by the art panels.
-        if (backdropsChanged()) {
-            var bdPass = encoder.beginRenderPass({
-                label: 'backdrop',
-                colorAttachments: [{
-                    view: viewBackdrop,
-                    loadOp: 'clear',
-                    storeOp: 'store',
-                    clearValue: { r: 0, g: 0, b: 0, a: 0 }
-                }]
-            });
-            bdPass.setPipeline(backdropPipeline);
-            for (var bd = 0; bd < _backdropDrawCount; bd++) {
-                var d4 = bd * 4, entry = _backdropDrawTex[bd];
-                for (var rk = 0; rk < 4; rk++) backdropScratch[rk] = _bdDrawn.rect[d4 + rk] = _backdropDrawRect[d4 + rk];
-                backdropScratch[4] = _bdDrawn.look[bd * 2] = _backdropDrawRadius[bd];
-                backdropScratch[5] = _bdDrawn.look[bd * 2 + 1] = _backdropDrawOpacity[bd];
-                backdropScratch[6] = entry.aspect || 1.0;
-                backdropScratch[8] = vpW;
-                backdropScratch[9] = vpH;
-                device.queue.writeBuffer(backdropUniformBufs[bd], 0, backdropScratch);
-                _bdDrawn.tex[bd] = entry;
-                var cached = _bdGroups[bd];
-                if (!cached || cached.entry !== entry) {
-                    cached = _bdGroups[bd] = { entry: entry, group: device.createBindGroup({
-                        layout: backdropLayout,
-                        entries: [
-                            { binding: 0, resource: { buffer: backdropUniformBufs[bd] } },
-                            { binding: 1, resource: linearSampler },
-                            { binding: 2, resource: entry.tex.createView() }
-                        ]
-                    }) };
-                }
-                bdPass.setBindGroup(0, cached.group);
-                bdPass.draw(4);
-            }
-            bdPass.end();
-            // Let go of art that is no longer drawn, or the LRU could not free it.
-            _bdDrawn.tex.length = _backdropDrawCount;
-            _bdGroups.length = _backdropDrawCount;
-            if ((_bdDrawn.count > 0) !== (_backdropDrawCount > 0)) {
-                // The CSS layer paints the art itself while the GPU isn't.
-                document.documentElement.classList.toggle('glass-refract-bd-active', _backdropDrawCount > 0);
-            }
-            _bdDrawn.count = _backdropDrawCount;
         }
 
         // Glass uniforms + panel storage for this frame's scroll and positions.
@@ -2071,7 +1720,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         if (_layoutDirty) cacheElements();
 
         collectPanels(frameScrollY);
-        _collectBackdrops(frameScrollY);
         // A cover's colour spreading, fading or scrolling along: the background can't wait its turn.
         if (lights.settle(_frameDt)) { doAurora = true; _lastFlowAt = t; }
 
@@ -2099,7 +1747,7 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
                     if (_cachedAnimIn[_sci] && !_fullyOpaque[_sci] && _drawnNow[_sci]) { canSkip = false; break; }
                 }
             }
-            if (canSkip && (jsMotion || backdropsChanged())) canSkip = false;
+            if (canSkip && jsMotion) canSkip = false;
             if (canSkip) return;
         }
 
@@ -2138,24 +1786,6 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
             depthStencil: BEHIND_COVERS,
             primitive: { topology: 'triangle-strip' }
         }),
-        device.createRenderPipelineAsync({
-            label: 'backdrop',
-            layout: device.createPipelineLayout({ bindGroupLayouts: [backdropLayout] }),
-            vertex: { module: backdropModule, entryPoint: 'vs' },
-            fragment: {
-                module: backdropModule,
-                entryPoint: 'fs',
-                targets: [{
-                    format: backdropFormat,
-                    blend: {
-                        // Pre-multiplied alpha — color already includes alpha factor
-                        color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
-                        alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }
-                    }
-                }]
-            },
-            primitive: { topology: 'triangle-strip' }
-        }),
         createFullscreenPipelineAsync('blit-lit', BLIT_LIT_FS_WGSL, blitLitLayout, presentFormat, null, BEHIND_COVERS),
         device.createRenderPipelineAsync({
             label: 'light',
@@ -2182,10 +1812,9 @@ fn rboxSDF(p: vec2f, b: vec2f, r: f32) -> f32 {
         blitPipeline      = pipelines[2];
         gaussPipeline     = pipelines[3];
         glassPipeline     = pipelines[4];
-        backdropPipeline  = pipelines[5];
-        blitLitPipeline   = pipelines[6];
-        hiddenPipeline    = pipelines[8];
-        fieldPipeline     = pipelines[7];
+        blitLitPipeline   = pipelines[5];
+        fieldPipeline     = pipelines[6];
+        hiddenPipeline    = pipelines[7];
 
         // First render — deferred one frame so the browser can paint LCP first.
         // The cover is a small local file, so it is nearly always here first; if not, the

@@ -38,18 +38,11 @@
 {% macro friend_card(friend, variant, idx) %}
 {% set has_art = variant != 'away' %}
 <article class="friend-card {% if has_art %}friend-card-online{% endif %} friend-card-{{ variant }} reveal-item reveal-border anim-slide-blur"
-         style="--i: {{ idx }}"
-         {% if has_art and friend.displayPicRaw %}data-glass-backdrop="{{ friend.displayPicRaw|thumb(320) }}"{% endif %}>
-    {% if has_art %}
-    <div class="friend-card-art">
-        <div class="friend-art-bg" style="background-image: url('{{ friend.displayPicRaw|thumb(320) }}')"></div>
-        <div class="friend-art-overlay"></div>
-    </div>
-    {% endif %}
+         style="--i: {{ idx }}">
     {% if friend.sameAsYou %}<span class="friend-same-as-you" title="In your library">Same as you</span>{% endif %}
     <div class="friend-card-content">
         <div class="friend-avatar-wrap">
-            <img src="{{ friend.displayPicRaw|thumb(48) }}" alt="" class="friend-avatar"
+            <img src="{{ friend.displayPicRaw|thumb(48) }}" alt="" class="friend-avatar"{% if has_art %} data-light{% endif %}
                  loading="lazy" decoding="async">
             <span class="friend-status-ring {{ 'online' if variant != 'away' else 'offline' }}"></span>
         </div>

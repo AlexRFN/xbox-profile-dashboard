@@ -28,8 +28,8 @@
 
     // Cover pixels → the mip levels of its layer. Exposed as a whole, so a dark cover still
     // lights its card and a white one doesn't wash it out; the hues stay the cover's own.
-    // The last level is its signature colour: an average that listens to the colourful parts,
-    // because the plain average of most covers is brown.
+    // The last level is its signature colour: the average of its strongest family of hues.
+    // Averaged over all of it, a cover in teal and orange came out grey-brown.
     function toLevels(d) {
         var n = SIZE * SIZE, lin = new Float32Array(n * 3), lums = new Float32Array(n), i, k;
         for (i = 0; i < n; i++) {
@@ -40,11 +40,23 @@
         var expose = Math.min(2.5, LUM * 1.15 / Math.max(bright, 0.01));
         var sig = [0, 0, 0], sum = 0;
         for (i = 0; i < n * 3; i++) lin[i] = Math.min(1, lin[i] * expose);
+        var FAM = 12, fam = new Float32Array(FAM * 4), k3;
         for (i = 0; i < n; i++) {
-            var r = lin[i * 3], g = lin[i * 3 + 1], b = lin[i * 3 + 2], hi = Math.max(r, g, b);
-            var chroma = (hi - Math.min(r, g, b)) / Math.max(hi, 0.001);
-            var w = chroma * chroma * hi + 0.001;
-            sig[0] += r * w; sig[1] += g * w; sig[2] += b * w; sum += w;
+            var r = lin[i * 3], g = lin[i * 3 + 1], b = lin[i * 3 + 2], hi = Math.max(r, g, b), c = hi - Math.min(r, g, b);
+            var chroma = c / Math.max(hi, 0.001), w = chroma * chroma * hi + 0.001;
+            var h = c < 0.0001 ? 0 : hi === r ? ((g - b) / c + 6) % 6 : hi === g ? (b - r) / c + 2 : (r - g) / c + 4;
+            var f4 = (Math.floor(h * FAM / 6) % FAM) * 4;
+            fam[f4] += r * w; fam[f4 + 1] += g * w; fam[f4 + 2] += b * w; fam[f4 + 3] += w;
+        }
+        // The heaviest three neighbours; a cover split down the middle keeps one side whole.
+        var best = 0, most = -1;
+        for (i = 0; i < FAM; i++) {
+            var around = fam[i * 4 + 3] + 0.8 * (fam[((i + 1) % FAM) * 4 + 3] + fam[((i + FAM - 1) % FAM) * 4 + 3]);
+            if (around > most) { most = around; best = i; }
+        }
+        for (k3 = -1; k3 <= 1; k3++) {
+            var o = ((best + k3 + FAM) % FAM) * 4;
+            sig[0] += fam[o]; sig[1] += fam[o + 1]; sig[2] += fam[o + 2]; sum += fam[o + 3];
         }
         var top = Math.max(sig[0], sig[1], sig[2]) / sum;
         // Even by luminance, not by the brightest channel: yellow would glare where red glows.
@@ -257,7 +269,9 @@ struct FieldOut {
     let ctr = vec2f(panel.rect.x, panel.rect.y - uniforms.scrollY * panel.scrollPad.x) + panel.rect.zw * 0.5 + panel.light.xy;
     out.halfSize = panel.light.zw;
     let glow = fract(out.lit) / LIGHT_GLOW_MAX;
-    out.spread = vec2f(LIGHT_REACH, LIGHT_FALL);
+    // A small cover lights a small place: an avatar with the reach of a grid cover glowed
+    // well past its own card.
+    out.spread = vec2f(LIGHT_REACH, LIGHT_FALL) * clamp(min(panel.light.z, panel.light.w) / 90.0, 0.35, 1.0);
     out.all = textureSampleLevel(covers, coverSampler, vec2f(0.5), i32(out.lit) - 1, 4.0).rgb;
     out.power = panel.opac.x * glow;
     out.q = corner * (panel.light.zw + out.spread.x);
@@ -294,7 +308,8 @@ struct HiddenOut { @builtin(position) position: vec4f, @location(0) @interpolate
     var out: HiddenOut;
     out.position = vec4f(2.0, 2.0, 0.0, 1.0);
     // Lit means its picture is there; anything fading or arriving may still show the glass.
-    if (panel.opac.y <= 0.0 || panel.opac.x < 0.999) { return out; }
+    // Small ones save nothing, and an avatar is round.
+    if (panel.opac.y <= 0.0 || panel.opac.x < 0.999 || min(panel.light.z, panel.light.w) < 60.0) { return out; }
     let corner = vec2f(f32(vi & 1u), f32((vi >> 1u) & 1u)) * 2.0 - 1.0;
     let ctr = vec2f(panel.rect.x, panel.rect.y - uniforms.scrollY * panel.scrollPad.x) + panel.rect.zw * 0.5 + panel.light.xy;
     let ndc = (ctr + corner * max(panel.light.zw - HIDDEN_INSET, vec2f(0.0))) / uniforms.viewport * 2.0 - 1.0;
@@ -331,6 +346,20 @@ fn washOf(lit: f32) -> vec4f {
     let glow = fract(lit) / LIGHT_GLOW_MAX;
     let sign = textureSampleLevel(covers, coverSampler, vec2f(0.5), i32(lit) - 1, 4.0).rgb;
     return vec4f(pow(sign, vec3f(1.0 / 2.2)) * WASH_LEVEL, WASH * smoothstep(0.0, 0.36, glow));
+}
+// A second colour of the cover, for wide panels: of its four quarters, the one least like
+// the first. a = how wide the panel is, 0 for the grid's cards.
+fn washToo(lit: f32, first: vec3f, half: vec2f) -> vec4f {
+    let wide = smoothstep(1.2, 2.2, half.x / max(half.y, 1.0));
+    if (lit <= 0.0 || wide <= 0.0) { return vec4f(first, 0.0); }
+    var best = first; var most = 0.0;
+    for (var i = 0; i < 4; i++) {
+        let at = vec2f(f32(i & 1), f32(i >> 1)) * 0.5 + 0.25;
+        let c = pow(textureSampleLevel(covers, coverSampler, at, i32(lit) - 1, 3.0).rgb, vec3f(1.0 / 2.2)) * WASH_LEVEL;
+        let unlike = distance(c / max(max(c.r, max(c.g, c.b)), 0.05), first / max(max(first.r, max(first.g, first.b)), 0.05)) * dot(c, vec3f(0.4));
+        if (unlike > most) { most = unlike; best = c; }
+    }
+    return vec4f(best, wide);
 }
 `;
 

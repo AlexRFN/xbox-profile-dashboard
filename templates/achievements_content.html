@@ -85,16 +85,12 @@
         {% set rarity_lc = ach.rarity_category | lower if ach.rarity_category else 'common' %}
             <a href="/game/{{ ach.title_id }}" class="showcase-card showcase-card-{{ rarity_lc }} anim-blur-rise" style="--i: {{ loop.index0 }}"
                hx-get="/game/{{ ach.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
-               hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'
-               {% if ach.game_image %}data-glass-backdrop="{{ ach.game_image|thumb(240) }}"{% endif %}>
-                {% if ach.game_image %}
-                <div class="showcase-card-art" style="background-image: url('{{ ach.game_image|thumb(240) }}')"></div>
-                {% endif %}
+               hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
                 <div class="showcase-label showcase-label-{{ kind }}">{{ label }}</div>
                 <div class="showcase-card-body">
                     {% set media = ach.media_assets | fromjson if ach.media_assets is string else ach.media_assets %}
                     {% if media and media | length > 0 %}
-                    <img src="{{ (media[0].url if media[0] is mapping else '')|thumb(64) }}" alt="" class="showcase-icon"
+                    <img src="{{ (media[0].url if media[0] is mapping else '')|thumb(64) }}" alt="" class="showcase-icon" data-light
                          loading="lazy" decoding="async" width="114" height="64">
                     {% endif %}
                     <div class="showcase-info">

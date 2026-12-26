@@ -511,8 +511,7 @@ def test_glass_renderer_does_no_work_nobody_sees():
     stages = core.split("var GLASS_STAGES = [", 1)[1]
     assert stages.count("if (inEdge) {") == 2
     assert "reveal" not in stages and "HDR_SPEC_GAIN" not in core + gpu
-    # Cover art has its own schedule, and the background runs on a clock that slows with the drift.
-    assert "if (backdropsChanged()) {" in gpu
+    # The background runs on a clock that slows with the drift.
     assert "FLOW_INTERVAL_MS / pace" in gpu
     # A lost device must not leave a frozen canvas behind.
     assert "device.lost.then(" in gpu and "_glassPaused || _lost" in gpu
@@ -530,7 +529,7 @@ def test_first_game_opened_is_rehearsed_on_the_page_that_links_to_it():
     assert '[data-href^="/game/"]' in viewer, "or it lands right after the first game opens"
     # Real classes from the game page; a rename there would quietly bring the hitch back.
     page = _read("templates/game_detail_content.html")
-    for cls in ("game-hero", "hero-bg", "hero-image-wrap", "completion-diamond-lg", "track-status"):
+    for cls in ("game-hero", "hero-image-wrap", "completion-diamond-lg", "track-status"):
         assert cls in acts and cls in page, cls
 
 
@@ -589,6 +588,28 @@ def test_nothing_is_drawn_behind_an_opaque_cover():
     assert "background: var(--surface-elevated);" in art
 
 
+def test_covers_light_their_panels_instead_of_a_blurred_copy():
+    # A cover blown up and blurred behind its own card looked like a stretched photo next to
+    # the rest, and arrived after the page: it was loaded, blurred and uploaded for that.
+    for f, at in (
+        ("_profile_now_row", 'class="profile-np-art" data-light'),
+        ("game_detail_content", 'class="hero-image-wrap" data-light'),
+        ("achievements_content", 'class="showcase-icon" data-light'),
+        ("friends", 'class="friend-avatar"{% if has_art %} data-light{% endif %}'),
+        ("macros", 'class="timeline-celebration-cover" data-light'),
+    ):
+        html = _read(f"templates/{f}.html")
+        assert at in html, f
+        assert "data-glass-backdrop" not in html and "data-bg-src" not in html, f
+    # In one even colour a wide panel was a slab: it keeps the page's folds, recoloured.
+    core = _read("static/js/glass-core.js")
+    assert "WIDE_DARK + WIDE_FOLDS * page" in core
+    light = _read("static/js/glass-light.js")
+    assert "fn washToo(" in light
+    # A round avatar must not have its glass cut away, nor glow like a grid cover.
+    assert "min(panel.light.z, panel.light.w) < 60.0" in light and "/ 90.0, 0.35, 1.0)" in light
+
+
 def test_light_fades_come_to_an_end():
     # Purely exponential, they kept the page drawing for 4s after the pointer left a cover.
     light = _read("static/js/glass-light.js")
@@ -618,7 +639,7 @@ def test_a_cards_glass_is_evenly_lit_by_its_own_cover():
     # Lit only by what spilled off the cover, a panel was bright under the picture and faded
     # downwards: "like the light is hiding underneath the picture".
     core = _read("static/js/glass-core.js")
-    assert "if (wash.a > 0.0) { blurred = mix(blurred, wash.rgb" in core
+    assert "blurred = mix(blurred, wash.rgb * (0.86 + 0.4 * page), wash.a);" in core
     gpu = _read("static/js/glass-webgpu.js")
     assert "out.wash = washOf(panel.opac.y);" in gpu, "one lookup per panel, not per pixel"
 

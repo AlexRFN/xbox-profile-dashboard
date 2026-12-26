@@ -28,21 +28,6 @@
     border-radius: var(--radius-lg);
 }
 
-/* Cinematic hero — CSS fallback layer. The WebGPU path drops this via
-   `.glass-bd-on { visibility: hidden }` once the GPU backdrop pass takes over.
-   Values tuned to be the single visual source on the fallback path: brighter
-   than the original (0.3) since prog-blur and stat-text gradient no longer
-   stack on top of it. */
-.hero-bg {
-    position: absolute;
-    inset: 0;
-    background-size: cover;
-    background-position: center;
-    filter: blur(40px) brightness(0.55) var(--satf-1_5, saturate(1.5));
-    opacity: 0.9;
-    z-index: 0;
-}
-
 /* Subtle bottom darkening to keep stat text readable on bright game art. */
 .game-hero::after {
     content: '';

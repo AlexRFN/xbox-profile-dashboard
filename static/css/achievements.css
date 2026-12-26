@@ -133,16 +133,6 @@
     box-shadow: var(--shadow-8);
 }
 
-.showcase-card-art {
-    position: absolute;
-    inset: 0;
-    background-size: cover;
-    background-position: center;
-    filter: blur(24px) brightness(0.55) var(--satf-1_5, saturate(1.5));
-    opacity: 0.9;
-    z-index: 0;
-}
-
 .showcase-label {
     position: absolute;
     top: 0.75rem;

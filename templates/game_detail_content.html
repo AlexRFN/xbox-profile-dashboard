@@ -17,14 +17,9 @@
 
 <!-- Hero -->
 <article class="game-hero anim-blur-scale"
-         {% if game.display_image %}data-glass-backdrop="{{ game.display_image|thumb(480) }}" data-flow-art="{{ game.display_image|thumb(48) }}"{% endif %}>
-    {# No inline background-image: blurhash.js paints a placeholder instantly and
-       swaps the real image in only after an off-thread decode (initDeferredBg). #}
-    <div class="hero-bg"
-         {% if game.display_image %}data-bg-src="{{ game.display_image|thumb(480) }}"{% endif %}
-         {% if game.blurhash %}data-bh-bg="{{ game.blurhash }}"{% endif %}></div>
+         {% if game.display_image %}data-flow-art="{{ game.display_image|thumb(48) }}"{% endif %}>
     <div class="game-hero-grid">
-        <div class="hero-image-wrap" style="background: url('{{ game.display_image|thumb(200) }}') center/cover">
+        <div class="hero-image-wrap" data-light style="background: url('{{ game.display_image|thumb(200) }}') center/cover">
             <img src="{{ game.display_image|thumb(200) }}" alt="{{ game.name }}" class="hero-image"
                  {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
                  decoding="async" fetchpriority="high">
