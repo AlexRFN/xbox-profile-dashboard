@@ -440,6 +440,26 @@ function initRowScrollReveal(scope) {
         if (el.style.transitionDuration !== v) el.style.transitionDuration = v;
     };
 
+    // The observers go by where a row is drawn, and one that is sliding in or out is drawn up to
+    // --rise-distance away from its place. That matters at their first look, on arriving at the
+    // page and again whenever new rows load: a row caught mid-slide was taken for gone, or for
+    // back at the top, and blinked. The bottom also has a strip where a row counts as arrived
+    // but not yet as inside: the last row in the window came in and was hidden a second later.
+    // So a row whose place is in the window is never hidden at the first look, nor while the
+    // page has not scrolled since the last one (its shrink near the edge can tip it over).
+    // (Only read for rows about to change; layout is clean in here.)
+    const placeOf = (el) => {
+        let top = -window.scrollY;
+        for (let cur = el; cur; cur = cur.offsetParent) top += cur.offsetTop;
+        return [top, top + el.offsetHeight];
+    };
+    const lookedAt = new WeakMap();   // row → scroll position at its last look
+    const inWindow = (el) => {
+        const [top, bottom] = placeOf(el);
+        return top < window.innerHeight && bottom > topInset;
+    };
+    const goneAtTop = (el) => placeOf(el)[1] < _scrollRevealTopExit - 12;
+
     _rowEntryObs = new IntersectionObserver((entries) => {
         // Read the viewport-dependent midpoint now (the entry has the rect already),
         // but defer all writes. Capture rect locally since entry pools get reused.
@@ -454,6 +474,7 @@ function initRowScrollReveal(scope) {
             if (cl.contains('animate-in') &&
                 cl.contains('reveal-top') === wantTop &&
                 el.style.transitionDelay === '0ms') continue;
+            if (!cl.contains('animate-in') && goneAtTop(el)) continue;
             queue.push(() => {
                 if (el.style.transitionDelay !== '0ms') el.style.transitionDelay = '0ms';
                 setRevealTop(el, wantTop);
@@ -468,6 +489,8 @@ function initRowScrollReveal(scope) {
             const el = entry.target;
             const wantTop = entry.boundingClientRect.top < viewMid;
             const cl = el.classList;
+            const still = !lookedAt.has(el) || lookedAt.get(el) === window.scrollY;
+            lookedAt.set(el, window.scrollY);
             if (entry.isIntersecting) {
                 if (el.dataset.revealed && !cl.contains('animate-in')) {
                     // Push guard mirrors entry observer — the re-add branch runs
@@ -478,7 +501,7 @@ function initRowScrollReveal(scope) {
                         if (!el.classList.contains('animate-in')) { setRevealDur(el, ROW_REENTER_MS); el.classList.add('animate-in'); }
                     });
                 }
-            } else if (cl.contains('animate-in')) {
+            } else if (cl.contains('animate-in') && !(still && inWindow(el))) {
                 queue.push(() => {
                     const cl = el.classList;
                     if (cl.contains('tab-enter-forward') || cl.contains('tab-enter-back')) {

@@ -862,3 +862,14 @@ def test_glass_rows_are_not_striped():
         css = _read(rel)
         assert "nth-child(even)" not in css, rel
         assert not re.search(r"-row:hover td", css), rel
+
+
+def test_a_sliding_row_does_not_blink_when_new_rows_load():
+    # Loading restarts the row watchers, which see a row where it is drawn, not where it
+    # belongs. Offsets, not rects: a rect has the slide in it.
+    js = _read("static/js/src/animations.js")
+    place = js.split("const placeOf = (el) => {", 1)[1].split("};", 1)[0]
+    assert "offsetTop" in place and "getBoundingClientRect" not in place
+    # Nor does the last row in the window vanish a second after arriving at the page.
+    assert "cl.contains('animate-in') && !(still && inWindow(el))" in js
+    assert "!cl.contains('animate-in') && goneAtTop(el)" in js
