@@ -47,7 +47,8 @@
         // A fallback adapter is software rendering (SwiftShader-Vulkan): the full
         // blur pipeline would run on the CPU (profiled at 200ms+/frame). The static
         // CSS aurora + acrylic is strictly better there.
-        if (adapter.isFallbackAdapter) { useCssFallback('software adapter'); return; }
+        // The flag moved to adapter.info; older browsers still have it on the adapter.
+        if ((adapter.info && adapter.info.isFallbackAdapter) || adapter.isFallbackAdapter) { useCssFallback('software adapter'); return; }
         device = await adapter.requestDevice();
         if (!device) { useCssFallback('no device'); return; }
         ctx = canvas.getContext('webgpu');

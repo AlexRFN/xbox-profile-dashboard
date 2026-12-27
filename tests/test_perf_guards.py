@@ -21,7 +21,10 @@ Properties pinned here (and the commit that introduced each):
   9. CSS reveal pseudos don't match under the GPU renderer (subtree restyles).
 """
 
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -287,13 +290,41 @@ def test_frame_loop_sleeps_and_everything_that_needs_it_wakes_it(client):
 # ── 7: glass software-rasterizer bail-outs ────────────────────────────────────
 
 
-def test_glass_renderer_guards_against_software_rasterizers():
+@pytest.mark.parametrize(
+    ("adapter", "uses_gpu"),
+    [
+        ("{ info: { isFallbackAdapter: true } }", False),  # current browsers
+        ("{ info: {}, isFallbackAdapter: true }", False),  # older ones: the flag on the adapter itself
+        ("{ info: { isFallbackAdapter: false } }", True),
+        ("{}", True),
+    ],
+)
+def test_glass_renderer_guards_against_software_rasterizers(adapter, uses_gpu):
+    """On a software adapter the full blur pipeline would run on the CPU: CSS glass instead."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
     webgpu = (BASE_DIR / "static" / "js" / "glass-webgpu.js").read_text(encoding="utf-8")
-    assert "isFallbackAdapter" in webgpu, (
-        "glass-webgpu.js lost its software-adapter bail-out — full blur pipeline would run on CPU"
+    # requestDevice gives nothing, so the renderer stops right after the check.
+    page = f"""
+    let asked = false;
+    const said = [], adapter = {adapter};
+    adapter.requestDevice = async () => {{ asked = true; return null; }};
+    console.info = (text) => said.push(text);
+    globalThis.window = {{ matchMedia: () => ({{ matches: false }}) }};
+    globalThis.document = {{ getElementById: () => ({{}}), documentElement: {{ classList: {{ contains: () => false }} }} }};
+    Object.defineProperty(globalThis, 'navigator', {{ configurable: true, value: {{ gpu: {{ requestAdapter: async () => adapter }} }} }});
+    """
+    report = "setTimeout(() => console.log(JSON.stringify({ asked, said: said.join() })), 20);"
+    done = subprocess.run(
+        [node, "-"], input=page + webgpu + report, capture_output=True, encoding="utf-8", check=True, timeout=20
     )
-    # WebGPU-only: a missing/software adapter must fall back to CSS, never load a second GPU path.
-    assert "useCssFallback('software adapter')" in webgpu
+    got = json.loads(done.stdout)
+    assert got["asked"] is uses_gpu
+    assert ("software adapter" in got["said"]) is not uses_gpu
+
+
+def test_glass_renderer_has_no_second_gpu_path():
     assert not (BASE_DIR / "static" / "js" / "glass.js").exists(), "WebGL2 renderer was retired"
 
 
