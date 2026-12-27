@@ -263,7 +263,8 @@
         main.style.transition = 'opacity var(--dur-micro) var(--ease-out)';
         main.style.opacity = '0';
         const exited = new Promise(r => setTimeout(r, exitMs));
-        Promise.all([fetchPartial(url), exited])
+        // A note still being typed is saved first, or the fresh page comes without it.
+        Promise.all([Promise.resolve(_trackNotesFlush()).then(() => fetchPartial(url)), exited])
             .then(([text]) => {
                 if (gen !== popInFlight) return;   // a back/forward nav took over
                 if (text == null) { location.reload(); return; }
