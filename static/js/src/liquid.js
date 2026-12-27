@@ -2028,8 +2028,9 @@ function initScrollEdgeHoles() {
         // 1.2s after each batch the captures grid loads mid-scroll.
         if (headers().length) burst(1200); else queue();
     } });
-    // A swap aimed at #main or inside it (tab exit, filter dim) moves headers too.
-    document.addEventListener('htmx:beforeRequest', (e) => {
+    // A swap aimed at #main or inside it (tab exit, filter dim) moves headers too. The
+    // exit starts at confirm; the request comes when it is over.
+    document.addEventListener('htmx:confirm', (e) => {
         const t = e.detail && e.detail.target;
         if (main && t && (t === main || main.contains(t)) && headers().length) burst(700);
     });
