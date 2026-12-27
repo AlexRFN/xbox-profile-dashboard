@@ -451,7 +451,7 @@ def test_card_glass_shares_the_liquid_rim_and_needs_no_normal_prepass():
     assert "name: 'rimLight'" in core
     # Same curve on both layers: a light from straight above.
     liquid = (root / "static/js/src/liquid.js").read_text(encoding="utf-8")
-    assert "Math.pow(up, 2.2) * 0.45" in liquid and "pow(up, 2.2) * 0.45" in core
+    assert "wrap * 0.45" in liquid and "wrap * 0.45" in core
     # The flat middle of a card takes one sample, not one per colour channel.
     sample = core.split("name: 'backdropSample'", 1)[1].split("name: 'coverLight'", 1)[0]
     assert sample.split("if (missing > 0.0) {")[0].count("textureSampleLevel(") == 1, (

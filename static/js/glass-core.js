@@ -158,7 +158,7 @@
         IOR:                          { type: 'float', value: IOR },
         SHADOW_MARGIN:                { type: 'float', value: SHADOW_MARGIN },
 
-        EDGE_AA_PX:                   { type: 'float', value: 1.5 },
+        EDGE_AA_PX:                   { type: 'float', value: 1.0 },
 
         // Bend: liquid.js bendPhys, sized for cards (see the refraction stage).
         REFRACT_THICKNESS:            { type: 'float', value: 72.0 },
@@ -175,15 +175,17 @@
 
         // Rim light: the curve of liquid.js specAt, but thin and uneven. A strong, even
         // line reads as a drawn outline and hides the fold that gives the glass its depth.
-        RIM_SPEC:                     { type: 'float', value: 1.0 },
+        RIM_SPEC:                     { type: 'float', value: 0.7 },
         RIM_EDGE:                     { type: 'float', value: 0.24 },
         RIM_WHITE:                    { type: 'float', value: 0.34 },
         RIM_TINT:                     { type: 'float', value: 1.1 },
-        RIM_INSET_PX:                 { type: 'float', value: 1.1 },
-        RIM_SIGMA_PX:                 { type: 'float', value: 0.72 }, // any thinner and it breaks up on curves
+        RIM_INSET_PX:                 { type: 'float', value: 0.8 },
+        RIM_SIGMA_PX:                 { type: 'float', value: 0.55 }, // one bright pixel and a fainter one, as wide as an iPhone's line; any thinner and it breaks up on curves
         RIM_LINE:                     { type: 'float', value: 0.16 }, // fine line, only as bright as the light the edge catches
         RIM_BOTTOM:                   { type: 'float', value: 0.75 }, // the bottom's light, as a share of the top's
-        RIM_SIDES:                    { type: 'float', value: 0.15 }, // what the sides keep of that line
+        RIM_SIDES:                    { type: 'float', value: 0.03 }, // what the sides keep of that line
+        RIM_WRAP:                     { type: 'float', value: 2.7 },  // how fast the light fades round a corner...
+        RIM_CREST:                    { type: 'float', value: 0.25 }, // ...with this share of it only on the straight part and just past it (both fitted to an iPhone's search bar)
         RIM_LINE_FLOOR:               { type: 'float', value: 0.05 }, // over a black page: just enough to close the edge
 
         // Dark hairline on the sides, where a lens turns away from you (iOS 27, measured on
@@ -191,8 +193,9 @@
         // it, so it is a deeper shade of the page. One device pixel wide, with the glass
         // starting right beside it: any wider, or a soft step between them, looks drawn on.
         SIDE_LINE:                    { type: 'float', value: 0.92 },
+        SIDE_OUT:                     { type: 'float', value: 0.25 },   // px further out round the corners
         SIDE_TAKE:                    { type: 'float', value: 0.32 },  // light it takes off each colour
-        SIDE_KEEP:                    { type: 'float', value: 0.30 },  // but never more than leaves this share: it must not turn black
+        SIDE_KEEP:                    { type: 'float', value: 0.42 },  // but never more than leaves this share: it must not turn black
 
         // Cover light (glass-light.js): covers light the page around them and the glass on it.
         LIGHT_REACH:                  { type: 'float', value: 190.0 }, // px from a cover to where its light ends
@@ -234,7 +237,7 @@
         EDGE_ACROSS:                  { type: 'float', value: 0.22 },
         EDGE_ACROSS_MAX_PX:           { type: 'float', value: 150.0 },
         EDGE_STRENGTH:                { type: 'float', value: 0.60 },
-        EDGE_SIDES:                   { type: 'float', value: 0.55 },
+        EDGE_SIDES:                   { type: 'float', value: 0.2 },
 
 
         // Adaptive tint (liquid-dom ADAPTIVE_TINT.md). The frosted-glass tint target
@@ -378,7 +381,10 @@
         sideways = 1.0 - acos(clamp(across, 0.0, 1.0)) / 1.5708;
         let s = sd / px;             // device pixels from the edge
         crisp = clamp(-s, 0.0, 1.0);
-        line = SIDE_LINE * sideways * clamp(1.1 - abs(s), 0.0, 1.0);
+        // On a straight side it fills the pixel beside the glass. Round a corner the glass's own
+        // soft edge covered half of it, so there it sits a little further out.
+        let further = SIDE_OUT * smoothstep(0.0, 0.2, 1.0 - sideways);
+        line = SIDE_LINE * sideways * clamp(1.1 - abs(s - further), 0.0, 1.0);
         if (line > 0.004) {
             var behind = textureSampleLevel(blurTex, blurSampler, blurUV, 0.0).rgb;
             if (lit > 0.0) { behind = lightPage(behind, textureSampleLevel(lightField, blurSampler, blurUV, 0.0)); }
@@ -400,7 +406,10 @@
             wgsl: `
     let distFromEdge = -sd;
     // Soft along the top and bottom, where the glint is; a clean step beside the hairline.
-    let alpha = mix(smoothstep(0.0, EDGE_AA_PX, distFromEdge), select(crisp, 1.0, sd <= -2.0), smoothstep(0.0, 0.5, sideways));
+    // Along the top and bottom the edge lies on a pixel, so its first row is all glass: at the
+    // soft edge's 60% the glint lost its brightest row and looked two rows wide.
+    let soft = mix(clamp(distFromEdge * 2.0, 0.0, 1.0), clamp(distFromEdge / EDGE_AA_PX, 0.0, 1.0), smoothstep(0.0, 0.2, across));
+    let alpha = mix(soft, select(crisp, 1.0, sd <= -2.0), smoothstep(0.0, 0.5, sideways));
     // Depth for the bend and the reflection. A bezel wider than the corner's radius reaches
     // past the corner's centre, where the plain distance folds into a crease along the
     // diagonal, so going in it hands over to a corner that is rounder than the bezel is wide.
@@ -528,15 +537,14 @@
         let caught = away * (1.0 - 0.5 * EDGE_ACROSS) + across * EDGE_ACROSS;
         let curve2 = curve * curve;
         // Less at the sides, or the mirrored light fills in the dark hairline there.
-        col = mix(col, caught * (1.10 + 0.25 * curve), EDGE_STRENGTH * mix(EDGE_SIDES, 1.0, grad.y * grad.y) * (0.10 * curve + 0.90 * curve2 * curve2));
+        col = mix(col, caught * (1.10 + 0.25 * curve - 0.15 * smoothstep(0.35, 0.70, lum)), EDGE_STRENGTH * mix(EDGE_SIDES, 1.0, pow(abs(grad.y), RIM_WRAP)) * (0.10 * curve + 0.90 * curve2 * curve2));
         let up = max(-grad.y, 0.0);
 `
         },
         {
             // Rim light of the DOM liquid layer (liquid.js specAt): a hairline along the top and
             // a weaker one along the bottom, each fading round the corners to nothing at the
-            // sides, where the dark hairline is (measured on an iPhone: it goes with the square
-            // of how far the edge faces up or down), over a fine line that follows the light
+            // sides, where the dark hairline is (measured on an iPhone, see RIM_WRAP), over a fine line that follows the light
             // the edge catches.
             // Coloured by what is behind the glass, and held back where that is bright.
             // It never darkens: a dark band here covered the fold.
@@ -546,17 +554,18 @@
         let gleam = exp(-gd * gd / (2.0 * RIM_SIGMA_PX * RIM_SIGMA_PX));
         if (gleam > 0.002) {
             let caughtLum = dot(caught, LUMA_WEIGHTS);
-            let key = pow(up, 2.2) * 0.45;
-            let down = max(grad.y, 0.0);
-            let bounce = pow(down, 2.2) * 0.405 * RIM_BOTTOM;
+            let level = abs(grad.y);
+            let wrap = mix(pow(level, RIM_WRAP), pow(level, 12.0), RIM_CREST);
+            let key = select(0.0, wrap * 0.45, grad.y < 0.0);
+            let bounce = select(wrap * 0.405 * RIM_BOTTOM, 0.0, grad.y < 0.0);
             // Eases off over a bright page: feeding it there turned half the edge to pure white.
-            let rimFed = 1.05 - 0.35 * smoothstep(0.10, 0.55, lum);
+            let rimFed = 1.05 - 0.72 * smoothstep(0.10, 0.65, lum);
             let rimLit = clamp(gleam * (0.9 * key + bounce) * rimFed * RIM_SPEC, 0.0, 1.0);
             let rimDark = RIM_EDGE * exp(-distFromEdge / (bezelW * 0.3)) * (1.0 - 0.35 * up) * (1.0 - gleam);
             let rimAmt = max(rimLit - rimDark * (1.0 - rimLit), 0.0);
-            let facing = mix(RIM_SIDES, 1.0, grad.y * grad.y);
+            let facing = mix(RIM_SIDES, 1.0, wrap);
             col += rimAmt * (RIM_TINT * col + vec3f(RIM_WHITE)) + gleam * facing * (RIM_LINE_FLOOR * (1.0 - 0.7 * up)
-                + RIM_LINE * smoothstep(0.02, 0.45, caughtLum) * (0.25 * caught / max(caughtLum, 0.06) * min(caughtLum * 4.0, 1.0) + 0.9 * col));
+                + RIM_LINE * smoothstep(0.02, 0.45, caughtLum) * (1.0 - 0.6 * smoothstep(0.35, 0.70, lum)) * (0.25 * caught / max(caughtLum, 0.06) * min(caughtLum * 4.0, 1.0) + 0.9 * col));
         }
 `
         },

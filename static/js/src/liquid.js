@@ -36,7 +36,13 @@ const LiquidGlass = (() => {
     // (Separate spec tiles cost 8 more feImage passes + a merge in every filter,
     // re-run on every composited frame — measured as the bulk of the filter's
     // GPU time.) 3 texels/CSS px: the fine gleam needs it; the bend is smooth.
-    const SS = 3;                 // tile resolution (texels per CSS px)
+    // A whole number of texels per screen pixel: at an uneven 2.4 to 1 (3 per CSS px at 125%)
+    // the thin glint fell between samples, weaker on one control than on the next.
+    const _dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    const SS = +(_dpr * Math.max(1, Math.ceil(2.4 / _dpr))).toFixed(4);
+    // What Chromium gets of a whole map: one texel per screen pixel, so nothing is stretched.
+    // On denser screens 1.5 per CSS px has to do (these maps are re-sent every frame).
+    const MAP_D = _dpr <= 1.5 ? _dpr : 1.5;
     const AA = 3;                 // rim plane: AA×AA box-filter sub-samples near the rim
     // Corner tiles extend this far (CSS px) past their quadrant on the inner
     // sides, so neighbouring tiles always overlap (see place()).
@@ -64,22 +70,22 @@ const LiquidGlass = (() => {
     //               blurs also skip the rim path entirely (fewer filter passes).
     //   rimGain   — how fast the bezel band hands over to the body.
     //   tone      — brightness of the transmitted image (<1 dims for legibility).
-    //   knee      — highlight compression above 35% luminance (1 = none). Glass
-    //               over a bright screenshot must dim far more than over the dark
-    //               aurora; a soft-knee curve does that per pixel, so labels stay
-    //               legible on light content without muddying dark content.
+    //   knee      — how much of the light above 75% is left (1 = all). The page behind never
+    //               gets there, a white screenshot does: light labels must stay legible on it.
     //   spec      — strength of the rim light (lit from straight above, see specAt).
     //   edge      — how dark the band just inside the rim light gets (0..1). Light
     //               alone can't outline glass over bright content; dark next to
     //               light reads over anything (iOS 27's darkened edge).
+    //   glow      — the soft light just inside the edge, all round (0 = none).
     //   specWhite — white in the rim light, on top of the backdrop's own colour.
     //   ca        — chromatic aberration: R/B displacement = (1 ± ca) × G. 0 on every pane,
     //               as on the cards and on an iPhone: even 5% left coloured fringes along the
     //               edges and in the corners. Only the lifted selection drop ramps it up.
     //
-    // Colour and rim match the GPU cards (glass-core.js), so both glasses read as one:
-    // saturate only makes up for what the frost takes out (1.5+ pushed soft colours to
-    // flat primaries), and the rim is a thin light from above, not an outline.
+    // Everything here matches the GPU cards (glass-core.js), measured on even pages, so both
+    // glasses read as one: colour, glint, glow, hairline and, size for size, the bend (their
+    // REFRACT_BEZEL and REFRACT_THICKNESS). Frost is the one difference: small controls stay
+    // clearer, because at 3px they read as fog.
     // No shade inside the edge, as on the iPhone: the dark hairline on the sides is --lg-side
     // (liquid.css), and `edge`, a wide dark band, stays at 0.
     const PRESETS = {
@@ -89,11 +95,11 @@ const LiquidGlass = (() => {
         // bend. Label legibility over busy art is the job of the knee and the
         // labels' own dark halo (liquid.css), not of fogging the glass.
         // Tone 1: glass passes light, it doesn't smoke it.
-        capsule: { bezel: 15, thickness: 26, ior: 1.5, ss: 1, blur: 1.1, rimBlur: 1.1,  rimGain: 3.2, saturate: 1.15,  tone: 1,  knee: 0.4,  spec: 1.5,  edge: 0, specWhite: 0.34,  ca: 0 },
+        capsule: { bezel: 17, thickness: 56, ior: 1.5, ss: 1, blur: 1.1, rimBlur: 1.1,  rimGain: 3.2, saturate: 1.17,  tone: 0.86,  knee: 0.1,  spec: 1.85,  edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0 },
         // Sliding selection indicator: the clearest glass in the app — a magnifier.
-        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 1, caLive: 1, lift: { mag: 2.2, fall: 1.4 }, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.12,  tone: 0.98, knee: 0.42, spec: 1.25,  edge: 0, specWhite: 0.34,  ca: 0 },
+        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 1, caLive: 1, lift: { mag: 2.2, fall: 1.4 }, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.17,  tone: 0.86, knee: 0.1, spec: 1.65,  edge: 0, specWhite: 0.145, glow: 0,  ca: 0 },
         // Floating bars with body text (toasts, captures selection bar): light frost.
-        bar:     { bezel: 17, thickness: 24, ior: 1.5, ss: 1, blur: 1.6, rimBlur: 1.6,  rimGain: 2.2, saturate: 1.15,  tone: 0.94,  knee: 0.42, spec: 1.4, edge: 0, specWhite: 0.34,  ca: 0 },
+        bar:     { bezel: 19, thickness: 50, ior: 1.5, ss: 1, blur: 3,   rimBlur: 3,    rimGain: 2.2, saturate: 1.17,  tone: 0.86,  knee: 0.1, spec: 2, edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0 },
         // Sticky section headers (timeline months, the library column header):
         // the bar's optics with a little more frost and shade (3px, tone 0.92) —
         // rows scroll right under small column labels, and at the bar's 1.6px a
@@ -102,7 +108,7 @@ const LiquidGlass = (() => {
         // compositor from 3 to 9ms a frame while scrolling (44fps on the iGPU),
         // sliced 5ms at 60fps. Scrolling re-sends a header's map every frame —
         // the content under it moves — so it pays where a toast never does.
-        header:  { bezel: 17, thickness: 24, ior: 1.5, ss: 1, blur: 3,   rimBlur: 3,    rimGain: 2.2, saturate: 1.15,  tone: 0.92, knee: 0.7, spec: 1.3, edge: 0, specWhite: 0.34,  ca: 0, sliced: 1 },
+        header:  { bezel: 19, thickness: 50, ior: 1.5, ss: 1, blur: 3,   rimBlur: 3,    rimGain: 2.2, saturate: 1.17,  tone: 0.86, knee: 0.1, spec: 2, edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0, sliced: 1 },
         // Large floating panels (command palette): the most frost, since
         // lists of text sit on it — still half what it was (8px read as fog).
         // sliced: a sheet's whole map is mostly neutral interior, and Chromium
@@ -110,7 +116,7 @@ const LiquidGlass = (() => {
         // submits (a caret blink, a keystroke): the palette's whole maps were
         // ~3.2M texels a frame, ~25ms of compositor time — 13fps while typing.
         // Its nine-slice tiles carry ~1/27 of that: 60fps, same glass.
-        panel:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4,   rimBlur: 4,    rimGain: 1.3, saturate: 1.18, tone: 0.86,  knee: 0.45, spec: 1.35,  edge: 0, specWhite: 0.32, ca: 0, sliced: 1 },
+        panel:   { bezel: 28, thickness: 45, ior: 1.5, ss: 1, blur: 4,   rimBlur: 4,    rimGain: 1.3, saturate: 1.17, tone: 0.86,  knee: 0.1, spec: 2,  edge: 0, specWhite: 0.145, glow: 0.2, ca: 0, sliced: 1 },
         // Modal sheets (command palette, shortcuts) — iOS Control Center: the
         // page around the sheet is blurred by the overlay's scrim, which is cut
         // away under the sheet (cmd-palette.js _cmdHole), so the sheet refracts
@@ -119,11 +125,13 @@ const LiquidGlass = (() => {
         // contrast comes from the content modules on the sheet (liquid.css),
         // not from fogging the glass: at frost 6 the sheet matched the blurred
         // page around it and lost its edge.
-        sheet:   { bezel: 24, thickness: 30, ior: 1.5, ss: 1, blur: 4.5, rimBlur: 4.5,    rimGain: 1.3, saturate: 1.18,  tone: 0.98, knee: 0.6,  spec: 1.15,  edge: 0, specWhite: 0.34,  ca: 0, sliced: 1 },
+        sheet:   { bezel: 30, thickness: 45, ior: 1.5, ss: 1, blur: 4.5, rimBlur: 4.5,    rimGain: 1.3, saturate: 1.17,  tone: 0.92, knee: 0.1,  spec: 2,  edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0, sliced: 1 },
     };
 
-    // How strongly the rim light and dark edge follow the glass's own colour.
-    const RIM_TINT = 0.9;
+    // How strongly the rim light and dark edge follow the glass's own colour, against the white
+    // in specWhite. Fitted to the cards on a black, a medium and a bright page: with more white
+    // the glint was twice theirs over black, and the glow a grey haze.
+    const RIM_TINT = 1.6;
     const presetFor = (name) => PRESETS[name] || PRESETS.capsule;
 
     function detect() {
@@ -241,7 +249,7 @@ const LiquidGlass = (() => {
     //           sides keep their outline), deepest right inside it, gone by
     //           mid-bezel, a little lighter on the lit side.
     // Lit along the top and, a little less, along the bottom, as iOS 27 is; it fades round
-    // the ends to nothing at the sides, where the dark hairline is (--lg-side, liquid.css).
+    // the ends (half gone by 40°, as on an iPhone's search bar) to nothing at the sides, where the dark hairline is (--lg-side, liquid.css).
     // Kept under full strength and the top above the bottom: an even ring of light reads as
     // a drawn outline, not as glass catching light.
     // Callers area-average this over AA x AA sub-samples, so d <= 0 (outside the
@@ -249,11 +257,17 @@ const LiquidGlass = (() => {
     function specAt(d, nx, ny, o) {
         if (d <= 0) return 0;
         const up = Math.max(-ny, 0);
-        const key = Math.pow(up, 2.2) * 0.45;
-        const bounce = Math.pow(Math.max(ny, 0), 2.2) * 0.405 * 0.75;
-        const g = d - 0.8;
-        const gleam = Math.exp(-(g * g) / (2 * 0.6 * 0.6));
-        const light = clamp(gleam * (0.01 + 0.9 * key + bounce) * o.spec, 0, 1);
+        // How the light fades round a corner: RIM_WRAP and RIM_CREST in glass-core.js.
+        const wrap = 0.75 * Math.pow(Math.abs(ny), 2.7) + 0.25 * Math.pow(Math.abs(ny), 12);
+        const key = ny < 0 ? wrap * 0.45 : 0;
+        const bounce = ny > 0 ? wrap * 0.405 * 0.9 : 0;
+        // The cards' line: one bright row and a fainter one inside it, about 0.8px wide as on an
+        // iPhone. It can be that thin because every map lies on whole screen pixels.
+        const g = d - 0.52;
+        const gleam = Math.exp(-(g * g) / (2 * 0.32 * 0.32));
+        // The soft glow inside the edge that the cards get from mirroring what is around them.
+        const glow = o.glow * (0.2 + 0.8 * Math.pow(Math.abs(ny), 2.7)) * Math.exp(-d / 4.8);
+        const light = clamp(gleam * (0.004 + 0.9 * key + bounce) * o.spec + glow * (1 - gleam), 0, 1);
         const dark = o.edge * Math.exp(-d / (o.bezel * 0.3)) * (1 - 0.35 * up) * (1 - gleam);
         return clamp(light - dark * (1 - light), -1, 1);
     }
@@ -313,7 +327,7 @@ const LiquidGlass = (() => {
     const _codeSig = (() => {
         const src = bendPhys.toString() + bendAt.toString() + bendMag.toString() + specAt.toString() + cornerSample.toString() + bendSample.toString() +
             tilePixels.toString() + wholePixels.toString() + cutPlanes.toString() + planeTree.toString() +
-            '|' + SS + '|' + AA + '|' + TILE_OV;
+            '|' + SS + '|' + MAP_D + '|' + AA + '|' + TILE_OV;
         let h = 2166136261;
         for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
         return (h >>> 0).toString(36);
@@ -597,7 +611,7 @@ const LiquidGlass = (() => {
         };
         if (W) {
             const all = wholePixels(t, W, H);
-            const k = SS / (d || 1.5);
+            const k = SS / (d || MAP_D);
             const x = box(all, 0, k), y = box(all, 1, k), s = box(all, 2, k);
             return { scale: t.scale, x, y, s, cut: cutPlanes({ x, y, s }) };
         }
@@ -621,7 +635,7 @@ const LiquidGlass = (() => {
         try {
             if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') throw 0;
             const src = [
-                'const SS=' + SS + ',AA=' + AA + ',TILE_OV=' + TILE_OV + ',SLOPE_MAX=' + SLOPE_MAX + ',SQUEEZE_MAX=' + SQUEEZE_MAX + ';',
+                'const SS=' + SS + ',AA=' + AA + ',TILE_OV=' + TILE_OV + ',SLOPE_MAX=' + SLOPE_MAX + ',SQUEEZE_MAX=' + SQUEEZE_MAX + ',MAP_D=' + MAP_D + ';',
                 'const clamp=' + clamp.toString() + ';',
                 'const SLICES=' + JSON.stringify(SLICES) + ',XS=' + JSON.stringify(XS) + ',YS=' + JSON.stringify(YS) + ';',
                 bendPhys.toString(), bendAt.toString(), bendMag.toString(), specAt.toString(), cornerSample.toString(), bendSample.toString(), tilePixels.toString(),
@@ -740,7 +754,7 @@ const LiquidGlass = (() => {
     }
 
     const tileKey = (c, r, o) =>
-        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA, SQUEEZE_MAX, o.edge, o.n, o.deep,
+        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA, SQUEEZE_MAX, o.edge, o.glow, o.n, o.deep,
             o.lift ? o.lift.mag : 0, o.lift ? o.lift.fall : 0].map((v) => v.toFixed(2)).join('|');
 
     // Planes for a profile — sliced tiles, or (W, H given) one whole W×H-texel
@@ -796,19 +810,19 @@ const LiquidGlass = (() => {
     // G, isolated with colour matrices and summed back with arithmetic composites,
     // so text and edges crossing the rim pick up the faint prismatic fringe of a
     // real lens instead of a clean digital warp.
-    // Tone curve: linear to 35%, then a soft knee that compresses highlights
-    // (see PRESETS.knee) — dark content passes nearly untouched, a white
-    // screenshot behind the glass drops to ~60% so light labels on it stay
-    // legible. No flat tint, so there's no milky fog over dark content.
+    // Tone curve: fitted to the cards' (glass-core.js colorGrade) over 9000 colours, together
+    // with saturate 1.17. Theirs looks at the whole colour and a table at one channel, so a
+    // plain 0.86 line was up to 8 levels off in strong or dark colours; this halves that.
+    // It starts above 0: never fully black, as on the cards (BLACK_LIFT).
+    const CARD_TONE = [0.034, 0.099, 0.163, 0.2265, 0.293, 0.362, 0.432, 0.503, 0.575, 0.646];
+    // Only near white, which the page never reaches but a screenshot does, a knee holds it
+    // back (see PRESETS.knee), so light labels on it stay legible.
     function toneTable(o) {
-        const KNEE_AT = 0.35, N = 12, table = [];
+        const KNEE_AT = 0.75, N = 12, table = [];
         for (let i = 0; i <= N; i++) {
             const x = i / N;
-            const y = x <= KNEE_AT ? x : KNEE_AT + (x - KNEE_AT) * o.knee;
-            // Never fully black, as on the GPU cards (BLACK_LIFT), so a pane over a dark
-            // page is still a visible sheet.
-            const s = Math.min(x / 0.3, 1);
-            table.push(clamp(y * o.tone + 0.032 * (1 - s * s * (3 - 2 * s)), 0, 1).toFixed(4));
+            const y = x <= KNEE_AT ? CARD_TONE[i] : CARD_TONE[9] + (x - KNEE_AT) * 0.86 * o.knee;
+            table.push(clamp(y * o.tone / 0.86, 0, 1).toFixed(4));
         }
         return table.join(' ');
     }
@@ -816,8 +830,11 @@ const LiquidGlass = (() => {
     // + specWhite) — as feComposite arithmetic over the signed plane (½ = neither).
     // soft: only the light, halved around ½ (see softRim).
     const rimK = (o, soft) => (soft
-        ? { k1: RIM_TINT, k2: o.specWhite, k3: -RIM_TINT / 2, k4: 0.5 - o.specWhite / 2 }
+        ? { k1: 1, k2: 0, k3: -0.5, k4: 0.5 }      // ½ + light × CATCH(glass) / 2
         : { k1: 2 * RIM_TINT, k2: 2 * o.specWhite, k3: 1 - RIM_TINT, k4: -o.specWhite });
+    // Light at the edge for glass of brightness 0, 0.1 … 1: fitted to the cards (their rim over
+    // a black, a medium and a bright page: 33, 92 and 120 of 255).
+    const CATCH = '0.14 0.308 0.468 0.614 0.68 0.60 0.44 0.36 0.33 0.32 0.32';
     const rimGainRow = (g) => '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ' + g + ' ' + g + ' 0 0 -0.02';
 
     // `full` builds every optional path (crisp rim + chromatic aberration) even
@@ -1098,22 +1115,25 @@ const LiquidGlass = (() => {
         }
         // The frost leaves a pane a little see-through along its edge, which let the page's
         // black in: a dark band all round. Solid again, in a step that runs anyway. (A group
-        // reads past its members' edges, and the held drop needs its soft one.)
-        if (!o.caLive && mode !== 'group') ct.appendChild(mk('feFuncA', { type: 'table', tableValues: '1 1' }));
+        // reads past its members' edges, and the held drop needs its soft one.) Nothing at all
+        // stays nothing: inside a control that is fading in, the browser gives the glass an empty
+        // backdrop, and solid black there made the green pills dark until the fade was over.
+        if (!o.caLive && mode !== 'group') ct.appendChild(mk('feFuncA', { type: 'table', tableValues: '0 0 1 1 1 1 1' }));
         f.appendChild(ct);
         // ---- Rim: light and dark edge, coloured by what is behind the glass (a
         // green card gives a green glint, a white screenshot a white one). One step
         // and one read of the signed plane: a second reader re-sends its images
         // every frame (a separate dark layer took Ctrl+K's close from 17.3 to
         // 20.3ms a frame).
-        // Held lens: the light takes its colour from a softened copy of the glass.
-        // Multiplied by the sharp one, a thin bright line squeezed into the corner
-        // burnt out in blobs as it passed under the glint. The light is signed, so
-        // it travels as ½ + light/2 between the two steps.
-        const softRim = o.ss > 1;
+        // Panes: how much light their edge gives for how bright the glass is (CATCH), the cards'
+        // own curve. In one straight line it was right on a medium page only: too white over
+        // black, and over a bright page it burnt out and looked a third thicker. The light is
+        // signed, so it travels as ½ + light/2 between the two steps.
+        const softRim = !o.caLive;
         if (softRim) {
-            nodes.rimTint = mk('feGaussianBlur', { in: 'tone', stdDeviation: 0, edgeMode: 'duplicate', result: 'tint' });
-            f.appendChild(nodes.rimTint);
+            const ca = mk('feComponentTransfer', { in: 'tone', result: 'tint' });
+            for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) ca.appendChild(mk(ch, { type: 'table', tableValues: CATCH }));
+            f.appendChild(ca);
         }
         nodes.rimSoft = softRim;
         nodes.rim = mk('feComposite', Object.assign({ in: 'ps', in2: softRim ? 'tint' : 'tone', operator: 'arithmetic', result: softRim ? 'light' : 'lit' }, rimK(o, softRim)));
@@ -1232,8 +1252,9 @@ const LiquidGlass = (() => {
                 this.unflatten();
                 const p = this.lock || profileFor(o, w, hgt, this.cssRadius);
                 // A whole map is per size (in map texels); sliced tiles per profile.
-                const W = mode === 'whole' ? Math.max(1, Math.round(w * SS)) : 0;
-                const H = mode === 'whole' ? Math.max(1, Math.round(hgt * SS)) : 0;
+                const [pw, ph] = mode === 'whole' ? this.painted() : [w, hgt];
+                const W = mode === 'whole' ? Math.max(1, Math.round(pw * SS)) : 0;
+                const H = mode === 'whole' ? Math.max(1, Math.round(ph * SS)) : 0;
                 const key = W ? p.key + '|' + W + 'x' + H : p.key;
                 if (key !== this.key) {
                     this.key = key;
@@ -1259,6 +1280,9 @@ const LiquidGlass = (() => {
                     else if (!want() && !this.c) return;   // nothing to lay out until the first map lands
                 }
                 this.place();
+                // Once more where it came to rest: an entrance may have been under way.
+                clearTimeout(this._pt);
+                if (!fxRest && !this.lock) this._pt = setTimeout(() => { if (_handles.get(el) === this) this.place(true); }, 1100);
             },
             _wt: 0,
             // The rest twin shares the lens's tiles (applyTiles): ready with them.
@@ -1343,10 +1367,21 @@ const LiquidGlass = (() => {
                 const g = _groupOf.get(el);
                 if (g) g.refresh();
             },
+            // The size Chrome paints the element at: its edges fall on whole screen pixels, and
+            // the light has to end where they do. Laid out by the fractional size it missed the
+            // bottom edge by up to half a pixel and spread over two rows. (A lens moves every
+            // frame, a morph ghost has its own size: they keep theirs.)
+            _pt: 0,
+            painted() {
+                if (fxRest || this.lock || this.lifted) return [this.w, this.h];
+                const r = el.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+                if (Math.abs(r.width - this.w) > 1 || Math.abs(r.height - this.h) > 1) return [this.w, this.h];   // mid-animation
+                return [(Math.round(r.right * d) - Math.round(r.left * d)) / d, (Math.round(r.bottom * d) - Math.round(r.top * d)) / d];
+            },
             // Lay the nine slices out for the current size (a handful of attribute
             // writes — cheap enough for every frame of a spring).
             place(all) {
-                const c = this.c, w = this.w, hgt = this.h;
+                const c = this.c, [w, hgt] = this.painted();
                 if (!c || !w) return;
                 const set = all ? fxs : worn();
                 for (const x of set) {
@@ -1436,7 +1471,6 @@ const LiquidGlass = (() => {
                     for (const fn of n.tone) fn.setAttribute('tableValues', tt);
                     const rk = rimK(look, n.rimSoft);
                     // Grows with the lift, so picking the drop up doesn't jump.
-                    if (n.rimTint) n.rimTint.setAttribute('stdDeviation', (TINT_BLUR * t).toFixed(2));
                     n.rim.setAttribute('k2', rk.k2.toFixed(3));
                     n.rim.setAttribute('k4', rk.k4.toFixed(3));
                 }
@@ -1587,15 +1621,17 @@ const LiquidGlass = (() => {
             draws: (el) => drawn.has(el),
             refresh() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; g.build(); }); },
             build() {
-                const box = container.getBoundingClientRect();
+                const box = container.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+                const px = (v) => Math.round(v * dpr) / dpr;
                 const live = [];
                 for (const el of els) {
                     const h = _handles.get(el);
                     if (!h || !h.live || !h.tiles || !el.isConnected || solo(el)) continue;
-                    // Layout box (not a transformed one): offset size about the rect's centre.
-                    const r = el.getBoundingClientRect(), w = el.offsetWidth, hh = el.offsetHeight;
-                    if (w < 1 || hh < 1) continue;
-                    live.push({ el, h, x: r.left + r.width / 2 - w / 2 - box.left, y: r.top + r.height / 2 - hh / 2 - box.top, w, hh });
+                    // Where Chrome paints it: on whole screen pixels (transformed members went solo).
+                    const r = el.getBoundingClientRect();
+                    if (r.width < 1 || r.height < 1) continue;
+                    const x = px(r.left) - box.left, y = px(r.top) - box.top;
+                    live.push({ el, h, x, y, w: px(r.right) - px(r.left), hh: px(r.bottom) - px(r.top) });
                 }
                 const before = drawn;
                 drawn = new Set(live.map((m) => m.el));
@@ -1604,11 +1640,14 @@ const LiquidGlass = (() => {
                     for (const el of before) { const h = _handles.get(el); if (h) h.wear(); }
                     return;
                 }
-                const L = Math.floor(Math.min(...live.map((m) => m.x))), T = Math.floor(Math.min(...live.map((m) => m.y)));
-                const R = Math.ceil(Math.max(...live.map((m) => m.x + m.w))), B = Math.ceil(Math.max(...live.map((m) => m.y + m.hh)));
-                const W = R - L, H = B - T;
+                // Room round the members: at the layer's own edge the frost thins out, and the glint of
+                // a member that ends there lost half its light.
+                const pad = Math.ceil(6 * dpr) / dpr;
+                const L = Math.min(...live.map((m) => m.x)) - pad, T = Math.min(...live.map((m) => m.y)) - pad;
+                const R = Math.max(...live.map((m) => m.x + m.w)) + pad, B = Math.max(...live.map((m) => m.y + m.hh)) + pad;
+                const W = +(R - L).toFixed(3), H = +(B - T).toFixed(3);
                 const S = Math.max(...live.map((m) => m.h.tiles.scale));
-                const grp = live.map((m) => ({ x: +(m.x - L).toFixed(2), y: +(m.y - T).toFixed(2), w: m.w, h: m.hh, tiles: m.h.tiles, k: m.h.tiles.scale / S, rad: m.h.cssRadius }));
+                const grp = live.map((m) => ({ x: +(m.x - L).toFixed(3), y: +(m.y - T).toFixed(3), w: +m.w.toFixed(3), h: +m.hh.toFixed(3), tiles: m.h.tiles, k: m.h.tiles.scale / S, rad: m.h.cssRadius }));
                 // The filter only changes with the members' maps and places.
                 const key = W + 'x' + H + '|' + grp.map((m) => [m.x, m.y, m.w, m.h, m.tiles.x.length, m.tiles.scale].join(',')).join(';');
                 if (key !== fxKey) {

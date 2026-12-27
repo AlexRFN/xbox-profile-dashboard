@@ -136,21 +136,21 @@
 /* The dark side of a lens, as on the cards (glass-core.js SIDE_LINE): a hairline just
    outside the left and right edges, fading all the way round the corners. A shadow's offset
    less its negative spread is its width at the side (0.8px each); the first pair is gone by
-   60 degrees, the second by 80, and together they follow the iPhone's fade. See-through, so
+   40 degrees from the side, the second by 80, and together they follow the iPhone's fade. See-through, so
    it stays a deeper shade of the page. */
 .liquid-glass {
     --lg-side:
-        1.6px 0 0 -0.8px rgba(0, 0, 0, 0.42), -1.6px 0 0 -0.8px rgba(0, 0, 0, 0.42),
-        0.96px 0 0 -0.16px rgba(0, 0, 0, 0.34), -0.96px 0 0 -0.16px rgba(0, 0, 0, 0.34);
+        4px 0 0 -3.2px rgba(0, 0, 0, 0.32), -4px 0 0 -3.2px rgba(0, 0, 0, 0.32),
+        0.96px 0 0 -0.16px rgba(0, 0, 0, 0.3), -0.96px 0 0 -0.16px rgba(0, 0, 0, 0.3);
 }
 
 /* No white sheen in the fill: a top-down highlight gradient on every surface
    read as a white tint over all the glass. The glass's colour comes from what
    is behind it; the rim light alone gives it volume. */
 .liquid-glass [data-liquid] {
-    background-color: rgba(255, 255, 255, 0.012);
+    background-color: transparent;     /* no tint and no drop shadow, like the cards */
     border-color: transparent;
-    box-shadow: var(--lg-side), 0 8px 22px -12px rgba(0, 0, 0, 0.18);
+    box-shadow: var(--lg-side);
 }
 
 /* Until liquid.js binds the element's filter (deferred script), use a CSS
@@ -196,7 +196,7 @@
    refracts what is really beneath it (the bar's glass and, through it, the
    page), the way the lifted drop sits on top of Apple's tab bar. */
 .liquid-glass .nav-pill {
-    background-color: rgba(255, 255, 255, 0.022);
+    background-color: transparent;     /* its glass has the fill; two made it milky */
     border-color: transparent;
 }
 /* The glass below is masked, which would cut its hairline off: this draws it instead. */
@@ -233,15 +233,15 @@
     mask-repeat: no-repeat;
     mask-composite: subtract, add, add;
 }
-/* Labels on glass get a faint dark halo — the legibility backstop for the rare
-   frame where the knee curve alone isn't enough (white-hot art directly under a
-   label). Invisible over dark content. */
+/* Labels on glass get a thin dark edge, no wider than the letters' own outline. A soft
+   8px halo here ran together from word to word into a dark band through the glass,
+   which read as an inner shadow the cards don't have. */
 .liquid-glass .nav-link,
 .liquid-glass .nav-gamertag,
 .liquid-glass .rate-limit-badge,
 .liquid-glass .nav-search-btn,
 .liquid-glass [data-liquid="header"] {
-    text-shadow: 0 0 8px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 /* Labels on glass sit one step brighter than on solid chrome — the glass
    dims what's behind it, so secondary grey would sink into it. */
@@ -302,7 +302,7 @@
    plastic. Dark glass with a lit rim is the look; hover still lifts it. */
 .liquid-glass .lightbox [data-liquid] {
     background-color: rgba(255, 255, 255, 0.022);
-    box-shadow: var(--lg-side), 0 8px 22px -12px rgba(0, 0, 0, 0.20);
+    box-shadow: var(--lg-side);
 }
 .liquid-glass .lightbox [data-liquid]:hover {
     background-color: rgba(255, 255, 255, 0.10);
@@ -478,12 +478,12 @@
 }
 
 /* Text on the sheets (palette, shortcuts). The sheet refracts the page and
-   doesn't dim it, so legibility comes from the content: a dark halo (the nav
-   labels' treatment, a little stronger for denser text), secondary grey lifted
+   doesn't dim it, so legibility comes from the content: a thin dark edge (the nav
+   labels', a little stronger for denser text), secondary grey lifted
    a step, and — below — content grouped into modules. */
 .liquid-glass .cmd-panel[data-liquid],
 .liquid-glass .shortcuts-panel[data-liquid] {
-    text-shadow: 0 0 10px rgba(0, 0, 0, 0.6), 0 1px 2px rgba(0, 0, 0, 0.45);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 .liquid-glass .cmd-panel[data-liquid] .cmd-item { color: rgba(242, 245, 250, 0.92); }
 .liquid-glass .cmd-panel[data-liquid] .cmd-item-sub,

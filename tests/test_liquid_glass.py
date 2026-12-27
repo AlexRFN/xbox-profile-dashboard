@@ -105,7 +105,7 @@ def test_maps_are_colour_proof_grey_planes():
     # Whole-map planes are box-filtered below SS: Chromium re-processes a backdrop
     # filter's feImage pixels every frame the backdrop moves (the nav pill's SS=3
     # planes, 431K px, were ~2.5ms compositor + ~4ms main thread per scroll frame).
-    assert "const k = SS / (d || 1.5);" in src
+    assert "const k = SS / (d || MAP_D);" in src
     # ...and the planes must not be repacked into a *coloured* map: Chromium converts
     # any feImage-derived result as a colour when feDisplacementMap reads it, so a
     # (R dx, G dy) map leaked ~20% of dy into dx (the reflection leaned a few degrees).
@@ -144,7 +144,8 @@ def test_rim_is_one_read_of_one_signed_plane():
         assert "edge: 0," in line, f"{preset} blackens its edge"
         # Same colour and rim as the GPU cards, or the two glasses read as two materials.
         assert float(re.findall(r"saturate: ([\d.]+)", line)[0]) <= 1.2, f"{preset} oversaturates"
-        assert float(re.findall(r"spec: ([\d.]+)", line)[0]) <= 1.5, f"{preset} draws an outline"
+        # The toast's dark fill covers a quarter of its light, so it needs more to match.
+        assert float(re.findall(r"spec: ([\d.]+)", line)[0]) <= 2, f"{preset} draws an outline"
 
 
 def test_palette_panel_wears_no_glass_while_the_ghost_flies():
@@ -432,7 +433,7 @@ def test_card_glass_has_depth_not_an_outline():
     # An even line all round looked drawn on. The edge mirrors what is around the panel,
     # so it differs on every side; the line only follows that light.
     assert "name: 'edgeMirror'" in core and "smoothstep(0.02, 0.45, caughtLum)" in rim
-    assert "let rimFed = 1.05 - 0.35 *" in rim, "the light must ease off over a bright page, not grow"
+    assert "let rimFed = 1.05 - 0.72 *" in rim, "the light must ease off over a bright page, not grow"
     # Splitting the colours drew fringes in the corners; an iPhone shows none.
     assert "CA_STRENGTH" not in core and "uvR" not in core
 
@@ -618,7 +619,8 @@ def test_glass_sides_carry_a_hairline_not_an_outline():
     # page, full at the sides and fading all the way round the corners. A first version ~2px
     # wide and near-black looked cell-shaded; a second smeared over two pixels.
     core = _read("static/js/glass-core.js")
-    assert "let px = max(fwidth(localPos.x), 0.001);" in core and "clamp(1.1 - abs(s), 0.0, 1.0)" in core
+    assert "let px = max(fwidth(localPos.x), 0.001);" in core and "clamp(1.1 - abs(s - further), 0.0, 1.0)" in core
+    assert "clamp(distFromEdge * 2.0, 0.0, 1.0)" in core, "a straight edge's first row is all glass"
     # Edges that fall between two pixels count from the nearest, for the glint as well: split
     # over two, the same light looked half as bright from one card to the next.
     assert "let slip = (off - floor(off + 0.49)) * px;" in core and "round(off)" not in core
@@ -644,12 +646,14 @@ def test_glint_runs_along_the_top_and_bottom_only():
     assert value("RIM_SIDES") <= 0.2 and value("EDGE_SIDES") < 1.0
     # Below the top's: a strong light at the bottom hid the folded lip there.
     assert 0.5 <= value("RIM_BOTTOM") < 1.0
-    assert "mix(RIM_SIDES, 1.0, grad.y * grad.y)" in core
+    assert value("RIM_WRAP") == 2.7 and value("RIM_CREST") == 0.25
+    assert "mix(pow(level, RIM_WRAP), pow(level, 12.0), RIM_CREST)" in core
+    assert "0.75 * Math.pow(Math.abs(ny), 2.7) + 0.25 * Math.pow(Math.abs(ny), 12)" in _read("static/js/src/liquid.js")
     # Online friends had a green line over it, which made their bottom edge the brightest.
     assert ".friend-card-online::after" not in _read("static/css/overhaul.css")
     # The floating glass follows the same rule.
     spec = _read("static/js/src/liquid.js").split("function specAt(", 1)[1].split("\n    }", 1)[0]
-    assert "Math.pow(Math.max(ny, 0), 2.2) * 0.405 * 0.75" in spec
+    assert "const bounce = ny > 0 ? wrap * 0.405 * 0.9 : 0;" in spec
 
 
 def test_canvas_has_exactly_the_pixels_it_covers():
@@ -722,6 +726,8 @@ def test_panes_split_no_colours_and_stay_solid_at_the_edge():
         assert re.search(r"\bca: 0(?![.\d])", line), preset
     # The splitting also filled the edge the frost thins; without it a dark band showed there.
     assert "if (!o.caLive && mode !== 'group') ct.appendChild(mk('feFuncA'" in src
+    # ...but an empty backdrop (a control that is fading in) stays empty, or its pill is black.
+    assert "tableValues: '0 0 1 1 1 1 1'" in src
 
 
 def test_cards_frost_like_the_headers_and_evenly_to_the_edge():
@@ -739,6 +745,32 @@ def test_cards_frost_like_the_headers_and_evenly_to_the_edge():
     assert abs(frost - value("FROST_PX")) < 0.2, "the shader works out what the bend leaves of it"
     # From nothing: a threshold drew a line where the averaging set in.
     assert "let missing = EDGE_SOFT_PX * EDGE_SOFT_PX - left * left;" in core and "sqrt(missing)" in core
+
+
+def test_floating_glass_is_the_same_material_as_the_cards():
+    # Measured on even pages, headers had two thirds of the cards' glint, a third of their glow
+    # and a bent tone curve that greyed colours out, and bent the page less for their size.
+    src = _read("static/js/src/liquid.js")
+    presets = {}
+    for name in ("capsule", "bar", "header", "panel", "sheet"):
+        line = next(ln for ln in src.splitlines() if ln.strip().startswith(name + ":"))
+        presets[name] = {k: float(v) for k, v in re.findall(r"\b([a-zA-Z]+): ([\d.]+)", line)}
+    assert len({(p["glow"], p["saturate"], p["knee"]) for p in presets.values()}) == 1
+    assert all(0.85 <= p["tone"] <= 0.92 for p in presets.values())
+    assert all(p["blur"] >= 3 for name, p in presets.items() if name != "capsule"), "only small controls stay clearer"
+    # A straight line for anything the page can be; only a screenshot's white meets the knee.
+    assert "const KNEE_AT = 0.75" in src
+    # Their hairline: 47% and 38% over each other take off as much as the cards' line does.
+    assert "rgba(0, 0, 0, 0.32)" in _read("static/css/liquid.css")
+    # On black the cards' light comes from the page's colour, hardly from white.
+    assert len({p["specWhite"] for p in presets.values()}) == 1 and presets["header"]["specWhite"] <= 0.15
+    # No tint, no drop shadow, no painted sheen: the cards have none.
+    base = _read("static/css/liquid.css").split("\n.liquid-glass [data-liquid] {", 1)[1].split("}", 1)[0]
+    assert "background-color: transparent;" in base and "box-shadow: var(--lg-side);" in base
+    # The light lies on whole screen pixels, one texel each: a fraction off, the same line was
+    # weaker on one control than on the next.
+    assert "painted() {" in src and "const px = (v) => Math.round(v * dpr) / dpr;" in src
+    assert "const MAP_D = _dpr <= 1.5 ? _dpr : 1.5;" in src
 
 
 def test_nav_selection_follows_a_late_font():
@@ -811,3 +843,12 @@ def test_a_control_grows_in_at_its_own_opacity():
     template = _read("templates/captures_content.html")
     button = template.split('id="download-selected-top"', 1)[1].split(">", 1)[0]
     assert "disabled" in button
+
+
+def test_no_soft_dark_halo_behind_labels_on_glass():
+    # Blurred wider than the letters, the halos ran together into a dark band through the
+    # glass that read as an inner shadow. The cards' labels have none.
+    for rel in ("static/css/liquid.css", "static/css/filterbar.css"):
+        for shadow in re.findall(r"text-shadow: ([^;]+);", _read(rel)):
+            for blur in re.findall(r"0 (?:0|1px) (\d+)px rgba\(0, 0, 0", shadow):
+                assert int(blur) <= 2, f"{rel}: {shadow}"

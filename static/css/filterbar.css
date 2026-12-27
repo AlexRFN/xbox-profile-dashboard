@@ -41,9 +41,9 @@
     font-size: 0.8rem;
     font-weight: 500;
     /* Secondary grey washed out wherever the aurora behind the glass is
-       bright: a lifted grey + the nav labels' faint dark halo. */
+       bright: a lifted grey + the nav labels' thin dark edge. */
     color: rgba(236, 240, 245, 0.84);
-    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
     white-space: nowrap;
     /* The page's .anim-drop entrance / tab exit (opacity + transform, staggered
        by --i like every row control) plus the chip's own colour changes. A plain
@@ -212,7 +212,7 @@
     color: rgba(236, 240, 245, 0.88);
     cursor: pointer;
     user-select: none;
-    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
     transition: background-color var(--dur-micro) var(--ease-effect), color var(--dur-micro) var(--ease-effect);
 }
 .fmenu-item.is-active { background-color: rgba(255, 255, 255, 0.09); }
