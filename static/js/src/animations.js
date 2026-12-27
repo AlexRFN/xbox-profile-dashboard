@@ -830,12 +830,12 @@ function _resetAnimations(scope, onReady) {
 
 // ─── Off-screen animation pause ──────────────────────────────────────────────
 // Toggles `paused-offscreen` class on elements with infinite decorative animations
-// (liquid-sweep, bar-shine, online-pulse, legendary-glow) so
+// (bar-shine, online-pulse, legendary-glow) so
 // the browser pauses their compositor work when they leave the viewport. CSS rule
 // in animations.css uses animation-play-state: paused on this class + its pseudos.
 // A single module-level observer is reused across SPA navigations; new elements are
 // observed on each init call (WeakSet guards against double-observe).
-const _PAUSE_OFFSCREEN_SEL = '.stat-card, .progress-bar-complete, .friend-status-ring.online, .ach-rarity-glow-legendary, .rarity-legendary';
+const _PAUSE_OFFSCREEN_SEL = '.progress-bar-complete, .friend-status-ring.online, .ach-rarity-glow-legendary, .rarity-legendary';
 let _pauseOffscreenObs = null;
 const _pauseOffscreenSeen = new WeakSet();
 

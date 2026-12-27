@@ -37,7 +37,7 @@
         <button class="status-pill status-pill-{{ game.status }}"
                 onclick="cycleStatus(event, '{{ game.title_id }}', '{{ game.status }}')"
                 data-status="{{ game.status }}">
-            {{ game.status if game.status != 'unset' else '—' }}
+            {{ game.status | capitalize if game.status != 'unset' else 'Set' }}
         </button>
     </td>
     <td class="date-cell">{{ game.last_played | shortdate or "—" }}</td>

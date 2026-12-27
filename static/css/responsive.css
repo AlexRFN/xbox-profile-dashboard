@@ -4,7 +4,6 @@
 @media (max-width: 768px) {
     /* Mobile: simple blur fallback — GPU glass panels are disabled on mobile widths (glass-webgpu.js) */
     article,
-    .stat-card,
     .friend-card,
     .toast,
     .cmd-panel,
@@ -32,10 +31,6 @@
 
 /* ========== Responsive ========== */
 @media (max-width: 768px) {
-    .stat-grid {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
     .filters-inline {
         gap: 0.4rem;
     }

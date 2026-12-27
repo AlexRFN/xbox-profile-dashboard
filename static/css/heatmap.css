@@ -170,7 +170,7 @@
 
 .hm-cell {
     aspect-ratio: 1;
-    border-radius: 2px;
+    border-radius: 20%;   /* of its size: 26px on the profile, 8px beside the timeline */
     cursor: pointer;
     box-shadow: inset 0 0 0 0.5px rgba(255,255,255,0.06);
     transition: box-shadow var(--dur-micro) var(--ease-effect);
@@ -199,13 +199,13 @@
     cursor: crosshair;
 }
 
-/* Dark theme (default) intensity levels */
-.hm-cell[data-level="0"] { background: #1a1a2e; }
-.hm-cell[data-level="1"] { background: #0e4429; }
-.hm-cell[data-level="2"] { background: #006d32; }
-.hm-cell[data-level="3"] { background: #26a641; }
-.hm-cell[data-level="4"] { background: #39d353; }
-
+/* Steps of one green over the glass. Empty days are only a shade in it: solid squares were a
+   wall in front of the glass, and most days are empty. */
+.hm-cell[data-level="0"] { background: rgba(24, 26, 38, 0.38); }
+.hm-cell[data-level="1"] { background: rgba(46, 190, 82, 0.28); }
+.hm-cell[data-level="2"] { background: rgba(48, 200, 84, 0.54); }
+.hm-cell[data-level="3"] { background: rgba(52, 208, 84, 0.8); }
+.hm-cell[data-level="4"] { background: #45dc62; }
 
 .heatmap-legend {
     display: flex;
@@ -257,7 +257,6 @@
     .progress-bar-complete::after { animation: none; }
     .friend-status-ring.online::after { animation: none; }
     .completion-diamond:hover { animation: none; }
-    .stat-card::after { animation: none; }
     .xbox-nav::before { animation: none; }
     .nav-link.active { animation: none; }
     button[aria-busy="true"]::after { animation: none; }

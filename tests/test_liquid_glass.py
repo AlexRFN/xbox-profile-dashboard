@@ -478,7 +478,7 @@ def test_no_css_border_is_drawn_over_gpu_glass():
     assert "> * {" in children, "controls inside a pane keep their own border"
     selectors, body = panes.split("{", 1)
     assert "--glass-border: transparent;" in body.split("}", 1)[0]
-    for name in ("article", ".friend-card", ".stat-card", ".game-row", ".sidebar-widget", ".fchip"):
+    for name in ("article", ".friend-card", ".game-row", ".sidebar-widget", ".fchip"):
         assert name in selectors
 
 

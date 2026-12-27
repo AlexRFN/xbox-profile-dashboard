@@ -4,7 +4,7 @@
 // globals: cycleStatus, setRating, trackSave, trackNotes, fetchGameDetails, randomBacklogGame
 
 const statusCycle = ['unset', 'backlog', 'playing', 'finished', 'dropped'];
-const statusLabels = { unset: '—', backlog: 'Backlog', playing: 'Playing', finished: 'Finished', dropped: 'Dropped' };
+const statusLabels = { unset: 'Set', backlog: 'Backlog', playing: 'Playing', finished: 'Finished', dropped: 'Dropped' };
 
 async function updateStatus(titleId, status) {
     const resp = await fetch(`/api/game/${titleId}/tracking`, {

@@ -572,6 +572,7 @@
     opacity: 0.85;
 }
 
+.profile-kpi.green .profile-kpi-ic { color: var(--xbox-green); }
 .profile-kpi.cyan .profile-kpi-ic { color: var(--rarity-diamond); }
 .profile-kpi.purple .profile-kpi-ic { color: var(--rarity-epic); }
 .profile-kpi.amber .profile-kpi-ic { color: var(--rarity-legendary); }

@@ -42,18 +42,6 @@
 </div>
 {% endmacro %}
 
-{# Stat card — reusable across profile and achievements pages.
-   Use as a call block: {% call stat_card(value, label) %}<svg>...</svg>{% endcall %} #}
-{% macro stat_card(value, label, color="", i=0, value_id="") %}
-<article class="stat-card reveal-item reveal-border anim-blur-rise" style="--i: {{ i }}">
-    <div class="stat-icon"{% if color %} style="color: {{ color }}"{% endif %}>
-        {{ caller() }}
-    </div>
-    <h3 data-countup{% if value_id %} id="{{ value_id }}"{% endif %}>{{ value }}</h3>
-    <p>{{ label }}</p>
-</article>
-{% endmacro %}
-
 {# Device/platform tags — reusable across library table and game detail.
    devices: raw value (string or list), is_gamepass: bool, gp_label: "GP" or "Game Pass" #}
 {% macro device_tags(devices, is_gamepass=false, gp_label="GP") %}

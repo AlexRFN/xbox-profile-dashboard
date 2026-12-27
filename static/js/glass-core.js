@@ -51,7 +51,7 @@
     // Panel selectors
     // ====================================================================
     var GLASS_SEL = [
-        'article', '.friend-card', '.stat-card',
+        'article', '.friend-card',
         '.timeline-event-card', '.ach-grid-card',
         '.ach-card', '.showcase-card', '.near-completion-row',
         '.grid-rows .game-row', '.grid-rows .recent-row', '.lib-grid-card',
@@ -75,7 +75,7 @@
     //          < overlay (floating) < button (interactive)
     // ====================================================================
     var TIER_NAME_MAP = {
-        'article': 'surface', '.friend-card': 'surface', '.stat-card': 'surface',
+        'article': 'surface', '.friend-card': 'surface',
         '.timeline-event-card': 'surface', '.ach-grid-card': 'surface', '.ach-card': 'surface',
         '.showcase-card': 'surface', '.near-completion-row': 'surface', '.lib-grid-card': 'surface',
         '.grid-rows .game-row': 'nested', '.grid-rows .recent-row': 'nested',

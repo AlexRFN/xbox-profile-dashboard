@@ -1,4 +1,4 @@
-{% from "macros.html" import stat_card, progress_bar, icon %}
+{% from "macros.html" import progress_bar, icon %}
 <hgroup class="page-header anim-drop">
     <h1>Achievements</h1>
     <p>{{ "{:,}".format(stats.unlocked) }} unlocked of {{ "{:,}".format(stats.total_achievements) }}</p>
@@ -10,33 +10,48 @@
 </article>
 {% else %}
 
-<!-- Stat Cards -->
-<div class="stat-grid anim-stagger">
-    {% call stat_card(stats.unlocked, "Unlocked", "var(--xbox-green)", 0) %}
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5">
-        <circle cx="12" cy="8" r="7"/><path d="M8.21 13.89L7 23l5-3 5 3-1.21-9.12"/>
-    </svg>
-    {% endcall %}
-    {% call stat_card(stats.locked, "Locked", "var(--text-tertiary)", 1) %}
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5">
-        <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
-    </svg>
-    {% endcall %}
-    {% call stat_card("{:,}".format(stats.unlocked_gamerscore or 0), "Gamerscore Earned", "var(--rarity-legendary)", 2) %}
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5">
-        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/>
-    </svg>
-    {% endcall %}
-    {% call stat_card(((stats.unlocked / stats.total_achievements * 100) | round(1) if stats.total_achievements else 0)|string + "%", "Unlock Rate", "var(--color-teal)", 3) %}
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5">
-        <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
-    </svg>
-    {% endcall %}
-    {% call stat_card("{:,}".format(stats.total_gamerscore or 0), "Total Available", "var(--rarity-epic)", 4) %}
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5">
-        <path d="M6 3h12l4 6-10 13L2 9z"/><path d="M2 9h20"/>
-    </svg>
-    {% endcall %}
+<!-- Top numbers: the same tiles as the profile page -->
+<div class="profile-kpi-strip anim-stagger">
+    <article class="profile-kpi green anim-blur-rise" style="--i:0">
+        <svg class="profile-kpi-ic" viewBox="0 0 24 24" width="20" height="20"
+             fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="12" cy="8" r="7"/><path d="M8.21 13.89L7 23l5-3 5 3-1.21-9.12"/>
+        </svg>
+        <div>
+            <div class="v" data-countup>{{ "{:,}".format(stats.unlocked or 0) }}</div>
+            <div class="l">Unlocked</div>
+        </div>
+    </article>
+    <article class="profile-kpi  anim-blur-rise" style="--i:1">
+        <svg class="profile-kpi-ic" viewBox="0 0 24 24" width="20" height="20"
+             fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
+        </svg>
+        <div>
+            <div class="v" data-countup>{{ "{:,}".format(stats.locked or 0) }}</div>
+            <div class="l">Still locked</div>
+        </div>
+    </article>
+    <article class="profile-kpi amber anim-blur-rise" style="--i:2">
+        <svg class="profile-kpi-ic" viewBox="0 0 24 24" width="20" height="20"
+             fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/>
+        </svg>
+        <div>
+            <div class="v" data-countup>{{ "{:,}".format(stats.unlocked_gamerscore or 0) }}</div>
+            <div class="l">Gamerscore of {{ "{:,}".format(stats.total_gamerscore or 0) }}</div>
+        </div>
+    </article>
+    <article class="profile-kpi cyan anim-blur-rise" style="--i:3">
+        <svg class="profile-kpi-ic" viewBox="0 0 24 24" width="20" height="20"
+             fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+        </svg>
+        <div>
+            <div class="v" data-countup>{{ (stats.unlocked / stats.total_achievements * 100) | round(1) if stats.total_achievements else 0 }}%</div>
+            <div class="l">Unlock rate</div>
+        </div>
+    </article>
 </div>
 
 <!-- Rarity Breakdown Bar -->

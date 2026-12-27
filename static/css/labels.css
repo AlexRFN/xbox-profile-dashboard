@@ -5,7 +5,7 @@
    in it doesn't look indented. Tinted boxes with tinted text were the hardest thing to read. Colour only where it says something: --hue tints the text and, a
    little, the spot. Rarity also gets a dot of its full colour. Platforms have no hue. */
 .tag, .rarity, .timeline-rarity, .timeline-type-badge, .month-stat, .friend-device-tag, .friend-same-as-you,
-.showcase-label, .lib-grid-gp {
+.showcase-label, .lib-grid-gp, .status-pill, .status-pill:is(:hover, :focus, :active) {
     --hue: #aab2c0;
     display: inline-flex;
     align-items: center;
@@ -22,8 +22,8 @@
     white-space: nowrap;
 }
 
-/* Rarity */
-.rarity::before, .timeline-rarity::before {
+/* Rarity, status */
+.rarity::before, .timeline-rarity::before, .status-pill::before {
     content: '';
     width: 6px;
     height: 6px;
@@ -45,3 +45,27 @@
 
 /* On a cover there is a picture behind it, not glass. */
 .lib-grid-gp { background: rgba(9, 9, 15, 0.62); }
+
+/* Status in the library table: the label as a button. A dot in the status's colour, and it
+   answers the pointer. An unset one stays back until its row is pointed at. (Two classes: the
+   framework's own button:hover rules are as strong as one.) */
+.status-pill.status-pill {
+    margin: 0;
+    padding: 0.36rem 0.7rem;
+    border: 0;
+    box-shadow: none;
+    cursor: pointer;
+    transition: transform var(--dur-fast) var(--ease-spatial), background-color var(--dur-fast) var(--ease-effect),
+                color var(--dur-fast) var(--ease-effect), opacity var(--dur-fast) var(--ease-effect);
+}
+.status-pill.status-pill:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--hue) 22%, rgba(62, 65, 84, 0.72));
+    transform: scale(1.05);
+}
+.status-pill.status-pill-backlog { --hue: #60a5fa; }
+.status-pill.status-pill-playing { --hue: #34d399; }
+.status-pill.status-pill-finished { --hue: #a78bfa; }
+.status-pill.status-pill-dropped { --hue: #f87171; }
+.status-pill.status-pill-unset { opacity: 0.55; }
+.status-pill.status-pill-unset::before { display: none; }
+.game-row:hover .status-pill-unset, .status-pill.status-pill-unset:focus-visible { opacity: 1; }
