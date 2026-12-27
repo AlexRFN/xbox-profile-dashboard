@@ -151,7 +151,7 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
 │   ├── connection.py    # Global connection pool, PRAGMA tuning
 │   ├── setup.py         # Schema creation and ALTER TABLE migrations
 │   ├── games.py         # Upsert preserving manual tracking, game queries
-│   ├── achievements.py  # Achievement upsert, progress, pagination
+│   ├── achievements.py  # Achievement upsert, pagination
 │   ├── stats.py         # Dashboard stats, rarity breakdown (cached)
 │   ├── timeline.py      # UNION ALL query (unlocks + completions + first-played)
 │   └── ...              # heatmap, screenshots, friends, sync, rate_limit, cache, settings, validators

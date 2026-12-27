@@ -17,11 +17,9 @@
  */
 
 :root {
-    /* Underdamped springs baked to linear(). lift: ζ 0.72 — one ~4% overshoot,
-       enough to feel physical without the toy-like 12% bounce it replaced.
-       soft: ζ 0.75. */
+    /* An underdamped spring baked to linear(): ζ 0.72 — one ~4% overshoot,
+       enough to feel physical without the toy-like 12% bounce it replaced. */
     --ease-lg-lift: linear(0, 0.0669, 0.2182, 0.3981, 0.5721, 0.7216, 0.8392, 0.9245, 0.9814, 1.0155, 1.0327, 1.0383, 1.0367, 1.0314, 1.0246, 1.0178, 1.0118, 1.007, 1.0035, 1.0011, 0.9996, 0.9988, 0.9985, 0.9986, 0.9987, 0.999, 1);
-    --ease-lg-soft: linear(0, 0.0653, 0.2121, 0.3862, 0.5547, 0.7, 0.8153, 0.9006, 0.9592, 0.9962, 1.0169, 1.0263, 1.0283, 1.0261, 1.0218, 1.0168, 1.0121, 1.0081, 1.0049, 1.0026, 1.001, 1, 0.9995, 0.9992, 1);
     --dur-lg-lift: 500ms;
     --dur-lg-press: 140ms;
 }

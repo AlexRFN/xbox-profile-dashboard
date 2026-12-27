@@ -273,13 +273,6 @@ main.tab-exit-back    { --exit-x: var(--slide-distance); }
     transition: opacity 0.15s ease-out;
 }
 
-/* Skeleton rows — injected by JS during htmx table requests */
-@keyframes skeleton-shimmer {
-    0%   { background-position: -200% 0; }
-    100% { background-position: 200% 0; }
-}
-
-
 /* ========== Row Click Flash ========== */
 .game-row.row-click td {
     animation: row-flash var(--dur-fast) var(--ease-effect);

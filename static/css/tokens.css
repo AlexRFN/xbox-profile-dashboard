@@ -7,12 +7,6 @@
     initial-value: 16px;
 }
 
-@property --glass-tint-alpha {
-    syntax: "<number>";
-    inherits: true;
-    initial-value: 0.55;
-}
-
 
 /* ========== Self-hosted Font ==========
    Inter, with its optical sizes: large text gets its own tighter letter shapes by itself
@@ -83,9 +77,6 @@ table { border-collapse: collapse; width: 100%; }
     --text-md: 1rem;
     --text-lg: 1.25rem;
     --text-xl: 1.5rem;
-    --text-2xl: 1.75rem;
-    --text-3xl: 2rem;
-    --text-4xl: 3rem;
 
     /* Xbox brand — brighter, more saturated */
     --xbox-green: #00d26a;
@@ -95,7 +86,6 @@ table { border-collapse: collapse; width: 100%; }
 
     /* Cinematic dark palette */
     --surface-abyss: #050508;
-    --surface-base: #0a0b10;
     --surface-card: #12131a;
     --surface-card-hover: rgba(255, 255, 255, 0.07);   /* light on the glass: a solid dark one put it out */
     --surface-elevated: #1e2030;
@@ -105,44 +95,12 @@ table { border-collapse: collapse; width: 100%; }
     --glass-bg: rgba(10, 10, 16, 0.22);
     --glass-border: rgba(255, 255, 255, 0.10);
     --glass-border-top: rgba(195, 255, 235, 0.28); /* aurora-tinted specular edge */
-    --glass-blur: blur(12px) var(--satf-1_4, saturate(1.4));
 
     /* Glass — multi-layer material */
     --glass-blur-radius: 10px;
-    --glass-tint-alpha: 0.30;
-    --glass-noise-opacity: 0.03;
-    --glass-noise-blend: overlay;
     --glass-bevel-highlight: rgba(195, 255, 235, 0.22); /* fallback / default — aurora-tinted */
     --glass-bevel-shadow: rgba(0, 0, 0, 0.35);          /* fallback / default */
     --glass-brightness: 1.4;
-
-    /* Bevel per tier — perceived glass thickness (substrate=thin/flat → button=thick).
-       Higher tiers also get a soft diffuse sub-glow layer in box-shadow (see CSS).
-       ┌────────────┬──────────────────────────────────┬──────────────────────────┐
-       │ Tier       │ Highlight (top glint)             │ Shadow (bottom edge)     │
-       ├────────────┼──────────────────────────────────┼──────────────────────────┤
-       │ substrate  │ barely visible — flat panel       │ very faint               │
-       │ surface    │ moderate — natural card glass     │ light                    │
-       │ chrome     │ prominent — sticky/floating UI    │ medium                   │
-       │ control    │ medium-high — interactive widget  │ medium                   │
-       │ overlay    │ high — modal/toast glass          │ strong + diffuse bloom   │
-       │ button     │ brightest — thickest glass slab   │ strong + diffuse bloom   │
-       └────────────┴──────────────────────────────────┴──────────────────────────┘ */
-    /* Highlight tinted with aurora ambient (green-cyan, nearly white — perceivable as
-       "light that has passed through the aurora", not as "green paint") */
-    --glass-bevel-h-substrate: rgba(195, 255, 235, 0.08);
-    --glass-bevel-h-surface:   rgba(195, 255, 235, 0.20);
-    --glass-bevel-h-chrome:    rgba(195, 255, 235, 0.30);
-    --glass-bevel-h-control:   rgba(195, 255, 235, 0.26);
-    --glass-bevel-h-overlay:   rgba(195, 255, 235, 0.38);
-    --glass-bevel-h-button:    rgba(195, 255, 235, 0.52);
-
-    --glass-bevel-s-substrate: rgba(0, 0, 0, 0.10);
-    --glass-bevel-s-surface:   rgba(0, 0, 0, 0.28);
-    --glass-bevel-s-chrome:    rgba(0, 0, 0, 0.38);
-    --glass-bevel-s-control:   rgba(0, 0, 0, 0.32);
-    --glass-bevel-s-overlay:   rgba(0, 0, 0, 0.45);
-    --glass-bevel-s-button:    rgba(0, 0, 0, 0.52);
 
     /* Glass — visual hierarchy tiers (back→front, substrate→button)
        Logic: larger/deeper panels recede; interactive elements project.
@@ -185,11 +143,9 @@ table { border-collapse: collapse; width: 100%; }
     /* Accents */
     --gold: #f0c040;
     --cyan: #22d3ee;
-    --color-teal: #06b6d4;
     --color-sky: #60a5fa;
 
     /* Shadows — dramatic, layered */
-    --shadow-2: 0 1px 3px rgba(0,0,0,0.5), 0 1px 2px rgba(0,0,0,0.4);
     --shadow-4: 0 2px 8px rgba(0,0,0,0.4), 0 1px 3px rgba(0,0,0,0.5);
     --shadow-8: 0 4px 16px rgba(0,0,0,0.4), 0 2px 6px rgba(0,0,0,0.5);
     --shadow-16: 0 8px 32px rgba(0,0,0,0.5), 0 4px 12px rgba(0,0,0,0.4);
@@ -227,8 +183,6 @@ table { border-collapse: collapse; width: 100%; }
 
     /* Motion — composites */
     --transition-fast: var(--dur-micro) var(--ease-effect);
-    --transition-normal: var(--dur-fast) var(--ease-effect);
-    --transition-spring: 550ms var(--ease-spring);
     --stagger: 60ms;
 
     /* Motion — spatial offsets (how far elements travel) */
@@ -243,17 +197,12 @@ table { border-collapse: collapse; width: 100%; }
     --scale-pop: 0.70;          /* Punch-in for cards/friends                  */
 
     /* Motion — nav pill slide */
-    --ease-pill: cubic-bezier(0.16, 1.30, 0.3, 1.00);
     --dur-pill: 280ms;
     /* Glow counter-slide offset = .nav-pill padding (3px) − track border (1px).
        If .nav-pill padding or .nav-pill-track border changes, update this. */
     --nav-pill-inset: 2px;
 
     /* Status colors */
-    --status-unset: #6b7280;
-    --status-backlog: #3b82f6;
-    --status-playing: #10b981;
-    --status-finished: #8b5cf6;
     --status-dropped: #ef4444;
 
     /* Rarity */
@@ -264,9 +213,7 @@ table { border-collapse: collapse; width: 100%; }
     --rarity-diamond: #22d3ee;
 
     /* Liquid Glass — specular + edge lighting (visible, not just tinting) */
-    --liquid-specular: rgba(255, 255, 255, 0.06);
     --liquid-inner-glow: rgba(0, 210, 106, 0.06);
-    --liquid-edge-light: rgba(0, 210, 106, 0.20);
     --liquid-sweep-color: rgba(255, 255, 255, 0.03);
 }
 
@@ -293,9 +240,6 @@ table { border-collapse: collapse; width: 100%; }
     :root {
         --glass-bg: rgba(18, 19, 26, 0.92);
         --glass-blur-radius: 0px;
-        --glass-noise-opacity: 0;
-        --glass-tint-alpha: 0.92;
-        --glass-specular-opacity: 0;
     }
 
 }
