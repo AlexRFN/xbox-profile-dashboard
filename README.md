@@ -1,6 +1,6 @@
 # Xbox Profile Dashboard
 
-A self-hosted Xbox gaming dashboard built on the [OpenXBL API](https://www.openxbl.com/). It pulls your entire game library, achievements, screenshots, and friends list into a fast, searchable web interface with a WebGPU glass renderer, three themes (light / dark / OLED), and a fully chronological timeline of your gaming history.
+A self-hosted Xbox gaming dashboard built on the [OpenXBL API](https://www.openxbl.com/). It pulls your entire game library, achievements, screenshots, and friends list into a fast, searchable web interface with a WebGPU glass renderer, and a fully chronological timeline of your gaming history.
 
 No React. No Node.js. Server-rendered HTML, htmx for SPA-like interactivity, and a single Python process.
 
@@ -15,7 +15,7 @@ No React. No Node.js. Server-rendered HTML, htmx for SPA-like interactivity, and
 - **Activity heatmap** — GitHub-style calendar of your achievement unlocks, by month or year
 - **Background sync** — APScheduler syncs library (every 4h), game details (2h), and friends (30m)
 - **PWA** — installable, with service worker and manifest
-- **WebGPU glass renderer** — physically-based glass panels with Fresnel, chromatic aberration, a slowly folding background in the colours of a game's cover, and covers that light the page around them; CSS acrylic fallback where WebGPU is unavailable; iOS 27-style Liquid Glass chrome that refracts the live page
+- **WebGPU glass renderer** — physically-based glass panels with Fresnel, chromatic aberration, a slowly folding background in the colours of a game's cover, and covers that light the page around them; CSS acrylic fallback where WebGPU is unavailable or reduced motion is asked for; iOS 27-style Liquid Glass chrome that refracts the live page
 
 ## Quick Start
 
@@ -46,7 +46,7 @@ Open http://localhost:8000. The SQLite database is created automatically on firs
 | `OPENXBL_API_KEY` | Yes | Free key from openxbl.com |
 | `XBOX_GAMERTAG` | No | Override auto-resolved gamertag |
 | `XBOX_XUID` | No | Override auto-resolved XUID |
-| `XBOX_DEV` | No | Set to `1` to enable CSS hot-rebuild during development |
+| `XBOX_DEV` | No | Set to `1` to enable CSS/JS hot-rebuild during development |
 
 All other behaviour (rate budgets, sync concurrency, pagination sizes) is configured in `config.py`.
 
@@ -68,7 +68,7 @@ OpenXBL free tier: **150 requests/hour**. The app auto-detects your plan's limit
 
 | Operation | API calls |
 |-----------|-----------|
-| Sync full library | 1 |
+| Library scan (library + profile) | 2 |
 | Per-game detail (stats + achievements + player progress) | 3 |
 | Friends sync | 1 |
 
@@ -163,9 +163,9 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
 ├── routers/             # One FastAPI router per domain (incl. img.py CDN proxy)
 ├── templates/           # ~35 Jinja2 templates (base, macros, pages, partials, _shell_* fragments)
 └── static/
-    ├── css/             # 20 source CSS files → bundle.css (built at startup)
+    ├── css/             # 22 source CSS files → bundle.css (built at startup)
     └── js/
-        ├── src/             # 26 JS modules → app.js (built at startup)
+        ├── src/             # 29 JS modules → app.js (built at startup)
         ├── glass-core.js    # Shared glass renderer core
         ├── glass-flow.js    # Page background in the colours of a game's cover
         ├── glass-light.js   # Covers light the page and glass around them (data-light)
@@ -175,7 +175,7 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
 
 ## Database Schema
 
-Nine tables: `games`, `achievements`, `screenshots`, `friends`, `sync_log`, `sync_failures`, `rate_limit_log`, `settings`, `schema_migrations`.
+Ten tables: `games`, `achievements`, `screenshots`, `friends`, `sync_log`, `sync_failures`, `rate_limit_log`, `settings`, `timeline_events` (rebuilt from the others), `schema_migrations`.
 
 **`games`** — `title_id` (PK), `name`, `display_image`, `devices` (JSON), `current/total_gamerscore`, `progress_percentage`, `minutes_played`, `last_played`, `is_gamepass`, `blurhash`
 Manual tracking (never overwritten by sync): `status` (unset/backlog/playing/finished/dropped), `notes`, `rating`, `finished_date`
@@ -205,10 +205,10 @@ To add a column: add an `ALTER TABLE` entry to the `MIGRATIONS` list in `databas
 ## Design
 
 - **Fluent Design System** inspired (Xbox/Windows), with an Apple Liquid Glass material system
-- **Xbox green:** `#107c10` (dark theme), `#0e6b0e` (light theme)
+- **Xbox green:** `#00d26a`
 - **Rarity:** Common (gray) · Rare (blue) · Epic (purple) · Legendary (amber)
 - **Tracking status:** Unset (gray) · Backlog (blue) · Playing (green) · Finished (purple) · Dropped (red)
-- **Themes:** light / dark / OLED — toggled via `data-theme` + `data-oled` attributes, persisted in `localStorage`
+- **Theme:** one dark theme
 - **Glass renderer:** WebGPU (`glass-webgpu.js`, CSS acrylic fallback) — convex-bezel refraction (IOR 1.5) and top rim light shared with the Liquid Glass layer, adaptive Gaussian blur pyramid, chromatic aberration, edge reflection, aurora background
 - **Liquid Glass chrome:** `static/js/src/liquid.js` — floating nav/controls refract the live DOM via SVG `backdrop-filter` displacement maps (Chromium), lit from the top with a dark inner edge, spring-driven motion and a search→palette morph. Other browsers get a CSS material
 
@@ -223,7 +223,7 @@ pip install pytest pytest-cov pytest-asyncio
 python -m pytest
 ```
 
-347 tests covering the sync orchestrator, change-detection logic, database layer, Jinja2 filters, and page routes. Coverage is intentionally concentrated at the orchestration layer (`sync/orchestrator.py` 98%) rather than spread uniformly across I/O boundary modules — thin API wrappers are tested via the smoke script instead.
+The tests cover the sync orchestrator, change-detection logic, database layer, Jinja2 filters, and page routes. Coverage is intentionally concentrated at the orchestration layer (`sync/orchestrator.py` 98%) rather than spread uniformly across I/O boundary modules — thin API wrappers are tested via the smoke script instead.
 
 ```bash
 # Smoke test against a running server
@@ -236,16 +236,18 @@ python scripts/smoothness.py captures         # one page only; --cost adds the w
 ## Development
 
 ```bash
-# CSS hot-rebuild (watches 20 source CSS files, rebuilds bundle.css)
+# CSS/JS hot-rebuild (watches the source CSS and JS files, rebuilds the bundles)
 XBOX_DEV=1 uvicorn main:app --reload --port 8000
 
-# Production
+# Production, open to your network (see below)
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
+> **There is no login.** With `--host 0.0.0.0`, anyone on your network can read and change everything. Leave `--host` out to keep the app on this machine only.
+
 **Windows:** `start.bat` launches the dev server and opens the browser automatically.
 
-**SQLite backups:** `litestream.yml` is pre-configured for local file replication. Uncomment the S3 section to replicate to any S3-compatible storage.
+**SQLite backups:** the Sync button first saves a copy of the database in `data/`, as a dated `.bak` file: one per day, the last seven kept. For continuous backups there is a ready `litestream.yml` (local files, or any S3-compatible storage once you uncomment that section), but nothing runs it for you: install [Litestream](https://litestream.io) and start it yourself with `litestream replicate -config litestream.yml`.
 
 If `--reload` misses changes across multiple files, delete `__pycache__/` and restart.
 
