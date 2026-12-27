@@ -6,8 +6,9 @@ achievement — plus a full sort — on every request: each timeline view, each
 "Load More" page, and the dashboard preview. The union is now materialized
 into the `timeline_events` table: writers call invalidate_timeline(), and the
 next read rebuilds the table once (a single DELETE + INSERT...SELECT
-transaction on the write connection). Every page, filter, and stats query is
-then a plain indexed query against the table.
+transaction on the write connection) while any other reader waits for it.
+Every page, filter, and stats query is then a plain indexed query against the
+table.
 
 Event semantics (unchanged from the original union):
   1. achievement  — every individual unlock (one row per achievement)
@@ -29,6 +30,8 @@ Two derived columns make the hot queries indexable:
                served by the (event_date DESC, type_rank) index with no sort.
 """
 
+import asyncio
+
 from config import CacheKey
 
 from .cache import _cache_get, _cache_invalidate_prefix, _cache_set
@@ -41,14 +44,17 @@ from .validators import valid_ts_sql
 # bound. Writers invalidate via invalidate_timeline().
 _TIMELINE_TTL = 300
 
-# True whenever a writer has touched data the materialized table derives from.
-# Process start counts as dirty: the table on disk may predate this process.
-_dirty = True
+# _version counts the writes to data the materialized table derives from; _built is the
+# version the table holds, so it is out of date whenever the two differ. They differ at
+# process start: the table on disk may predate this process.
+_version = 1
+_built = 0
+_rebuild: asyncio.Task | None = None  # the rebuild in flight, shared by every reader that needs it
 
 
 def mark_timeline_dirty() -> None:
-    global _dirty
-    _dirty = True
+    global _version
+    _version += 1
 
 
 # Debounced background rebuild: a tracking edit (or any write burst) would
@@ -63,8 +69,6 @@ _rebuild_handle = None
 
 def _schedule_background_rebuild() -> None:
     global _rebuild_handle
-    import asyncio
-
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
@@ -75,12 +79,10 @@ def _schedule_background_rebuild() -> None:
     def _fire() -> None:
         global _rebuild_handle
         _rebuild_handle = None
-        if not _dirty:
-            return
         task = loop.create_task(_ensure_materialized())
         # Retrieve the exception so a failed background rebuild doesn't log
-        # "exception was never retrieved" — _ensure_materialized re-marks
-        # dirty on failure, so the next read retries on the request path.
+        # "exception was never retrieved" — the table stays out of date on
+        # failure, so the next read retries on the request path.
         task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
 
     _rebuild_handle = loop.call_later(_REBUILD_DEBOUNCE_S, _fire)
@@ -100,7 +102,7 @@ _EVENT_COLUMNS = """event_type, event_date, event_title, event_detail, event_val
                     game_blurhash, achievement_media"""
 
 _REBUILD_SQL = f"""
-    INSERT INTO timeline_events (
+    INSERT OR ROLLBACK INTO timeline_events (
         event_type, event_date, event_day, type_rank, event_title, event_detail,
         event_value, rarity, rarity_pct, title_id, game_name, game_image,
         game_blurhash, achievement_media
@@ -141,7 +143,7 @@ _REBUILD_SQL = f"""
             'completion' as event_type,
             COALESCE(
                 mu.last_unlock,
-                g2.finished_date,
+                CASE WHEN DATE(g2.finished_date) IS NOT NULL THEN g2.finished_date END,
                 g2.last_played
             ) as event_date,
             g2.name as event_title,
@@ -179,31 +181,41 @@ _REBUILD_SQL = f"""
           AND {valid_ts_sql("a3")}
         GROUP BY g3.title_id
     )
-    WHERE event_date IS NOT NULL
+    WHERE DATE(event_date, 'localtime') IS NOT NULL
 """
 
 
-async def _ensure_materialized() -> None:
-    """Rebuild timeline_events from source tables if a writer marked it dirty.
-
-    The flag is cleared BEFORE the rebuild starts: a writer landing mid-rebuild
-    re-marks it, so its change is never lost — at worst the next read rebuilds
-    once more. (Clearing after the rebuild would swallow that mark.) Concurrent
-    readers that arrive while a rebuild is in flight see the previous committed
-    table state — briefly stale, never torn, since the swap is one transaction.
-    """
-    global _dirty
-    if not _dirty:
-        return
-    _dirty = False
+async def _rebuild_table() -> None:
+    global _built
+    version = _version  # taken first: a write landing mid-rebuild leaves the table out of date
     conn = await get_connection()  # rebuild writes — must use the write connection
     try:
-        await conn.execute("DELETE FROM timeline_events")
-        await conn.execute(_REBUILD_SQL)
-        await conn.commit()
-    except BaseException:
-        _dirty = True
+        # One script is one job for the connection's thread, so no other coroutine's commit
+        # can land between the DELETE and the INSERT and publish an empty table.
+        await conn.executescript(f"BEGIN; DELETE FROM timeline_events; {_REBUILD_SQL}; COMMIT;")
+    except Exception:
+        if conn.in_transaction:  # OR ROLLBACK covers bad rows, not a full disk
+            await conn.rollback()
         raise
+    _built = version
+
+
+async def _ensure_materialized() -> int:
+    """Return once timeline_events holds every write made before the call.
+
+    Returns the version it holds: a reader may only cache what it then reads if
+    _version is still the same afterwards, or it would put back a page the
+    write in between has just invalidated.
+    """
+    global _rebuild
+    wanted = _version
+    loop = asyncio.get_running_loop()
+    while _built < wanted:
+        # A task of another loop can't be awaited here (tests change loops).
+        if _rebuild is None or _rebuild.done() or _rebuild.get_loop() is not loop:
+            _rebuild = loop.create_task(_rebuild_table())
+        await asyncio.shield(_rebuild)  # a reader that goes away must not cancel it for the rest
+    return _built
 
 
 def _build_timeline_where(event_type: str, game_search: str, date_from: str, date_to: str) -> tuple[str, list]:
@@ -241,7 +253,7 @@ async def get_timeline_events(
             events, has_more = cached
             return list(events), has_more  # shallow copy: callers slice/extend the list
 
-    await _ensure_materialized()
+    version = await _ensure_materialized()
     conn = await get_read_connection()
     offset = (page - 1) * per_page
     where_sql, params = _build_timeline_where(event_type, game_search, date_from, date_to)
@@ -260,7 +272,7 @@ async def get_timeline_events(
 
     events = [dict(r) for r in rows[:per_page]]
     has_more = len(rows) > per_page  # if we got the +1 extra row, there's more to load
-    if cache_key:
+    if cache_key and version == _version:
         _cache_set(cache_key, (events, has_more))
         # Same shallow copy as the hit path, so the cached list itself is never
         # handed to a caller. Event dicts inside are shared and read-only by
@@ -282,7 +294,7 @@ async def get_timeline_stats_and_months(
             # read-only by convention.
             return dict(stats), dict(months)
 
-    await _ensure_materialized()
+    version = await _ensure_materialized()
     conn = await get_read_connection()
     where_sql, params = _build_timeline_where(event_type, game_search, date_from, date_to)
 
@@ -344,7 +356,7 @@ async def get_timeline_stats_and_months(
         elif et == "first_played":
             m["first_played_count"] += cnt
 
-    if cache_key:
+    if cache_key and version == _version:
         _cache_set(cache_key, (stats, months))
         return dict(stats), dict(months)
     return stats, months
