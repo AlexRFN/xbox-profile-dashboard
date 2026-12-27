@@ -313,7 +313,7 @@ def test_downloads_are_not_taken_for_pages(client):
     # nav.js fades the page out before following a link; a download never replaces it.
     html = client.get("/library").text
     for kind in ("csv", "json"):
-        link = re.search(rf'<a [^>]*id="export-{kind}"[^>]*>', html).group(0)
+        link = re.search(rf'<a [^>]*id="export-{kind}"[^>]*>', html)[0]
         assert " download " in link and f'href="/api/export/{kind}"' in link
     captures = _read("static/js/src/captures.js").split("function _downloadCapture(", 1)[1].split("\n}", 1)[0]
     assert "anchor.download = filename;" in captures
@@ -346,7 +346,7 @@ async def test_library_filters_xbox_360(client):
 
 
 def _inline_script(path: str) -> str:
-    return re.search(r"<script>(.*?)</script>", _read(path), re.S).group(1)
+    return re.search(r"<script>(.*?)</script>", _read(path), re.S)[1]
 
 
 @needs_node
