@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 import httpx
 from dotenv import load_dotenv
 
+from config import API_LANGUAGE
 from database import can_make_requests, sync_rate_limit_from_headers
 
 load_dotenv()
@@ -15,7 +16,7 @@ API_KEY = os.getenv("OPENXBL_API_KEY")
 XUID = os.getenv("XBOX_XUID")
 GAMERTAG = os.getenv("XBOX_GAMERTAG")
 BASE_URL = "https://xbl.io/api/v2"
-HEADERS: dict[str, str] = {"Accept": "application/json"}
+HEADERS: dict[str, str] = {"Accept": "application/json", "Accept-Language": API_LANGUAGE}
 if API_KEY:
     HEADERS["X-Authorization"] = API_KEY
 

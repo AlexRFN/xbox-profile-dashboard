@@ -235,3 +235,9 @@ async def test_get_screenshots_passes_continuation_token_in_url(httpx_mock):
     items, next_token = await xbox_api.get_screenshots("tok99")
     assert items == []
     assert next_token is None
+
+
+async def test_every_request_asks_for_english(httpx_mock):
+    httpx_mock.add_response(json={"content": {}})
+    await xbox_api._get("/friends")
+    assert httpx_mock.get_requests()[0].headers["accept-language"] == "en-US"

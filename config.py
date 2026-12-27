@@ -4,6 +4,10 @@ Import from this module instead of hardcoding values throughout the codebase.
 To tune sync behaviour, rate limits, or cache lifetimes, change only this file.
 """
 
+# ── Language ───────────────────────────────────────────────────────────────────
+# Left to itself Xbox answers in the account's own language where a game has it, and in English elsewhere.
+API_LANGUAGE = "en-US"
+
 # ── Rate Limiting ──────────────────────────────────────────────────────────────
 RATE_LIMIT_MAX = 150  # OpenXBL hard cap per hour
 RATE_LIMIT_BUDGET = 145  # Conservative budget (5-call safety buffer)
