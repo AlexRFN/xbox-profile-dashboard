@@ -48,7 +48,14 @@ from .screenshots import (
 from .settings import get_setting, set_setting
 from .setup import init_db
 from .stats import get_achievement_stats, get_dashboard_stats, get_page_context_data, get_status_counts
-from .sync import clear_sync_failures, create_sync_log, get_sync_failures, log_sync_failure, update_sync_log
+from .sync import (
+    clear_sync_failures,
+    create_sync_log,
+    fail_running_syncs,
+    get_sync_failures,
+    log_sync_failure,
+    update_sync_log,
+)
 from .timeline import get_timeline_events, get_timeline_stats_and_months, invalidate_timeline, mark_timeline_dirty
 
 __all__ = [
@@ -63,6 +70,7 @@ __all__ = [
     "close_connection",
     # sync
     "create_sync_log",
+    "fail_running_syncs",
     "get_achievement_counts",
     "get_achievement_ids",
     "get_achievement_stats",

@@ -1,6 +1,8 @@
 import asyncio
+import json
 import logging
 import time
+from contextlib import aclosing
 
 from config import CAPTURE_WARM_DOWNLOADS, CAPTURE_WARM_WIDTHS
 from database import (
@@ -9,12 +11,15 @@ from database import (
     get_api_calls_last_hour,
     get_capture_thumb_urls,
     get_existing_screenshot_ids,
+    get_games_for_change_detection,
+    get_setting,
+    set_setting,
     update_sync_log,
     upsert_screenshots,
 )
 from xbox_api import RateLimitExceeded, get_screenshots
 
-from .core import _guarded_sync, _json, fire_and_forget
+from .core import _guarded_sync, _json, close_sync_log, fire_and_forget
 
 log = logging.getLogger("xbox.sync")
 
@@ -23,6 +28,11 @@ _WARM_QUIET = 3.0  # seconds without an image request before the next one is mad
 _warming = False
 # Thumbs Xbox no longer has. Asked for again each run, they used up its downloads.
 _gone: set[str] = set()
+
+# Settings: a run stopped before the end of the history ("1", or "" when none did), and the captures left out
+# because their game is not in the library ({capture id: title id}).
+_INCOMPLETE = "captures_incomplete"
+_SKIPPED = "captures_skipped"
 
 
 async def warm_capture_thumbs(max_downloads: int = CAPTURE_WARM_DOWNLOADS) -> int:
@@ -85,18 +95,40 @@ async def _sync_screenshots_inner(max_api_calls: int = 0):
     """Inner screenshot sync logic. max_api_calls=0 means unlimited (rate-limit only)."""
     log.info("Screenshot sync started (budget=%s)", max_api_calls or "unlimited")
     sync_id = await create_sync_log("screenshots")
-    api_calls = 0
-    new_screenshots = []
+    try:
+        async with aclosing(_screenshot_steps(sync_id, max_api_calls)) as steps:
+            async for item in steps:
+                yield item
+    finally:
+        await close_sync_log(sync_id)
 
-    existing_ids = await get_existing_screenshot_ids()
-    log.info("Screenshot sync: %d existing screenshots in DB", len(existing_ids))
+
+async def _screenshot_steps(sync_id: int, max_api_calls: int):
+    api_calls = 0
+    count = 0
+    page_num = 0
+    caught_up = False
+    complete = False
 
     yield _json({"type": "phase", "phase": "captures", "message": "Fetching screenshots..."})
 
     try:
+        existing_ids = await get_existing_screenshot_ids()
+        log.info("Screenshot sync: %d existing screenshots in DB", len(existing_ids))
+
+        # Captures of games that are not in the library can't be stored (foreign key). They count
+        # as seen, like stored ones, until their game shows up.
+        games = await get_games_for_change_detection()
+        remembered = json.loads(await get_setting(_SKIPPED) or "{}")
+        skipped = {cid: title for cid, title in remembered.items() if title not in games}
+
+        # Older captures may be missing behind pages that are already stored: read to the end.
+        # Also when never set: runs from before this mark left no trace of stopping early.
+        # shortcut: starts over from the newest page, keep the continuation token if the whole
+        # history ever needs more calls than one hour allows.
+        to_the_end = await get_setting(_INCOMPLETE) != "" or len(skipped) < len(remembered)
+
         continuation = None
-        page_num = 0
-        caught_up = False
         while True:
             if not can_make_requests():
                 log.warning("Screenshot sync: rate limit reached after %d pages", page_num)
@@ -110,8 +142,9 @@ async def _sync_screenshots_inner(max_api_calls: int = 0):
             api_calls += 1
             page_num += 1
 
-            page_new = [v for v in values if v.get("screenshotId") not in existing_ids]
-            new_screenshots.extend(page_new)
+            page_new = [
+                v for v in values if v.get("screenshotId") not in existing_ids and v.get("screenshotId") not in skipped
+            ]
 
             if page_num == 1 and len(values) > 0 and len(page_new) == len(values) and existing_ids:
                 sample_api_id = values[0].get("screenshotId", "<missing>")
@@ -124,12 +157,30 @@ async def _sync_screenshots_inner(max_api_calls: int = 0):
                     sample_db_id,
                 )
 
+            if page_new:
+                # Saved page by page, so a run that stops early keeps what it has. The mark goes
+                # first: these captures would otherwise hide the older ones from the next run.
+                await set_setting(_INCOMPLETE, "1")
+                known = [v for v in page_new if str(v.get("titleId", "")) in games]
+                if known:
+                    count += await upsert_screenshots(known)
+                if len(known) < len(page_new):
+                    log.info(
+                        "Screenshot sync: skipped %d captures of games not in the library", len(page_new) - len(known)
+                    )
+                    skipped |= {
+                        v.get("screenshotId", ""): str(v.get("titleId", ""))
+                        for v in page_new
+                        if str(v.get("titleId", "")) not in games
+                    }
+                await set_setting(_SKIPPED, _json(skipped))
+
             yield _json(
                 {
                     "type": "progress",
                     "phase": "captures",
                     "page": page_num,
-                    "fetched": len(new_screenshots),
+                    "fetched": count,
                     "new": len(page_new),
                     "api_calls": api_calls,
                 }
@@ -137,47 +188,39 @@ async def _sync_screenshots_inner(max_api_calls: int = 0):
 
             # API returns newest screenshots first. If an entire page contains no new items,
             # everything older is also already synced — stop paginating.
-            if len(page_new) == 0 and len(values) > 0:
+            if len(page_new) == 0 and len(values) > 0 and not to_the_end:
                 log.info("Screenshot sync: caught up at page %d (all %d items already synced)", page_num, len(values))
-                caught_up = True
+                caught_up = complete = True
                 break
 
             if not next_token or len(values) == 0:
+                complete = True
                 break
             continuation = next_token
 
-    except RateLimitExceeded as e:
-        log.warning("Screenshot sync blocked by rate limit: %s", e)
-        await update_sync_log(sync_id, "failed", error_message=str(e), api_calls_used=api_calls)
-        yield _json(
-            {
-                "type": "finished",
-                "ok": False,
-                "phase": "captures",
-                "message": str(e),
-                "total_screenshots": 0,
-                "api_calls_used": api_calls,
-            }
-        )
-        return
-    except Exception as e:
-        log.error("Screenshot sync failed: %s", e, exc_info=True)
-        await update_sync_log(sync_id, "failed", error_message=str(e), api_calls_used=api_calls)
-        yield _json(
-            {
-                "type": "finished",
-                "ok": False,
-                "phase": "captures",
-                "message": f"Failed: {e}",
-                "total_screenshots": 0,
-                "api_calls_used": api_calls,
-            }
-        )
-        return
+        if complete:
+            await set_setting(_SKIPPED, _json(skipped))
+            await set_setting(_INCOMPLETE, "")
 
-    count = 0
-    if new_screenshots:
-        count = await upsert_screenshots(new_screenshots)
+    except Exception as e:
+        if isinstance(e, RateLimitExceeded):
+            log.warning("Screenshot sync blocked by rate limit: %s", e)
+            msg = str(e)
+        else:
+            log.error("Screenshot sync failed: %s", e, exc_info=True)
+            msg = f"Failed: {e}"
+        await update_sync_log(sync_id, "failed", games_updated=count, error_message=str(e), api_calls_used=api_calls)
+        yield _json(
+            {
+                "type": "finished",
+                "ok": False,
+                "phase": "captures",
+                "message": msg,
+                "total_screenshots": count,
+                "api_calls_used": api_calls,
+            }
+        )
+        return
 
     if count > 0:
         msg = f"Synced {count} new screenshots ({api_calls} API calls)."
@@ -185,8 +228,10 @@ async def _sync_screenshots_inner(max_api_calls: int = 0):
         msg = f"Already up to date ({api_calls} API call)."
     else:
         msg = f"No new screenshots found ({api_calls} API calls)."
+    if not complete:
+        msg += " Stopped at the request limit, the next sync gets the rest."
 
-    await update_sync_log(sync_id, "success", games_updated=count, api_calls_used=api_calls)
+    await update_sync_log(sync_id, "success" if complete else "partial", games_updated=count, api_calls_used=api_calls)
     log.info("Screenshot sync complete: %d new screenshots, %d API calls", count, api_calls)
 
     if count > 0:

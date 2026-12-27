@@ -32,6 +32,18 @@ async def update_sync_log(
     _cache_invalidate(CacheKey.PAGE_CONTEXT)  # Nav bar shows last sync time — must refresh
 
 
+async def fail_running_syncs(error_message: str, sync_id: int | None = None) -> None:
+    """Mark a log row that is still 'running' as failed, or all of them."""
+    conn = await get_connection()
+    await conn.execute(
+        """UPDATE sync_log SET status = 'failed', error_message = ?, completed_at = datetime('now')
+           WHERE status = 'running' AND (? IS NULL OR id = ?)""",
+        (error_message, sync_id, sync_id),
+    )
+    await conn.commit()
+    _cache_invalidate(CacheKey.PAGE_CONTEXT)
+
+
 async def log_sync_failure(title_id: str, game_name: str, sync_type: str, error_message: str) -> None:
     conn = await get_connection()
     await conn.execute(

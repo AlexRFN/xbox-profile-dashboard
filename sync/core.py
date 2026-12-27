@@ -1,7 +1,10 @@
 import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 
+import anyio
+
+from database import fail_running_syncs
 from json_text import dumps
 
 log = logging.getLogger("xbox.sync")
@@ -99,5 +102,25 @@ async def _guarded_sync(inner_gen, busy_payload: dict):
         if not acquired:
             yield _json({"type": "finished", "ok": False, **busy_payload})
             return
-        async for item in inner_gen:
-            yield item
+        # Closed here, not whenever it is garbage collected: its work must end before the lock is released.
+        async with aclosing(inner_gen):
+            async for item in inner_gen:
+                yield item
+
+
+# A closed stream ends as a cancelled request, and anyio then cancels every await of that
+# task again. The two cleanups below are shielded from it.
+
+
+async def cancel_tasks(tasks: list[asyncio.Task]) -> None:
+    """Stop the tasks and wait until they have stopped."""
+    for task in tasks:
+        task.cancel()
+    with anyio.CancelScope(shield=True):
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def close_sync_log(sync_id: int) -> None:
+    """Mark a sync's log row as failed if the sync ended without writing its result."""
+    with anyio.CancelScope(shield=True):
+        await fail_running_syncs("Stopped before it finished", sync_id)
