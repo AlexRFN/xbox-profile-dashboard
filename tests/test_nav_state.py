@@ -268,7 +268,7 @@ def test_clicking_a_result_goes_the_way_enter_does():
         startSpaNav = (href) => calls.push(href);
         initCmdPalette();
         renderCmdResults('');
-        const link = (href, idx) => ({ dataset: { cmdIdx: idx }, target: '', getAttribute: () => href, hasAttribute: () => false });
+        const link = (href, idx) => ({ dataset: { cmdIdx: idx }, target: '', matches: () => false, getAttribute: () => href, hasAttribute: () => false });
         // Bubbles as in the page: the result list first, then the document.
         const click = (el, o, inPalette = true) => {
             const e = event({ target: { closest: () => el }, ...o });
@@ -294,6 +294,26 @@ def test_clicking_a_result_goes_the_way_enter_does():
         assert.deepStrictEqual(calls, ['full /library'], 'a plain link elsewhere is as before');
         """,
     )
+
+
+@needs_node
+def test_a_link_clicked_with_a_key_held_is_left_to_the_browser():
+    _run(
+        ["utils", "nav"],
+        r"""
+        const el = (tag, parent) => ({ matches: (s) => tag.startsWith(s), closest(s) { return s.split(', ').includes(tag) ? this : parent?.closest(s) || null; } });
+        const link = el('a[hx-get]'), card = el('img', link), button = el('button', link), row = el('td');
+        const stopped = (at, o) => { let s = false; document.fire('click', event({ target: at, stopPropagation() { s = true; }, ...o })); return s; };
+        for (const key of ['ctrlKey', 'metaKey', 'shiftKey']) {
+            assert.strictEqual(stopped(link, { [key]: true }), true, key);
+            assert.strictEqual(stopped(card, { [key]: true }), true, key);
+            assert.strictEqual(stopped(button, { [key]: true }), false, 'a button in a link does its own thing');
+            assert.strictEqual(stopped(row, { [key]: true }), false);
+        }
+        """,
+    )
+    # In the capture phase: htmx listens on the link itself.
+    assert re.search(r"closest\('a\[hx-get\], button'\).*\n\}, true\);", _read("static/js/src/nav.js"))
 
 
 @needs_node

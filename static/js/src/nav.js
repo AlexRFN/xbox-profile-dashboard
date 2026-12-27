@@ -662,6 +662,11 @@ document.body.addEventListener('htmx:sendError', _recoverSpaNav);
 // Ctrl, Cmd, Shift or Alt on a link is the browser's: a new tab, window or download.
 const _modifiedClick = (e) => e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
 
+// htmx listens on the link itself and would open the page here, so it never gets to see one.
+document.addEventListener('click', (e) => {
+    if (_modifiedClick(e) && e.target.closest('a[hx-get], button')?.matches('a')) e.stopPropagation();
+}, true);
+
 document.addEventListener('click', (e) => {
     if (e.defaultPrevented || _modifiedClick(e)) return;
     const link = e.target.closest('a[href]');
