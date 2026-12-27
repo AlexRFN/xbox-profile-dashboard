@@ -1,4 +1,7 @@
+import contextlib
 import logging
+import os
+from datetime import date, timedelta
 from pathlib import Path
 
 import aiosqlite
@@ -18,6 +21,8 @@ _conn: aiosqlite.Connection | None = None
 _READ_POOL_SIZE = 3
 _read_pool: list[aiosqlite.Connection] = []
 _read_idx = 0
+
+_BACKUP_DAYS = 7
 
 
 async def _open_reader() -> aiosqlite.Connection:
@@ -74,7 +79,11 @@ async def get_connection() -> aiosqlite.Connection:
 
 
 async def snapshot_db() -> Path | None:
-    """Write a consistent backup of the live DB next to it as ``<name>.bak``.
+    """Write a consistent backup of the live DB next to it as ``<name>.<day>.bak``.
+
+    One file per day for the last _BACKUP_DAYS days; a later run on the same day
+    replaces that day's file. It is written under a temporary name first, so a
+    failure leaves every earlier backup as it was.
 
     Uses ``VACUUM INTO`` rather than a raw file copy: it produces a fully
     checkpointed, internally-consistent single-file copy even under WAL, where
@@ -83,10 +92,11 @@ async def snapshot_db() -> Path | None:
     Best-effort by design — a backup must never block or fail a sync. Errors are
     logged and swallowed. Returns the backup path on success, None on failure.
     """
-    backup_path = DB_PATH.parent / (DB_PATH.name + ".bak")
+    today = date.today()
+    backup_path = DB_PATH.with_name(f"{DB_PATH.name}.{today}.bak")
+    tmp_path = DB_PATH.with_name(f"{DB_PATH.name}.tmp.bak")
     try:
-        if backup_path.exists():  # VACUUM INTO refuses to overwrite an existing file
-            backup_path.unlink()
+        tmp_path.unlink(missing_ok=True)  # VACUUM INTO refuses to overwrite an existing file
         # Dedicated short-lived connection: VACUUM INTO rewrites the entire DB
         # file and can run for seconds. On the shared write connection every
         # queued query would stall behind it (one worker thread per connection).
@@ -95,11 +105,19 @@ async def snapshot_db() -> Path | None:
             # connection raises "cannot VACUUM - SQL statements in progress".
             cur = await conn.execute("PRAGMA busy_timeout=5000")
             await cur.close()
-            await conn.execute("VACUUM INTO ?", (str(backup_path),))
+            await conn.execute("VACUUM INTO ?", (str(tmp_path),))
+        os.replace(tmp_path, backup_path)
         log.info("DB snapshot written to %s", backup_path.name)
+        oldest_kept = DB_PATH.with_name(f"{DB_PATH.name}.{today - timedelta(days=_BACKUP_DAYS - 1)}.bak")
+        for old in DB_PATH.parent.glob(f"{DB_PATH.name}.[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].bak"):
+            if old.name < oldest_kept.name:
+                with contextlib.suppress(OSError):  # in use: the next snapshot tries again
+                    old.unlink()
         return backup_path
     except Exception:
         log.warning("DB snapshot failed (continuing without backup)", exc_info=True)
+        with contextlib.suppress(OSError):
+            tmp_path.unlink(missing_ok=True)
         return None
 
 

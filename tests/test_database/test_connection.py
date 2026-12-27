@@ -1,51 +1,77 @@
+import contextlib
 import sqlite3
+from datetime import date, timedelta
 
 import pytest
 
 import database.connection
 from database.connection import snapshot_db
-from database.games import upsert_games_bulk
+
+
+@pytest.fixture
+def db_file(tmp_path, monkeypatch):
+    """A small database of its own, so backups land in a folder the test can list."""
+    path = tmp_path / "xbox.db"
+    with contextlib.closing(sqlite3.connect(path)) as conn:
+        conn.execute("CREATE TABLE games (name TEXT)")
+        conn.execute("INSERT INTO games VALUES ('Backup Me')")
+        conn.commit()
+    monkeypatch.setattr(database.connection, "DB_PATH", path)
+    return path
+
+
+def _backup(db_file, days_ago: int = 0):
+    return db_file.with_name(f"xbox.db.{date.today() - timedelta(days=days_ago)}.bak")
+
+
+def _games_in(path) -> list[str]:
+    with contextlib.closing(sqlite3.connect(path)) as conn:
+        return [r[0] for r in conn.execute("SELECT name FROM games")]
 
 
 @pytest.mark.asyncio
-async def test_snapshot_db_writes_consistent_copy():
-    """snapshot_db() should produce a standalone .bak file containing committed data."""
-    await upsert_games_bulk([{"title_id": "snap1", "name": "Backup Me"}])
-
-    backup_path = database.connection.DB_PATH.parent / (database.connection.DB_PATH.name + ".bak")
-    try:
-        result = await snapshot_db()
-        assert result == backup_path
-        assert backup_path.exists()
-
-        # The backup is a real, openable SQLite DB carrying the committed row.
-        conn = sqlite3.connect(str(backup_path))
-        try:
-            row = conn.execute("SELECT name FROM games WHERE title_id = 'snap1'").fetchone()
-        finally:
-            conn.close()
-        assert row is not None
-        assert row[0] == "Backup Me"
-    finally:
-        backup_path.unlink(missing_ok=True)
+async def test_snapshot_db_writes_consistent_copy(db_file):
+    """snapshot_db() should produce a standalone .bak file containing committed data,
+    rows that are still only in the WAL included."""
+    with contextlib.closing(sqlite3.connect(db_file)) as live:
+        live.execute("PRAGMA journal_mode=WAL")
+        live.execute("INSERT INTO games VALUES ('In the WAL')")
+        live.commit()
+        assert await snapshot_db() == _backup(db_file)
+    assert _games_in(_backup(db_file)) == ["Backup Me", "In the WAL"]
+    assert {p.name for p in db_file.parent.iterdir()} == {"xbox.db", _backup(db_file).name}
 
 
 @pytest.mark.asyncio
-async def test_snapshot_db_overwrites_stale_backup():
-    """A pre-existing .bak must not make VACUUM INTO fail — it is replaced."""
-    backup_path = database.connection.DB_PATH.parent / (database.connection.DB_PATH.name + ".bak")
-    backup_path.write_text("stale junk, not a database")
-    try:
-        result = await snapshot_db()
-        assert result == backup_path
-        # Opening as SQLite proves it was replaced with a real DB, not left as junk.
-        conn = sqlite3.connect(str(backup_path))
-        try:
-            conn.execute("SELECT COUNT(*) FROM games").fetchone()
-        finally:
-            conn.close()
-    finally:
-        backup_path.unlink(missing_ok=True)
+async def test_snapshot_db_replaces_the_same_days_backup(db_file):
+    """Today's earlier .bak, and a temporary file a killed run left, must not make VACUUM INTO fail."""
+    _backup(db_file).write_text("stale junk, not a database")
+    db_file.with_name("xbox.db.tmp.bak").write_text("half a backup")
+    assert await snapshot_db() == _backup(db_file)
+    assert _games_in(_backup(db_file)) == ["Backup Me"]
+    assert not db_file.with_name("xbox.db.tmp.bak").exists()
+
+
+@pytest.mark.asyncio
+async def test_failed_snapshot_keeps_the_earlier_backups(db_file):
+    for days_ago in (0, 1, 9):
+        _backup(db_file, days_ago).write_text("good")
+    db_file.write_text("not a database, so VACUUM fails" * 100)
+    assert await snapshot_db() is None
+    assert all(_backup(db_file, days_ago).read_text() == "good" for days_ago in (0, 1, 9))
+    assert not db_file.with_name("xbox.db.tmp.bak").exists()
+
+
+@pytest.mark.asyncio
+async def test_snapshot_db_keeps_seven_days_and_touches_nothing_else(db_file):
+    for days_ago in range(1, 10):
+        _backup(db_file, days_ago).write_text("old")
+    others = ["xbox.db.bak", "xbox.db.2020-01-01.bak.txt", "xbox.db.before-move.bak", "other.db.2020-01-01.bak"]
+    for name in others:
+        db_file.with_name(name).write_text("not ours")
+    await snapshot_db()
+    kept = {_backup(db_file, days_ago).name for days_ago in range(7)}
+    assert {p.name for p in db_file.parent.iterdir()} == {"xbox.db", *kept, *others}
 
 
 @pytest.mark.asyncio
