@@ -19,6 +19,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import threading
 import time
 from collections.abc import Sequence
 from io import BytesIO
@@ -135,8 +136,9 @@ async def close_http_client() -> None:
 def _encode(data: bytes, width: int, out_path: Path) -> None:
     """Resize to max-width `width` (preserving aspect) and write WebP atomically.
 
-    The tmp name includes the pid so a request-time encode and the sync-time
-    warmer racing on the same key can't truncate each other's half-written file.
+    The tmp name includes the process and the thread: a request-time encode and the
+    sync-time warmer run in threads of one process, and racing on the same key they
+    must not write into each other's half-written file.
     """
     img = Image.open(BytesIO(data))
     if img.mode == "P":
@@ -149,9 +151,17 @@ def _encode(data: bytes, width: int, out_path: Path) -> None:
     if img.width > width:
         new_h = max(1, round(img.height * (width / img.width)))
         img = img.resize((width, new_h), Image.Resampling.LANCZOS, reducing_gap=2.0 if large else None)
-    tmp = out_path.with_suffix(f".{os.getpid()}.webp.tmp")
-    img.save(tmp, format="WEBP", quality=92 if large else 82, method=1 if large else 4)
-    tmp.replace(out_path)
+    tmp = out_path.with_suffix(f".{os.getpid()}-{threading.get_ident()}.webp.tmp")
+    try:
+        img.save(tmp, format="WEBP", quality=92 if large else 82, method=1 if large else 4)
+        tmp.replace(out_path)
+    except PermissionError:
+        # Windows refuses to replace a file in use: the other encode, or a page reading
+        # its result, got there first. That file is the same thumb.
+        if not out_path.is_file():
+            raise
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 # Widths other thumbs of the same image are made from when already on disk:
