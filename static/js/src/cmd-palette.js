@@ -242,8 +242,9 @@ function _cmdPairs(btn, panel) {
 
 // Travellers: a clone of each part (button side) and of its counterpart (sheet
 // side), stacked at one interpolated box and crossfaded, so ⌘K turns into ESC
-// and the 15px magnifier into the 18px one while they fly.
-function _cmdTravellers(el, pairs, openDir) {
+// and the 15px magnifier into the 18px one while they fly. Each keeps to its side of
+// the glass, the magnifier left and the key right (see _cmdTravelFrame).
+function _cmdTravellers(el, pairs, openDir, btnRect, rest) {
     if (_cmdTravel) _cmdTravel.forEach((t) => t.wrap.remove());
     _cmdTravel = pairs.map(([a, b]) => {
         const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
@@ -261,32 +262,32 @@ function _cmdTravellers(el, pairs, openDir) {
         el.appendChild(wrap);
         a.style.visibility = 'hidden';
         b.style.visibility = 'hidden';
-        // Button side → sheet side when opening; reversed when closing.
-        return { wrap, a, b, ca, cb, ra, rb, from: openDir ? ra : rb, to: openDir ? rb : ra };
+        const mid = (r) => [r.left + r.width / 2, r.top + r.height / 2];
+        const [ax, ay] = mid(ra), [bx, by] = mid(rb), right = bx > rest.left + rest.width / 2;
+        // How far in from its edge, and from the top, on the button and on the sheet.
+        return { wrap, a, b, ca, cb, ra, rb, right,
+            inA: right ? btnRect.right - ax : ax - btnRect.left, inB: right ? rest.right - bx : bx - rest.left,
+            topA: ay - btnRect.top, topB: by - rest.top };
     });
+    // In place before the first frame of the flight: the real ones are hidden from here on.
+    const r = openDir ? btnRect : rest;
+    _cmdTravelFrame({ left: r.left, top: r.top, width: r.width }, btnRect.width, rest.width);
 }
-function _cmdTravelFrame(k, rest, ghost) {
+// Held by the glass, not flown beside it: a straight path of their own took the magnifier across
+// the sheet's text at half its size. `glass`: its live left, top and width.
+function _cmdTravelFrame(glass, btnWidth, restWidth) {
     if (!_cmdTravel) return;
-    // Where the sheet-side counterpart is *this frame*: the content rides in
-    // the glass (see _cmdFit), so map its rest box through the same fit.
-    const gl = parseFloat(ghost.style.left), gt = parseFloat(ghost.style.top);
-    const s = Math.max(0.02, parseFloat(ghost.style.width) / rest.width);
+    const k = _clamp01((glass.width - btnWidth) / Math.max(1, restWidth - btnWidth));   // 0 button, 1 sheet
+    const s = glass.width / restWidth;      // the sheet's content is drawn at this scale
+    const fade = _clamp01((k - 0.15) / 0.4);
     for (const t of _cmdTravel) {
-        const bl = gl + (t.rb.left - rest.left) * s, bt = gt + (t.rb.top - rest.top) * s;
-        const bw = t.rb.width * s, bh = t.rb.height * s;
-        // k: 0 = button side, 1 = sheet side (can overshoot with the spring).
-        let x = _lerp(t.ra.left, bl, k), y = _lerp(t.ra.top, bt, k);
-        const w = _lerp(t.ra.width, bw, k), h = _lerp(t.ra.height, bh, k);
-        // The parts are *in* the glass: never let one leave the glass's live
-        // box (the straight-line path from the button cuts the corner the
-        // widening glass hasn't reached yet).
-        const gw = parseFloat(ghost.style.width), gh = parseFloat(ghost.style.height);
-        const pad = Math.min(6, gw * 0.08, gh * 0.12);
-        x = Math.min(Math.max(x, gl + pad), gl + gw - w - pad);
-        y = Math.min(Math.max(y, gt + pad), gt + gh - h - pad);
-        const fade = _clamp01((k - 0.25) / 0.5);
-        t.ca.style.transform = `translate(${x}px,${y}px) scale(${(w / t.ra.width).toFixed(4)},${(h / t.ra.height).toFixed(4)})`;
-        t.cb.style.transform = `translate(${x}px,${y}px) scale(${(w / t.rb.width).toFixed(4)},${(h / t.rb.height).toFixed(4)})`;
+        const inset = _lerp(t.inA, t.inB * s, k);
+        const x = t.right ? glass.left + glass.width - inset : glass.left + inset;
+        const y = glass.top + _lerp(t.topA, t.topB * s, k);
+        for (const [clone, r] of [[t.ca, t.ra], [t.cb, t.rb]]) {
+            const z = _lerp(t.ra.height, t.rb.height, k) / r.height;
+            clone.style.transform = `translate(${(x - r.width * z / 2).toFixed(2)}px,${(y - r.height * z / 2).toFixed(2)}px) scale(${z.toFixed(4)})`;
+        }
         t.ca.style.opacity = String(1 - fade);
         t.cb.style.opacity = String(fade);
     }
@@ -373,7 +374,7 @@ function _cmdMorphStart(el, opening) {
     const btnRect = src.btn.getBoundingClientRect();   // after Press.cancel: at rest
     const capBg = _cmdParseBg(src.btn);
     _cmdPanelLens(panel, false);
-    _cmdTravellers(el, _cmdPairs(src.btn, panel), opening);
+    _cmdTravellers(el, _cmdPairs(src.btn, panel), opening, btnRect, rest);
     src.btn.style.visibility = 'hidden';               // the ghost *is* the button now
     el.style.pointerEvents = opening ? '' : 'none';    // closing: clicks fall through
     const capR = _cmdRadius(src.btn, btnRect), panR = _cmdRadius(panel, rest);
@@ -397,16 +398,15 @@ function _cmdMorphStart(el, opening) {
         onProgress(p, ghost, look) {
             _cmdGhostSkin(ghost, look, capBg, rest);
             if (_cmdFit(panel, rest, ghost) && opening) _cmdTravelLand();
-            // Content fades in once the glass has some size to show it in, and
-            // out early on the way back, before the glass gets small.
-            panel.style.opacity = String(_clamp01((look - 0.12) / 0.38));
+            // The content is drawn at the glass's scale: it fades in once that is large
+            // enough to read beside the magnifier, and out as early on the way back.
+            const wide = parseFloat(ghost.style.width) / rest.width;
+            panel.style.opacity = String(_clamp01((wide - 0.5) / 0.32));
             if (backdrop) backdrop.style.opacity = String(_clamp01(look * 1.6));
             _cmdHole(backdrop, parseFloat(ghost.style.left), parseFloat(ghost.style.top),
                 parseFloat(ghost.style.width), parseFloat(ghost.style.height), parseFloat(ghost.style.borderRadius) || 0);
-            // Ease-out on the travellers: the glass widens before it deepens, so
-            // the size-based `look` lags the glass's width early on — without
-            // this the magnifier trails outside the already-wide glass.
-            _cmdTravelFrame(1 - Math.pow(1 - _clamp01(look), 3), rest, ghost);
+            _cmdTravelFrame({ left: parseFloat(ghost.style.left), top: parseFloat(ghost.style.top),
+                width: parseFloat(ghost.style.width) }, btnRect.width, rest.width);
         },
     });
     _cmdMorph.done.then((finished) => {
