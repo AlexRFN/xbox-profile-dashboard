@@ -74,9 +74,14 @@ const Rehearse = (() => {
             });
         } },
         // Filter menus, calendars
-        { name: 'panel', here: '.filters-inline, .date-field, .calendar-dropdown', hold: 520, play: () => stage(
-            '<div class="fmenu is-opening" data-liquid="panel" style="position:absolute;left:30vw;top:30vh;width:240px;height:300px"><div class="fmenu-item">Any</div></div>',
-            (el) => glass(el, 'panel')?.off) },
+        { name: 'panel', here: '.filters-inline, .date-field, .calendar-dropdown', hold: 620, play: () => stage(
+            '<div style="position:absolute;left:30vw;top:30vh"><button type="button" class="outline" style="width:90px;height:32px">Any</button>'
+            + '<div class="fmenu" data-liquid="panel" style="left:0;top:38px;width:240px;height:300px"><div class="fmenu-item">Any</div></div></div>',
+            (el) => {
+                const menu = el.lastElementChild, g = glass(menu, 'panel');
+                Pour.open(menu, el.firstElementChild);
+                return () => { Pour.stop(menu); g?.off(); };
+            }) },
         // The screenshot viewer. Pages that only link to games play a stand-in: waiting for
         // the first page that has one put its 200-300ms right after the first game opened.
         { name: 'viewer', here: '#lightbox, [href^="/game/"], [data-href^="/game/"]', play() {

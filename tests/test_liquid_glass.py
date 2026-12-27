@@ -144,7 +144,7 @@ def test_rim_is_one_read_of_one_signed_plane():
         # `edge` is a wide dark band inside the glass, which crushes dark pages.
         assert "edge: 0," in line, f"{preset} blackens its edge"
         # Same colour and rim as the GPU cards, or the two glasses read as two materials.
-        assert float(re.findall(r"saturate: ([\d.]+)", line)[0]) <= 1.2, f"{preset} oversaturates"
+        assert float(re.findall(r"saturate: ([\d.]+)", line)[0]) <= 1.23, f"{preset} oversaturates"
         # The toast's dark fill covers a quarter of its light, so it needs more to match.
         assert float(re.findall(r"spec: ([\d.]+)", line)[0]) <= 2, f"{preset} draws an outline"
 
@@ -716,7 +716,10 @@ def test_floating_glass_is_the_same_material_as_the_cards():
     for name in ("capsule", "bar", "header", "panel", "sheet"):
         line = next(ln for ln in src.splitlines() if ln.strip().startswith(name + ":"))
         presets[name] = {k: float(v) for k, v in re.findall(r"\b([a-zA-Z]+): ([\d.]+)", line)}
-    assert len({(p["glow"], p["saturate"], p["knee"]) for p in presets.values()}) == 1
+    # Menus and calendars are what a button becomes, so they have the GPU buttons' colour instead.
+    assert presets["panel"].pop("saturate") == 1.23 and "curve: 'button'" in src
+    assert len({p["saturate"] for p in presets.values() if "saturate" in p}) == 1
+    assert len({(p["glow"], p["knee"]) for p in presets.values()}) == 1
     assert all(0.85 <= p["tone"] <= 0.92 for p in presets.values())
     assert all(p["blur"] >= 3 for name, p in presets.items() if name != "capsule"), "only small controls stay clearer"
     # A straight line for anything the page can be; only a screenshot's white meets the knee.
@@ -862,7 +865,7 @@ def test_glint_is_steady_on_panels_and_stronger_on_controls():
     # The floating panels follow the cards; the nav bar and its buttons keep the stronger light.
     src = _read("static/js/src/liquid.js")
     even = set(re.findall(r"(?m)^        (\w+): +\{ even: 1,", src))
-    assert even == {"header", "panel", "sheet"} and "o.even ? CATCH_EVEN : CATCH" in src
+    assert even == {"header", "sheet"} and "o.even ? CATCH_EVEN : CATCH" in src
 
 
 def test_small_labels_are_one_thing():

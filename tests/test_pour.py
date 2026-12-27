@@ -1,0 +1,106 @@
+"""A button that becomes its menu (static/js/src/pour.js): the real motion, run in Node."""
+
+import json
+import re
+import shutil
+import subprocess
+from itertools import pairwise
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+POUR = (ROOT / "static/js/src/pour.js").read_text(encoding="utf-8")
+CSS = (ROOT / "static/css/filterbar.css").read_text(encoding="utf-8")
+BTN = {"left": 100, "top": 50, "width": 80, "height": 33}
+MENU = {"left": 100, "top": 50, "width": 200, "height": 230}
+
+# Just enough of a page: a button, and a menu that lies in its place.
+PAGE = """
+let clock = 0, queue = [];
+globalThis.requestAnimationFrame = (f) => queue.push(f);
+globalThis.cancelAnimationFrame = () => { queue = []; };
+const made = new Set();
+const el = (box) => {
+    const cls = new Set(), style = { setProperty(k, v) { this[k] = v; }, removeProperty(k) { delete this[k]; } };
+    return { style, classList: { add: (...c) => c.forEach((x) => cls.add(x)), remove: (...c) => c.forEach((x) => cls.delete(x)), contains: (c) => cls.has(c) },
+        setAttribute() {}, addEventListener() {}, removeEventListener() {}, before(e) { made.add(e); }, remove() { made.delete(this); },
+        offsetLeft: box?.left, offsetTop: box?.top, offsetWidth: box?.width, offsetHeight: box?.height, offsetParent: null,
+        getBoundingClientRect: () => ({ ...box, right: box.left + box.width, bottom: box.top + box.height }) };
+};
+globalThis.document = { createElement: () => el(), body: { getBoundingClientRect: () => ({ left: 0, top: 0 }), clientLeft: 0, clientTop: 0, scrollLeft: 0, scrollTop: 0 } };
+globalThis.getComputedStyle = () => ({ borderTopLeftRadius: '28px', marginLeft: '0', marginTop: '0', opacity: '1' });
+globalThis.LiquidMotion = { reduced: () => false };
+globalThis.window = { devicePixelRatio: 1.25, scrollY: 0, LiquidMotion };
+"""
+
+
+def _play(*acts: tuple[str, int]) -> list[dict]:
+    """Open or close, then so many frames at 60Hz; again for the next act."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    code = f"""{PAGE}{POUR}
+    const btn = el({json.dumps(BTN)}), menu = el({json.dumps(MENU)}), out = [];
+    let hidden = 0;
+    for (const [act, frames] of {json.dumps(acts)}) {{
+        Pour[act](menu, btn, () => hidden++);
+        for (let f = 0; f < frames; f++) {{
+            clock += 1000 / 60;
+            const q = queue; queue = []; q.forEach((fn) => fn(clock));
+            const g = [...made][0]?.style, n = (k) => g && parseFloat(g[k]);
+            out.push({{ act, ms: (f + 1) * 1000 / 60, x: n('left'), y: n('top'), w: n('width'), h: n('height'), r: n('borderRadius'),
+                drop: n('opacity') ?? 0, own: btn._glassFade, label: parseFloat(btn.style.opacity ?? 1), hidden,
+                away: btn.classList.contains('poured'), glasses: made.size }});
+        }}
+    }}
+    console.log(JSON.stringify(out));"""
+    out = subprocess.run([node, "-"], input=code, capture_output=True, encoding="utf-8", check=True, timeout=20)
+    return json.loads(out.stdout)
+
+
+def test_the_button_becomes_a_round_drop_and_then_the_panel():
+    frames = [f for f in _play(("open", 60)) if f.get("w")]
+    first, last = frames[0], frames[-1]
+    assert abs(first["w"] - BTN["width"]) < 8 and abs(first["x"] - BTN["left"]) < 4, "it starts as the button itself"
+    bubble = next(f for f in frames if f["ms"] > 110)
+    assert bubble["r"] == pytest.approx(min(bubble["w"], bubble["h"]) / 2, rel=0.03), "round on the way"
+    assert (last["w"], last["h"], last["r"]) == pytest.approx((200, 230, 28), abs=1.5)
+    assert (last["x"], last["y"]) == pytest.approx((100, 50), abs=0.6), "and rests in the button's place"
+
+
+def test_the_button_stays_away_while_its_panel_is_open():
+    end = _play(("open", 90))[-1]
+    assert end["away"] and end["own"] == 0 and end["glasses"] == 0
+    # The row's entrance style is stronger than one class: it faded the button in under its menu.
+    assert re.search(r"\.poured\.poured \{ opacity: 0 !important;", CSS)
+
+
+def test_there_is_always_exactly_one_glass():
+    frames = _play(("open", 60), ("close", 60))
+    for f in frames:
+        total = f["own"] + (f["drop"] if f["glasses"] else 0) + f["away"]
+        assert total == pytest.approx(1, abs=0.01), f"glass on glass flashes, none blinks: {f}"
+
+
+def test_it_returns_to_the_button_without_a_step():
+    frames = [f for f in _play(("open", 60), ("close", 60)) if f["act"] == "close"]
+    swap = [f for f in frames if f["glasses"] and f["own"] > 0]
+    assert len(swap) >= 4, "the button's glass fades in"
+    for f in swap:
+        assert (f["x"], f["y"], f["w"], f["h"]) == pytest.approx((100, 50, 80, 33), abs=0.1), "only once it lies still"
+    assert all(b["own"] >= a["own"] for a, b in pairwise(frames))
+    assert frames[-1] | {"ms": 0} == frames[-2] | {"ms": 0} and frames[-1]["hidden"] == 1 and frames[-1]["label"] == 1
+
+
+def test_it_turns_round_half_way_without_a_jump():
+    frames = [f for f in _play(("open", 9), ("close", 6), ("open", 60)) if f.get("w")]
+    assert max(abs(b["w"] - a["w"]) for a, b in pairwise(frames)) < 40
+    assert frames[-1]["w"] == pytest.approx(200, abs=1.5) and frames[-1]["hidden"] == 0
+
+
+def test_the_drop_wears_the_same_glass_as_the_panel():
+    liquid = (ROOT / "static/js/src/liquid.js").read_text(encoding="utf-8")
+    assert "LiquidGlass.plain('panel')" in POUR and "LiquidGlass.attach(st.glass, 'panel', true)" in POUR
+    assert re.search(r"panel: +\{ curve: 'button'", liquid), "and the panel the button's"
+    assert "data-liquid" not in POUR, "the page's scan would give a button marked so a second lens"

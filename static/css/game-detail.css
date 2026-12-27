@@ -182,8 +182,7 @@ article.track-card { overflow: visible; contain: layout style; }
 }
 .date-field.is-set .date-clear { display: block; }
 .date-field .date-clear:hover { color: var(--status-dropped); }
-.date-field .calendar-dropdown { top: calc(100% + 6px); left: 0; right: auto; }
-.liquid-glass .date-field .calendar-dropdown[data-liquid].open { transform-origin: 4.5rem -6px; }
+.date-field .calendar-dropdown { top: 0; left: 0; right: auto; }
 .date-field .cal-navs { display: flex; gap: 0.2rem; }
 .date-field .cal-nav:disabled { opacity: 0.25; pointer-events: none; }
 .date-field button.cal-day {

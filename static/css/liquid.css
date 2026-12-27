@@ -399,7 +399,7 @@
    preset's frost + tone carries legibility now, so the fill can drop and let the
    lens show. The shortcuts sheet sits on the blurred overlay like the palette. */
 .liquid-glass .calendar-dropdown[data-liquid] {
-    background-color: rgba(12, 13, 18, 0.40);
+    background: none;
     box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, 0.28);
 }
 .liquid-glass .shortcuts-panel[data-liquid] {
@@ -407,16 +407,12 @@
     box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, 0.24);
 }
 
-/* Both appear by toggling display, which used to make them pop in. A keyframe
+/* It appears by toggling display, which used to make it pop in. A keyframe
    on the element itself restarts on every show: a short drop + scale-up on the
    lift spring (opacity's overshoot clamps at 1; the transform keeps its settle). */
 @keyframes lg-materialize {
     from { opacity: 0; transform: translateY(-6px) scale(0.94); }
     to   { opacity: 1; transform: none; }
-}
-.liquid-glass .calendar-dropdown[data-liquid].open {
-    transform-origin: top right;
-    animation: lg-materialize var(--dur-lg-lift) var(--ease-lg-lift) both;
 }
 .liquid-glass .shortcuts-panel[data-liquid] {
     transform-origin: 50% 40%;
@@ -568,7 +564,6 @@
         transform: translateX(-50%);
         transition: opacity 200ms linear;
     }
-    .liquid-glass .calendar-dropdown[data-liquid].open,
     .liquid-glass .shortcuts-panel[data-liquid] {
         animation: none;
     }

@@ -73,14 +73,15 @@ const DatePicker = (() => {
         goTo(cur.input.value || _localDateStr(new Date()));
         cur.panel.classList.add('open');
         cur.btn.setAttribute('aria-expanded', 'true');
+        Pour.open(cur.panel, cur.btn);
         if (window.invalidateGlassRects) window.invalidateGlassRects();
     }
     function close(refocus) {
         if (!cur) return;
         const c = cur;
         cur = null;
-        c.panel.classList.remove('open');
         c.btn.setAttribute('aria-expanded', 'false');
+        Pour.close(c.panel, c.btn, () => { if (cur?.panel !== c.panel) c.panel.classList.remove('open'); });
         if (refocus) c.btn.focus({ preventScroll: true });
         if (window.invalidateGlassRects) window.invalidateGlassRects();
     }

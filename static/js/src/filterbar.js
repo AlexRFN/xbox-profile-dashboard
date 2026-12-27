@@ -283,7 +283,6 @@ const FilterBar = (() => {
         const m = ensureMenu(st);
         if (st.open && st.open !== c) close(st, { instant: true });
         st.open = c;
-        if (st.closeAnim) { st.closeAnim.cancel(); st.closeAnim = null; }
 
         const list = itemsFor(st, c);
         // Long lists (every game) get a search field above their own scroll area.
@@ -312,19 +311,16 @@ const FilterBar = (() => {
         const find = m.querySelector('.fmenu-search');
         if (find) find.addEventListener('input', () => filterItems(st, find.value));
 
-        // Under the chip, left-aligned (right-aligned when it would overflow the
-        // row), growing out of the chip's centre.
+        // In the chip's place: the chip becomes the menu (pour.js). Left-aligned with it,
+        // right-aligned when it would overflow the row.
         m.hidden = false;
-        m.classList.remove('is-opening');
         const rr = st.root.getBoundingClientRect(), br = c.btn.getBoundingClientRect();
         const mw = m.offsetWidth;
         let left = br.left - rr.left;
         if (left + mw > rr.width) left = Math.max(0, br.right - rr.left - mw);
         m.style.left = left + 'px';
-        m.style.top = (br.bottom - rr.top + 6) + 'px';
-        m.style.transformOrigin = `${(br.left + br.width / 2 - rr.left - left).toFixed(1)}px -6px`;
-        void m.offsetWidth;
-        if (!reduced()) m.classList.add('is-opening');
+        m.style.top = (br.top - rr.top) + 'px';
+        Pour.open(m, c.btn);
 
         c.btn.setAttribute('aria-expanded', 'true');
         c.btn.classList.add('is-open');
@@ -344,13 +340,8 @@ const FilterBar = (() => {
         if (focusChip) c.btn.focus({ preventScroll: true });
         const m = st.menu;
         if (!m) return;
-        m.classList.remove('is-opening');
-        if (instant || reduced() || typeof m.animate !== 'function') { m.hidden = true; return; }
-        const a = m.animate(
-            [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-4px) scale(0.96)' }],
-            { duration: 140, easing: 'cubic-bezier(0.4, 0, 1, 1)' });
-        st.closeAnim = a;
-        a.onfinish = () => { if (st.closeAnim === a) { st.closeAnim = null; if (!st.open) m.hidden = true; } };
+        if (instant) { Pour.stop(m, c.btn); m.hidden = true; return; }
+        Pour.close(m, c.btn, () => { if (!st.open) m.hidden = true; });
     }
 
     function setActive(st, i, scroll = true) {

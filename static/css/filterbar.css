@@ -137,7 +137,7 @@
     min-width: 200px;
     max-width: 300px;
     padding: 6px;
-    border-radius: 14px;
+    border-radius: 28px;       /* as our other sheets (liquid.css) */
     border: 1px solid var(--glass-border);
     background: rgba(12, 13, 18, 0.82);
     backdrop-filter: blur(20px) var(--satf-1_2, saturate(1.2)) brightness(0.7);
@@ -168,7 +168,7 @@
     height: 2rem;
     margin: 0;
     padding: 0 0.7rem;
-    border-radius: 9px;
+    border-radius: var(--radius-pill);
     border: 1px solid rgba(255, 255, 255, 0.12);
     background: rgba(255, 255, 255, 0.06);
     color: var(--text-body);
@@ -186,26 +186,91 @@
     color: var(--text-tertiary);
 }
 .fmenu-item[hidden], .fmenu-sep[hidden], .fmenu-empty[hidden] { display: none; }
-/* Liquid: the calendar's panel material — the lens carries the glass. */
+/* Liquid: the lens carries the glass, the same as the chip's. */
 .liquid-glass .fmenu[data-liquid] {
-    background-color: rgba(12, 13, 18, 0.40);
+    background: none;
+    box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, 0.28);
 }
 
-/* Grows out of its chip (transform-origin is set to the chip's centre). */
-.fmenu.is-opening {
-    animation: fmenu-in var(--dur-lg-lift, 500ms) var(--ease-lg-lift, cubic-bezier(0.2, 0.9, 0.25, 1)) both;
+/* Pouring (pour.js): the button is its label, the panel its contents, .pour behind them the one
+   piece of glass, .pour-rim the light on its edge. --pour (0 to 1): the panel's shadow comes in. */
+.pour, .pour-rim {
+    --pour: 0;
+    position: absolute;
+    z-index: 59;
+    pointer-events: none;
 }
-@keyframes fmenu-in {
-    from { opacity: 0; transform: translateY(-6px) scale(0.86, 0.7); }
-    to   { opacity: 1; transform: none; }
+.pour {
+    background: rgba(12, 13, 18, calc(0.82 * var(--pour)));
+    backdrop-filter: blur(20px) var(--satf-1_2, saturate(1.2)) brightness(0.7);
+    -webkit-backdrop-filter: blur(20px) var(--satf-1_2, saturate(1.2)) brightness(0.7);
+    box-shadow: inset 0 0 0 1px var(--glass-border), 0 20px 50px -20px rgba(0, 0, 0, calc(0.28 * var(--pour)));
 }
+.liquid-glass .pour {
+    /* --tint: the green of a set chip (.is-set), which leaves with its label. */
+    background: color-mix(in srgb, var(--xbox-green) calc(14% * var(--tint, 0)), transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xbox-green) calc(42% * var(--tint, 0)), transparent),
+        var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, calc(0.28 * var(--pour)));
+}
+/* Where the edge light of our glass falls (liquid.js specAt) on a shape of any roundness: the soft
+   glow inside the top and bottom, and one line that fades round the corners of --rad, a little
+   weaker below, gone at the sides, where the dark hairline is. */
+.pour-rim {
+    padding: 0.8px;
+    mask:
+        linear-gradient(rgba(0, 0, 0, 0.04) 0.8px, rgba(0, 0, 0, 0.28) 0.8px 1.6px, rgba(0, 0, 0, 0.135) 1.6px, rgba(0, 0, 0, 0.07) 5px, rgba(0, 0, 0, 0.027) 10px, transparent 18px),
+        linear-gradient(to top, rgba(0, 0, 0, 0.04) 0.8px, rgba(0, 0, 0, 0.26) 0.8px 1.6px, rgba(0, 0, 0, 0.135) 1.6px, rgba(0, 0, 0, 0.07) 5px, rgba(0, 0, 0, 0.027) 10px, transparent 18px),
+        linear-gradient(rgba(0, 0, 0, 0.725), rgba(0, 0, 0, 0.573) calc(var(--rad) * 0.05), rgba(0, 0, 0, 0.456) calc(var(--rad) * 0.1), rgba(0, 0, 0, 0.31) calc(var(--rad) * 0.2), rgba(0, 0, 0, 0.211) calc(var(--rad) * 0.3), rgba(0, 0, 0, 0.0819) calc(var(--rad) * 0.5), transparent calc(var(--rad) * 0.9), transparent calc(100% - var(--rad) * 0.9), rgba(0, 0, 0, 0.0737) calc(100% - var(--rad) * 0.5), rgba(0, 0, 0, 0.187) calc(100% - var(--rad) * 0.3), rgba(0, 0, 0, 0.281) calc(100% - var(--rad) * 0.2), rgba(0, 0, 0, 0.409) calc(100% - var(--rad) * 0.1), rgba(0, 0, 0, 0.515) calc(100% - var(--rad) * 0.05), rgba(0, 0, 0, 0.655)) intersect,
+        linear-gradient(#000 0 0) content-box exclude,
+        linear-gradient(#000 0 0);
+}
+.is-pouring.is-pouring {
+    will-change: backdrop-filter;      /* the layer it has at rest, or a line of text hops when it lands */
+    background: none !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+.is-pouring.is-leaving { pointer-events: none; }      /* a click reaches the button and turns it round */
+.pours.pours {
+    position: relative;
+    z-index: 61;
+    contain: layout style;     /* no paint: it cut off ::after below, and with it the clicks */
+    overflow: visible !important;
+    background: none !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+.pours.pours > * { pointer-events: none; }      /* its ✕ passes under the pointer */
+/* A set chip's green comes back with its glass (--back). */
+.pours.pours.is-set {
+    background-color: color-mix(in srgb, var(--xbox-green) calc(14% * var(--back, 0)), transparent) !important;
+    border-color: color-mix(in srgb, var(--xbox-green) calc(42% * var(--back, 0)), transparent) !important;
+}
+/* The label rides with the glass; what can be clicked stays in the button's place. */
+.pours.pours::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: none;
+    border: 0;
+    opacity: 1;
+    transform: none;
+    translate: calc(-1 * var(--ride-x, 0px)) calc(-1 * var(--ride-y, 0px));
+}
+/* The row's entrance (.anim-drop) outranks this and brought the button back under its open menu. */
+.poured.poured { opacity: 0 !important; pointer-events: none; }
+.pours.pours, .poured.poured, .pour-back.pour-back { transition: none !important; }
 
 .fmenu-item {
     display: flex;
     align-items: center;
     gap: 0.55rem;
     padding: 0.5rem 0.7rem 0.5rem 0.55rem;
-    border-radius: 7px;   /* the menu's 14px less its 6px padding and 1px border */
+    border-radius: var(--radius-pill);
     font-size: 0.82rem;
     color: var(--text-body);
     cursor: pointer;
@@ -239,10 +304,6 @@
     height: 1px;
     margin: 4px 8px;
     background: rgba(255, 255, 255, 0.08);
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .fmenu.is-opening { animation: none; }
 }
 
 /* Results a filter request will replace: dim in place (library.js). */

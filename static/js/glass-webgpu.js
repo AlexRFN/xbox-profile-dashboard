@@ -1377,6 +1377,8 @@ ${core.buildGlassFSBody()}
             } else {
                 _sortOR[or2] = 1.0;
             }
+            // Its glass alone, while something stands in for it (pour.js).
+            if (_cachedEls[i]._glassFade !== undefined) _sortOR[or2] *= _cachedEls[i]._glassFade;
             // Apply main's exit opacity so glass fades with page transition
             if (mainExiting && _cachedInMain[i]) {
                 _sortOR[or2] *= mainOpacity;

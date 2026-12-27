@@ -84,8 +84,8 @@ function _calendarRangeLabel() {
     return from === to ? _fmtShortDate(from) : _fmtShortDate(from) + ' \u2013 ' + _fmtShortDate(to);
 }
 
-// Calendar dropdown under the Date chip: left-aligned with it, right-aligned
-// when it would run past the row, growing out of the chip's centre.
+// The Date chip becomes the calendar (pour.js), in its place: left-aligned with it,
+// right-aligned when it would run past the row.
 function _placeCalUnder(btn) {
     const dd = _cal.dropdown, row = _timelineRow();
     if (!dd || !row || !btn) return;
@@ -95,8 +95,8 @@ function _placeCalUnder(btn) {
     if (left + w > rr.width) left = Math.max(0, br.right - rr.left - w);
     dd.style.right = 'auto';
     dd.style.left = left + 'px';
-    dd.style.top = (br.bottom - rr.top + 6) + 'px';
-    dd.style.transformOrigin = `${(br.left + br.width / 2 - rr.left - left).toFixed(1)}px -6px`;
+    dd.style.top = (br.top - rr.top) + 'px';
+    _cal.from = btn;
 }
 
 // The calendar isn't part of the tab exit either: close it when a page
@@ -481,14 +481,19 @@ function openCal() {
     _cal.dropdown.classList.add('open');
     if (window.invalidateGlassRects) window.invalidateGlassRects();
     renderCal();
+    Pour.open(_cal.dropdown, _cal.from);
 }
 
 function closeCal() {
     _dateChipOpen(false);
     _cal.visible = false;
     _cal.rangeStart = null;
-    _cal.dropdown.classList.remove('open');
-    if (window.invalidateGlassRects) window.invalidateGlassRects();
+    const dd = _cal.dropdown;
+    Pour.close(dd, _cal.from, () => {
+        if (_cal.visible && _cal.dropdown === dd) return;
+        dd.classList.remove('open');
+        if (window.invalidateGlassRects) window.invalidateGlassRects();
+    });
     _calDayCache = null;
 }
 
