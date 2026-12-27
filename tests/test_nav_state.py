@@ -248,6 +248,10 @@ def test_games_join_a_query_typed_before_the_index_was_ready():
         assert.strictEqual(_miniSearch, null);
         land(); await settle();
         assert(box.innerHTML.includes('Finished'));
+        // One letter matches half the library: only the best few are drawn.
+        _miniSearch.g = Array.from({ length: 79 }, (_, i) => ({ title_id: String(i), name: 'Halo ' + i }));
+        renderCmdResults('halo');
+        assert.strictEqual(_cmdItems.length, 9);     // eight games, and the library search
         """,
     )
     assert "fetch(msg.url, { cache: 'no-cache' })" in _read("static/js/minisearch.worker.js")
