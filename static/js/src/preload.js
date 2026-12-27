@@ -143,7 +143,8 @@
         evt.preventDefault();
 
         if (cfg.elt.getAttribute('hx-push-url') === 'true') {
-            try { history.pushState({ htmx: true }, '', url); } catch (_) {}
+            // Not { htmx: true }: htmx answers Back to its own entries as well, and the page came twice.
+            try { history.pushState({ spa: true }, '', url); } catch (_) {}
         }
 
         try {

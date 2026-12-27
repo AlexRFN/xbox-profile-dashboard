@@ -375,3 +375,8 @@ def test_a_failed_view_is_never_put_in_the_page():
         ["captures"],
         page + twice + "blank(byGame); assert.strictEqual(calls.length, 2); assert.strictEqual(toasts.length, 2);",
     )
+
+
+def test_back_is_answered_once():
+    # htmx restores entries marked { htmx: true } itself, on top of preload.js.
+    assert not re.search(r"(push|replace)State\(\{ htmx", _read("static/js/src/preload.js"))
