@@ -417,6 +417,7 @@ function _captureFilename(game, dateStr) {
 function _downloadCapture(url, filename) {
     const anchor = document.createElement('a');
     anchor.href = '/api/captures/download?url=' + encodeURIComponent(url) + '&filename=' + encodeURIComponent(filename);
+    anchor.download = filename;   // or nav.js takes it for a page and fades this one out
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
