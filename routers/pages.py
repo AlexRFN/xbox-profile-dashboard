@@ -62,8 +62,6 @@ async def dashboard(request: Request):
         title="Profile - Xbox",
         content_template="index_content.html",
         data_factory=fetch_ctx,
-        head_extra=f'<script defer src="{static_url("js/vendor/chart.umd.min.js")}"></script>',
-        extra_scripts_template="index_scripts.html",
     )
 
 

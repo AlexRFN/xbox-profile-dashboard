@@ -1,0 +1,102 @@
+{# The library, the most played games and the past year. Drawn here, in HTML and SVG: they show
+   with the page, and need no chart library. profilecharts.js adds what the pointer reads. #}
+<div class="pc-grid">
+    <article class="pc anim-blur-rise">
+        <header class="pc-head">
+            <h4 class="section-title">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21.21 15.89A10 10 0 118 2.83"/><path d="M22 12A10 10 0 0012 2v10z"/>
+                </svg>
+                Your Library
+            </h4>
+        </header>
+        <div class="pc-big" data-countup>{{ "{:,}".format(stats.completed_games or 0) }} of {{ "{:,}".format(stats.total_games) }}</div>
+        <p class="pc-sub">games finished, {{ (stats.completed_games / stats.total_games * 100) | round | int }}% of the library</p>
+        {% set parts = [
+            ("Finished", stats.completed_games or 0, "done", "100"),
+            ("More than half", stats.high_progress or 0, "most", "51-99"),
+            ("Started", stats.low_progress or 0, "some", "1-50"),
+            ("Not started", stats.zero_progress or 0, "none", "0")
+        ] %}
+        <div class="pc-bar" aria-hidden="true">
+            <div>{% for name, count, cls, key in parts if count %}<i class="pc-{{ cls }}" style="flex-grow: {{ count }}"></i>{% endfor %}</div>
+        </div>
+        <ul class="pc-parts">
+            {% for name, count, cls, key in parts %}
+            <li><i class="pc-{{ cls }}"></i>{{ name }}<b>{{ "{:,}".format(count) }}</b><span>{{ (count / stats.total_games * 100) | round | int }}%</span></li>
+            {% endfor %}
+        </ul>
+    </article>
+
+    {% if stats.most_played %}
+    <article class="pc anim-blur-rise">
+        <header class="pc-head">
+            <h4 class="section-title">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
+                </svg>
+                Most Played
+            </h4>
+            {% set top = stats.most_played[0] %}
+            <p class="pc-read" aria-hidden="true"><strong>{{ top.name }}</strong> <em>{{ "{:,}h".format((top.minutes_played / 60) | round | int) }}</em></p>
+        </header>
+        <div class="pc-covers">
+            {% for game in stats.most_played[:7] %}
+            {% set hours = "{:,}h".format((game.minutes_played / 60) | round | int) %}
+            <a href="/game/{{ game.title_id }}" class="pc-cover" style="--i: {{ loop.index0 }}" data-name="{{ game.name }}"
+               aria-label="{{ game.name }}, {{ hours }}"
+               hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
+               hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
+                {% set size = 240 if loop.first else 160 %}
+                <img src="{{ game.display_image|thumb(size) }}" alt="" {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
+                     loading="lazy" decoding="async" width="{{ size }}" height="{{ size }}">
+                <b>{{ hours }}</b>
+            </a>
+            {% endfor %}
+        </div>
+    </article>
+    {% endif %}
+
+    {% set year = stats.year_chart %}
+    {% if year %}
+    <article class="pc pc-year anim-blur-rise" data-year-chart='{{ year.months | tojson }}' data-best="{{ year.best }}">
+        <header class="pc-head">
+            <h4 class="section-title">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>
+                </svg>
+                The Past Year
+            </h4>
+            <p class="pc-read" aria-hidden="true"><strong>{{ year.months[year.best].long }}</strong> <i>{{ "{:,}".format(year.months[year.best].gs) }}G</i> <em>{{ year.months[year.best].n }} achievements</em></p>
+        </header>
+        <div class="pc-totals">
+            <div><div class="pc-big" data-countup>{{ "{:,}".format(year.gs) }}G</div><p class="pc-sub">gamerscore earned</p></div>
+            <div><div class="pc-big" data-countup>{{ "{:,}".format(year.n) }}</div><p class="pc-sub">achievements unlocked</p></div>
+        </div>
+        <div class="pc-plot" tabindex="0" role="img"
+             aria-label="Gamerscore per month. Best month: {{ year.months[year.best].long }}, {{ "{:,}".format(year.months[year.best].gs) }}G. The arrow keys read each month.">
+            {% for tick in year.ticks %}
+            <div class="pc-tick" style="bottom: {{ (tick / year.ticks[-1] * 100) | round(3) }}%"><span>{{ "{:,}".format(tick) }}</span></div>
+            {% endfor %}
+            <div class="pc-wipe"><div>
+                <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                    <defs><linearGradient id="pc-fade" x1="0" x2="0" y1="0" y2="1">
+                        <stop offset="0" stop-color="#e3a53d" stop-opacity="0.3"/><stop offset="1" stop-color="#e3a53d" stop-opacity="0"/>
+                    </linearGradient></defs>
+                    <path d="{{ year.path }}L1000,100L0,100Z" fill="url(#pc-fade)"/>
+                    <path d="{{ year.path }}" fill="none" stroke="#e8ab45" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+                </svg>
+            </div></div>
+            <div class="pc-cross" aria-hidden="true"><i></i></div>
+        </div>
+        <div class="pc-months" aria-hidden="true">
+            {% for m in year.months %}<span style="left: {{ (loop.index0 / (year.months | length - 1) * 100) | round(3) }}%"{% if loop.index0 == year.best %} class="on"{% endif %}>{{ m.label }}</span>{% endfor %}
+        </div>
+        <table class="pc-table">
+            <caption>Gamerscore and achievements per month</caption>
+            <tr><th>Month</th><th>Gamerscore</th><th>Achievements</th></tr>
+            {% for m in year.months %}<tr><td>{{ m.long }}</td><td>{{ m.gs }}</td><td>{{ m.n }}</td></tr>{% endfor %}
+        </table>
+    </article>
+    {% endif %}
+</div>

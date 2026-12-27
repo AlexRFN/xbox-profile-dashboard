@@ -91,6 +91,7 @@ _CSS_FILES = [
     "css/library.css",
     "css/profile.css",
     "css/profile-hero.css",
+    "css/profilecharts.css",
     "css/trophywall.css",
     "css/game-detail.css",
     "css/achievements.css",
@@ -136,6 +137,7 @@ _JS_SRC_FILES = [
     "js/src/nav.js",
     "js/src/preload.js",
     "js/src/charts.js",
+    "js/src/profilecharts.js",
     "js/src/blurhash.js",
     "js/src/library.js",
     "js/src/tracking.js",
@@ -369,7 +371,7 @@ def stream_shell_response(
 
     `head_extra` is a pre-rendered string (no ctx access) flushed in phase 1.
     Use it for static preload/script tags that don't depend on DB data —
-    e.g. `<script defer src="{static_url('chart.umd.min.js')}"></script>`.
+    e.g. `<script defer src="{static_url('js/vendor/confetti.browser.min.js')}"></script>`.
 
     Callers MUST check `is_spa_nav(request)` first and return a conventional
     TemplateResponse for SPA partials — streaming has no benefit on an inner

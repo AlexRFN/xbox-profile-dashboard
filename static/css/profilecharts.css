@@ -1,0 +1,119 @@
+/* === profilecharts.css === The library, most played and the past year (_profile_charts.html) */
+
+.pc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+.pc { margin: 0; min-width: 0; }
+.pc-year { grid-column: 1 / -1; }
+.pc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.25rem 1.5rem; margin-bottom: 1rem; }
+.pc-head .section-title { margin: 0; flex-shrink: 0; }
+.pc-read {
+    margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: rgba(236, 240, 245, 0.8);
+    font-variant-numeric: tabular-nums;
+}
+.pc-read strong { color: #fff; font-weight: 600; }
+.pc-read i, .pc-read em { margin-left: 0.6rem; font-style: normal; }
+.pc-read i { font-family: var(--font-mono); color: var(--gold); }
+
+.pc-big { font-family: var(--font-display); font-size: clamp(2.2rem, 4.2vw, 3.1rem); font-weight: 700; line-height: 0.95; color: #fff; }
+.pc-sub { margin: 0.4rem 0 0; font-size: 0.86rem; color: rgba(236, 240, 245, 0.74); }
+
+/* ---------- Your library ----------
+   Four steps of one scale, from finished to not started, so one green and then grey. */
+.pc-done { background: #4fe07a; }
+.pc-most { background: #3aa65c; }
+.pc-some { background: #2f7446; }
+.pc-none { background: #5f667a; }
+.pc-bar { height: 12px; margin: 1.5rem 0 1.25rem; }
+.pc-bar > div { display: flex; gap: 3px; height: 100%; transform-origin: 0 50%; }
+.pc-bar i { flex-basis: 0; min-width: 5px; border-radius: 4px; }
+.pc-parts { display: grid; gap: 0.7rem; margin: 0; padding: 0; font-size: 0.88rem; color: rgba(236, 240, 245, 0.88); }
+.pc-parts li { display: grid; grid-template-columns: 10px 1fr auto 3rem; gap: 0.7rem; align-items: center; margin: 0; list-style: none; }
+.pc-parts i { width: 10px; height: 10px; border-radius: 3px; }
+.pc-parts b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pc-parts span { text-align: right; color: rgba(236, 240, 245, 0.64); font-variant-numeric: tabular-nums; }
+
+/* ---------- Most played ---------- */
+.pc-covers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.pc-cover {
+    position: relative;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 14px;
+    color: #fff;
+    text-decoration: none;
+    transition: transform 280ms var(--ease-spatial), box-shadow 280ms var(--ease-effect);
+}
+.pc-cover:first-child { grid-column: span 2; grid-row: span 2; border-radius: 18px; }
+.pc-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* The hours, on the dark spot labels use over a picture (labels.css, .lib-grid-gp): it reads
+   on any cover, where a shade over the lower half ran into the games' own titles. */
+.pc-cover b {
+    position: absolute;
+    left: 7px;
+    bottom: 7px;
+    padding: 0.26rem 0.5rem;
+    border-radius: var(--radius-pill);
+    background: rgba(9, 9, 15, 0.68);
+    font-size: 0.74rem;
+    font-weight: 600;
+    line-height: 1;
+}
+.pc-cover:first-child b { left: 11px; bottom: 11px; padding: 0.38rem 0.75rem; font-size: 1rem; }
+@media (hover: hover) {
+    .pc-cover:hover { z-index: 1; transform: scale(1.06); box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.65); }
+    .pc-cover:first-child:hover { transform: scale(1.03); }
+}
+.pc-cover:focus-visible { z-index: 1; outline: 2px solid var(--xbox-green); outline-offset: 2px; }
+
+/* ---------- The past year ---------- */
+.pc-totals { display: flex; flex-wrap: wrap; gap: 1rem 2.8rem; margin-bottom: 1.6rem; }
+.pc-plot { position: relative; height: 230px; margin: 0 14px 0 48px; touch-action: pan-y; outline-offset: 10px; border-radius: 4px; }
+.pc-plot:focus:not(:focus-visible) { outline: none; }
+.pc-tick { position: absolute; left: 0; right: 0; height: 1px; background: rgba(255, 255, 255, 0.08); }
+.pc-tick span { position: absolute; right: calc(100% + 12px); top: -0.55rem; font-size: 0.72rem; line-height: 1.1rem; color: rgba(236, 240, 245, 0.6); font-variant-numeric: tabular-nums; }
+.pc-wipe, .pc-wipe > div { position: absolute; inset: 0; }
+.pc-wipe { inset: -4px 0; overflow: hidden; }
+.pc-wipe > div { inset: 4px 0; }
+.pc-wipe svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* The month being read: a line down from its point. profilecharts.js sets --x and --y (px). */
+.pc-cross { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; pointer-events: none; opacity: 0; transition: opacity 200ms ease-out; }
+.pc-cross.on { opacity: 1; }
+.pc-cross::before { content: ''; position: absolute; left: 0; bottom: 0; top: var(--y, 0); width: 1px; background: rgba(255, 255, 255, 0.34); }
+.pc-cross i { position: absolute; left: -5.5px; top: calc(var(--y, 0px) - 6px); width: 12px; height: 12px; border-radius: 50%; background: #f3ba55; box-shadow: 0 0 0 3px rgba(20, 18, 26, 0.72); }
+.pc-months { position: relative; height: 1.2rem; margin: 0.65rem 14px 0 48px; font-size: 0.75rem; color: rgba(236, 240, 245, 0.66); }
+.pc-months span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.pc-months .on { color: #fff; font-weight: 600; }
+
+/* The same numbers for a screen reader. */
+.pc-table { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- Coming in ----------
+   With their panel (.animate-in, animations.js). Each is one or two layers that only move: the
+   line is uncovered by two opposite slides, since redrawing it longer every frame would repaint. */
+.scroll-ready .pc.animate-in:not(.flown-past) .pc-bar > div { animation: pc-grow 900ms cubic-bezier(0.22, 0.8, 0.3, 1) 120ms both; }
+.scroll-ready .pc.animate-in:not(.flown-past) .pc-cover {
+    transform-origin: 50% 100%;
+    animation: tw-land 680ms cubic-bezier(0.22, 0.8, 0.3, 1) calc(90ms + var(--i) * 55ms) backwards;
+}
+.scroll-ready .pc.animate-in:not(.flown-past) .pc-wipe { animation: pc-from-left 1300ms cubic-bezier(0.45, 0.1, 0.25, 1) 150ms both; }
+.scroll-ready .pc.animate-in:not(.flown-past) .pc-wipe > div { animation: pc-from-right 1300ms cubic-bezier(0.45, 0.1, 0.25, 1) 150ms both; }
+@keyframes pc-grow { from { transform: scaleX(0); } }
+@keyframes pc-from-left { from { transform: translateX(-100%); } }
+@keyframes pc-from-right { from { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+    .scroll-ready .pc :is(.pc-bar > div, .pc-cover, .pc-wipe, .pc-wipe > div) { animation: none !important; }
+    .pc-cover { transition: none; }
+}
+
+@media (max-width: 860px) { .pc-grid { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+    .pc-head { flex-direction: column; }
+    .pc-read { max-width: 100%; }
+    .pc-months span:nth-child(even):not(.on) { display: none; }
+}

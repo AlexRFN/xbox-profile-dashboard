@@ -55,6 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
         Rehearse.schedule(1500);   // after the entrance
         animateCountUp();
         initHeatmapTooltip();
+        initProfileCharts();
         initClickableRows();
         initBlurhash();
         initAmbientGlow();

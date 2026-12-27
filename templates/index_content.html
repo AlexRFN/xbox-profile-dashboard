@@ -42,51 +42,8 @@
 </article>
 {% endif %}
 
-<!-- Charts -->
-<div class="grid">
-    <article class="chart-card anim-blur-rise">
-        <h4 class="section-title">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21.21 15.89A10 10 0 118 2.83"/><path d="M22 12A10 10 0 0012 2v10z"/>
-            </svg>
-            Completion Distribution
-        </h4>
-        <canvas id="completionChart"></canvas>
-    </article>
-    <article class="chart-card anim-blur-rise">
-        <h4 class="section-title">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="7" width="4" height="14" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/>
-            </svg>
-            Most Played
-        </h4>
-        <canvas id="mostPlayedChart"></canvas>
-    </article>
-</div>
-
-<!-- Monthly Stats Charts -->
-{% if stats.monthly_stats | length > 1 %}
-<div class="grid">
-    <article class="chart-card anim-blur-rise">
-        <h4 class="section-title">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/>
-            </svg>
-            Gamerscore Over Time
-        </h4>
-        <canvas id="gamerscoreTimeChart"></canvas>
-    </article>
-    <article class="chart-card anim-blur-rise">
-        <h4 class="section-title">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="8" r="7"/><path d="M8.21 13.89L7 23l5-3 5 3-1.21-9.12"/>
-            </svg>
-            Achievements Per Month
-        </h4>
-        <canvas id="achievementsTimeChart"></canvas>
-    </article>
-</div>
-{% endif %}
+<!-- Library, most played, the past year -->
+{% include "_profile_charts.html" %}
 
 <!-- Currently Playing -->
 {% if stats.playing_list %}

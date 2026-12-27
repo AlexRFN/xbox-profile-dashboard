@@ -13,7 +13,7 @@ Properties pinned here (and the commit that introduced each):
   2. The unfiltered timeline page is served from the in-memory cache with
      zero SQL on a warm hit.
   3. Request-path reads run on the read pool, not the write connection.
-  4. The dashboard inlines only the chart fields, not the full stats object.
+  4. The profile charts are drawn by the server: no chart library, no numbers inlined.
   5. The trophy wall requests 320px proxy thumbs, which are made ahead of time.
   6. The shell ships the provisional Lenis driver (scroll alive pre-GPU-init).
   7. The glass renderer bails out to CSS on software rasterizers.
@@ -183,29 +183,20 @@ async def test_request_path_reads_use_the_read_pool():
 
 # ── 4+5+6: rendered payload guards ────────────────────────────────────────────
 
-_ALLOWED_STATS_KEYS = {
-    "total_games",
-    "zero_progress",
-    "low_progress",
-    "high_progress",
-    "completed_games",
-    "monthly_stats",
-    "most_played",
-}
-
 
 @pytest.mark.asyncio
-async def test_dashboard_inline_stats_stays_pruned(client):
+async def test_profile_charts_come_drawn_with_the_page(client):
+    # They were four canvases, a 222 KB chart library, a worker and the numbers as a script.
     await _seed()
+    conn = await db.get_connection()
+    await conn.execute("UPDATE games SET minutes_played = 60 + rowid")
+    await conn.commit()
+    db._cache_clear_all()
     html = client.get("/").text
-    m = re.search(r"_statsData = (\{.*?\});\n", html, re.DOTALL)
-    assert m, "dashboard no longer inlines _statsData (charts broken?)"
-    import json
-
-    payload = json.loads(m.group(1))
-    extra = set(payload) - _ALLOWED_STATS_KEYS
-    assert not extra, f"_statsData regained fields the charts never read: {extra}"
-    assert len(m.group(1)) < 16_384, f"_statsData payload ballooned to {len(m.group(1))} bytes"
+    for gone in ("chart.umd", "_statsData", "mostPlayedChart"):
+        assert gone not in html
+    covers = html.split('<div class="pc-covers">', 1)[1].split("</article>", 1)[0]
+    assert covers.count('class="pc-cover"') == 7 and covers.count('loading="lazy"') == 7
 
 
 @pytest.mark.asyncio

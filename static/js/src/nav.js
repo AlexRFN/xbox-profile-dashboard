@@ -569,6 +569,7 @@ function _enterMain(main) {
         // Run immediately in this rAF — lightweight, starts as cards become visible.
         animateCountUp();
         initHeatmapTooltip();
+        initProfileCharts(main);
         initClickableRows();
         // Blurhash: O(1) dominant-color fast path per image + async Worker dispatch.
         // Safe to call here — nothing blocks; full decode happens off-thread.

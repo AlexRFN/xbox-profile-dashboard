@@ -2,6 +2,7 @@ import asyncio
 from collections import Counter
 from datetime import date, timedelta
 
+from charts import nice_scale, smooth_line
 from config import CacheKey
 
 from .cache import _cache_get, _cache_set
@@ -62,6 +63,39 @@ async def _fetch_all(sql: str, params: tuple = ()) -> list[dict]:
     return [dict(r) for r in await cursor.fetchall()]
 
 
+def _year_chart(monthly: list[dict], today: date) -> dict | None:
+    """The twelve calendar months up to this one, those with nothing in them included, ready to
+    draw. None when there is nothing to show."""
+    got = {m["month"]: m for m in monthly}
+    months = []
+    for back in range(11, -1, -1):
+        year, month = divmod(today.year * 12 + today.month - 1 - back, 12)
+        first = date(year, month + 1, 1)
+        row = got.get(f"{first:%Y-%m}", {})
+        months.append(
+            {
+                "label": f"{first:%b}",
+                "long": f"{first:%B %Y}" + (" so far" if back == 0 else ""),
+                "gs": row.get("gamerscore_earned") or 0,
+                "n": row.get("achievement_count") or 0,
+            }
+        )
+    most = max(m["gs"] for m in months)
+    if most <= 0:
+        return None
+    ticks = nice_scale(most)
+    for m in months:
+        m["y"] = round(m["gs"] / ticks[-1], 4)
+    return {
+        "months": months,
+        "best": max(range(12), key=lambda i: months[i]["gs"]),
+        "ticks": ticks,
+        "path": smooth_line([m["gs"] for m in months], ticks[-1]),
+        "gs": sum(m["gs"] for m in months),
+        "n": sum(m["n"] for m in months),
+    }
+
+
 async def get_dashboard_stats() -> dict:
     cached = _cache_get(CacheKey.DASHBOARD_STATS, ttl=60)
     if cached is not None:
@@ -106,7 +140,7 @@ async def get_dashboard_stats() -> dict:
                ORDER BY last_played DESC LIMIT 10"""
         ),
         _fetch_all(
-            """SELECT title_id, name, display_image, minutes_played
+            """SELECT title_id, name, display_image, blurhash, minutes_played
                FROM games WHERE minutes_played IS NOT NULL AND minutes_played > 0
                ORDER BY minutes_played DESC LIMIT 10"""
         ),
@@ -127,7 +161,7 @@ async def get_dashboard_stats() -> dict:
             FROM achievements
             WHERE progress_state = 'Achieved'
               AND {valid_ts_sql()}
-              AND time_unlocked >= datetime('now', '-12 months')
+              AND date(time_unlocked, 'localtime') >= date('now', 'localtime', 'start of month', '-11 months')
             GROUP BY month
             ORDER BY month ASC
         """),
@@ -186,6 +220,7 @@ async def get_dashboard_stats() -> dict:
     stats["completed_hours"] = sum(g["minutes_played"] or 0 for g in completed_list) // 60
     stats["completed_gamerscore"] = sum(g["current_gamerscore"] or 0 for g in completed_list)
     stats["monthly_stats"] = monthly_stats
+    stats["year_chart"] = _year_chart(monthly_stats or [], date.today())
     stats["playing_list"] = playing_list
 
     week_gs = int(wk["week_gs"] or 0) if wk else 0
