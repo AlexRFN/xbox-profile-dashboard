@@ -807,19 +807,10 @@ ${core.buildGlassFSBody()}
     });
 
     // ====================================================================
-    // Theme-aware tier system — values + functions live in glass-core.js.
+    // Tiers — values + functions live in glass-core.js.
     // ====================================================================
-    var detectTheme = core.detectTheme;
     var getTierName = core.getTierName;
     var getTierValues = core.getTierValues;
-
-    var _themeObserver = new MutationObserver(function () {
-        detectTheme();
-        _layoutDirty = true;
-    });
-    _themeObserver.observe(document.documentElement, {
-        attributes: true, attributeFilter: ['data-theme']
-    });
 
     // ====================================================================
     // Panel position tracking — selectors live in glass-core.js
@@ -892,7 +883,6 @@ ${core.buildGlassFSBody()}
     var _rectLeft   = new Float32Array(MAX_CACHED);
     var _rectWidth  = new Float32Array(MAX_CACHED);
     var _rectHeight = new Float32Array(MAX_CACHED);
-    var _rectScrollY = 0;
     var _rectValid = false;
     // Per-panel freshness: 1 means this panel's rect was read by our own
     // getBoundingClientRect() call (time-consistent with the frame's scrollY).
@@ -1014,8 +1004,7 @@ ${core.buildGlassFSBody()}
     // ~5 of them PER ELEMENT. At 512 registered panels that was ~2,500
     // getComputedStyle calls (~48ms) on every re-cache, which infinite-scroll
     // appends now trigger routinely. The memo drops re-cache cost to O(new
-    // elements). Cleared on resize (breakpoints can change radii); tier VALUES
-    // stay a live lookup so theme switches keep working.
+    // elements). Cleared on resize (breakpoints can change radii).
     var _elStaticMemo = new WeakMap();
     window.addEventListener('resize', function () { _elStaticMemo = new WeakMap(); }, { passive: true });
 
@@ -1406,10 +1395,7 @@ ${core.buildGlassFSBody()}
         }
 
         // Mark rect cache valid after a full read
-        if (freshRead) {
-            _rectValid = true;
-            _rectScrollY = curScrollY;
-        }
+        if (freshRead) _rectValid = true;
 
         // Z-sort (painter's algorithm)
         var needsSort = false;
@@ -1783,9 +1769,8 @@ ${core.buildGlassFSBody()}
 
         // Secondary render-skip: ran collectPanels but output would still be identical.
         if (!doAurora) {
-            // Compare against scroll at last render, not at last rect-read — _rectScrollY
-            // is updated inside collectPanels() so it would match window.scrollY on the
-            // same frame, masking the position change and skipping visible scroll updates.
+            // Compare against scroll at last render, not at last rect-read: that one
+            // is this frame's, which would mask the position change.
             var canSkip = frameScrollY === _lastRenderScrollY;
             if (canSkip) {
                 for (var _sci = 0; _sci < _cachedEls.length; _sci++) {

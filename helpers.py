@@ -129,7 +129,6 @@ _JS_SRC_FILES = [
     "js/src/segmented.js",
     "js/src/morph.js",
     "js/src/filterbar.js",
-    "js/src/theme.js",
     "js/src/toast.js",
     "js/src/reveal.js",
     "js/src/animations.js",

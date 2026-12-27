@@ -2,7 +2,7 @@
  * Glass renderer shared core — pipeline-agnostic helpers.
  *
  * Loaded before glass-webgpu.js. Exposes window.__glassCore with constants,
- * selectors, the tier-aware theme system, the WGSL stage library and a few
+ * selectors, the tier values, the WGSL stage library and a few
  * pure helpers. (It once also served a WebGL2 driver — hence the split.)
  *
  * Drivers destructure into local vars at the top of their IIFE so the rest of
@@ -110,29 +110,15 @@
         }
     };
 
-    // P3 gamut: cap saturation on sRGB displays to avoid oversaturation
-    var SRGB_SAT_CAP = { button: 3.50, overlay: 3.10, chrome: 2.80, control: 2.60, nested: 3.20, surface: 2.40 };
-
-    var _hasP3 = global.matchMedia('(color-gamut: p3)').matches;
     var _reducedTransparency = global.matchMedia('(prefers-reduced-transparency: reduce)').matches;
-    var _currentTheme = 'dark';
-
-    function detectTheme() {
-        _currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
-    }
 
     function getTierValues(tierName) {
-        var themeVals = TIER_VALUES[_currentTheme] || TIER_VALUES.dark;
-        var v = themeVals[tierName] || themeVals.surface;
-        var sat = v.sat;
-        if (!_hasP3 && SRGB_SAT_CAP[tierName] !== undefined) {
-            sat = Math.min(sat, SRGB_SAT_CAP[tierName]);
-        }
+        var v = TIER_VALUES.dark[tierName] || TIER_VALUES.dark.surface;
         var tint = _reducedTransparency ? 0.92 : v.tint;
         // Radius → fractional pyramid level (their selection: log2(radius/denseRadius)).
         var r = v.blurRadius || DENSE_RADIUS_PX;
         var blurLod = Math.max(0, Math.log2(r / DENSE_RADIUS_PX));
-        return { sat: sat, bright: v.bright, tint: tint, blur: blurLod };
+        return { sat: v.sat, bright: v.bright, tint: tint, blur: blurLod };
     }
 
     function getTierName(el) {
@@ -141,8 +127,6 @@
         }
         return 'surface';
     }
-
-    detectTheme();
 
     // ====================================================================
     // Glass FS tuning constants — single source of truth for the shaders.
@@ -686,12 +670,9 @@
         // Cache-window selection (infinite scroll)
         selectCacheWindow: selectCacheWindow,
         cacheWindowStale: cacheWindowStale,
-        // Theme/tier
+        // Tiers
         TIER_VALUES: TIER_VALUES,
-        SRGB_SAT_CAP: SRGB_SAT_CAP,
-        hasP3: _hasP3,
         reducedTransparency: _reducedTransparency,
-        detectTheme: detectTheme,
         getTierName: getTierName,
         getTierValues: getTierValues,
         GLASS_TUNING: GLASS_TUNING,
