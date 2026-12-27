@@ -8,7 +8,10 @@
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding-top: clamp(60px, 12vh, 140px);
+    /* 577px: the whole list with its search field, foot and some air. A window too short for
+       that below the usual margin moves the sheet up rather than scroll the last row. */
+    --cmd-top: clamp(1rem, calc(100vh - 577px), clamp(60px, 12vh, 140px));
+    padding-top: var(--cmd-top);
 }
 
 /* Wraps .cmd-panel. Inert at rest (no clip, no effects: it must never become
@@ -91,7 +94,7 @@
 }
 
 .cmd-results {
-    max-height: min(520px, 62vh);
+    max-height: min(520px, calc(100vh - var(--cmd-top) - 110px));   /* 110px: search field, foot, air */
     overflow-y: auto;
     overscroll-behavior: contain;
 }
@@ -104,6 +107,7 @@
 }
 
 .cmd-item {
+    border: 0;   /* the settings are role="button", whose green outline looked like a selection */
     display: flex;
     align-items: center;
     gap: 0.75rem;
