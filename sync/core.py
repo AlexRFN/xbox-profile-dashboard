@@ -43,9 +43,15 @@ def log_task_err(fut: asyncio.Future) -> None:
         log.error("Background task failed: %s", exc)
 
 
+# asyncio itself holds tasks weakly: one that nobody else refers to can be collected mid-run.
+_background: set[asyncio.Task] = set()
+
+
 def fire_and_forget(coro) -> asyncio.Task:
     """Schedule a coroutine as a background task with error logging."""
     task = asyncio.create_task(coro)
+    _background.add(task)
+    task.add_done_callback(_background.discard)
     task.add_done_callback(log_task_err)
     return task
 
