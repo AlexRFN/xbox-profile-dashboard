@@ -239,11 +239,49 @@ async def test_trophy_wall_goes_by_the_day_a_game_was_finished(client):
     assert 'data-tw-count="3"' in html and 'data-tw-count="4000"' in html, "180 minutes, 4 x 1000G"
 
 
-def test_shell_ships_provisional_scroll_driver(client):
+def test_shell_drives_scrolling_without_the_gpu(client):
     html = client.get("/").text
-    assert "__glassDrivesLenis" in html, (
-        "provisional Lenis driver missing — scroll would be dead until GPU init (or 3s without GPU)"
-    )
+    assert "window.lenis.raf(t)" in html, "scroll would be dead until GPU init, and for good without a GPU"
+
+
+def test_frame_loop_sleeps_and_everything_that_needs_it_wakes_it(client):
+    """An endless loop kept a page at rest busy: each empty frame makes the browser go over all of it."""
+    html = client.get("/").text
+    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    assert "cancelAnimationFrame(raf)" in html, "the page's frame loop never stops"
+    assert "requestAnimationFrame(frame)" not in gpu, "the glass has a loop of its own again"
+    # Lenis has to keep calling the hook the loop hangs on, or wheel scrolling dies at rest.
+    assert "window.lenis.startRaf = wake" in html
+    assert "this.startRaf()" in (BASE_DIR / "static/js/vendor/lenis.min.js").read_text(encoding="utf-8")
+    # Whatever asks for frames from outside one also starts the loop.
+    more = gpu.split("function moreFrames() {", 1)[1].split("\n    }", 1)[0]
+    for flag in [
+        "_drift",
+        "_flowMix",
+        "_layoutCooldown",
+        "_resizePending",
+        "_anyAnimating",
+        "_jsMoving",
+        "_forceFrames",
+        "lights.busy",
+    ]:
+        assert flag in more, f"{flag} no longer keeps the loop awake"
+    for start in (
+        "wake: function () {",
+        "new ResizeObserver(function (entries) {",
+        "window.setGlassCalm = function",
+        "function _markAnim(",
+        "function _onTransitionStart(",
+        "new ResizeObserver(function () {",
+        "function cacheElements() {",
+        "function wakeAurora() {",
+        "window.updateGlassPanels = function",
+        "window.resumeGlass = function",
+        "window.invalidateGlassRects = function",
+        "window.trackGlassMotion = function",
+    ):
+        body = re.split(r"\n    }|\n        }\)|};\r?\n", gpu.split(start, 1)[1], maxsplit=1)[0]
+        assert "wakeFrames()" in body, f"{start} asks for frames but leaves the loop asleep"
 
 
 # ── 7: glass software-rasterizer bail-outs ────────────────────────────────────

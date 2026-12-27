@@ -487,7 +487,7 @@ ${core.buildGlassFSBody()}
                 device.queue.writeTexture({ texture: coverTex, mipLevel: mip, origin: [0, 0, layer] }, l.data, { bytesPerRow: l.size * 4 }, [l.size, l.size]);
             });
         },
-        wake: function () { if (_forceFrames < 2) _forceFrames = 2; }
+        wake: function () { if (_forceFrames < 2) _forceFrames = 2; wakeFrames(); }
     });
     var _litCount = 0;           // lit panels drawn this frame
     var _fieldDirty = false, _fieldScrollY = -1, _fieldShown = false;
@@ -561,6 +561,7 @@ ${core.buildGlassFSBody()}
             var box = entries[0].devicePixelContentBoxSize[0];
             _pendingW = box.inlineSize; _pendingH = box.blockSize; _resizePending = true;
             _cssW = entries[0].contentRect.width; _cssH = entries[0].contentRect.height;
+            wakeFrames();
         }).observe(canvas, { box: 'device-pixel-content-box' });
     }
 
@@ -863,7 +864,7 @@ ${core.buildGlassFSBody()}
     var _jsMoving = new Set();   // elements under JS-driven motion (trackGlassMotion)
     // The "Calmer glass" setting (cmd-palette.js) fades in and out over a few frames.
     var _calmTo = document.documentElement.classList.contains('calm-glass') ? 1 : 0, _calm = _calmTo;
-    window.setGlassCalm = function (on) { _calmTo = on ? 1 : 0; _forceFrames = Math.max(_forceFrames, 2); };
+    window.setGlassCalm = function (on) { _calmTo = on ? 1 : 0; _forceFrames = Math.max(_forceFrames, 2); wakeFrames(); };
     var _forceFrames = 0;        // frames still to draw after JS motion ends
     var _anyAnimating = false; // true while any panel is mid-entrance or reveal-fading
     var panelCount = 0;
@@ -901,6 +902,7 @@ ${core.buildGlassFSBody()}
     var _ancestorToIdx = new Map(); // ancestor el → Array<idx> of panels nested under it
 
     function _markAnim(target, val) {
+        if (val) wakeFrames();
         var idx = _elIndex.get(target);
         if (idx !== undefined) {
             _animActive[idx] = val;
@@ -938,6 +940,7 @@ ${core.buildGlassFSBody()}
         if (idx === undefined) return;
         _fullyOpaque[idx] = 0;
         _anyAnimating = true;
+        wakeFrames();
     }
     function _onAnimStart(e) { _markAnim(e.target, 1); }
     function _onAnimEnd(e) { _markAnim(e.target, 0); }
@@ -980,6 +983,7 @@ ${core.buildGlassFSBody()}
             _rectFresh.fill(0);
             _anyAnimating = true;  // wake the render loop…
             _forceFrames = 2;      // …and draw: the idle skip only knows entrances/reveals
+            wakeFrames();
         })
         : null;
 
@@ -1045,6 +1049,7 @@ ${core.buildGlassFSBody()}
 
     function cacheElements() {
         _anyAnimating = true;         // DOM changed — stay awake until collectPanels confirms idle
+        wakeFrames();
         _layoutDirty = false;
         _rectValid = false;           // invalidate rect cache on layout change
         _rectFresh.fill(0);           // every panel must be re-read before first render
@@ -1638,7 +1643,7 @@ ${core.buildGlassFSBody()}
     window.holdAurora = function (on) { _auroraHeld = !!on; if (!on) wakeAurora(); };
     var _lastActive = performance.now();
     var _drift = 1;                       // 0..1 multiplier on the drift clock
-    function wakeAurora() { _lastActive = performance.now(); }
+    function wakeAurora() { _lastActive = performance.now(); wakeFrames(); }
     ['wheel', 'keydown', 'pointerdown', 'touchstart'].forEach(function (ev) {
         window.addEventListener(ev, wakeAurora, { passive: true, capture: true });
     });
@@ -1646,23 +1651,20 @@ ${core.buildGlassFSBody()}
     window.addEventListener('resize', wakeAurora);
     window.wakeAurora = wakeAurora;
 
+    // Would another frame do anything? If not, the loop (_shell_main_close.html) sleeps.
+    // Everything frame() acts on has to be here, and whatever sets it from outside a frame
+    // has to call wakeFrames(), or the glass freezes until the next scroll or click.
+    function moreFrames() {
+        if (_lost) return false;
+        if (_glassPaused) return _drift > 0;
+        return _drift > 0 || _flowMix < 1 || _flowVel !== 0 || _layoutCooldown > 0 || _resizePending ||
+            _anyAnimating || _jsMoving.size > 0 || _forceFrames > 0 || lights.busy ||
+            (window.lenis ? window.lenis.scroll : window.scrollY) !== _lastRenderScrollY;
+    }
+
+    // Once a frame, after lenis.raf (_shell_main_close.html).
     function frame(t) {
-        requestAnimationFrame(frame);
-        if (document.hidden) return; // rAF barely fires here anyway — belt and braces
-
-        // Drive Lenis and drain queued row mutations BEFORE the pause gate:
-        // pauseGlass() exists to keep GPU work off the nav critical path, but the
-        // pause spans the whole SPA fetch window (exit anim -> response -> swap) —
-        // scroll must stay alive through it. lenis.raf is ~free when not scrolling.
-        window.__glassDrivesLenis = true;
-        if (window.lenis && !window.__lenisOwnRaf) window.lenis.raf(t);
-        var q = window.__rowMutationQueue;
-        if (q && q.length) {
-            for (var mi = 0; mi < q.length; mi++) { try { q[mi](); } catch (_) {} }
-            q.length = 0;
-        }
-
-        if (_lost) return;
+        if (_lost || document.hidden) return;
         _frameDt = _prevFrameTime ? Math.min((t - _prevFrameTime) * 0.001, 0.1) : 0.016;
         _prevFrameTime = t;
 
@@ -1862,7 +1864,13 @@ ${core.buildGlassFSBody()}
             var _hideStyle = document.getElementById('aurora-canvas-hide');
             if (_hideStyle) _hideStyle.remove();
 
-            requestAnimationFrame(frame);
+            window.__glassFrame = function (t) {
+                frame(t);
+                var more = moreFrames();
+                if (!more) _prevFrameTime = 0;      // or the first frame back counts the whole rest
+                return more;
+            };
+            wakeFrames();
         }); });
     }).catch(function (err) {
         console.error('[glass-webgpu] pipeline compilation failed:', err);
@@ -1934,6 +1942,7 @@ ${core.buildGlassFSBody()}
             // so the browser can paint new content first without layout thrashing
             _layoutDirty = true;
             if (_layoutCooldown < 3) _layoutCooldown = 3;
+            wakeFrames();
         });
     };
     // Synchronous variant: sets dirty flags immediately so the glass loop picks up
@@ -1956,10 +1965,11 @@ ${core.buildGlassFSBody()}
         _glassPaused = false;
         _layoutDirty = true;
         _prevFrameTime = 0; // discard gap so first resumed frame gets a clean 16ms delta
+        wakeFrames();
     };
     // Lightweight rect-only invalidation — use for show/hide toggles where the
     // element list hasn't changed. Avoids the expensive cacheElements re-scan.
-    window.invalidateGlassRects = function () { _rectValid = false; _rectFresh.fill(0); _forceFrames = 2; };
+    window.invalidateGlassRects = function () { _rectValid = false; _rectFresh.fill(0); _forceFrames = 2; wakeFrames(); };
     // JS-driven motion (press.js springs, WAAPI) fires no animation events, so
     // the owner flags it here: while on, the panel's rect is re-read every frame
     // and the loop keeps rendering; off re-reads it once more at rest.
@@ -1990,6 +2000,7 @@ ${core.buildGlassFSBody()}
             _forceFrames = 2;   // draw the resting position
         }
         _anyAnimating = true;
+        wakeFrames();
     };
 
     // ====================================================================

@@ -78,27 +78,34 @@
         // ("lenis") — instance methods shadow the prototype, base class stays applied.
         window.lenis.updateClassName = function() {};
         window.lenis.cleanUpClassName = function() {};
-        // Provisional rAF driver. Lenis runs with autoRaf:false because the glass
-        // frame loop normally calls lenis.raf() — but glass only starts after async
-        // GPU init (adapter + device + pipeline compile), and on machines with no
-        // GPU path it never starts at all. Until SOMETHING calls lenis.raf(), wheel
-        // events are virtualized but the animated scroll never advances — scroll is
-        // dead. Drive it ourselves from first paint; the glass loop sets
-        // __glassDrivesLenis on its first tick and we hand over. (The old version
-        // waited 3s and checked for the glass-refract class once — scroll stayed
-        // frozen until GPU init on every load, and 3 full seconds without GPU.)
-        window.__glassDrivesLenis = false;
-        window.__lenisOwnRaf = true;
-        requestAnimationFrame(function tick(t) {
-            if (window.__glassDrivesLenis) { window.__lenisOwnRaf = false; return; } // glass took over
+        // The page's one frame loop: smooth scrolling, the row changes queued by
+        // animations.js, then the GPU glass (once its shaders are ready; without
+        // a GPU, never). It stops when none of them has anything left to do: every frame asked
+        // for, even an empty one, makes the browser go over the whole page, and a page nobody
+        // touched kept a few percent of a core busy. wakeFrames() starts it again.
+        var raf = 0, woken = false, slept = true;
+        var wake = window.wakeFrames = function() {
+            woken = true;
+            if (!raf) raf = requestAnimationFrame(tick);
+        };
+        window.lenis.startRaf = wake;       // Lenis calls it as an animated scroll begins
+        window.lenis.on('scroll', wake);    // jumps, keys, the scrollbar
+        var queue = window.__rowMutationQueue = [];
+        queue.push = function(change) { wake(); return Array.prototype.push.call(queue, change); };
+        function tick(t) {
+            raf = requestAnimationFrame(tick);
+            woken = false;
+            // The time asleep is not time a scroll has been running: it would land at once.
+            if (slept) { slept = false; window.lenis.time = t - 1000 / 60; }
             window.lenis.raf(t);
-            var q = window.__rowMutationQueue;
-            if (q && q.length) {
-                for (var mi = 0; mi < q.length; mi++) { try { q[mi](); } catch (_) {} }
-                q.length = 0;
-            }
-            requestAnimationFrame(tick);
-        });
+            for (var i = 0; i < queue.length; i++) { try { queue[i](); } catch (_) {} }
+            queue.length = 0;
+            var glassBusy = window.__glassFrame && window.__glassFrame(t);
+            if (glassBusy || woken || window.lenis.isAnimating) return;
+            cancelAnimationFrame(raf);
+            raf = 0;
+            slept = true;
+        }
     })();
     </script>
 
