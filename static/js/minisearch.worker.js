@@ -18,7 +18,7 @@ self.onmessage = async (e) => {
     const msg = e.data;
     if (!msg || msg.type !== 'build') return;
     try {
-        const res = await fetch(msg.url);
+        const res = await fetch(msg.url, { cache: 'no-cache' });   // served with max-age=60
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const games = await res.json();
         const index = new MiniSearch(INDEX_OPTIONS);

@@ -47,6 +47,7 @@ let _cmdItems = [];
 let _cmdSearchTimer = null;
 let _miniSearch = null;
 let _miniSearchLoading = false;
+let _miniSearchGen = 0;         // goes up when the games change: an index being built then is old
 
 const _MS_OPTS = {
     fields: ['name'],
@@ -68,7 +69,7 @@ async function _buildIndexInWorker() {
 }
 
 async function _buildIndexOnMain() {
-    const res = await fetch('/api/games/index');
+    const res = await fetch('/api/games/index', { cache: 'no-cache' });
     const games = await res.json();
     const index = new MiniSearch(_MS_OPTS);
     index.addAll(games.map((g, i) => ({ id: i, ...g })));
@@ -79,22 +80,51 @@ async function _ensureGameIndex() {
     if (_miniSearch || _miniSearchLoading) return;
     if (typeof MiniSearch === 'undefined') return;
     _miniSearchLoading = true;
+    const gen = _miniSearchGen;
+    let index = null;
     try {
         if (typeof Worker !== 'undefined') {
             const json = await _buildIndexInWorker();
-            _miniSearch = MiniSearch.loadJSON(json, _MS_OPTS);
+            index = MiniSearch.loadJSON(json, _MS_OPTS);
         } else {
-            _miniSearch = await _buildIndexOnMain();
+            index = await _buildIndexOnMain();
         }
     } catch (_) {
         // Worker path failed — try main-thread fallback once, then give up silently.
-        try { _miniSearch = await _buildIndexOnMain(); } catch (__) { /* server-side search remains */ }
+        try { index = await _buildIndexOnMain(); } catch (__) { /* server-side search remains */ }
     } finally {
         _miniSearchLoading = false;
     }
+    if (gen !== _miniSearchGen) { if (_cmdOpen) _ensureGameIndex(); return; }
+    _miniSearch = index;
+    if (index && _cmdOpen) _cmdShowGames();
 }
 
-function _invalidateGameIndex() { _miniSearch = null; }
+function _invalidateGameIndex() {
+    _miniSearch = null;
+    _miniSearchGen++;
+    if (_cmdOpen) _ensureGameIndex();
+}
+
+// The index arrived after the query was typed: the games join the results. They go in
+// above "Search library", so the chosen row is found again by what it does.
+function _cmdShowGames() {
+    const query = document.getElementById('cmd-input').value;
+    if (!query.trim()) return;
+    const was = _cmdItems[_cmdActive];
+    _cmdActive = -1;
+    renderCmdResults(query);
+    if (!was) return;
+    _cmdActive = _cmdItems.findIndex((i) => i.href === was.href && i.run === was.run);
+    document.querySelector(`#cmd-results [data-cmd-idx="${_cmdActive}"]`)?.classList.add('active');
+}
+
+// helpers.thumb(url, 48): the same address as the Library's thumbs, so the same cached file.
+function _cmdThumb(url) {
+    if (!/store-images\.s-microsoft\.com|images-eds-ssl\.xboxlive\.com|\.media\.xboxlive\.com/.test(url)) return url;
+    const u = encodeURIComponent(url).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+    return `/img?u=${u}&w=96`;
+}
 
 function _escHtml(s) {
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -607,7 +637,7 @@ function renderCmdResults(query) {
                     const idx = items.length;
                     const active = idx === _cmdActive ? ' active' : '';
                     const img = r.display_image
-                        ? `<img src="${_escHtml(r.display_image)}" alt="" width="32" height="32" style="border-radius:4px;object-fit:cover" loading="lazy">`
+                        ? `<img src="${_escHtml(_cmdThumb(r.display_image))}" alt="" width="32" height="32" style="border-radius:4px;object-fit:cover" loading="lazy">`
                         : '<div style="width:32px;height:32px;border-radius:4px;background:var(--surface-card)"></div>';
                     const pct = r.progress_percentage || 0;
                     const status = _STATUS_LABELS[r.status] || '';

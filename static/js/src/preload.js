@@ -84,6 +84,8 @@
         trimCache();
     }
 
+    window.dropPrefetched = () => cache.clear();
+
     function takeFresh(url) {
         const entry = cache.get(url);
         if (!entry || entry.pending || !isFresh(entry) || entry.text == null) return null;
