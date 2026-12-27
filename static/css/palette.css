@@ -230,7 +230,9 @@
     background: none;
     border: none;
     padding: 0;
+    white-space: nowrap;
 }
+@media (max-width: 600px) { .nav-search-hint { display: none; } }
 
 /* ---------- Keyboard Shortcuts Overlay ---------- */
 .shortcuts-overlay {

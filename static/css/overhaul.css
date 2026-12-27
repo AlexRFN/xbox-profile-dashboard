@@ -202,7 +202,7 @@ html:not(.glass-refract) .filters-inline select,
 html:not(.glass-refract) .cal-nav,
 html:not(.glass-refract) .quick-nav-pill:not(.active),
 html:not(.glass-refract) .calendar-dropdown {
-    background: var(--glass-bg);
+    background-color: var(--glass-bg);   /* the color alone: a search field's magnifier is its background image */
     backdrop-filter: blur(var(--glass-blur-button)) var(--satf-button, saturate(var(--glass-sat-button))) brightness(var(--glass-brightness));
     -webkit-backdrop-filter: blur(var(--glass-blur-button)) var(--satf-button, saturate(var(--glass-sat-button))) brightness(var(--glass-brightness));
 }

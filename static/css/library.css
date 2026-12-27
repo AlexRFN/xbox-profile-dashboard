@@ -209,7 +209,7 @@
 }
 
 .cal-day:hover:not(.cal-empty):not(.cal-future) {
-    background: var(--surface-elevated);
+    background: var(--surface-card-hover);
 }
 
 .cal-day.cal-empty,

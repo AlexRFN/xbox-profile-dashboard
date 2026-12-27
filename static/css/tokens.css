@@ -97,7 +97,7 @@ table { border-collapse: collapse; width: 100%; }
     --surface-abyss: #050508;
     --surface-base: #0a0b10;
     --surface-card: #12131a;
-    --surface-card-hover: #1a1b24;
+    --surface-card-hover: rgba(255, 255, 255, 0.07);   /* light on the glass: a solid dark one put it out */
     --surface-elevated: #1e2030;
     --surface-acrylic: rgba(18, 19, 26, 0.35);
 
@@ -146,29 +146,29 @@ table { border-collapse: collapse; width: 100%; }
 
     /* Glass — visual hierarchy tiers (back→front, substrate→button)
        Logic: larger/deeper panels recede; interactive elements project.
-       Saturation drives perceived elevation. Buttons are the most
-       concentrated glass — they are the primary attention target.
+       Saturation drives perceived elevation. One step for
+       everything raised, as on the drawn glass: 2.2 to 2.8 turned buttons red or blue.
        ┌─────────────┬──────────┬──────────────────────────────────────────┐
        │ Tier        │ Sat      │ Who                                      │
        ├─────────────┼──────────┼──────────────────────────────────────────┤
        │ substrate   │ 1.10     │ large panel wrappers (library table)     │
-       │ surface     │ 2.20     │ cards — primary reading surfaces         │
-       │ chrome      │ 2.40     │ sticky/floating UI above content         │
-       │ control     │ 2.20     │ small inputs, toggles, view switches     │
-       │ overlay     │ 2.60     │ dropdowns, modals, floating bars         │
-       │ button      │ 2.80     │ glass buttons — most enhanced element    │
+       │ surface     │ 1.15     │ cards — primary reading surfaces         │
+       │ chrome      │ 1.20     │ sticky/floating UI above content         │
+       │ control     │ 1.20     │ small inputs, toggles, view switches     │
+       │ overlay     │ 1.20     │ dropdowns, modals, floating bars         │
+       │ button      │ 1.20     │ glass buttons                            │
        └─────────────┴──────────┴──────────────────────────────────────────┘ */
     --glass-sat-substrate: 1.10;
     --glass-blur-substrate: 8px;
-    --glass-sat-surface:   2.20;
+    --glass-sat-surface:   1.15;
     /* surface blur = var(--glass-blur-radius) = 10px */
-    --glass-sat-chrome:    2.40;
+    --glass-sat-chrome:    1.20;
     --glass-blur-chrome:   12px;
-    --glass-sat-control:   2.20;
+    --glass-sat-control:   1.20;
     --glass-blur-control:  10px;
-    --glass-sat-overlay:   2.60;
+    --glass-sat-overlay:   1.20;
     --glass-blur-overlay:  14px;
-    --glass-sat-button:    2.80;
+    --glass-sat-button:    1.20;
     --glass-blur-button:   12px;
 
     /* Text */

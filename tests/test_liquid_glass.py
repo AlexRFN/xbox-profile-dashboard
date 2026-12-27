@@ -962,3 +962,16 @@ def test_one_font_and_plain_capitals():
         assert "--font-display" not in text and "--font-mono" not in text, name
         assert "text-transform: uppercase" not in text, name
     assert [p.name for p in Path("static/fonts").glob("*.woff2")] == ["inter.woff2"]
+
+
+def test_hover_never_puts_the_glass_out():
+    # An event's card went dark with the mouse on its dot or its opened list: the rule was on
+    # the event, and only the card's own hover was cleared.
+    assert ".timeline-event:hover .timeline-event-card" not in _read("static/css/timeline.css")
+    assert "--surface-card-hover: rgba(255, 255, 255," in _read("static/css/tokens.css")
+
+
+def test_old_glass_does_not_overcolour():
+    # Phone-size windows: 2.8 turned the CSV and JSON buttons red over a red patch.
+    amounts = re.findall(r"--glass-sat-\w+: +([\d.]+);", _read("static/css/tokens.css"))
+    assert len(amounts) == 6 and max(map(float, amounts)) <= 1.3

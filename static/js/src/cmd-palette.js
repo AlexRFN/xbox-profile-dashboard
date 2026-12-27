@@ -110,7 +110,7 @@ const _STATUS_LABELS = { playing: 'Playing', backlog: 'Backlog', finished: 'Fini
 //     revealed by the glass itself (clip-path = the ghost's live shape), so text
 //     is only ever seen *inside* the moving glass;
 //   - the capsule's own parts travel to their counterparts in the sheet — the
-//     magnifier to the search field's magnifier, the ⌘K hint to the ESC hint —
+//     magnifier to the search field's magnifier, the Ctrl K hint to the ESC hint —
 //     so the eye can follow the button into the panel and back out again.
 // Closing is the same flight reversed; either direction can be interrupted
 // and reversed mid-air, carrying the glass's position and velocity.
@@ -238,11 +238,11 @@ function _cmdPairs(btn, panel) {
     return [
         [btn.querySelector('svg'), panel.querySelector('.cmd-search-icon')],
         [btn.querySelector('.nav-search-hint'), panel.querySelector('.cmd-esc-hint')],
-    ].filter(([a, b]) => a && b);
+    ].filter(([a, b]) => a && b && a.getClientRects().length);   // phones show no key hint
 }
 
 // Travellers: a clone of each part (button side) and of its counterpart (sheet
-// side), stacked at one interpolated box and crossfaded, so ⌘K turns into ESC
+// side), stacked at one interpolated box and crossfaded, so Ctrl K turns into ESC
 // and the 15px magnifier into the 18px one while they fly. Each keeps to its side of
 // the glass, the magnifier left and the key right (see _cmdTravelFrame).
 function _cmdTravellers(el, pairs, openDir, btnRect, rest) {
