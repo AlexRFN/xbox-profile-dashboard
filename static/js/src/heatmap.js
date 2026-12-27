@@ -5,7 +5,8 @@
 
 let _hmDrag = null;
 let _hmObsRef = null;
-let _hmMouseupInit = false;
+let _hmFinishDrag = null;   // the current card's; the page's one mouseup listener below calls it
+document.addEventListener('mouseup', () => { if (_hmDrag) _hmFinishDrag(); });
 
 function initHeatmapTooltip() {
     if (_hmObsRef) { _hmObsRef.disconnect(); _hmObsRef = null; }
@@ -85,6 +86,8 @@ function initHeatmapTooltip() {
         }
     }
 
+    _hmFinishDrag = finishDrag;
+
     // --- Desktop: mousedown → drag → mouseup ---
     card.addEventListener('mousedown', (e) => {
         const cell = getCell(e.target);
@@ -104,13 +107,6 @@ function initHeatmapTooltip() {
         _hmDrag.end = cell.dataset.date;
         highlightRange(_hmDrag.start, _hmDrag.end);
     });
-
-    if (!_hmMouseupInit) {
-        _hmMouseupInit = true;
-        document.addEventListener('mouseup', () => {
-            if (_hmDrag) finishDrag();
-        });
-    }
 
     // --- Mobile: longpress (400ms) → drag ---
     let longPressTimer = null;
