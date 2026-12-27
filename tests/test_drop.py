@@ -20,7 +20,8 @@ def _run(code: str):
         pytest.skip("needs Node")
     head = "globalThis.window = { addEventListener() {} }; const LiquidMotion = { reduced: () => false };"
     inside = DROP.replace(
-        "    return { bind };", "    return { step, settled, pageBend, labelBend, FIELDS, spotAt, TAP, MIN_LIFT };"
+        "    return { bind };",
+        "    return { step, settled, pageBend, labelBend, FIELDS, spotAt, JITTER, TAP, MIN_LIFT };",
     )
     assert inside != DROP
     # Through stdin: the file is longer than a Windows command line may be.
@@ -90,6 +91,15 @@ def test_the_bars_outline_curves_once_inside_the_drop():
     steps = [b - a for a, b in pairwise(seen)]
     assert max(steps) < 0.03, "never back down"
     assert min(steps) > -0.6, "no straight stroke up to the rim"
+
+
+def test_the_reads_spread_over_exactly_one_pixel():
+    # Chrome takes the nearest pixel. Eight reads spread evenly over one, both ways, average to a
+    # smooth picture; spread along the bend they left the bar's glint dotted. Half a pixel off or
+    # more, a read lands on the neighbour and blurs the middle, where nothing bends.
+    jitter = _run("console.log(JSON.stringify(Drop.JITTER))")
+    for axis in (0, 1):
+        assert sorted(j[axis] for j in jitter) == [(i - 3.5) / 8 for i in range(8)]
 
 
 def test_the_drop_is_one_engine_and_cleans_up():

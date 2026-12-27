@@ -52,9 +52,12 @@ const Drop = (() => {
     // first OUT px past it. At full strength the rim smeared the bar's glint into a thick white
     // band for the one frame in which the two edges met.
     const BEND_IN = 0.3, OUT = 1.4;
-// Eight close together for the page: with four, further apart, the bar's thin glint came out
-    // as a dotted line, and blurring that took the glint away.
-    const TAPS = { page: [0.9, 0.929, 0.957, 0.986, 1.014, 1.043, 1.071, 1.1], label: [0.82, 0.94, 1.06, 1.18] };
+    // Chromium's displacement takes the nearest pixel. Read eight times, moved by eighths of ONE
+    // screen pixel in x and y, and averaged, that is what smooth sampling gives; where nothing
+    // bends every read still lands on the same pixel, so the middle stays exactly as sharp.
+    const JITTER = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [(i - 3.5) / 8, ((i * 3 + 1) % 8 - 3.5) / 8]);
+    // Folded letters are squeezed as well: their reads differ in strength too.
+    const TAPS = { page: JITTER.map(() => 1), label: [0.82, 0.94, 1.06, 1.18] };
 
     // ------------------------------------------------------------------ maps
     // A quarter circle with its infinite slope at the rim taken off: that crushed whole letters
@@ -105,7 +108,9 @@ const Drop = (() => {
         return g;
     }
     const FIELDS = { page: bent(pageBend, EASE), label: bent(labelBend, 0), split: parted };
-    const PEAK = { page: PAGE.reach, label: LABEL.reach, split: SPLIT.reach };
+    // The most each one bends, x the height: the tighter the range, the finer a map's 255 steps.
+    const PEAK = { page: 0, label: LABEL.reach, split: SPLIT.reach };
+    for (let d = 0; d < 0.5; d += 0.005) PEAK.page = Math.max(PEAK.page, pageBend(d, 1));
 
     // One map per field, height and corner: two end caps and a middle column that stretches, so
     // a new width is a few attributes and never a new map.
@@ -168,18 +173,19 @@ const Drop = (() => {
         const merge = (result, parts) => { const m = add('feMerge', { result }); for (const p of parts) m.appendChild(mk('feMergeNode', { in: p })); };
         merge('mx', ['zero', 'xm', 'xl', 'xr']);
         merge('my', ['zero', 'ym', 'yl', 'yr']);
-        // Grey planes to a map with x in alpha and y in grey.
-        matrix('mx', '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0', 'a');
-        matrix('my', '1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1', 'o');
-        add('feComposite', { in: 'o', in2: 'a', operator: 'in', result: 'map' });
         return {
             f, matrix, blend,
-            bend(k, result, from = 'SourceGraphic') {
-                bends.push([add('feDisplacementMap', { in: from, in2: 'map', scale: 0, xChannelSelector: 'A', yChannelSelector: 'G', result }), k]);
+            // One read, from a map of its own: the grey planes with y in alpha and x in grey (alpha
+            // keeps all its steps, and the bar's long edges bend up and down), moved by `jitter`.
+            bend(k, result, from = 'SourceGraphic', jitter = [0, 0]) {
+                const y = matrix('my', '0', result + 'a'), x = matrix('mx', '0', result + 'o');
+                add('feComposite', { in: result + 'o', in2: result + 'a', operator: 'in', result: result + 'm' });
+                const read = add('feDisplacementMap', { in: from, in2: result + 'm', scale: 0, xChannelSelector: 'G', yChannelSelector: 'A', result });
+                bends.push({ read, x, y, k, jitter });
             },
             // The mean of a bend read at several strengths (4 or 8), in pairs.
             average(taps, from) {
-                let row = taps.map((k, i) => { this.bend(k, 't' + i, from); return 't' + i; });
+                let row = taps.map((k, i) => { this.bend(k, 't' + i, from, JITTER[i * 8 / taps.length]); return 't' + i; });
                 while (row.length > 1) row = row.filter((_, i) => i % 2 === 0).map((a, i) => {
                     const to = row.length === 2 ? 'out' : a + 'm';
                     blend(a, row[i * 2 + 1], 0.5, 0.5, to);
@@ -216,7 +222,17 @@ const Drop = (() => {
                     img[k].setAttribute('height', h);
                 }
             },
-            strength(s) { for (const [n, k] of bends) n.setAttribute('scale', (s * k).toFixed(2)); },
+            // zoom: screen pixels per px of the drop, across and down.
+            strength(s, zoom) {
+                for (const { read, x, y, k, jitter } of bends) {
+                    read.setAttribute('scale', (s * k).toFixed(3));
+                    // Neutral grey is 128 of 255, a hair over the half that means "stay".
+                    const move = (i) => (clamp(jitter[i] / zoom[i] / Math.max(Math.abs(s * k), 0.01), -0.2, 0.2) - 0.5 / 255).toFixed(5);
+                    const gx = '1 0 0 0 ' + move(0);
+                    x.setAttribute('values', `${gx}  ${gx}  ${gx}  0 0 0 0 1`);
+                    y.setAttribute('values', `0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 ${move(1)}`);
+                }
+            },
         };
     }
 
@@ -255,13 +271,13 @@ const Drop = (() => {
                     lens.ready = true;
                 });
             },
-            draw(w, h, lift, out) {
+            draw(w, h, lift, out, zoom) {
                 const on = lift > 0.003 && lens.ready;
                 if (on) {
                     const past = clamp(out / OUT, 0, 1), bend = lift * (BEND_IN + (1 - BEND_IN) * past * past * (3 - 2 * past));
-                    const b = w.toFixed(2) + ' ' + h, s = lift.toFixed(3) + ' ' + bend.toFixed(3);
+                    const b = w.toFixed(2) + ' ' + h, s = lift.toFixed(3) + ' ' + bend.toFixed(3) + ' ' + zoom.map((z) => z.toFixed(2)).join(' ');
                     if (b !== box) { box = b; for (const f of all) f.place(w, h); }
-                    if (s !== bent) { bent = s; page.strength(pm.scale * bend); split.strength(sm.scale * lift); label.strength(lm.scale * lift); }
+                    if (s !== bent) { bent = s; page.strength(pm.scale * bend, zoom); split.strength(sm.scale * lift, zoom); label.strength(lm.scale * lift, zoom); }
                 }
                 if (on === worn) return;
                 worn = on;
@@ -433,7 +449,7 @@ const Drop = (() => {
             th.style.setProperty('--drop-lift', ls);
             for (const c of st.copies) c.style.scale = (1 + LABEL_MAG * lc).toFixed(4);
         }
-        if (st.lens) st.lens.draw(w, h, lc, (h * sy - st.bar) / 2);
+        if (st.lens) st.lens.draw(w, h, lc, (h * sy - st.bar) / 2, [sx * st.dpr, sy * st.dpr]);
         cut(st, st.c - half, st.c + half);
     }
     // The real labels are cut away under the drop: inside it only the green copies show, or a
