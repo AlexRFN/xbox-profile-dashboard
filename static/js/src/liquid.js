@@ -1705,9 +1705,12 @@ const LiquidGlass = (() => {
     // fallback material, which matches the lens closely.
     const _idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 120));
     function visibleNow(el) {
+        // visibility is inherited: the buttons of the closed screenshot viewer are hidden too.
+        // Asked before the rect, which would lay out a page that has only just been swapped in.
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || cs.opacity === '0') return false;
         const r = el.getBoundingClientRect();
-        if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > innerHeight) return false;
-        return getComputedStyle(el).opacity !== '0';
+        return r.width >= 1 && r.height >= 1 && r.bottom >= 0 && r.top <= innerHeight;
     }
     function scan(rootEl) {
         if (!supported) return;
