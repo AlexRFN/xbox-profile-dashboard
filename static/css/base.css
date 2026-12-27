@@ -55,9 +55,6 @@ body {
        background flashed from near-black to full colour in one frame. */
     transition: opacity 700ms ease-out;
 }
-@media (prefers-reduced-motion: reduce) {
-    #aurora-canvas { transition: none; }
-}
 
 kbd { font-family: inherit; }   /* browsers give keys a typewriter font */
 
@@ -156,12 +153,7 @@ article:has(.grid-rows) {
 
 /* ========== Accessibility: Reduced Motion ========== */
 @media (prefers-reduced-motion: reduce) {
-    .aurora {
-        display: none;
-    }
-
     article {
-        background: var(--surface-card);
         transition: none;
     }
 }

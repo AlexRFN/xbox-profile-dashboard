@@ -8,7 +8,8 @@
  *            - Full-screen quad draws aurora from RT_AURORA
  *            - Glass panel quads: complete glass material (blur + saturate + tint + specular)
  *
- * WebGPU-only. Where WebGPU is unavailable (or software-backed) the renderer
+ * WebGPU-only. Where WebGPU is unavailable (or software-backed), and for people
+ * who ask for reduced motion (this glass only follows the page by redrawing), it
  * simply never claims the canvas: html stays without .glass-refract and the
  * CSS acrylic path (overhaul.css `html:not(.glass-refract)` rules + the static
  * .aurora gradient) is the fallback. The former WebGL2 mirror (glass.js) was
@@ -29,10 +30,11 @@
 
     // No GPU glass: leave the canvas hidden and let the CSS acrylic path render.
     function useCssFallback(reason, err) {
-        if (err) console.warn('Glass: WebGPU unavailable (' + reason + ') — using CSS glass', err);
-        else console.info('Glass: WebGPU unavailable (' + reason + ') — using CSS glass');
+        if (err) console.warn('Glass: no GPU glass (' + reason + ') — using CSS glass', err);
+        else console.info('Glass: no GPU glass (' + reason + ') — using CSS glass');
     }
 
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { useCssFallback('reduced motion'); return; }
     if (!navigator.gpu) { useCssFallback('no navigator.gpu'); return; }
 
     (async function init() {
@@ -795,10 +797,9 @@ ${core.buildGlassFSBody()}
             if (oldFrom !== _flowFrom) oldFrom.destroy();
             _flowField = field;
             _flowTo = flowTexture(field);
-            _flowMix = _flowShown && !reduced ? 0 : 1;
+            _flowMix = _flowShown ? 0 : 1;
             bindFlow();
             wakeAurora();
-            if (_flowShown && reduced) { collectPanels(window.scrollY); render(true, window.scrollY); }
         });
     }
     document.addEventListener('htmx:afterSwap', function (e) {
@@ -1629,7 +1630,6 @@ ${core.buildGlassFSBody()}
     // ====================================================================
     // Animation loop
     // ====================================================================
-    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var _prevFrameTime = 0;
     var _frameDt = 0.016;
 
@@ -1661,7 +1661,7 @@ ${core.buildGlassFSBody()}
     window.wakeAurora = wakeAurora;
 
     function frame(t) {
-        if (!reduced) requestAnimationFrame(frame);
+        requestAnimationFrame(frame);
         if (document.hidden) return; // rAF barely fires here anyway — belt and braces
 
         // Drive Lenis and drain queued row mutations BEFORE the pause gate:
@@ -1877,7 +1877,7 @@ ${core.buildGlassFSBody()}
             var _hideStyle = document.getElementById('aurora-canvas-hide');
             if (_hideStyle) _hideStyle.remove();
 
-            if (!reduced) requestAnimationFrame(frame);
+            requestAnimationFrame(frame);
         }); });
     }).catch(function (err) {
         console.error('[glass-webgpu] pipeline compilation failed:', err);
