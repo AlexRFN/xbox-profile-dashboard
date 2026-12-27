@@ -1,7 +1,9 @@
 {% from "macros.html" import timeline_event_card, inf_sentinel %}
 {# Re-emit the vertical timeline line only on filter swaps (page == 1, innerHTML mode).
    Load More (page >= 2) uses beforeend, where this would create a duplicate line. #}
-{% if page == 1 %}<div class="timeline-line anim-blur-rise"></div>{% endif %}
+{% if page == 1 %}
+{% if grouped_events %}<div class="timeline-line anim-blur-rise"></div>{% else %}{% include "timeline_empty.html" %}{% endif %}
+{% endif %}
 {% for group in grouped_events %}
 {% set skip_header = (page > 1 and loop.first) %}
 {% if skip_header %}

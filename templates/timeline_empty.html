@@ -1,0 +1,19 @@
+{# Inside #timeline when page 1 has no events: the page and its filter swaps (timeline_events.html). #}
+<div class="empty-state anim-blur-rise">
+    {% if event_type or game_search or date_from %}
+    <svg viewBox="0 0 64 64" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3">
+        <circle cx="27" cy="27" r="18"/><path d="M49 49l-12-12"/><path d="M21 27h12M27 21v12" stroke-width="2"/>
+    </svg>
+    <p>No events match your filters.</p>
+    <small>Try clearing the search or date range.</small>
+    {% else %}
+    <svg viewBox="0 0 64 64" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3">
+        <path d="M32 8v48M8 32h48" stroke-dasharray="4 3"/>
+        <circle cx="32" cy="16" r="4" fill="currentColor" opacity="0.5"/>
+        <circle cx="32" cy="32" r="4" fill="currentColor" opacity="0.4"/>
+        <circle cx="32" cy="48" r="4" fill="currentColor" opacity="0.3"/>
+    </svg>
+    <p>Your timeline is empty.</p>
+    <small>Sync your library and fetch game details to build your gaming history.</small>
+    {% endif %}
+</div>

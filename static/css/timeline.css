@@ -6,6 +6,11 @@
     padding-left: 28px;
 }
 
+/* No line to make room for: the empty state sits centred. */
+.timeline:has(> .empty-state) {
+    padding-left: 0;
+}
+
 /* Luminous gradient line */
 .timeline-line {
     position: absolute;
