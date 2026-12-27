@@ -120,6 +120,14 @@ function softRefresh(delayMs = 0) {
     }, delayMs);
 }
 
+// --- Page scroll lock ---
+// Overlays can lie on top of each other (Ctrl+K over the viewer): closing one must not
+// free the page under the other.
+function syncScrollLock() {
+    const open = _cmdOpen || _shortcutsOpen || document.querySelector('.lightbox.active');
+    document.body.style.overflow = open ? 'hidden' : '';
+}
+
 // --- Toggle slider helper ---
 // Used by library view toggle and captures view toggle.
 function updateToggleSlider(container) {

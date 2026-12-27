@@ -536,7 +536,7 @@ function openCmdPalette() {
     }
     if (window.invalidateGlassRects) window.invalidateGlassRects();
     requestAnimationFrame(() => input.focus());
-    document.body.style.overflow = 'hidden';
+    syncScrollLock();
     if (window.holdAurora) window.holdAurora(true);
     _ensureGameIndex();
 }
@@ -546,7 +546,7 @@ function closeCmdPalette() {
     if (!el) return;
     const wasOpen = _cmdOpen;
     _cmdOpen = false;
-    document.body.style.overflow = '';
+    syncScrollLock();
     if (window.holdAurora) window.holdAurora(false);
     if (wasOpen && el.style.display !== 'none' && _cmdCanMorph() && _cmdMorphClose(el)) return;
     el.style.display = 'none';
@@ -724,7 +724,7 @@ function openShortcuts() {
     }
     if (window.holdAurora) window.holdAurora(true);
     if (window.invalidateGlassRects) window.invalidateGlassRects();
-    document.body.style.overflow = 'hidden';
+    syncScrollLock();
 }
 
 function closeShortcuts() {
@@ -734,7 +734,7 @@ function closeShortcuts() {
     el.style.display = 'none';
     if (window.holdAurora) window.holdAurora(false);
     if (window.invalidateGlassRects) window.invalidateGlassRects();
-    document.body.style.overflow = '';
+    syncScrollLock();
 }
 
 // --- Global keyboard shortcuts (hotkeys-js) ---
@@ -748,6 +748,7 @@ function initHotkeys() {
     // Ctrl+K / Cmd+K — Command palette (always, even in inputs)
     hotkeys('ctrl+k, command+k', (e) => {
         e.preventDefault();
+        if (document.fullscreenElement) return;   // only the viewer is drawn then
         if (_cmdOpen) closeCmdPalette(); else openCmdPalette();
     });
 
@@ -772,7 +773,7 @@ function initHotkeys() {
 
     // ? — Show keyboard shortcuts (not in inputs)
     hotkeys('shift+/', (e) => {
-        if (_isInInput()) return;
+        if (_isInInput() || document.fullscreenElement) return;
         e.preventDefault();
         if (_shortcutsOpen) closeShortcuts(); else openShortcuts();
     });

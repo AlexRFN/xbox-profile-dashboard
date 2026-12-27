@@ -197,7 +197,7 @@ function openLightboxAt(index) {
     }
 
     lb.classList.add('active');
-    document.body.style.overflow = 'hidden';
+    syncScrollLock();
     updateLightboxArrows();
 }
 
@@ -212,8 +212,14 @@ function closeLightbox() {
         document.exitFullscreen().catch(() => {});
     }
     lb.classList.remove('active');
-    document.body.style.overflow = '';
+    syncScrollLock();
 }
+
+// Another page takes the viewer away with it (Back, a sync's refresh): the scroll lock
+// and fullscreen would stay behind.
+document.body.addEventListener('htmx:beforeSwap', (evt) => {
+    if (evt.detail?.target?.id === 'main' && document.querySelector('.lightbox.active')) closeLightbox();
+});
 
 function closeLightboxOutside(event) {
     // Close only when clicking the backdrop or the content area (not the image itself)
@@ -275,15 +281,13 @@ function _fsShowControls() {
 function _fsMouseMove() { _fsShowControls(); }
 
 document.addEventListener('fullscreenchange', () => {
-    const lb = document.getElementById('lightbox');
-    if (!lb) return;
     if (document.fullscreenElement) {
         document.addEventListener('mousemove', _fsMouseMove, { passive: true });
         _lightboxSharpen();
         _fsShowControls();
     } else {
         document.removeEventListener('mousemove', _fsMouseMove);
-        lb.classList.remove('controls-hidden');
+        document.getElementById('lightbox')?.classList.remove('controls-hidden');   // gone with its page?
         document.body.style.cursor = '';
         clearTimeout(_fsHideTimer);
     }
@@ -291,9 +295,11 @@ document.addEventListener('fullscreenchange', () => {
 
 // Keyboard navigation for lightbox + select mode
 document.addEventListener('keydown', (e) => {
+    if (_cmdOpen || _shortcutsOpen) return;   // they are on top, and Escape is theirs (initHotkeys)
     const lb = document.getElementById('lightbox');
     if (lb && lb.classList.contains('active')) {
         if (e.key === 'Escape') { e.preventDefault(); closeLightbox(); }
+        if (e.ctrlKey || e.metaKey || e.altKey || _isInInput()) return;
         if (e.key === 'ArrowLeft') lightboxPrev();
         if (e.key === 'ArrowRight') lightboxNext();
         if (e.key === 'f' || e.key === 'F') lightboxFullscreen();
