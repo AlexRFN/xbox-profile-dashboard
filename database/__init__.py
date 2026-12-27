@@ -45,11 +45,8 @@ from .settings import get_setting, set_setting
 from .setup import init_db
 from .stats import get_achievement_stats, get_dashboard_stats, get_page_context_data, get_status_counts
 from .sync import (
-    clear_sync_failures,
     create_sync_log,
     fail_running_syncs,
-    get_sync_failures,
-    log_sync_failure,
     update_sync_log,
 )
 from .timeline import get_timeline_events, get_timeline_stats_and_months, invalidate_timeline, mark_timeline_dirty
@@ -62,7 +59,6 @@ __all__ = [
     "_cache_invalidate_prefix",
     "_cache_set",
     "can_make_requests",
-    "clear_sync_failures",
     "close_connection",
     # sync
     "create_sync_log",
@@ -102,14 +98,12 @@ __all__ = [
     # settings
     "get_setting",
     "get_status_counts",
-    "get_sync_failures",
     # timeline
     "get_timeline_events",
     "get_timeline_stats_and_months",
     # setup
     "init_db",
     "invalidate_timeline",
-    "log_sync_failure",
     "mark_game_fetched",
     "mark_timeline_dirty",
     "recalc_game_from_achievements",

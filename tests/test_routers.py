@@ -10,6 +10,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 import database as db
+from models import SyncResult
+from sync import full_library_sync
 from sync.core import _get_sync_gate
 
 # ---------------------------------------------------------------------------
@@ -45,25 +47,6 @@ def test_sync_status_idle(client):
     resp = client.get("/api/sync/status")
     assert resp.status_code == 200
     assert resp.json() == {"running": False}
-
-
-# ---------------------------------------------------------------------------
-# /api/sync/full — 409 when lock is held
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_sync_full_returns_409_when_busy(client):
-    """Acquiring the sync lock externally forces the endpoint to return 409."""
-    gate = _get_sync_gate()
-    await gate.acquire()
-    try:
-        resp = client.post("/api/sync/full")
-        assert resp.status_code == 409
-        body = resp.json()
-        assert body["success"] is False
-    finally:
-        gate.release()
 
 
 # ---------------------------------------------------------------------------
@@ -136,7 +119,7 @@ async def test_tracking_update_persists(client):
 
 
 # ---------------------------------------------------------------------------
-# /api/sync/full — success and failure paths (API calls stubbed)
+# full_library_sync (the scheduled library scan) and /api/sync/game, API calls stubbed
 # ---------------------------------------------------------------------------
 
 
@@ -165,19 +148,15 @@ def _patch_background_tasks():
 
 
 @pytest.mark.asyncio
-async def test_sync_full_success_path(client):
+async def test_full_library_sync_success():
     api_games = [{"title_id": "SYNC1", "name": "Synced Game", "last_played": "2024-01-01T00:00:00Z"}]
     with (
         patch("sync.games.get_all_games", new_callable=AsyncMock, return_value=api_games),
         patch("sync.games.sync_profile", new_callable=AsyncMock, return_value=True),
-        _patch_background_tasks(),
     ):
-        resp = client.post("/api/sync/full")
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["success"] is True
-    assert body["games_updated"] == 1
-    assert "rate_used" in body
+        result = await full_library_sync()
+    assert result.success is True
+    assert result.games_updated == 1
 
     game = await db.get_game("SYNC1")
     assert game["name"] == "Synced Game"
@@ -186,31 +165,40 @@ async def test_sync_full_success_path(client):
 
 
 @pytest.mark.asyncio
-async def test_sync_full_profile_failure_marks_partial(client):
+async def test_full_library_sync_profile_failure_marks_partial():
     with (
         patch("sync.games.get_all_games", new_callable=AsyncMock, return_value=[]),
         patch("sync.games.sync_profile", new_callable=AsyncMock, return_value=False),
-        _patch_background_tasks(),
     ):
-        resp = client.post("/api/sync/full")
-    assert resp.status_code == 200  # games synced fine; profile is non-critical
+        result = await full_library_sync()
+    assert result.success is True  # games synced fine; profile is non-critical
     row = await _last_sync_log()
     assert row["status"] == "partial"
     assert "profile" in row["error_message"]
 
 
 @pytest.mark.asyncio
-async def test_sync_full_library_failure_returns_502(client):
-    with (
-        patch("sync.games.get_all_games", new_callable=AsyncMock, side_effect=RuntimeError("API down")),
-        _patch_background_tasks(),
-    ):
-        resp = client.post("/api/sync/full")
-    assert resp.status_code == 502
-    body = resp.json()
-    assert body["success"] is False
+async def test_full_library_sync_failure():
+    with patch("sync.games.get_all_games", new_callable=AsyncMock, side_effect=RuntimeError("API down")):
+        result = await full_library_sync()
+    assert result.success is False
     row = await _last_sync_log()
     assert row["status"] == "failed"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("success", "status_code"), [(True, 200), (False, 502)])
+async def test_sync_game_response(client, success, status_code):
+    result = SyncResult(success=success, message="done")
+    with (
+        patch("routers.sync_routes.sync_game_details", new_callable=AsyncMock, return_value=result),
+        _patch_background_tasks(),
+    ):
+        resp = client.post("/api/sync/game/G1")
+    assert resp.status_code == status_code
+    body = resp.json()
+    assert body["success"] is success
+    assert "rate_used" in body
 
 
 # ---------------------------------------------------------------------------
@@ -276,31 +264,6 @@ async def test_unified_sync_friends_failure_marks_partial(client):
     row = await _last_sync_log()
     assert row["status"] == "partial"
     assert "friends" in row["error_message"]
-
-
-# ---------------------------------------------------------------------------
-# /api/sync/failures — list and clear
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_sync_failures_list_and_clear(client):
-    # sync_failures.title_id has a FK to games — seed the game first
-    await db.upsert_games_bulk([{"title_id": "T999", "name": "Broken Game"}])
-    await db.log_sync_failure("T999", "Broken Game", "full", "achievement fetch exploded")
-
-    resp = client.get("/api/sync/failures")
-    assert resp.status_code == 200
-    failures = resp.json()
-    assert len(failures) == 1
-    assert failures[0]["title_id"] == "T999"
-
-    resp = client.delete("/api/sync/failures")
-    assert resp.status_code == 200
-    assert resp.json()["success"] is True
-
-    resp = client.get("/api/sync/failures")
-    assert resp.json() == []
 
 
 # ---------------------------------------------------------------------------

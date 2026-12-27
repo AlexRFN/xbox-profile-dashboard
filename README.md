@@ -175,7 +175,7 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
 
 ## Database Schema
 
-Ten tables: `games`, `achievements`, `screenshots`, `friends`, `sync_log`, `sync_failures`, `rate_limit_log`, `settings`, `timeline_events` (rebuilt from the others), `schema_migrations`.
+Ten tables: `games`, `achievements`, `screenshots`, `friends`, `sync_log`, `sync_failures` (no longer used), `rate_limit_log`, `settings`, `timeline_events` (rebuilt from the others), `schema_migrations`.
 
 **`games`** — `title_id` (PK), `name`, `display_image`, `devices` (JSON), `current/total_gamerscore`, `progress_percentage`, `minutes_played`, `last_played`, `is_gamepass`, `blurhash`
 Manual tracking (never overwritten by sync): `status` (unset/backlog/playing/finished/dropped), `notes`, `rating`, `finished_date`

@@ -157,6 +157,7 @@ async def _create_schema(conn) -> None:
             CREATE INDEX IF NOT EXISTS idx_sync_log_type_started ON sync_log(sync_type, started_at DESC);
             CREATE INDEX IF NOT EXISTS idx_achievements_title_progress_time ON achievements(title_id, progress_state, time_unlocked);
 
+            -- No longer written or read; kept so existing databases and new ones stay alike.
             CREATE TABLE IF NOT EXISTS sync_failures (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title_id TEXT NOT NULL,

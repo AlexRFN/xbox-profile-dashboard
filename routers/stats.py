@@ -34,40 +34,6 @@ async def api_games_index():
     )
 
 
-@router.get("/api/scheduler")
-async def api_scheduler_status():
-    """Show scheduled job status and next run times."""
-    from scheduler import scheduler  # Local import avoids circular dependency at module load
-
-    jobs = []
-    for job in scheduler.get_jobs():
-        jobs.append(
-            {
-                "id": job.id,
-                "name": job.name,
-                "next_run": job.next_run_time.isoformat() if job.next_run_time else None,
-                "paused": job.next_run_time is None,
-            }
-        )
-    return {"running": scheduler.running, "jobs": jobs}
-
-
-@router.post("/api/scheduler/pause")
-async def api_scheduler_pause():
-    from scheduler import scheduler
-
-    scheduler.pause()
-    return {"paused": True}
-
-
-@router.post("/api/scheduler/resume")
-async def api_scheduler_resume():
-    from scheduler import scheduler
-
-    scheduler.resume()
-    return {"paused": False}
-
-
 @router.get("/api/random-backlog")
 async def api_random_backlog():
     game = await db.get_random_backlog_game()

@@ -55,10 +55,7 @@ async def test_process_one_change_success():
     result_obj = SyncResult(success=True, message="ok", api_calls_used=3)
     change = _change()
 
-    with (
-        patch("sync.orchestrator.sync_game_selective", new_callable=AsyncMock, return_value=result_obj),
-        patch("sync.orchestrator.log_sync_failure", new_callable=AsyncMock),
-    ):
+    with patch("sync.orchestrator.sync_game_selective", new_callable=AsyncMock, return_value=result_obj):
         import asyncio
 
         sem = asyncio.Semaphore(1)
@@ -75,11 +72,8 @@ async def test_process_one_change_exception_returns_failure():
     """If sync_game_selective raises, _process_one_change catches it and returns SyncResult(False)."""
     change = _change()
 
-    with (
-        patch(
-            "sync.orchestrator.sync_game_selective", new_callable=AsyncMock, side_effect=RuntimeError("network error")
-        ),
-        patch("sync.orchestrator.log_sync_failure", new_callable=AsyncMock) as mock_log,
+    with patch(
+        "sync.orchestrator.sync_game_selective", new_callable=AsyncMock, side_effect=RuntimeError("network error")
     ):
         import asyncio
 
@@ -88,7 +82,6 @@ async def test_process_one_change_exception_returns_failure():
 
     assert result.success is False
     assert "network error" in result.message
-    mock_log.assert_called_once()
 
 
 @pytest.mark.asyncio

@@ -10,7 +10,6 @@ from database import (
     get_api_calls_last_hour,
     get_games_for_change_detection,
     get_rate_limit_budget,
-    log_sync_failure,
     snapshot_db,
     update_sync_log,
     upsert_games_bulk,
@@ -39,10 +38,8 @@ async def _process_one_change(change: dict, sem: asyncio.Semaphore) -> tuple[str
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            err = str(e)
             log.error("Unified sync crashed for %s: %s", game["name"], e, exc_info=True)
-            await log_sync_failure(game["title_id"], game["name"], change["sync_type"], err)
-            return game["name"], change["reason"], SyncResult(success=False, message=err)
+            return game["name"], change["reason"], SyncResult(success=False, message=str(e))
 
 
 def _build_sync_message(

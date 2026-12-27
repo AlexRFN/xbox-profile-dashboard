@@ -7,9 +7,7 @@ import database as db
 from helpers import sse_response
 from models import SyncResult
 from sync import (
-    backfill_game_art,
     fire_and_forget,
-    full_library_sync,
     is_sync_running,
     sync_game_details,
     sync_guard,
@@ -36,14 +34,6 @@ async def _sync_response(result: SyncResult):
     return data
 
 
-@router.post("/api/sync/full")
-async def api_sync_full():
-    async with sync_guard("full_library") as acquired:
-        if not acquired:
-            return _busy_response()
-        return await _sync_response(await full_library_sync())
-
-
 @router.post("/api/sync/game/{title_id}")
 async def api_sync_game(title_id: str):
     async with sync_guard(f"game:{title_id}") as acquired:
@@ -66,22 +56,3 @@ async def api_sync_screenshots():
 @router.get("/api/sync/status")
 async def api_sync_status():
     return {"running": is_sync_running()}
-
-
-@router.get("/api/sync/failures")
-async def api_sync_failures(limit: int = 50):
-    return await db.get_sync_failures(limit)
-
-
-@router.delete("/api/sync/failures")
-async def api_clear_sync_failures():
-    await db.clear_sync_failures()
-    return {"success": True}
-
-
-@router.post("/api/sync/blurhash")
-async def api_backfill_blurhash(count: int = 100):
-    """Manually trigger the game-art backfill (blurhash placeholders + thumb
-    cache warming). Route name kept for compatibility with existing callers."""
-    fire_and_forget(backfill_game_art(count))
-    return {"message": f"Backfilling up to {count} games in background", "queued": count}

@@ -42,33 +42,3 @@ async def fail_running_syncs(error_message: str, sync_id: int | None = None) -> 
     )
     await conn.commit()
     _cache_invalidate(CacheKey.PAGE_CONTEXT)
-
-
-async def log_sync_failure(title_id: str, game_name: str, sync_type: str, error_message: str) -> None:
-    conn = await get_connection()
-    await conn.execute(
-        "INSERT INTO sync_failures (title_id, game_name, sync_type, error_message) VALUES (?, ?, ?, ?)",
-        (title_id, game_name or "", sync_type, error_message),
-    )
-    await conn.commit()
-    log.warning("Sync failure: %s (%s): %s", title_id, sync_type, error_message[:120])
-
-
-async def get_sync_failures(limit: int = 50) -> list[dict]:
-    conn = await get_connection()
-    cursor = await conn.execute(
-        """
-        SELECT sf.*, g.display_image
-        FROM sync_failures sf
-        LEFT JOIN games g ON sf.title_id = g.title_id
-        ORDER BY sf.attempted_at DESC LIMIT ?""",
-        (limit,),
-    )
-    rows = await cursor.fetchall()
-    return [dict(r) for r in rows]
-
-
-async def clear_sync_failures() -> None:
-    conn = await get_connection()
-    await conn.execute("DELETE FROM sync_failures")
-    await conn.commit()
