@@ -91,4 +91,5 @@ async def test_sync_rate_limit_ignores_invalid_header():
     """Malformed headers should not crash."""
     headers = {"x-ratelimit-spent": "not_a_number"}
     await db.sync_rate_limit_from_headers(headers, "/test", 200)
-    # Should not raise; _rate_spent unchanged by bad header
+    # Should not raise. The call itself still counts.
+    rl._rate_spent = 0

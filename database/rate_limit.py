@@ -1,5 +1,8 @@
 import logging
+import math
+import time
 
+from config import RATE_LIMIT_BUFFER, RATE_LIMIT_WINDOW
 from config import RATE_LIMIT_MAX as _DEFAULT_RATE_LIMIT_MAX
 
 from .connection import get_connection
@@ -9,20 +12,28 @@ log = logging.getLogger("xbox.db")
 # Authoritative rate limit counter — only accessed from the event loop thread,
 # so no lock is needed after the aiosqlite migration.
 _rate_spent: int = 0
+# When the count above stops being true. Only a response moves the count, and at the
+# budget no request goes out to get one, so without an end it would block forever.
+_rate_expires: float = math.inf
 
 # Dynamic rate limit — updated from X-RateLimit-Limit headers on each API call.
 # Falls back to config default until the first response comes in.
 RATE_LIMIT_MAX: int = _DEFAULT_RATE_LIMIT_MAX
-RATE_LIMIT_BUDGET: int = _DEFAULT_RATE_LIMIT_MAX - 5
+RATE_LIMIT_BUDGET: int = _DEFAULT_RATE_LIMIT_MAX - RATE_LIMIT_BUFFER
 
 
 async def _init_rate_limit_from_db() -> None:
     """Warm in-memory rate counter from DB at startup."""
-    global _rate_spent
+    global _rate_spent, _rate_expires
     conn = await get_connection()
-    cursor = await conn.execute("SELECT COUNT(*) as c FROM rate_limit_log WHERE timestamp > datetime('now', '-1 hour')")
+    cursor = await conn.execute(
+        """SELECT COUNT(*) as c, CAST(strftime('%s', MAX(timestamp)) AS INTEGER) as last
+           FROM rate_limit_log WHERE timestamp > datetime('now', ?)""",
+        (f"-{RATE_LIMIT_WINDOW} seconds",),
+    )
     row = await cursor.fetchone()
     _rate_spent = row["c"] if row else 0
+    _rate_expires = row["last"] + RATE_LIMIT_WINDOW if _rate_spent else math.inf
     log.info("Rate limit initialized from DB: %d calls in last hour", _rate_spent)
 
 
@@ -31,10 +42,10 @@ async def sync_rate_limit_from_headers(headers, endpoint: str, status_code: int)
 
     X-RateLimit-Spent is the authoritative source — it reflects the server's actual
     count, which may differ from our local row count if calls were made outside this
-    process (e.g., another client using the same key). We prefer the header when
-    present and fall back to the DB row count on startup.
+    process (e.g., another client using the same key). A response without it still
+    counts as one call.
     """
-    global _rate_spent, RATE_LIMIT_MAX, RATE_LIMIT_BUDGET
+    global _rate_spent, _rate_expires, RATE_LIMIT_MAX, RATE_LIMIT_BUDGET
     limit = headers.get("x-ratelimit-limit")
     if limit is not None:
         try:
@@ -42,9 +53,11 @@ async def sync_rate_limit_from_headers(headers, endpoint: str, status_code: int)
             if new_max != RATE_LIMIT_MAX:
                 log.info("Rate limit updated from API headers: %d → %d calls/hour", RATE_LIMIT_MAX, new_max)
             RATE_LIMIT_MAX = new_max
-            RATE_LIMIT_BUDGET = new_max - 5
+            RATE_LIMIT_BUDGET = new_max - RATE_LIMIT_BUFFER
         except (ValueError, TypeError):
             log.warning("Unexpected X-RateLimit-Limit header value: %r", limit)
+    _rate_spent = get_api_calls_last_hour() + 1
+    _rate_expires = time.time() + RATE_LIMIT_WINDOW
     spent = headers.get("x-ratelimit-spent")
     if spent is not None:
         try:
@@ -58,8 +71,8 @@ async def sync_rate_limit_from_headers(headers, endpoint: str, status_code: int)
 
 
 def get_api_calls_last_hour() -> int:
-    return _rate_spent
+    return _rate_spent if time.time() < _rate_expires else 0
 
 
 def can_make_requests(count: int = 1) -> bool:
-    return (_rate_spent + count) <= RATE_LIMIT_BUDGET
+    return (get_api_calls_last_hour() + count) <= RATE_LIMIT_BUDGET

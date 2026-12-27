@@ -9,8 +9,9 @@ To tune sync behaviour, rate limits, or cache lifetimes, change only this file.
 API_LANGUAGE = "en-US"
 
 # ── Rate Limiting ──────────────────────────────────────────────────────────────
-RATE_LIMIT_MAX = 150  # OpenXBL hard cap per hour
-RATE_LIMIT_BUDGET = 145  # Conservative budget (5-call safety buffer)
+RATE_LIMIT_MAX = 150  # OpenXBL hard cap per hour, until a response header says otherwise
+RATE_LIMIT_BUFFER = 5  # Calls never spent, as a safety margin
+RATE_LIMIT_WINDOW = 3600  # Seconds after which Xbox has forgotten a call
 
 # ── Sync Policy ────────────────────────────────────────────────────────────────
 UNIFIED_SYNC_CONCURRENCY = 5  # Parallel game syncs during user-triggered sync
