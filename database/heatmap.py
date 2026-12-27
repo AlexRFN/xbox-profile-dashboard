@@ -22,9 +22,11 @@ async def get_heatmap_data(year: int | None = None) -> list[dict]:
             WHERE progress_state = 'Achieved'
               AND {valid_ts_sql()}
               AND time_unlocked >= ? AND time_unlocked < ?
+              AND strftime('%Y', time_unlocked, 'localtime') = ?
             GROUP BY day ORDER BY day
         """,
-            (f"{year}-01-01", f"{year + 1}-01-01"),
+            # The stored times are UTC: a range a day wider for the index, then the local year itself.
+            (f"{year - 1}-12-31", f"{year + 1}-01-02", str(year)),
         )
         rows = await cursor.fetchall()
     else:
