@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,9 @@ def _run(code: str):
     if not node:
         pytest.skip("needs Node")
     head = "globalThis.window = { addEventListener() {} }; const LiquidMotion = { reduced: () => false };"
-    inside = DROP.replace("    return { bind };", "    return { step, settled, pageBend, labelBend, TAP, MIN_LIFT };")
+    inside = DROP.replace(
+        "    return { bind };", "    return { step, settled, pageBend, labelBend, FIELDS, spotAt, TAP, MIN_LIFT };"
+    )
     assert inside != DROP
     # Through stdin: the file is longer than a Windows command line may be.
     out = subprocess.run(
@@ -69,6 +72,26 @@ def test_the_page_bend_stays_inside_the_drop_and_leaves_the_middle_alone():
     assert max(p for _, p, _ in d) > 1.5 and min(lab for *_, lab in d) < -6
 
 
+def test_the_bars_outline_curves_once_inside_the_drop():
+    # Where the bar's straight edge, 2.6px (unscaled) inside the drop's, is seen along a round end.
+    # It came in flat, dipped, and went up to the rim in a straight stroke: an S.
+    seen = _run("""
+        const h = 31.2, R = h / 2, out = [];
+        for (let u = R * 1.2; u > 0; u -= R / 24) {
+            if (u < R && R - Math.sqrt(R * R - (R - u) ** 2) >= 2.6) break;     // here it meets the rim
+            for (let y = 0.02; y < R; y += 0.02) {
+                if (u < R && Math.hypot(R - u, R - y) > R) continue;
+                if (y + Drop.FIELDS.page(Drop.spotAt(u, y, h, R), h, -1)[1] >= 2.6) { out.push(y); break; }
+            }
+        }
+        console.log(JSON.stringify(out));
+    """)
+    assert len(seen) > 15 and seen[0] > 4, "pulled well inside"
+    steps = [b - a for a, b in pairwise(seen)]
+    assert max(steps) < 0.03, "never back down"
+    assert min(steps) > -0.6, "no straight stroke up to the rim"
+
+
 def test_the_drop_is_one_engine_and_cleans_up():
     files = helpers._JS_SRC_FILES
     assert files.index("js/src/liquid.js") < files.index("js/src/drop.js") < files.index("js/src/segmented.js")
@@ -101,12 +124,16 @@ def test_the_lifted_drop_rises_above_the_topbar():
     assert "(over * st.bar - st.h) / 2" in DROP and "const LIFT_NAV = 1.2," in DROP
 
 
-def test_the_spectrum_adds_up():
-    # Each colour's steps must sum to 1, or the page behind the glass changes colour.
+def test_only_the_letters_part_into_colours():
+    # On iOS 27 letters and icons turn blue and green where they fold; the bar's border stays
+    # neutral. Ours had it the other way round: bright dots on the border, none on the letters.
+    page = DROP.split("st.thumb.style.backdropFilter = on ?", 1)[1].split(";", 1)[0]
+    letters = DROP.split("st.labels.style.filter = on ?", 1)[1].split(";", 1)[0]
+    assert "split" not in page and "split" in letters
+    # The steps are equal parts of the picture, or the letters would turn fat or see-through.
     rows = json.loads("[" + DROP.split("const SPECTRUM = [", 1)[1].split("];", 1)[0] + "]")
-    assert len(rows) == 5
-    for colour in (1, 2, 3):
-        assert abs(sum(r[colour] for r in rows) - 1) < 0.002
+    assert len(rows) == 5 and "0 0 0 0.2 0`" in DROP
+    assert all(0 <= v <= 1 for r in rows for v in r[1:]), "a filter cuts colours off above 1"
 
 
 def test_the_pill_is_as_wide_as_its_segment():
