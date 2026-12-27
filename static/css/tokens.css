@@ -198,9 +198,6 @@ table { border-collapse: collapse; width: 100%; }
 
     /* Motion — nav pill slide */
     --dur-pill: 280ms;
-    /* Glow counter-slide offset = .nav-pill padding (3px) − track border (1px).
-       If .nav-pill padding or .nav-pill-track border changes, update this. */
-    --nav-pill-inset: 2px;
 
     /* Status colors */
     --status-dropped: #ef4444;

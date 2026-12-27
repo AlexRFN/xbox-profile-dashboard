@@ -502,10 +502,9 @@ th {
 
 
 /* ========== Segmented controls (segmented.js) ========== */
-/* One control, one thumb — the main nav, the library/captures view switches,
-   the timeline ranges and the Gaming Activity mode all share this look.
-   The thumb is a real element the script slides on a spring (translate/width)
-   and lifts on a spring (scale); every segment's own active fill steps aside so nothing reads as a separate button. */
+/* One control, one thumb: the main nav, the library/captures view switches, the timeline
+   ranges, the Gaming Activity mode and a game's status. The thumb is a real element (drop.css);
+   every segment's own active fill steps aside so nothing reads as a separate button. */
 .seg {
     position: relative;
 }
@@ -516,44 +515,6 @@ th {
 .seg-ctl {
     -webkit-user-select: none;
     user-select: none;
-}
-/* The selected segment is a drag handle; elsewhere a horizontal swipe still
-   scrolls (the narrow-screen nav pill). */
-.seg-ctl > .active {
-    touch-action: pan-y;
-}
-.seg > .seg-thumb {
-    position: absolute;
-    left: 0;
-    top: 0;
-    /* Above the labels: the lens refracts them, and the green copy inside it
-       (.seg-glow) is what colours the selected label. */
-    z-index: 2;
-    pointer-events: none;
-    overflow: hidden;
-    border-radius: var(--radius-btn);
-    /* Fallback material (no liquid glass): the nav track's tinted capsule. */
-    background: rgba(0, 210, 106, calc(0.14 * (1 - 0.6 * var(--seg-lift, 0))));
-    box-shadow: inset 0 0 0 1px rgba(0, 210, 106, 0.2), 0 0 16px var(--xbox-green-glow);
-    /* scale (lift) and translate/width (travel) are written per frame by the
-       springs — no CSS transition may smooth them into lag. */
-    transition: opacity 160ms ease-out;
-}
-.seg-glow {
-    position: absolute;
-    left: 0;
-    top: 0;
-    pointer-events: none;
-}
-/* The copy of each segment inside the thumb: identical box and label, in green. */
-.seg-glow > .seg-ghost {
-    position: absolute;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    white-space: nowrap;
-    color: var(--xbox-green);
-    text-shadow: 0 0 18px rgba(0, 210, 106, 0.5), 0 0 6px rgba(0, 255, 128, 0.22);
 }
 .seg > button {
     position: relative;
@@ -577,7 +538,7 @@ th {
 .seg > button:not(.active):hover {
     filter: brightness(1.3);
 }
-/* Real labels are cut away under the thumb (segmented.js sets the window per
+/* Real labels are cut away under the thumb (drop.js sets the window per
    frame) — inside it only the green copy shows, so a word never reads twice.
    The window's edges are feathered: hard gradient stops aren't anti-aliased,
    so a hard cut jumped whole pixels as the drop slid, and the drop's rim bends

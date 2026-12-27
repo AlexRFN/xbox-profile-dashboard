@@ -1,0 +1,529 @@
+// === drop.js ===
+// The selection drop: the one thumb of every "pick one of N" control (segmented.js, nav.js).
+// Modelled on iOS 27's tab bar and segmented control.
+//
+//   Rest   - a calm, flat, dark pill. No lens and no backdrop filter, so it costs nothing.
+//   Press  - it turns into clear glass and outgrows the bar, which glows under the pointer.
+//            Pressing any segment brings the drop there, and it can be dragged on.
+//   Travel - long and flat while it speeds up, short and tall while it brakes.
+//   Land   - it starts to set down while still moving and relaxes for about half a second.
+// The bar itself never moves. Apple's tab bar swells a little; here that took the bar's glass out
+// of the nav's shared pass and back, a fraction of a pixel apart, and the whole topbar shook.
+//
+// LENS: two filters, because Apple bends the page and the labels in opposite directions.
+//   page   (backdrop-filter) the rim samples further OUT: the surroundings are pulled in and
+//          the bar's own outline curves inside the drop. Then red and blue part along the rim.
+//   labels (filter on the green copy) the rim samples further IN: letters fold at the edge.
+//   Both bends are 0 in the middle, and the drop has no blur or tint of its own: it shows what
+//   is under it, the bar's glass and glint included, as clearly as beside it.
+//   Chromium's feDisplacementMap takes the nearest pixel. Each bend is therefore read three
+//   times at slightly different strengths and averaged: smooth at the rim, untouched inside.
+//   (A fixed sub-pixel jitter plus a 0.3px blur kept 33% of the detail behind the drop.)
+// Maps are grey planes for the reason given in liquid.js ("Colour-proof encoding").
+
+const Drop = (() => {
+    const NS = 'http://www.w3.org/2000/svg';
+    const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+    const reduced = () => LiquidMotion.reduced();
+
+    // ------------------------------------------------------------------ tuning
+    // Springs as Apple writes them: response (s) and damping ratio.
+    const spring = (response, damping) => { const w = 2 * Math.PI / response; return { k: w * w, c: 2 * damping * w }; };
+    const TAP = spring(0.37, 0.90), DRAG = spring(0.20, 0.90), RELEASE = spring(0.41, 0.88);
+    const LIFT_IN = spring(0.27, 0.85), LIFT_OUT = spring(0.38, 0.90);
+    const FLEX = spring(0.455, 0.63);
+    const MIN_LIFT = 220;           // ms a tap keeps it lifted
+    // Flex follows the change of speed, not the speed: at a steady pace it keeps its shape.
+    const ACC_FULL = 2100;          // px/s2 for a full flex
+    const SPEEDING = { long: 0.12, cross: -0.17 }, BRAKING = { long: -0.13, cross: 0.13 };
+    const LIFT_NAV = 1.13, LIFT_SEG = 1.30;     // lifted height, x the bar's
+    const NAV_TALL = 0.75;          // the topbar sits 4px from the window's edge: braking grows it less
+    const LABEL_MAG = 0.15;
+    const DRAG_SLOP = 4;            // px before a press becomes a drag
+    const LET_GO = 60;              // px above or below the bar where letting go changes nothing
+    // Bends as a share of the drop's height: how far the rim reaches, over how wide a band.
+    const PAGE = { reach: 0.122, band: 0.49 }, LABEL = { reach: 0.238, band: 0.152 };
+    const SPLIT = 0.38;             // red and blue apart along the rim, x the bend
+    // While the drop is no taller than its bar the page bends this much, then up to 1 over the
+    // first OUT px past it. At full strength the rim smeared the bar's glint into a thick white
+    // band for the one frame in which the two edges met.
+    const BEND_IN = 0.3, OUT = 1.4;
+    const TAPS = { page: [0.9, 1, 1.1], label: [0.84, 1, 1.16] };
+
+    // ------------------------------------------------------------------ maps
+    const curve = (t) => 1 - Math.sqrt(Math.max(0, 1 - t * t));
+    // Offset along the outward normal at depth d. The page bend never reads past the drop's
+    // own edge: there is no backdrop there.
+    function pageBend(d, h) {
+        const band = PAGE.band * h;
+        return d >= band ? 0 : d - Math.max(0.6, d - PAGE.reach * h * curve(1 - d / band));
+    }
+    function labelBend(d, h) {
+        const band = LABEL.band * h;
+        return d >= band ? 0 : -LABEL.reach * h * curve(1 - d / band);
+    }
+    // One map per bend, height and corner: two end caps and a middle column that stretches, so
+    // a new width is a few attributes and never a new map.
+    const _maps = new Map();
+    function mapFor(bend, h, r) {
+        const S = Math.max(2, (window.devicePixelRatio || 1) * 2), key = [bend.name, h, r, S].join('|');
+        if (_maps.has(key)) return _maps.get(key);
+        const mid = h / 2, nx = Math.round((mid + 1) * S), ny = Math.round(h * S);
+        let peak = 0.01;
+        for (let d = 0; d < mid; d += 0.05) peak = Math.max(peak, Math.abs(bend(d, h)));
+        const scale = peak * 4.08;      // only the middle half of the codes is used, see liquid.js tilePixels
+        const field = (x, y) => {       // the left end; [x, y] offset
+            const ay = Math.abs(y - mid), qx = r - x, qy = ay - (mid - r), up = y < mid ? -1 : 1;
+            let d, nX, nY;
+            if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy); d = r - l; nX = -qx / l; nY = up * qy / l; }
+            else if (x < mid - ay) { d = x; nX = -1; nY = 0; }
+            else { d = mid - ay; nX = 0; nY = up; }
+            const m = bend(Math.max(d, 0), h);
+            return [nX * m, nY * m];
+        };
+        const plane = (w, at) => {
+            const cv = document.createElement('canvas');
+            cv.width = w; cv.height = ny;
+            const g = cv.getContext('2d'), im = g.createImageData(w, ny);
+            for (let j = 0, p = 0; j < ny; j++) for (let i = 0; i < w; i++, p += 4) {
+                const v = clamp(Math.round(255 * (0.5 + at((i + 0.5) / S, (j + 0.5) / ny * h) / scale)), 0, 255);
+                im.data[p] = im.data[p + 1] = im.data[p + 2] = v;
+                im.data[p + 3] = 255;
+            }
+            g.putImageData(im, 0, 0);
+            return cv.toDataURL();
+        };
+        const W = nx / S;
+        const m = { scale, src: {
+            xl: plane(nx, (x, y) => field(x, y)[0]), xr: plane(nx, (x, y) => -field(W - x, y)[0]),
+            yl: plane(nx, (x, y) => field(x, y)[1]), yr: plane(nx, (x, y) => field(W - x, y)[1]),
+            ym: plane(1, (x, y) => field(mid, y)[1]),
+        } };
+        // Decoded before use: a map that is still loading bends nothing.
+        m.ready = Promise.all(Object.values(m.src).map((u) => { const i = new Image(); i.src = u; return i.decode().catch(() => {}); }));
+        _maps.set(key, m);
+        if (_maps.size > 24) _maps.delete(_maps.keys().next().value);
+        return m;
+    }
+
+    // ------------------------------------------------------------------ filters
+    let _svg = null, _seq = 0;
+    function mk(tag, attrs) {
+        const e = document.createElementNS(NS, tag);
+        for (const k in attrs) e.setAttribute(k, attrs[k]);
+        return e;
+    }
+    // One filter with the bend's map in it. Every result read twice is run twice (liquid.js
+    // STAGES), so the colour split is a filter of its own after the bend.
+    function bendFilter(id) {
+        if (!_svg) {
+            _svg = mk('svg', { 'aria-hidden': 'true', style: 'position:absolute;width:0;height:0;overflow:hidden' });
+            document.body.appendChild(_svg);
+        }
+        const f = _svg.appendChild(mk('filter', {
+            id, x: 0, y: 0, width: 1, height: 1, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB',
+        }));
+        const add = (tag, attrs) => f.appendChild(mk(tag, attrs));
+        const matrix = (from, values, result) => add('feColorMatrix', { in: from, type: 'matrix', values, result });
+        const blend = (a, b, k2, k3, result) => add('feComposite', { in: a, in2: b, operator: 'arithmetic', k1: 0, k2, k3, k4: 0, result });
+        const img = {}, bends = [];
+        add('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'zero' });
+        for (const k of ['xl', 'xr', 'yl', 'yr', 'ym']) img[k] = add('feImage', { preserveAspectRatio: 'none', result: k });
+        const merge = (result, parts) => { const m = add('feMerge', { result }); for (const p of parts) m.appendChild(mk('feMergeNode', { in: p })); };
+        merge('mx', ['zero', 'xl', 'xr']);
+        merge('my', ['zero', 'ym', 'yl', 'yr']);
+        return {
+            f, matrix, blend,
+            // Grey planes to a map with x in alpha and y in grey. sign -1 turns x round.
+            pack(x, sign, y) {
+                matrix(x, '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ' + sign + ' 0 0 0 ' + (1 - sign) / 2, 'a');
+                matrix(y, '1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1', 'o');
+                add('feComposite', { in: 'o', in2: 'a', operator: 'in', result: 'map' });
+            },
+            bend(k, result) {
+                bends.push([add('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: 0, xChannelSelector: 'A', yChannelSelector: 'G', result }), k]);
+            },
+            average(taps) {
+                taps.forEach((k, i) => this.bend(k, 't' + i));
+                blend('t0', 't1', 0.5, 0.5, 't01');
+                blend('t01', 't2', 0.6667, 0.3333, 'out');
+            },
+            use(map) { for (const k in img) img[k].setAttribute('href', map.src[k]); },
+            place(w, h) {
+                const c = h / 2, at = { xl: [0, c + 1], xr: [w - c - 1, c + 1], yl: [0, c + 1], yr: [w - c - 1, c + 1], ym: [c, w - h] };
+                f.setAttribute('width', w.toFixed(2));
+                f.setAttribute('height', h);
+                for (const k in at) {
+                    img[k].setAttribute('x', at[k][0].toFixed(2));
+                    img[k].setAttribute('y', 0);
+                    img[k].setAttribute('width', Math.max(0.01, at[k][1]).toFixed(2));
+                    img[k].setAttribute('height', h);
+                }
+            },
+            strength(s) { for (const [n, k] of bends) n.setAttribute('scale', (s * k).toFixed(2)); },
+        };
+    }
+
+    // The drop's glass: worn only while it is lifted.
+    function lensFor(st) {
+        const id = 'drop-' + (++_seq), page = bendFilter(id + '-page'), split = bendFilter(id + '-split'), label = bendFilter(id + '-label');
+        page.pack('mx', 1, 'my');
+        page.average(TAPS.page);
+        // Along the rim, not across it: the same bend turned a quarter.
+        split.pack('my', -1, 'mx');
+        split.bend(SPLIT, 'r');
+        split.bend(-SPLIT, 'b');
+        split.matrix('r', '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 1', 'R');
+        split.matrix('SourceGraphic', '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 0 1', 'G');
+        split.matrix('b', '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 0 1', 'B');
+        split.blend('R', 'G', 1, 1, 'RG');
+        split.blend('RG', 'B', 1, 1, 'out');
+        label.pack('mx', 1, 'my');
+        label.average(TAPS.label);
+        const all = [page, split, label];
+        let pm = null, lm = null, worn = false, box = '', bent = '';
+        const lens = {
+            ready: false,
+            shape(h, r) {
+                const p = mapFor(pageBend, h, r), l = mapFor(labelBend, h, r);
+                if (p === pm && l === lm) return;
+                pm = p; lm = l;
+                Promise.all([p.ready, l.ready]).then(() => {
+                    if (pm !== p || lm !== l) return;
+                    page.use(p); split.use(p); label.use(l);
+                    box = bent = '';
+                    lens.ready = true;
+                });
+            },
+            draw(w, h, lift, out) {
+                const on = lift > 0.003 && lens.ready;
+                if (on) {
+                    const past = clamp(out / OUT, 0, 1), bend = lift * (BEND_IN + (1 - BEND_IN) * past * past * (3 - 2 * past));
+                    const b = w.toFixed(2) + ' ' + h, s = lift.toFixed(3) + ' ' + bend.toFixed(3);
+                    if (b !== box) { box = b; for (const f of all) f.place(w, h); }
+                    if (s !== bent) { bent = s; page.strength(pm.scale * bend); split.strength(pm.scale * bend); label.strength(lm.scale * lift); }
+                }
+                if (on === worn) return;
+                worn = on;
+                // Unbent at lift 0, and it does nothing else: putting it on or off never shows.
+                st.thumb.style.backdropFilter = on ? `url(#${page.f.id}) url(#${split.f.id})` : '';
+                st.labels.style.filter = on ? `url(#${label.f.id})` : '';
+            },
+            destroy() { for (const f of all) f.f.remove(); },
+        };
+        return lens;
+    }
+
+    // ------------------------------------------------------------------ parts
+    // Plain spans with the label's own type, never clones of the buttons: a copy carrying the
+    // segment's classes would match every selector aimed at the real thing.
+    const FONT = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight', 'textTransform', 'fontFeatureSettings'];
+    function span(cls, parent) {
+        const e = document.createElement('span');
+        e.className = cls;
+        e.setAttribute('aria-hidden', 'true');
+        return parent.appendChild(e);
+    }
+    function build(st) {
+        const th = st.thumb;
+        th.classList.add('drop');
+        th.textContent = '';                // the first-paint parts (_shell_nav_open.html)
+        span('drop-fill', th);
+        st.labels = span('drop-labels', th);
+        st.strip = span('drop-strip', st.labels);
+        span('drop-rim', th);
+        st.copies = st.o.items().map((b) => {
+            const c = span('drop-label', st.strip), cs = getComputedStyle(b);
+            for (const k of FONT) c.style[k] = cs[k];
+            const word = span('', c);
+            for (const n of b.childNodes) word.appendChild(n.cloneNode(true));
+            c.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+            return c;
+        });
+        const glow = span('drop-glow', st.g);
+        st.g.insertBefore(glow, th);
+        st.light = glow.appendChild(document.createElement('i'));
+    }
+    // PIXELS: Chrome keeps lines of text on whole screen pixels, and drops the fraction of a
+    // pixel an element starts at as soon as the element is scaled. The pill, its label and its
+    // rim therefore jumped by up to a pixel as a motion began and ended. So:
+    //   - every scaled part starts on a whole pixel, and a label's own fraction sits inside it;
+    //   - the pill rests on the grid, and its layout box is always whole pixels wide (render);
+    //   - labels grow from their baseline, which then never changes rows.
+    let _text = null;
+    function baselineOf(e, box) {
+        const r = document.createRange(), cs = getComputedStyle(e);
+        r.selectNodeContents(e);
+        const line = r.getBoundingClientRect();
+        if (!e.textContent.trim() || !line.height) return box.height / 2;     // an icon
+        _text = _text || document.createElement('canvas').getContext('2d');
+        _text.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+        const m = _text.measureText('x'), up = m.fontBoundingBoxAscent;
+        return line.top - box.top + line.height * up / (up + m.fontBoundingBoxDescent);
+    }
+    // Every box the frames need, read once: nothing is measured while it moves.
+    function measure(st) {
+        const g = st.g, th = st.thumb, gs = getComputedStyle(g), px = (v) => parseFloat(v) || 0;
+        const items = st.o.items(), on = st.o.active() || items[0];
+        // clientLeft rounds the 0.8px a 1px border really is at 125%, and the copies sat a pixel off.
+        const G = g.getBoundingClientRect(), box = on.getBoundingClientRect();
+        if (!(box.height > 0)) return false;
+        const ox = px(gs.borderLeftWidth) - g.scrollLeft, oy = px(gs.borderTopWidth);
+        const dpr = st.dpr = window.devicePixelRatio || 1;
+        // The bar's px to the nearest that lie on a screen pixel. Scrolling moves whole pixels.
+        const grid = (from) => (v) => Math.round((from + v) * dpr) / dpr - from;
+        st.onGrid = grid(G.left + ox);
+        st.x0 = st.onGrid(0);
+        const down = grid(G.top + oy + (st.o.nav ? 0 : window.scrollY)), top = down(box.top - G.top - oy);
+        st.h = +(down(box.bottom - G.top - oy) - top).toFixed(3);
+        const radius = getComputedStyle(on).borderTopLeftRadius;
+        Object.assign(th.style, { left: st.x0.toFixed(3) + 'px', top: top.toFixed(3) + 'px', bottom: 'auto', height: st.h + 'px', borderRadius: radius });
+        st.segs = items.map((b, i) => {
+            const r = b.getBoundingClientRect(), copy = st.copies[i], x = r.left - G.left - ox;
+            const l = st.onGrid(x), right = st.onGrid(x + r.width);
+            if (copy) {
+                const y = r.top - G.top - oy, t = down(y);
+                Object.assign(copy.style, {
+                    left: (l - st.x0).toFixed(3) + 'px', top: (t - top).toFixed(3) + 'px',
+                    width: r.width.toFixed(3) + 'px', height: r.height.toFixed(3) + 'px',
+                    transformOrigin: '50% ' + (y - t + baselineOf(b, r)).toFixed(2) + 'px',
+                });
+                Object.assign(copy.firstChild.style, { left: (x - l).toFixed(3) + 'px', top: (y - t).toFixed(3) + 'px' });
+            }
+            return { b, l: b.offsetLeft, w: b.offsetWidth, x: l, xw: right - l, cut: '', on: b.classList.contains('seg-cut') };
+        });
+        // A bar that scrolls (narrow window) clips what sticks out: there it fills the bar at most.
+        const scrolls = g.scrollWidth > g.clientWidth + 1, over = scrolls ? 1 : st.o.nav ? LIFT_NAV : LIFT_SEG;
+        st.bar = g.offsetHeight;
+        st.grow = Math.max(0, (over * g.clientHeight - st.h) / 2);
+        st.tall = scrolls ? 0 : st.o.nav ? NAV_TALL : 1;
+        if (st.lens) st.lens.shape(st.h, Math.min(px(radius), st.h / 2));
+        return true;
+    }
+
+    // ------------------------------------------------------------------ motion
+    // Substeps of at most 4ms that add up to the real frame time: the same feel at 60 and
+    // 144Hz. Every target can change in flight, and the speed carries over.
+    function step(st, dt) {
+        const run = (s, x, v, to, p) => { s[v] += (p.k * (to - s[x]) - p.c * s[v]) * dt; s[x] += s[v] * dt; };
+        run(st, 'c', 'vc', st.tc, st.travel);
+        run(st, 'w', 'vw', st.tw, st.travel);
+        run(st, 'lift', 'vlift', st.up ? 1 : 0, st.up ? LIFT_IN : LIFT_OUT);
+        const q = 1 - Math.pow(0.7, dt * 120), was = Math.abs(st.speed);
+        st.speed += (st.vc - st.speed) * q;
+        st.acc += ((Math.abs(st.speed) - was) / dt - st.acc) * q;
+        run(st, 'flex', 'vflex', Math.abs(st.acc) < 60 ? 0 : Math.tanh(st.acc / ACC_FULL), FLEX);
+    }
+    const near = (x, to, v, dx, dv) => Math.abs(to - x) < dx && Math.abs(v) < dv;
+    function settled(st) {
+        return near(st.c, st.tc, st.vc, 0.05, 1) && near(st.w, st.tw, st.vw, 0.05, 1)
+            && near(st.lift, st.up ? 1 : 0, st.vlift, 0.002, 0.02) && near(st.flex, 0, st.vflex, 0.004, 0.05);
+    }
+    function rest(st) {
+        Object.assign(st, { c: st.tc, w: st.tw, lift: st.up ? 1 : 0 });
+        st.flex = st.speed = st.acc = st.vc = st.vw = st.vlift = st.vflex = 0;
+    }
+    function tick(st, t) {
+        st.raf = 0;
+        if (st.dead) return;
+        if (st.up && !st.pressed && performance.now() >= st.holdUntil) st.up = false;
+        const dt = clamp(st.last ? (t - st.last) / 1000 : 1 / 60, 0, 0.05), n = Math.ceil(dt / 0.004);
+        st.last = t;
+        for (let i = 0; i < n; i++) step(st, dt / n);
+        const still = settled(st);
+        if (still) rest(st);
+        render(st);
+        if (!still || (st.up && !st.pressed)) st.raf = requestAnimationFrame((now) => tick(st, now));
+    }
+    function wake(st) {
+        if (st.raf || st.dead) return;
+        st.last = 0;
+        st.raf = requestAnimationFrame((t) => tick(st, t));
+    }
+
+    function render(st) {
+        if (!(st.w > 0) || (!st.segs && !measure(st))) return;
+        const { o, h, thumb: th } = st, calm = reduced();
+        const lift = calm ? 0 : st.lift, lc = clamp(lift, 0, 1), flex = calm ? 0 : clamp(st.flex, -1.25, 1.25);
+        const shape = flex > 0 ? SPEEDING : BRAKING, f = Math.abs(flex);
+        const long = 1 + shape.long * f, tall = 1 + shape.cross * f * (flex < 0 ? st.tall : 1);
+        // Lifting grows it by the same px on every side: an even scale over a narrower box, so
+        // its ends stay round and one map serves the whole flight. Flex stretches the result.
+        const grow = st.grow * lift, sc = 1 + 2 * grow / h, box = Math.max(h, (st.w + 2 * grow) / sc);
+        const w = Math.round(box * st.dpr) / st.dpr, sx = sc * long * box / w, sy = sc * tall, half = w * sx / 2;
+        const cx = st.c - st.x0;
+        o.write(cx - w / 2, w);
+        th.style.scale = sx.toFixed(5) + ' ' + sy.toFixed(5);
+        // The green labels stay where the real ones are, whatever the drop does around them.
+        // (0.004: a baseline right between two rows falls the way the real label's does.)
+        st.strip.style.transform = `translate(${(w / 2 - cx / sx).toFixed(4)}px, ${(h / 2 * (1 - 1 / sy) + 0.004).toFixed(4)}px) scale(${(1 / sx).toFixed(6)}, ${(1 / sy).toFixed(6)})`;
+        const ls = lc.toFixed(3);
+        if (ls !== st.shown) {
+            st.shown = ls;
+            th.style.setProperty('--drop-lift', ls);
+            for (const c of st.copies) c.style.scale = (1 + LABEL_MAG * lc).toFixed(4);
+        }
+        if (st.lens) st.lens.draw(w, h, lc, (h * sy - st.bar) / 2);
+        cut(st, st.c - half, st.c + half);
+    }
+    // The real labels are cut away under the drop: inside it only the green copies show, or a
+    // word would read twice. [--seg-a, --seg-b] is the window in each segment's own px.
+    function cut(st, x0, x1) {
+        for (const s of st.segs) {
+            const a = x0 - s.l, b = x1 - s.l, on = b > 1.5 && a < s.w - 1.5;   // a 1px brush is no cover
+            if (on !== s.on) { s.on = on; s.b.classList.toggle('seg-cut', on); }
+            const key = on ? a.toFixed(1) + ' ' + b.toFixed(1) : s.cut;
+            if (key === s.cut) continue;
+            s.cut = key;
+            s.b.style.setProperty('--seg-a', a.toFixed(1) + 'px');
+            s.b.style.setProperty('--seg-b', b.toFixed(1) + 'px');
+        }
+    }
+
+    // ------------------------------------------------------------------ gesture
+    // Client x to the bar's own px (it may be scrolled).
+    function barX(st, x) {
+        return x - st.g.getBoundingClientRect().left + st.g.scrollLeft - st.g.clientLeft;
+    }
+    function nearest(st, x) {
+        const far = (s) => Math.max(s.l - x, x - s.l - s.w, 0);
+        return st.segs.reduce((a, s) => (far(s) < far(a) ? s : a)).b;
+    }
+    function moveLight(st, e) {
+        const r = st.g.getBoundingClientRect();
+        st.light.style.left = (e.clientX - r.left).toFixed(1) + 'px';
+        st.light.style.top = (e.clientY - r.top).toFixed(1) + 'px';
+    }
+    // It comes up under the pointer, and spreads through the bar as it goes.
+    function shine(st, on) {
+        if (reduced()) return;
+        if (st.shining) st.shining.cancel();
+        const a = st.shining = st.light.animate(
+            on ? [{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1 }] : [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 3 }],
+            { duration: on ? 110 : 520, easing: 'ease-out', fill: on ? 'forwards' : 'none' });
+        if (!on) a.onfinish = () => { st.shining = null; };
+    }
+    function down(st, e) {
+        // With a modifier the click opens a new tab: nothing here is being picked.
+        if (e.button !== 0 || !e.isPrimary || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const seg = e.target.closest('button, a'), g = st.g;
+        if (!st.o.items().includes(seg) || (!st.segs && !measure(st))) return;
+        st.pressed = st.up = true;
+        st.holdUntil = performance.now() + MIN_LIFT;
+        moveLight(st, e);
+        shine(st, true);
+        // On a bar that scrolls (narrow window), a swipe on any other tab scrolls it.
+        const swipe = e.pointerType === 'touch' && g.scrollWidth > g.clientWidth + 1;
+        if (!reduced() && (seg === st.o.active() || !swipe)) {
+            st.drag = { x0: e.clientX, grab: barX(st, e.clientX) - seg.offsetLeft - seg.offsetWidth / 2, moved: false };
+            to(st, seg.offsetLeft, seg.offsetWidth, true);
+        }
+        wake(st);
+        const move = (ev) => {
+            const d = st.drag;
+            if (!d || ev.pointerId !== e.pointerId || (!d.moved && Math.abs(ev.clientX - d.x0) <= DRAG_SLOP)) return;
+            d.moved = true;
+            const mid = (s) => s.l + s.w / 2, lo = mid(st.segs[0]), hi = mid(st.segs[st.segs.length - 1]);
+            const x = barX(st, ev.clientX) - d.grab, inside = clamp(x, lo, hi), past = x - inside;
+            const over = nearest(st, inside);
+            moveLight(st, ev);
+            // Past the ends it rubber-bands.
+            to(st, inside + 12 * Math.tanh(past / 36) - over.offsetWidth / 2, over.offsetWidth, true, DRAG);
+        };
+        const up = (ev) => {
+            if (ev.pointerId !== e.pointerId) return;
+            window.removeEventListener('pointermove', move, true);
+            window.removeEventListener('pointerup', up, true);
+            window.removeEventListener('pointercancel', up, true);
+            const d = st.drag;
+            st.pressed = false;
+            st.drag = null;
+            shine(st, false);
+            wake(st);
+            if (!d) return;
+            const r = g.getBoundingClientRect();
+            const kept = ev.type === 'pointerup' && ev.clientY > r.top - LET_GO && ev.clientY < r.bottom + LET_GO;
+            if (kept && !d.moved && seg.contains(ev.target)) return;    // a tap: its click selects
+            const target = kept && d.moved ? nearest(st, st.c) : st.o.active();
+            if (target) to(st, target.offsetLeft, target.offsetWidth, true, RELEASE);
+            if (target && target !== st.o.active()) st.o.select(target);
+            // The click a drag ends in goes to whatever is under the pointer: swallow it. Our
+            // own select click is untrusted and passes.
+            st.swallow = true;
+            setTimeout(() => { st.swallow = false; }, 0);
+        };
+        window.addEventListener('pointermove', move, true);
+        window.addEventListener('pointerup', up, true);
+        window.addEventListener('pointercancel', up, true);
+    }
+
+    // ------------------------------------------------------------------ control
+    // Send the drop to a box in the bar's px, or put it there.
+    function to(st, x, w, animate, travel) {
+        if (!st.segs && !measure(st)) return;
+        // Asked for in whole px (offsetLeft); it rests on the segment's real box, on the grid.
+        const seg = travel !== DRAG && st.segs.find((s) => Math.abs(s.l - x) < 1 && Math.abs(s.w - w) < 1);
+        if (seg) { x = seg.x; w = seg.xw; }
+        const c = x + w / 2, same = Math.abs(c - st.tc) < 0.5 && Math.abs(w - st.tw) < 0.5;
+        // A late "put it there" for where it is already flying must not cut the flight short.
+        if (same && st.raf && !travel) return;
+        st.tc = c;
+        st.tw = w;
+        st.travel = travel || TAP;
+        if (animate && st.w > 0 && !reduced()) { wake(st); return; }
+        Object.assign(st, { c, w, vc: 0, vw: 0, speed: 0, acc: 0 });
+        render(st);
+    }
+
+    const _all = new Set();
+    function destroy(st) {
+        st.dead = true;
+        if (st.raf) cancelAnimationFrame(st.raf);
+        if (st.lens) st.lens.destroy();
+        _all.delete(st);
+    }
+    const forget = (st) => { st.segs = null; if (st.w > 0 && !st.drag) to(st, st.tc - st.tw / 2, st.tw, !!st.raf); };
+    window.addEventListener('resize', () => { for (const st of _all) forget(st); }, { passive: true });
+
+    // o: { thumb, items(), active(), write(x, w), select(item), nav }
+    function bind(g, o) {
+        for (const st of _all) if (!st.g.isConnected) destroy(st);      // pages come and go
+        const st = {
+            g, o, thumb: o.thumb, segs: null, dpr: 1, onGrid: null, x0: 0, h: 0, bar: 0, grow: 0, tall: 1, lens: null, dead: false,
+            c: 0, w: 0, vc: 0, vw: 0, tc: 0, tw: 0, travel: TAP,
+            lift: 0, vlift: 0, up: false, holdUntil: 0,
+            flex: 0, vflex: 0, speed: 0, acc: 0,
+            pressed: false, drag: null, swallow: false, raf: 0, last: 0, shown: '',
+        };
+        _all.add(st);
+        g.classList.add('seg-ctl');
+        for (const it of o.items()) {
+            it.setAttribute('data-no-press', '');      // the control presses as a whole
+            it.dataset.revealInit = '1';               // and never lights up one segment's border
+            if (it.tagName === 'A') it.setAttribute('draggable', 'false');
+        }
+        build(st);
+        if (LiquidGlass.supported) st.lens = lensFor(st);
+        g.addEventListener('pointerdown', (e) => down(st, e));
+        g.addEventListener('dragstart', (e) => e.preventDefault());
+        g.addEventListener('click', (e) => {
+            if (st.swallow && e.isTrusted) { e.preventDefault(); e.stopImmediatePropagation(); }
+        }, true);
+        new ResizeObserver(() => forget(st)).observe(g);
+        if (document.fonts) document.fonts.ready.then(() => forget(st));
+        return {
+            // While it is held it follows the pointer; letting go puts it right.
+            to(x, w, animate) { if (!st.drag) to(st, x, w, animate); },
+            // Lift it without a pointer (rehearse.js).
+            tap(ms) { st.up = true; st.holdUntil = performance.now() + ms; wake(st); },
+            forget: () => forget(st),
+            destroy: () => destroy(st),
+            // A control re-rendered by an htmx swap goes on where its predecessor was.
+            state: () => ({ c: st.c, w: st.w, vc: st.vc, vw: st.vw, lift: st.lift, vlift: st.vlift, flex: st.flex, vflex: st.vflex, speed: st.speed, up: st.up, holdUntil: st.holdUntil }),
+            resume(s) { Object.assign(st, s); render(st); wake(st); },
+        };
+    }
+
+    return { bind };
+})();
+window.Drop = Drop;

@@ -105,22 +105,10 @@ const Rehearse = (() => {
                 if (performance.now() - last < 50) show(); else setTimeout(show, 260);   // its exit
             };
         } },
-        // The sliding drop of the tabs and other pick-one controls. Lifting takes its
-        // blur down to 0.3px (segmented.js), through two sizes with a GPU program of their
-        // own: 140 and 300ms to build, on whichever frame first needed them.
+        // The selection drop of the tabs and other pick-one controls turning to glass
         { name: 'lens', here: '.xbox-nav', hold: 460, play: () => stage(
-            '<div style="position:absolute;left:30vw;top:30vh;width:90px;height:34px;border-radius:17px"></div>',
-            (el) => {
-                const g = glass(el, 'lens');
-                if (!g) return null;
-                const base = LiquidGlass.PRESETS.lens, clear = Object.assign({}, base, { blur: 0.3 });
-                const at = [0.2, 0.55, 1];
-                g.lens.setLifted(true);
-                const step = () => { g.lens.blendLook(base, clear, at.shift()); };
-                step();
-                const t = setInterval(() => { if (at.length) step(); }, 110);
-                return () => { clearInterval(t); g.off(); };
-            }) },
+            '<div class="view-toggle" style="position:absolute;left:30vw;top:30vh"><button type="button" class="view-btn active">One</button><button type="button" class="view-btn">Two</button></div>',
+            (el) => { const drop = Segmented.lift(el, 200); return () => drop.destroy(); }) },
         // A button changing its text (morph.js)
         { name: 'label', here: 'body', hold: 420, play: () => stage(
             '<button type="button" style="position:absolute;left:30vw;top:30vh">Show all</button>',

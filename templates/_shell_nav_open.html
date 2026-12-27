@@ -29,7 +29,8 @@
                could then refract only the pill's labels — never the page behind. #}
             <div class="nav-pill" data-active-path="{{ nav_active_path }}">
                 <div class="nav-pill-glass" data-liquid="capsule" aria-hidden="true"></div>
-                <div class="nav-pill-track" id="nav-pill-track" data-liquid="lens">
+                {# First paint only: drop.js fills the thumb itself. #}
+                <div class="nav-pill-track drop" id="nav-pill-track"><span class="drop-fill"></span>
                     <div class="nav-pill-glow" aria-hidden="true">
                         {% for href, label in nav_links %}<span>{{ label }}</span>{% endfor %}
                     </div>

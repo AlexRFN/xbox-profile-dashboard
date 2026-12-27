@@ -81,7 +81,7 @@ def test_chrome_controls_are_marked_liquid(client):
     html = client.get("/").text
     for needle in (
         'class="nav-pill-glass" data-liquid="capsule"',
-        'id="nav-pill-track" data-liquid="lens"',
+        'class="nav-pill-track drop" id="nav-pill-track"',
         'class="nav-search-btn" data-liquid="capsule"',
         'class="cmd-panel" data-liquid="sheet"',
         'class="back-to-top" data-liquid="capsule"',
@@ -105,7 +105,7 @@ def test_maps_are_colour_proof_grey_planes():
     # Whole-map planes are box-filtered below SS: Chromium re-processes a backdrop
     # filter's feImage pixels every frame the backdrop moves (the nav pill's SS=3
     # planes, 431K px, were ~2.5ms compositor + ~4ms main thread per scroll frame).
-    assert "const k = SS / (d || MAP_D);" in src
+    assert "const k = SS / MAP_D;" in src
     # ...and the planes must not be repacked into a *coloured* map: Chromium converts
     # any feImage-derived result as a colour when feDisplacementMap reads it, so a
     # (R dx, G dy) map leaked ~20% of dy into dx (the reflection leaned a few degrees).
@@ -123,7 +123,7 @@ def test_maps_are_colour_proof_grey_planes():
     # nine-slice. Large sheets go sliced: a whole map is mostly neutral interior and
     # every map pixel is re-sent to the compositor each frame (palette: ~3.2M texels,
     # 13fps while typing → 60fps sliced).
-    assert "mode === 'whole'" in src and "full || o.caLive || o.lift || o.sliced ? 'sliced' : 'whole'" in src
+    assert "mode === 'whole'" in src and "full || o.sliced ? 'sliced' : 'whole'" in src
     for preset in ("panel", "sheet"):
         line = next(ln for ln in src.splitlines() if ln.strip().startswith(preset + ":"))
         assert "sliced: 1" in line, f"{preset} must use nine-slice maps (map pixels are re-sent every frame)"
@@ -138,7 +138,7 @@ def test_rim_is_one_read_of_one_signed_plane():
     assert graph.count("in: 'ps'") == 1 and "in2: 'ps'" not in graph
     # Uncovered plane must read as "no edge" (mid-grey), not as full dark (0).
     assert graph.count("merge('ps', 'noEdge',") == 2
-    for preset in ("capsule", "lens", "bar", "header", "panel", "sheet"):
+    for preset in ("capsule", "bar", "header", "panel", "sheet"):
         line = next(ln for ln in src.splitlines() if ln.strip().startswith(preset + ":"))
         # `edge` is a wide dark band inside the glass, which crushes dark pages.
         assert "edge: 0," in line, f"{preset} blackens its edge"
@@ -166,23 +166,6 @@ def test_worker_encodes_maps_itself():
     assert "land.rank = () =>" in src, "visible glass must be built before hidden glass"
 
 
-def test_only_the_held_lens_is_supersampled():
-    # Nearly clear while held, the drop has no frost to hide the point-sampled
-    # bend: lines behind it broke into stair-steps. The rest twin keeps 1 sample.
-    src = _read("static/js/src/liquid.js")
-    assert "const LIFT_SS = 4;" in src
-    assert "o.lift ? Object.assign({}, o, { ss: LIFT_SS }) : o, mode)" in src
-    assert src.count("ss: LIFT_SS") == 1
-
-
-def test_held_lens_glint_is_tinted_by_softened_glass():
-    # Multiplied by the sharp glass, a thin bright line squeezed into the drop's
-    # corner burnt out in blobs as it passed under the glint.
-    src = _read("static/js/src/liquid.js")
-    assert "in2: softRim ? 'tint' : 'tone'" in src
-    assert "rimK(look, n.rimSoft)" in src, "a look blend must keep the halved encoding"
-
-
 def test_pressed_glass_owns_the_pointer():
     # Uncaptured, dragging off a screenshot-viewer button hovered the page behind,
     # and letting go there clicked the backdrop, which closed the viewer.
@@ -190,16 +173,6 @@ def test_pressed_glass_owns_the_pointer():
     assert "el.setPointerCapture(id)" in src
     assert "if (el.matches('[data-liquid=\"capsule\"]')) hold(el, e.pointerId);" in src
     assert "function onUp(e) {\n        letGo(e);" in src.replace("\r\n", "\n")
-
-
-def test_lens_rests_on_its_own_tiles():
-    # A lens spends nearly all its time parked, on a rest twin without its no-op
-    # lifted paths. The twin wears the lens's own nine-slice tiles: a whole map
-    # downsampled to 1.5 texels/px differed by up to ~18 levels at the rim, so the
-    # lens visibly changed just after every move settled.
-    src = _read("static/js/src/liquid.js")
-    assert "Object.assign({}, o, { caLive: 0, lift: null }), 'sliced')" in src
-    assert "const restOn = () => fxRest && !h.lifted && h.restReady;" in src
 
 
 def test_tiles_build_off_the_main_thread():
@@ -265,8 +238,8 @@ def test_segment_label_copies_are_not_buttons():
     # Copies of the labels inside the thumb that reuse the segments' classes
     # matched every selector aimed at the real buttons (GPU glass panels, page
     # scripts' querySelector) — a test grabbed the copy instead of the button.
-    src = _read("static/js/src/segmented.js")
-    assert "document.createElement('span')" in src and "seg-ghost" in src
+    src = _read("static/js/src/drop.js")
+    assert "span('drop-label', st.strip)" in src
     assert "b.cloneNode(true)" not in src
 
 
@@ -294,41 +267,15 @@ def test_nav_glass_sends_no_repeated_map_texels():
     assert "< 30000) return null;" in src, "more pieces cost more than a chip's texels"
 
 
-def test_parked_drop_wears_finished_maps():
-    # 20 slices pasted into 3 planes, at 2 texels/px: at 1.5 the swap was visible.
-    src = _read("static/js/src/liquid.js")
-    assert "id + '-flat'" in src and "Math.round(hgt * SS)), 2);" in src
-    # Moving or lifted, it must be back on the slices, which stretch without a new map.
-    layout = src.split("this.w = w; this.h = hgt;", 1)[1][:60]
-    assert "this.unflatten();" in layout
-    lifted = src.split("this.lifted = on;", 1)[1][:60]
-    assert "this.unflatten();" in lifted
-
-
-def test_dispersion_never_reads_past_the_edge_of_a_pane():
-    # Split around green, blue was read outside the pane, where there is nothing: red and green
-    # alone drew a yellow line round every header, filter menu and sheet.
-    src = _read("static/js/src/liquid.js")
-    assert "nodes.around = !!o.caLive;" in src, "only the selection drop, a magnifier, splits both ways"
-    assert "nodes.around ? o.ca : 2 * o.ca" in src and "nodes.around ? -o.ca : o.ca" in src
-    assert "n.around ? q : 2 * q, kb = n.around ? -q : q" in src, "live changes keep the same split"
-    # The frost thins out along the edge; summed at that strength, blue was the weakest.
-    assert "nodes.around ? '0 0 0 1 0' : '0 0 0 0 1'" in src
-
-
 def test_filter_cost_stays_flat():
     # Measured: every filter primitive is a render pass re-run each frame the
     # backdrop moves (~0.05-0.08ms per element). 4x supersampling plus a
     # supersampled dispersion path took the nav to ~24ms GPU/frame (20fps).
-    # Anti-aliasing now comes free from frosting *after* the displacement; the
-    # lens's lifted-only paths live in a twin filter worn only while lifted.
+    # Anti-aliasing now comes free from frosting *after* the displacement.
     src = _read("static/js/src/liquid.js")
-    assert "displace('SourceGraphic', 'bent')" in src and "in: 'bent', stdDeviation" in src
-    for preset in ("capsule:", "lens:", "bar:", "panel:", "sheet:"):
-        line = src.split(preset, 1)[1].splitlines()[0]
-        assert "ss: 1" in line, f"{preset} must not supersample (GPU cost)"
-    assert "fxRest" in src and "setLifted(on)" in src
-    assert "const worn = ()" in src, "per-frame writes must touch only the filter in use"
+    graph = src.split("function buildFilter", 1)[1].split("function setRect", 1)[0]
+    assert graph.count("mk('feDisplacementMap'") == 1, "one bend per pane"
+    assert "in: 'bent', stdDeviation" in graph
 
 
 def test_rim_fold_is_kept_but_regularised():
@@ -355,7 +302,7 @@ def test_corner_tiles_overlap_and_continue_past_the_arc():
     # silhouette pixels sample half-bent positions (a noisy outline).
     src = _read("static/js/src/liquid.js")
     assert "TILE_OV" in src and "co = c + TILE_OV" in src
-    assert "bend(Math.max(db, 0))" in src
+    assert "bendAt(Math.max(db, 0), o)" in src
 
 
 def test_nav_pill_is_not_a_backdrop_root(client):
@@ -367,26 +314,6 @@ def test_nav_pill_is_not_a_backdrop_root(client):
     assert 'class="nav-pill-glass" data-liquid="capsule"' in html
 
 
-def test_lifted_drop_disperses_and_bends_harder():
-    # Held/dragged, the selection drop ramps chromatic dispersion and its own
-    # bend (refraction ratio) past the parked maximum; at rest both are zero
-    # extra. The lens preset builds the dispersion path even at ca 0.
-    lq = _read("static/js/src/liquid.js")
-    assert "setDispersion(ca)" in lq and "caLive: 1" in lq
-    seg = _read("static/js/src/segmented.js")
-    assert "lens.setDispersion(" in seg and "LIFT_BEND" in seg
-
-
-def test_lifted_drop_outgrows_the_bar_and_magnifies_it():
-    # Lifted, the drop inflates past the bar (uniformly, so it stays a capsule)
-    # and blends to a magnifying profile whose edge offset is shallow enough
-    # that the bar's own edge, a few px inside the drop, stays visible.
-    seg = _read("static/js/src/segmented.js")
-    assert "LIFT_OVER" in seg and "setProfileMix(" in seg and "LABEL_MAG" in seg
-    lq = _read("static/js/src/liquid.js")
-    assert "function bendMag(" in lq and "setProfileMix(t)" in lq and "out.alt = set()" in lq
-
-
 def test_offscreen_glass_wears_no_filter():
     # A lens that had scrolled away (the profile heatmap toggle) kept its backdrop
     # filter evaluated; its backdrop is the WebGPU canvas, so every canvas present
@@ -394,7 +321,7 @@ def test_offscreen_glass_wears_no_filter():
     src = _read("static/js/src/liquid.js")
     assert (
         "new IntersectionObserver(" in src
-        and "this.onScreen && this.shown && !(g && g.draws(el)) ? ref() : 'none'" in src
+        and "this.onScreen && this.shown && !(g && g.draws(el)) ? fx.ref : 'none'" in src
     )
 
 
@@ -405,14 +332,11 @@ def test_filter_is_a_chain_of_stages():
     # per repaint). Chained url() stages pass finished images: same pixels, no copies.
     src = _read("static/js/src/liquid.js")
     graph = src.split("function buildFilter", 1)[1].split("function setRect", 1)[0]
-    assert "stage(id + '-a')" in graph and "stage(id + '-b')" in graph and "stage(id + '-c')" in graph
-    assert "dmap('SourceGraphic', 'lr'," in graph, "dispersion must read the lens stage, not re-run it"
     # The colour steps are never the tail of the lens filter: the rim reads the toned glass
     # twice, and that ran every pane's whole lens twice on every frame.
-    assert "const fc = stage(id + '-c');" in graph
+    assert "stage(id + '-a')" in graph and "const fc = stage(id + '-c');" in graph
     assert "nodes.sat = mk('feColorMatrix', { in: 'SourceGraphic'" in graph
-    assert "const withCA = o.ca > 0 || !!o.caLive;" in graph
-    assert "ref: stages.map(" in graph
+    assert "ref: 'url(#' + fa.id + ') url(#' + fc.id + ')'" in graph
     for caller in ("cmd-palette.js", "nav.js", "segmented.js"):
         assert "url(#" not in _read(f"static/js/src/{caller}"), "callers must not build url(#id) themselves"
 
@@ -670,9 +594,7 @@ def test_glass_sides_carry_a_hairline_not_an_outline():
     side = re.search(r"--lg-side:([^;]+);", css)[1]
     pairs = [(float(x), float(s)) for x, s in re.findall(r"(-?[\d.]+)px 0 0 (-[\d.]+)px", side)]
     assert len(pairs) == 4 and all(abs(abs(x) + s - 0.8) < 0.01 for x, s in pairs)
-    assert css.count("var(--lg-side)") >= 9, "every kind of floating glass"
-    # The nav pill's glass is masked, which cuts its shadow off.
-    assert "box-shadow: var(--lg-side);" in css.split(".liquid-glass .nav-pill::before {", 1)[1].split("}", 1)[0]
+    assert css.count("var(--lg-side)") >= 8, "every kind of floating glass"
     # The palette's glass keeps it from the button to the open sheet, or it pops in on landing.
     assert _read("static/js/src/cmd-palette.js").count("var(--lg-side)") == 2
 
@@ -759,12 +681,11 @@ def test_page_headers_do_not_zigzag_on_a_tab_switch():
 
 def test_panes_split_no_colours_and_stay_solid_at_the_edge():
     # Even 5% of colour splitting left fringes round headers and sheets; an iPhone shows none.
+    # Only the selection drop splits them (drop.js).
     src = _read("static/js/src/liquid.js")
-    for preset in ("capsule", "bar", "header", "panel", "sheet"):
-        line = next(ln for ln in src.splitlines() if ln.strip().startswith(preset + ":"))
-        assert re.search(r"\bca: 0(?![.\d])", line), preset
-    # The splitting also filled the edge the frost thins; without it a dark band showed there.
-    assert "if (!o.caLive && mode !== 'group') ct.appendChild(mk('feFuncA'" in src
+    assert "'0 0 0 0 0  0 1 0 0 0" not in src, "no pane may pick single colours apart"
+    # Without this a dark band showed along the edge the frost thins...
+    assert "if (mode !== 'group') ct.appendChild(mk('feFuncA'" in src
     # ...but an empty backdrop (a control that is fading in) stays empty, or its pill is black.
     assert "tableValues: '0 0 1 1 1 1 1'" in src
 
@@ -801,8 +722,6 @@ def test_floating_glass_is_the_same_material_as_the_cards():
     assert "const KNEE_AT = 0.75" in src
     # Their hairline: 47% and 38% over each other take off as much as the cards' line does.
     assert "rgba(0, 0, 0, 0.32)" in _read("static/css/liquid.css")
-    # On black the cards' light comes from the page's colour, hardly from white.
-    assert len({p["specWhite"] for p in presets.values()}) == 1 and presets["header"]["specWhite"] <= 0.15
     # No tint, no drop shadow, no painted sheen: the cards have none.
     base = _read("static/css/liquid.css").split("\n.liquid-glass [data-liquid] {", 1)[1].split("}", 1)[0]
     assert "background-color: transparent;" in base and "box-shadow: var(--lg-side);" in base

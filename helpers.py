@@ -106,6 +106,7 @@ _CSS_FILES = [
     "css/overhaul.css",
     "css/labels.css",
     "css/liquid.css",
+    "css/drop.css",
     "css/filterbar.css",
     "css/vendor/lenis.css",
 ]
@@ -126,6 +127,7 @@ _JS_SRC_FILES = [
     "js/src/gamut.js",
     "js/src/liquid.js",
     "js/src/press.js",
+    "js/src/drop.js",
     "js/src/segmented.js",
     "js/src/morph.js",
     "js/src/filterbar.js",

@@ -153,54 +153,6 @@
     display: none;
 }
 
-/* Sliding active indicator. CSS vars set by the inline first-paint script and,
-   per frame, by the two-edge spring in nav.js (LiquidMotion.edgeSpring) — no CSS
-   transition is involved, so motion is interruptible and velocity-preserving. */
-.nav-pill-track {
-    position: absolute;
-    top: 3px;
-    bottom: 3px;
-    left: var(--pill-x, 0);
-    width: var(--pill-w, 0);
-    border-radius: calc(var(--radius-btn) - 2px);
-    background: var(--xbox-green-subtle);
-    border: 1px solid rgba(0, 210, 106, 0.20);
-    box-shadow: 0 0 16px var(--xbox-green-glow), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    z-index: 2;
-    pointer-events: none;
-    overflow: hidden;
-}
-
-/* Green text overlay — clipped by track to reveal green text only under the pill.
-   Counter-slides the track movement so labels stay visually aligned with real links.
-   Offset source is --nav-pill-inset in tokens.css. */
-.nav-pill-glow {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(var(--nav-pill-inset) - var(--pill-x, 0px));
-    display: flex;
-    align-items: center;
-    gap: 0;
-    pointer-events: none;
-    white-space: nowrap;
-}
-
-.nav-pill-glow span {
-    padding: 0.4rem 0.85rem;
-    font-weight: 500;
-    font-size: 0.86rem;
-    color: var(--xbox-green);
-    /* Static glow (the former 2.5s infinite pulse's midpoint). text-shadow can't
-       animate on the compositor, so the pulse dirtied style + repainted the nav —
-       and re-ran the selection lens's backdrop filter — every frame, forever.
-       Measured idle on the profile page: 236 → 140ms/s main-thread busy, 60 → 0
-       style recalcs/s with it gone. */
-    text-shadow: 0 0 24px rgba(0, 210, 106, 0.5), 0 0 6px rgba(0, 255, 128, 0.22);
-    line-height: 1.5;
-    flex-shrink: 0;
-}
-
 .nav-link {
     text-decoration: none;
     padding: 0.4rem 0.85rem;

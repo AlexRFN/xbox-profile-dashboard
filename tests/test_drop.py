@@ -1,0 +1,93 @@
+"""The selection drop (static/js/src/drop.js): its motion and bends run for real, in Node."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+import helpers
+
+ROOT = Path(__file__).resolve().parent.parent
+DROP = (ROOT / "static/js/src/drop.js").read_text(encoding="utf-8")
+
+
+def _run(code: str):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    head = "globalThis.window = { addEventListener() {} }; const LiquidMotion = { reduced: () => false };"
+    inside = DROP.replace("    return { bind };", "    return { step, settled, pageBend, labelBend, TAP, MIN_LIFT };")
+    assert inside != DROP
+    out = subprocess.run(
+        [node, "-e", f"{head}\n{inside}\n{code}"], capture_output=True, text=True, check=True, timeout=20
+    )
+    return json.loads(out.stdout)
+
+
+def _tap(distance: int) -> list[dict]:
+    """A tap on a segment `distance` px away, frame by frame at 60Hz."""
+    return _run(f"""
+        const st = {{ c: 0, w: 80, vc: 0, vw: 0, tc: {distance}, tw: 80, travel: Drop.TAP, lift: 0, vlift: 0, up: true,
+            flex: 0, vflex: 0, speed: 0, acc: 0 }};
+        const out = [];
+        for (let f = 1; f <= 120; f++) {{
+            if (f / 60 * 1000 >= Drop.MIN_LIFT) st.up = false;
+            for (let i = 0; i < 5; i++) Drop.step(st, 1 / 300);
+            out.push({{ ms: f / 60 * 1000, c: st.c, lift: st.lift, flex: st.flex, still: Drop.settled(st) }});
+        }}
+        console.log(JSON.stringify(out));
+    """)
+
+
+@pytest.mark.parametrize("distance", [90, 270, -270])
+def test_a_tap_goes_long_then_tall_and_comes_to_rest(distance):
+    frames = _tap(distance)
+    # Long while it speeds up, short and tall while it brakes: in that order, both ways.
+    peak = max(frames, key=lambda f: f["flex"])
+    dip = min(frames, key=lambda f: f["flex"])
+    assert peak["flex"] > 0.4 and dip["flex"] < -0.4 and peak["ms"] < dip["ms"]
+    # It hardly overshoots: the jelly is in the shape, not in the path.
+    assert max(f["c"] / distance for f in frames) < 1.03
+    # It is already coming down before it has stopped changing shape, and does end.
+    assert next(f["ms"] for f in frames if f["ms"] > 200 and f["lift"] < 0.5) < 450
+    assert frames[-1]["still"] and abs(frames[-1]["c"] - distance) < 0.05
+
+
+def test_the_page_bend_stays_inside_the_drop_and_leaves_the_middle_alone():
+    # Outside its box a backdrop filter has nothing to show: reading there drew a black edge.
+    d = _run("""
+        const h = 32, at = [...Array(161).keys()].map((i) => i / 10);
+        console.log(JSON.stringify(at.map((d) => [d, Drop.pageBend(d, h), Drop.labelBend(d, h)])));
+    """)
+    assert all(depth - page >= 0 for depth, page, _ in d if depth >= 0.6)
+    assert d[-1][1] == d[-1][2] == 0, "the middle must stay sharp"
+    # Opposite ways: the surroundings are pulled in, so the bar's outline and glint curve
+    # inside the drop, and the letters fold.
+    assert max(p for _, p, _ in d) > 1.5 and min(lab for *_, lab in d) < -6
+
+
+def test_the_drop_is_one_engine_and_cleans_up():
+    files = helpers._JS_SRC_FILES
+    assert files.index("js/src/liquid.js") < files.index("js/src/drop.js") < files.index("js/src/segmented.js")
+    # No blur anywhere in its glass: that is what made the page behind the old one look soft.
+    assert "feGaussianBlur" not in DROP.split("// ---", 1)[1]
+    # Glass only while lifted; at rest it is a flat pill that costs nothing.
+    assert "const on = lift > 0.003 && lens.ready;" in DROP
+    # Re-rendered controls (the heatmap's) left three filters behind each time.
+    assert "if (!st.g.isConnected) destroy(st);" in DROP
+
+
+def test_the_bar_never_moves_under_the_drop():
+    # Growing the topbar moved its glass between the nav's shared pass and one of its own, twice
+    # after every click. The two lie a fraction of a pixel apart: the whole topbar shook.
+    assert "st.g.style" not in DROP and "g.style.scale" not in DROP
+    assert "glass.style.scale" not in (ROOT / "static/js/src/nav.js").read_text(encoding="utf-8")
+
+
+def test_the_drop_shows_the_bar_it_lies_on():
+    # The bar's glass was cut away under the drop, to show a sharper page. The cut was the size of
+    # the resting pill, and read as exactly that: a crystal-clear hole with frosted glass round it.
+    for name in ("js/src/nav.js", "js/src/liquid.js", "js/src/drop.js", "css/liquid.css"):
+        assert "--hole-" not in (ROOT / "static" / name).read_text(encoding="utf-8")

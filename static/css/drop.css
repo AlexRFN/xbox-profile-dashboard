@@ -1,0 +1,130 @@
+/* ========== The selection drop (drop.js) ==========
+   One thumb for the main nav and every segmented control: a flat, dark pill at rest that
+   turns to clear glass while it is held. --drop-lift (0 to 1) is written per frame by a
+   spring, so nothing here may smooth it with a CSS transition. */
+.drop {
+    position: absolute;
+    left: 0;
+    /* Above the labels: the lens and the green copies cover the real ones. */
+    z-index: 2;
+    overflow: hidden;
+    pointer-events: none;
+    border-radius: var(--radius-btn);
+    transition: opacity 160ms ease-out;
+    /* A hairline outlines the lifted glass on any page; next to no shadow, as on the iPhone. */
+    box-shadow:
+        0 0 0 0.6px rgba(0, 0, 0, calc(0.42 * var(--drop-lift, 0))),
+        0 2px 8px rgba(0, 0, 0, calc(0.10 * var(--drop-lift, 0)));
+}
+/* The nav's sits still in CSS until the script takes over: _shell_nav_open.html sets both. */
+.nav-pill-track {
+    top: 3px;
+    bottom: 3px;
+    width: var(--pill-w, 0);
+    translate: var(--pill-x, 0) 0;
+    border-radius: calc(var(--radius-btn) - 2px);
+}
+.drop > span {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+}
+.drop-fill {
+    background: rgba(8, 9, 12, 0.46);
+    /* Without the lens there is no glass to turn into: it only thins. */
+    opacity: calc(1 - 0.4 * var(--drop-lift, 0));
+}
+.liquid-glass .drop-fill {
+    opacity: calc(1 - var(--drop-lift, 0));
+}
+.drop-labels {
+    overflow: hidden;
+}
+.drop-strip {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+}
+/* The copy of each segment: its exact box and type (set by the script), in green. */
+.drop-label {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+}
+.drop-label > span {
+    position: relative;
+    display: inherit;      /* an icon sits as it does in its button */
+    align-items: inherit;
+}
+.drop-label,
+.nav-pill-glow span {
+    color: var(--xbox-green);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);      /* as the labels beside it */
+}
+/* Lit from above and, a little less, from below, with a soft shade just inside. */
+.drop-rim {
+    opacity: var(--drop-lift, 0);
+    box-shadow:
+        inset 0 0.7px 0.5px rgba(255, 255, 255, 0.50),
+        inset 0 -0.7px 0.5px rgba(255, 255, 255, 0.34),
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.10),
+        inset 0 3px 5px rgba(0, 0, 0, 0.10);
+}
+/* The light that comes up in the bar under the pointer. */
+.drop-glow {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    border-radius: inherit;
+}
+.drop-glow > i {
+    position: absolute;
+    width: 150px;
+    height: 150px;
+    margin: -75px;
+    opacity: 0;
+    background: radial-gradient(closest-side, rgba(255, 255, 255, 0.30), rgba(255, 255, 255, 0.12) 45%, transparent);
+}
+/* The green label until drop.js has built its copies, at the place of the real one. */
+.nav-pill-glow {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(3px - var(--pill-x, 0px));      /* .nav-pill's padding */
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+}
+.nav-pill-glow span {
+    padding: 0.4rem 0.85rem;
+    font-weight: 500;
+    font-size: 0.86rem;
+    line-height: 1.5;
+    flex-shrink: 0;
+}
+
+/* Any segment can be dragged from; up and down still scrolls the page. */
+.seg-ctl > * {
+    touch-action: pan-y;
+}
+@media (max-width: 768px) {
+    .nav-pill-glow span {
+        padding: 0.4rem 0.6rem;
+        font-size: 0.75rem;
+    }
+    /* The bar itself scrolls here: only the selected tab is a handle. */
+    .nav-pill > .nav-link:not(.active) {
+        touch-action: auto;
+    }
+}
+@media (prefers-contrast: more) {
+    .drop-fill {
+        background: rgba(0, 0, 0, 0.72);
+        box-shadow: inset 0 0 0 1px rgba(140, 255, 200, 0.7);
+    }
+}
