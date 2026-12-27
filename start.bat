@@ -2,6 +2,15 @@
 title Xbox Profile Dashboard
 cd /d "%~dp0"
 
+:: "start.bat dev" is for editing the code: it restarts and rebuilds as files change.
+:: Watching the files keeps part of a processor core busy, so a plain start leaves it out.
+setlocal
+set "RELOAD="
+if /i "%~1"=="dev" (
+    set XBOX_DEV=1
+    set "RELOAD=--reload"
+)
+
 echo.
 echo   Xbox Profile Dashboard
 echo   ----------------------
@@ -30,8 +39,7 @@ if errorlevel 1 (
 start "" /min cmd /c "curl -s -o nul --retry 60 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/ & start http://localhost:8000"
 
 :: Run uvicorn (stays in foreground — terminal shows logs)
-set XBOX_DEV=1
-"%PY%" -m uvicorn main:app --reload --port 8000
+"%PY%" -m uvicorn main:app %RELOAD% --port 8000
 goto :eof
 
 :failed
