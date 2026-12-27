@@ -99,6 +99,17 @@ function _openShots(grid, titleId) {
         more.near = entries[entries.length - 1].isIntersecting;
         fill();
     }, { rootMargin: _INF_MARGIN });
+    // Every card waiting to be revealed costs time on every frame, 700 of them ~0.6ms. So one
+    // per batch is watched, and the batch itself once the reader is near.
+    const batches = new Map();   // first card → its batch
+    const firsts = new IntersectionObserver((entries) => {
+        for (const { isIntersecting, target } of entries) {
+            if (!isIntersecting) continue;
+            firsts.unobserve(target);
+            batches.get(target).forEach((el) => _appendRevealObserver().observe(el));
+            batches.delete(target);
+        }
+    }, { rootMargin: _INF_MARGIN });
 
     more.close = () => { io.disconnect(); end.remove(); if (grid._more === more) delete grid._more; };
     function fill() {
@@ -113,10 +124,15 @@ function _openShots(grid, titleId) {
             if (grid._more !== more) return;
             const batch = more.rest.splice(0, _SHOT_BATCH);
             end.before(...batch);
-            if (more.added < _SHOT_FIRST && !_arriveFinished(batch)) {
+            if (_arriveFinished(batch)) {
+                // nothing left to reveal
+            } else if (more.added < _SHOT_FIRST) {
                 const from = more.added;
                 batch.forEach((el, i) => setTimeout(() => { if (el.isConnected) _queueReveal(el); }, (from + i) * 15));
-            } else revealAppended(grid, batch);
+            } else {
+                batches.set(batch[0], batch);
+                firsts.observe(batch[0]);
+            }
             more.added += batch.length;
             // Observed afresh, it reports where the end is now without a layout read here.
             io.unobserve(end);
