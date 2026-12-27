@@ -645,7 +645,8 @@ html:not(.glass-refract) #library-table-wrap {
 .grid-rows .recent-row {
     --rise-distance: 48px;
     --scale-rise: 0.92;
-    padding: 0.5rem 0.75rem;
+    --inset: 0.5rem;
+    padding: var(--inset) 0.75rem var(--inset) var(--inset);
     border-radius: var(--radius-md);
     cursor: pointer;
     position: relative;
@@ -684,7 +685,7 @@ html:not(.glass-refract) #library-table-wrap {
 
 /* Header row — glass material matching timeline month headers */
 .grid-rows thead tr {
-    padding: 0.65rem 0.75rem;
+    padding: 0.65rem 0.75rem 0.65rem 0.5rem;   /* its columns line up with the rows' */
     border-radius: var(--radius-md);
     background: var(--glass-bg);
     backdrop-filter: blur(var(--glass-blur-substrate)) var(--satf-substrate, saturate(var(--glass-sat-substrate))) brightness(var(--glass-brightness));
@@ -734,6 +735,7 @@ html:not(.glass-refract) #library-table-wrap {
 .grid-rows .game-thumb {
     width: 52px;
     height: 52px;
+    border-radius: calc(var(--radius-md) - 1px - var(--inset));
 }
 
 /* Last row rounding (not needed — each row has its own radius) */
@@ -860,8 +862,12 @@ html:not(.glass-refract) #library-table-wrap {
     overflow: hidden;
     isolation: isolate;
     background: transparent;
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-md);
+    /* No border: it is invisible on the glass and would add 1px to the gap. Without the glass
+       the shadow draws it. So the corner is the gap plus the cover's corner: 28 = 8 + 20. */
+    box-shadow: inset 0 0 0 1px var(--glass-border);
+    --corner: 28px;
+    --inset: 8px;
+    border-radius: var(--corner);
     text-decoration: none;
     color: inherit;
     transition: transform var(--dur-fast) var(--ease-spatial), box-shadow var(--dur-fast) var(--ease-spatial),
@@ -879,10 +885,11 @@ html:not(.glass-refract) #library-table-wrap {
 .lib-grid-art {
     position: relative;
     aspect-ratio: 1 / 1;
+    margin: var(--inset) var(--inset) 0;
     background: var(--surface-elevated);
     overflow: hidden;
-    /* All four corners, the caption side too: the card's radius less its 1px border. */
-    border-radius: calc(var(--radius-md) - 1px);
+    /* Glass all round the cover, and corners that follow the card's (tokens.css). */
+    border-radius: calc(var(--corner) - var(--inset));
 }
 
 .lib-grid-art img {
@@ -914,27 +921,27 @@ html:not(.glass-refract) #library-table-wrap {
 
 .lib-grid-diamond {
     position: absolute;
-    top: 6px;
-    right: 6px;
+    top: 8px;
+    right: 8px;
     filter: drop-shadow(0 1px 3px rgba(0,0,0,0.5));
 }
 
 .lib-grid-gp {
     position: absolute;
-    top: 6px;
-    left: 6px;
+    top: 7px;
+    left: 7px;
     background: var(--xbox-green);
     color: #fff;
     font-family: var(--font-display);
     font-size: 0.65rem;
     font-weight: 700;
-    padding: 1px 5px;
-    border-radius: var(--radius-sm);
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
     letter-spacing: 0.06em;
 }
 
 .lib-grid-info {
-    padding: 0.6rem 0.7rem;
+    padding: 0.6rem 0.9rem 0.8rem;
     display: flex;
     flex-direction: column;
     gap: 0.35rem;

@@ -873,3 +873,19 @@ def test_a_sliding_row_does_not_blink_when_new_rows_load():
     # Nor does the last row in the window vanish a second after arriving at the page.
     assert "cl.contains('animate-in') && !(still && inWindow(el))" in js
     assert "!cl.contains('animate-in') && goneAtTop(el)" in js
+
+
+def test_corners_inside_cards_run_parallel_to_the_card():
+    # Inner radius = the card's radius less its border and the gap, worked out from the same
+    # variables, so the two cannot drift apart (tokens.css, "Concentric corners").
+    library = _read("static/css/library.css")
+    rule = lambda css, sel: css.split("\n" + sel + " {", 1)[1].split("}", 1)[0]  # noqa: E731
+    card = rule(library, ".lib-grid-card")
+    assert "border-radius: var(--corner);" in card and "border: 1px" not in card
+    art = rule(library, ".lib-grid-art")
+    assert "margin: var(--inset) var(--inset) 0;" in art
+    assert "border-radius: calc(var(--corner) - var(--inset));" in art
+    inner = "border-radius: calc(var(--radius-md) - 1px - var(--inset));"
+    assert inner in rule(library, ".grid-rows .game-thumb")
+    assert inner in rule(_read("static/css/timeline.css"), ".timeline-event-card-compact .timeline-event-img")
+    assert "calc(var(--radius-md) - var(--inset))" in rule(_read("static/css/achievements.css"), ".near-completion-img")

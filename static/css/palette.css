@@ -87,7 +87,7 @@
     padding: 0.2rem 0.4rem;
     background: var(--surface-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);   /* in the round end of the search field */
     color: var(--text-tertiary);
     font-family: var(--font-mono);
 }

@@ -143,7 +143,7 @@
     text-transform: uppercase;
     letter-spacing: 0.1em;
     padding: 0.2rem 0.5rem;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);   /* 32px less 12px is rounder than it is tall */
     z-index: 2;
     line-height: 1;
 }
@@ -248,7 +248,8 @@
     display: flex;
     align-items: center;
     gap: 1rem;
-    padding: 0.6rem 1rem;
+    --inset: 0.6rem;
+    padding: var(--inset) 1rem var(--inset) var(--inset);
     border-radius: var(--radius-md);
     background: transparent;
     text-decoration: none;
@@ -264,7 +265,7 @@
 .near-completion-img {
     width: 32px;
     height: 32px;
-    border-radius: var(--radius-sm);
+    border-radius: calc(var(--radius-md) - var(--inset));
     flex-shrink: 0;
 }
 

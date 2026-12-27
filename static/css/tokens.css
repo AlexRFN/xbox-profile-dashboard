@@ -234,6 +234,10 @@ table { border-collapse: collapse; width: 100%; }
     --radius-lg: 32px;
     --radius-btn: 20px;
     --radius-pill: 999px;
+    /* Concentric corners: something sitting in a card's corner takes the card's radius less
+       the gap between them (its --inset, plus the card's 1px border), so the two curves run
+       parallel. The gap must be the same on both sides of that corner. Further in than the
+       card's own curve, or round itself, it keeps its own radius. */
 
     /* Spacing */
     --container-max: 1280px;

@@ -207,7 +207,7 @@
     align-items: center;
     gap: 0.55rem;
     padding: 0.5rem 0.7rem 0.5rem 0.55rem;
-    border-radius: 9px;
+    border-radius: 7px;   /* the menu's 14px less its 6px padding and 1px border */
     font-size: 0.82rem;
     color: rgba(236, 240, 245, 0.88);
     cursor: pointer;

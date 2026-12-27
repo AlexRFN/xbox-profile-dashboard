@@ -392,9 +392,14 @@
 
 /* ========== Compact first-played cards ========== */
 .timeline-event-card-compact {
-    padding: 0.5rem 0.75rem;
+    --inset: 0.5rem;
+    padding: var(--inset) 0.75rem var(--inset) var(--inset);
     gap: 0.5rem;
     opacity: 0.75;
+}
+
+.timeline-event-card-compact .timeline-event-img {
+    border-radius: calc(var(--radius-md) - 1px - var(--inset));
 }
 
 .timeline-event-card-compact:hover {
