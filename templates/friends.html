@@ -60,7 +60,7 @@
             {% elif variant == 'idle' %}
                 <div class="friend-presence friend-presence-active">{{ friend.presenceText or 'Online' }}</div>
             {% else %}
-                <div class="friend-presence">{{ friend.presenceText or 'Offline' }}</div>
+                <div class="friend-presence">{{ friend.presenceText | lastseen }}</div>
             {% endif %}
             {% if friend.presenceDevice and variant != 'away' %}
             <div class="friend-device-tag">{{ friend.presenceDevice | platform }}</div>

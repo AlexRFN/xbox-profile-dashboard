@@ -75,12 +75,7 @@
 {% if stats.showcase_rarest or stats.showcase_highest_gs or stats.showcase_latest %}
 <section>
     <h4 class="section-title anim-drop">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M6 9H4.5a2.5 2.5 0 010-5H6"/><path d="M18 9h1.5a2.5 2.5 0 000-5H18"/>
-            <path d="M4 22h16"/><path d="M10 14.66V17c0 3-3.25 5-6 5"/><path d="M14 14.66V17c0 3 3.25 5 6 5"/>
-            <path d="M18 2H6v7a6 6 0 0012 0V2z"/>
-        </svg>
-        Trophy Case
+        Trophy case
     </h4>
     <div class="showcase-grid anim-stagger">
         {% for item in [
@@ -130,10 +125,7 @@
 {% if near_completion %}
 <section>
     <h4 class="section-title anim-drop">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/>
-        </svg>
-        Almost There
+        Almost there
     </h4>
     <div class="near-completion-list anim-stagger">
         {% for game in near_completion %}
@@ -161,11 +153,8 @@
 <!-- Search + Filter Bar -->
 <section>
     <h4 class="section-title anim-drop">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
-        </svg>
-        Browse All
-        <span class="ach-count" id="ach-result-count">{{ "{:,}".format(ach_total) }} achievements</span>
+        Browse all
+        <span class="ach-count" id="ach-result-count">{{ "{:,}".format(ach_total) }}</span>
     </h4>
 
     <div class="filters-inline anim-stagger" id="ach-filters" data-filterbar>

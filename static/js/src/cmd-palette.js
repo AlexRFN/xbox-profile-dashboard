@@ -4,13 +4,14 @@
 // globals: openCmdPalette, closeCmdPalette, renderCmdResults,
 //          openShortcuts, closeShortcuts, initCmdPalette, initHotkeys
 
+const _cmdIcon = (inner) => `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 const CMD_NAV = [
-    { name: 'Profile',      sub: 'Your gaming stats',          href: '/',             icon: '◈' },
-    { name: 'Library',      sub: 'All your games',             href: '/library',      icon: '▤' },
-    { name: 'Achievements', sub: 'Recent & rare achievements', href: '/achievements', icon: '★' },
-    { name: 'Timeline',     sub: 'Your gaming journey',        href: '/timeline',     icon: '↕' },
-    { name: 'Captures',     sub: 'Screenshots & clips',        href: '/captures',     icon: '⊡' },
-    { name: 'Friends',      sub: 'Online now & friends list',  href: '/friends',      icon: '◎' },
+    { name: 'Profile',      sub: 'Your gaming stats',          href: '/',             icon: _cmdIcon('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>') },
+    { name: 'Library',      sub: 'All your games',             href: '/library',      icon: _cmdIcon('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>') },
+    { name: 'Achievements', sub: 'Recent & rare achievements', href: '/achievements', icon: _cmdIcon('<path d="M8 21h8M12 16.5V21M7 4h10v6.5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.2 11M17 6h3v1.5a3.5 3.5 0 0 1-3.2 3.5"/>') },
+    { name: 'Timeline',     sub: 'Your gaming journey',        href: '/timeline',     icon: _cmdIcon('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>') },
+    { name: 'Captures',     sub: 'Screenshots & clips',        href: '/captures',     icon: _cmdIcon('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5 16 11.5 8 19"/>') },
+    { name: 'Friends',      sub: 'Online now & friends list',  href: '/friends',      icon: _cmdIcon('<circle cx="9" cy="8.5" r="3.5"/><path d="M2.8 19.5a6.3 6.3 0 0 1 12.4 0M15.5 5.4a3.5 3.5 0 0 1 0 6.2M17.6 14.3a6.3 6.3 0 0 1 3.7 5.2"/>') },
 ];
 
 // Settings: an entry that does something instead of going somewhere.
@@ -23,7 +24,7 @@ function calmGlass(on) {
     return on;
 }
 const CMD_SETTINGS = [
-    { name: 'Calmer glass', icon: '◐', words: 'calm calmer glass contrast readable text accessibility eyes setting',
+    { name: 'Calmer glass', icon: _cmdIcon('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/>'), words: 'calm calmer glass contrast readable text accessibility eyes setting',
         sub: () => (calmGlass() ? 'On · easier to read over bright colours' : 'Off · turn on for easier reading'), run: () => calmGlass(!calmGlass()) },
 ];
 function _cmdSettingsHtml(list, items) {
@@ -628,10 +629,10 @@ function renderCmdResults(query) {
         const searchHref = `/library?q=${encodeURIComponent(query.trim())}`;
         const idx = items.length;
         const active = idx === _cmdActive ? ' active' : '';
-        html += '<div class="cmd-section-label">Search Library</div>';
+        html += '<div class="cmd-section-label">Search library</div>';
         html += `<a href="${searchHref}" class="cmd-item${active}" data-cmd-idx="${idx}">
             <div class="cmd-item-icon">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                ${_cmdIcon('<circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.6-4.6"/>')}
             </div>
             <div class="cmd-item-text">
                 <div class="cmd-item-name">Search for "<strong>${_escHtml(query.trim())}</strong>"</div>

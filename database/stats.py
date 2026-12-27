@@ -114,6 +114,7 @@ async def get_dashboard_stats() -> dict:
         wk,
         spark_rows,
         rarest_unlocked,
+        last_unlock,
     ) = await asyncio.gather(
         _fetch_one("""
             SELECT
@@ -206,6 +207,16 @@ async def get_dashboard_stats() -> dict:
             ORDER BY a.rarity_percentage ASC
             LIMIT 3
         """),
+        # What "This week" shows while the week is empty
+        _fetch_one(f"""
+            SELECT a.title_id, a.name, a.gamerscore, a.time_unlocked,
+                   g.name as game_name, g.display_image as game_image
+            FROM achievements a
+            JOIN games g ON a.title_id = g.title_id
+            WHERE a.progress_state = 'Achieved' AND {valid_ts_sql("a")}
+            ORDER BY a.time_unlocked DESC
+            LIMIT 1
+        """),
     )
 
     stats = dict(agg) if agg else {}
@@ -234,6 +245,7 @@ async def get_dashboard_stats() -> dict:
     stats["today_unlocks"] = int(wk["today_count"] or 0) if wk else 0
     stats["week_spark"] = _fill_daily_spark(spark_rows, days=7)
     stats["rarest_unlocked"] = rarest_unlocked
+    stats["last_unlock"] = dict(last_unlock) if last_unlock else None
 
     # Hero anchors — all derived from real data, no fake "level" or "percentile"
     total_gs = int(stats.get("total_gamerscore") or 0)

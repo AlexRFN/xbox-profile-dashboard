@@ -39,8 +39,7 @@
 }
 
 .quick-nav-pill {
-    font-family: var(--font-display);
-    font-size: var(--text-xs);
+    font-size: 0.8rem;
     font-weight: 600;
     padding: 0.35rem 0.85rem;
     border-radius: var(--radius-pill);
@@ -53,6 +52,7 @@
                 border-color var(--dur-fast) var(--ease-effect);
     white-space: nowrap;
     contain: layout style paint;
+    font-family: inherit;
 }
 
 .quick-nav-pill:hover {
@@ -95,17 +95,10 @@
 }
 
 .timeline-month-label {
-    font-family: var(--font-display);
-    font-size: 0.95rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-primary);
     margin: 0;
 }
 
 .timeline-month-count {
-    font-family: var(--font-mono);
     font-size: var(--text-2xs);
     color: var(--text-tertiary);
     white-space: nowrap;
@@ -220,32 +213,13 @@
     transition: border-color var(--dur-fast) var(--ease-effect);
 }
 
-/* Default achievement border (green) */
-.timeline-event-achievement .timeline-event-card {
-    border-left: 3px solid var(--xbox-green);
-}
-
-/* Rarity-based achievement card borders */
+/* What kind of event it is shows in the dot; the two rarest also light their card. */
 .timeline-event-rarity-legendary .timeline-event-card {
-    border-left: 3px solid var(--rarity-legendary);
     box-shadow: inset 0 0 20px -6px rgba(245, 158, 11, 0.15);
 }
 
 .timeline-event-rarity-epic .timeline-event-card {
-    border-left: 3px solid var(--rarity-epic);
     box-shadow: inset 0 0 20px -6px rgba(139, 92, 246, 0.12);
-}
-
-.timeline-event-rarity-rare .timeline-event-card {
-    border-left: 3px solid var(--rarity-rare);
-}
-
-.timeline-event-completion .timeline-event-card {
-    border-left: 3px solid var(--cyan);
-}
-
-.timeline-event-first_played .timeline-event-card {
-    border-left: 3px solid #3b82f6;
 }
 
 .timeline-event:hover .timeline-event-card {
@@ -274,11 +248,11 @@
 }
 
 .timeline-event-date {
-    font-family: var(--font-mono);
     font-size: 0.75rem;
     color: var(--text-secondary);
     margin-left: auto;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 .timeline-event-title {
@@ -310,7 +284,6 @@
 }
 
 .timeline-gs {
-    font-family: var(--font-mono);
     color: var(--gold);
     font-weight: 600;
     font-size: 0.75rem;
@@ -461,11 +434,6 @@
     text-overflow: ellipsis;
 }
 
-/* Rarity border accent on batch items */
-.timeline-batch-item-legendary { border-left: 2px solid var(--rarity-legendary); }
-.timeline-batch-item-epic { border-left: 2px solid var(--rarity-epic); }
-.timeline-batch-item-rare { border-left: 2px solid var(--rarity-rare); }
-
 /* ========== Two-column layout ========== */
 .timeline-layout {
     display: grid;
@@ -510,12 +478,6 @@
 }
 
 .sidebar-widget-title {
-    font-family: var(--font-display);
-    font-size: 0.8rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--text-secondary);
     margin: 0 0 0.4rem;
     display: flex;
     align-items: center;
@@ -589,16 +551,16 @@
 }
 
 .sidebar-rarity-count {
-    font-family: var(--font-mono);
     font-size: 0.7rem;
     font-weight: 600;
     color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
 }
 
 .sidebar-rarity-gs {
-    font-family: var(--font-mono);
     font-size: var(--text-2xs);
     color: var(--gold);
+    font-variant-numeric: tabular-nums;
 }
 
 /* ---- Near Completions Widget ---- */
@@ -664,11 +626,11 @@
 }
 
 .sidebar-near-pct {
-    font-family: var(--font-mono);
     font-size: 0.7rem;
     font-weight: 600;
     color: var(--text-secondary);
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 /* Compact heatmap in sidebar */
@@ -689,10 +651,6 @@
 
 .timeline-sidebar .heatmap-legend {
     margin-top: 0.4rem;
-}
-
-.timeline-sidebar .section-title {
-    font-size: 0.8rem;
 }
 
 .timeline-sidebar .heatmap-stat-value {

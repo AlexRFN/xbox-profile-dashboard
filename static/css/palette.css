@@ -88,7 +88,6 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-pill);   /* in the round end of the search field */
     color: var(--text-tertiary);
-    font-family: var(--font-mono);
 }
 
 .cmd-results {
@@ -98,11 +97,8 @@
 }
 
 .cmd-section-label {
-    font-family: var(--font-display);
-    font-size: var(--text-2xs);
+    font-size: 0.78rem;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
     color: var(--text-tertiary);
     padding: 0.6rem 1rem 0.3rem;
 }
@@ -131,13 +127,12 @@
     width: 28px;
     height: 28px;
     border-radius: var(--radius-sm);
-    background: var(--surface-elevated);
+    background: rgba(255, 255, 255, 0.07);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    color: var(--text-tertiary);
-    font-size: 0.75rem;
+    color: var(--text-secondary);
 }
 
 .cmd-item-thumb {
@@ -196,7 +191,6 @@
     background: var(--surface-elevated);
     border: 1px solid var(--border-subtle);
     border-radius: 3px;
-    font-family: var(--font-mono);
     font-size: 0.65rem;
     margin-right: 0.2rem;
 }
@@ -231,13 +225,11 @@
 }
 
 .nav-search-hint {
-    font-family: var(--font-mono);
     font-size: var(--text-2xs);
     color: var(--text-tertiary);
     background: none;
     border: none;
     padding: 0;
-    letter-spacing: 0;
 }
 
 /* ---------- Keyboard Shortcuts Overlay ---------- */
@@ -296,7 +288,6 @@
     background: var(--surface-elevated);
     border: 1px solid var(--border-subtle);
     border-radius: 4px;
-    font-family: var(--font-mono);
     font-size: 0.72rem;
     color: var(--text-secondary);
     min-width: 1.4em;

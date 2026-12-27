@@ -14,49 +14,15 @@
 }
 
 
-/* ========== Self-hosted Fonts ========== */
+/* ========== Self-hosted Font ==========
+   Inter, with its optical sizes: large text gets its own tighter letter shapes by itself
+   (font-optical-sizing). Weight and size do the work three families used to. */
 @font-face {
     font-family: 'Inter';
     font-style: normal;
     font-weight: 400 700;
     font-display: swap;
     src: url('/static/fonts/inter.woff2') format('woff2');
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-    font-family: 'JetBrains Mono';
-    font-style: normal;
-    font-weight: 400 600;
-    font-display: swap;
-    src: url('/static/fonts/jetbrains-mono.woff2') format('woff2');
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-    font-family: 'Rajdhani';
-    font-style: normal;
-    font-weight: 500;
-    font-display: swap;
-    src: url('/static/fonts/rajdhani-500.woff2') format('woff2');
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-    font-family: 'Rajdhani';
-    font-style: normal;
-    font-weight: 600;
-    font-display: swap;
-    src: url('/static/fonts/rajdhani-600.woff2') format('woff2');
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-    font-family: 'Rajdhani';
-    font-style: normal;
-    font-weight: 700;
-    font-display: swap;
-    src: url('/static/fonts/rajdhani-700.woff2') format('woff2');
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
@@ -106,9 +72,7 @@ table { border-collapse: collapse; width: 100%; }
 /* ========== Design Tokens — Dark (Default) ========== */
 :root {
     /* Typography */
-    --font-display: 'Rajdhani', 'Segoe UI Variable', system-ui, sans-serif;
     --font-body: 'Inter', 'Segoe UI Variable', system-ui, sans-serif;
-    --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
     --font-size: 15px;
 
     /* Type Scale */
@@ -210,8 +174,8 @@ table { border-collapse: collapse; width: 100%; }
     /* Text */
     --text-primary: #e8eaed;
     --text-body: #dfe2ea;
-    --text-secondary: #8b8fa3;
-    --text-tertiary: #505366;
+    --text-secondary: #b4b9c6;
+    --text-tertiary: #989eae;
     --muted-color: var(--text-secondary);
 
     /* Borders */

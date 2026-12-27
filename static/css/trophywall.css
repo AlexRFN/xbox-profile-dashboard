@@ -28,7 +28,7 @@
     transition: opacity 160ms ease-out, transform 220ms var(--ease-out);
 }
 .tw-now b { font-weight: inherit; }
-.tw-now i { margin-left: 0.6rem; font-style: normal; font-family: var(--font-mono); color: var(--gold); }
+.tw-now i { margin-left: 0.6rem; font-style: normal; color: var(--gold); font-variant-numeric: tabular-nums; }
 .tw-detail strong { color: #fff; font-weight: 600; }
 .tw-detail em { margin-left: 0.6rem; font-style: normal; }
 .tw-detail { opacity: 0; transform: translateY(5px); }
@@ -50,7 +50,7 @@
     padding: 0 0 6px 4px;
     line-height: 1.1;
 }
-.tw-year b { font-family: var(--font-display); font-size: 1.75rem; font-weight: 600; color: #fff; }
+.tw-year b { font-size: 1.55rem; font-weight: 600; color: #fff; letter-spacing: -0.022em; }
 .tw-year span { margin-top: 3px; font-size: 0.75rem; color: var(--text-secondary); }
 
 .tw-cover {

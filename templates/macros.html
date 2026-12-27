@@ -108,7 +108,7 @@
         </a>
         <div class="timeline-batch-list">
             {% for b in event.batch_events %}
-            <a href="/game/{{ b.title_id }}" class="timeline-batch-item{% if b.rarity %} timeline-batch-item-{{ b.rarity | lower }}{% endif %}"
+            <a href="/game/{{ b.title_id }}" class="timeline-batch-item"
                hx-get="/game/{{ b.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
                hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
                 {% set media = b.achievement_media | fromjson if b.achievement_media is string else b.achievement_media %}

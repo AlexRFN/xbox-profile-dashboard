@@ -110,10 +110,6 @@
 <!-- Captures -->
 <section class="game-section">
     <h4 class="section-title anim-drop">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-            <circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>
-        </svg>
         Captures
         <span class="ach-count">{{ screenshot_count }}</span>
         {% if screenshot_count > screenshots | length %}
@@ -133,11 +129,8 @@
 <!-- Achievements: the Achievements page's own cards, filters and paging, limited to this game -->
 <section class="game-section">
     <h4 class="section-title anim-drop">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="8" r="7"/><path d="M8.21 13.89L7 23l5-3 5 3-1.21-9.12"/>
-        </svg>
         Achievements
-        {% if ach_total_all %}<span class="ach-count" id="ach-result-count">{{ "{:,}".format(ach_total) }} achievements</span>{% endif %}
+        {% if ach_total_all %}<span class="ach-count" id="ach-result-count">{{ "{:,}".format(ach_total) }}</span>{% endif %}
     </h4>
     {% if ach_total_all %}
     {% macro fb_attrs(i) %}class="library-filter-input anim-drop" style="--i: {{ i }}" hx-get="/api/achievements/grid" hx-target="#ach-grid-wrap" hx-include="#ach-filters"{% endmacro %}

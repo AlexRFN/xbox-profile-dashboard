@@ -32,16 +32,15 @@
     position: relative;
     z-index: 2;
     padding: 0.25rem 0.65rem;
-    font-size: var(--text-xs);
-    font-family: var(--font-display);
+    font-size: 0.8rem;
     font-weight: 600;
     color: var(--text-secondary);
     cursor: pointer;
     transition: color var(--dur-micro) var(--ease-effect),
                 border-color var(--dur-micro) var(--ease-effect),
                 background var(--dur-micro) var(--ease-effect);
-    letter-spacing: 0.03em;
     contain: layout style paint;
+    font-family: inherit;
 }
 
 .hm-tab:hover {
@@ -116,10 +115,10 @@
 }
 
 .heatmap-stat-value {
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
+    font-size: 1.1rem;
     font-weight: 700;
     color: var(--text-primary);
+    letter-spacing: -0.022em;
 }
 
 .heatmap-stat-label {

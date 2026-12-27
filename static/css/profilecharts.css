@@ -18,9 +18,9 @@
 }
 .pc-read strong { color: #fff; font-weight: 600; }
 .pc-read i, .pc-read em { margin-left: 0.6rem; font-style: normal; }
-.pc-read i { font-family: var(--font-mono); color: var(--gold); }
+.pc-read i { color: var(--gold); font-variant-numeric: tabular-nums; }
 
-.pc-big { font-family: var(--font-display); font-size: clamp(2.2rem, 4.2vw, 3.1rem); font-weight: 700; line-height: 0.95; color: #fff; }
+.pc-big { font-size: clamp(1.95rem, 3.7vw, 2.7rem); font-weight: 700; line-height: 0.95; color: #fff; letter-spacing: -0.022em; }
 .pc-sub { margin: 0.4rem 0 0; font-size: 0.86rem; color: var(--text-secondary); }
 
 /* ---------- Your library ----------

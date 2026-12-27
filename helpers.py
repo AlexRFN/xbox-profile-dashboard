@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -218,7 +219,7 @@ def format_playtime(minutes):
     hours = minutes // 60
     mins = minutes % 60
     if hours > 0:
-        return f"{hours}h {mins}m"
+        return f"{hours:,}h {mins}m"
     return f"{mins}m"
 
 
@@ -251,6 +252,27 @@ def format_timeago(iso_str):
     if days < 7:
         return f"{days}d ago"
     return dt.strftime("%b %d, %Y")
+
+
+# Xbox words "last seen" in the account's own language, with the time at the end, where a
+# card cuts it off: "Last seen 60d ago: Netflix", "Τελευταία εμφάνιση πριν από 60 ημ.: Netflix".
+_LAST_SEEN = re.compile(r"\D*?(\d+)\s*(m|h|d|λ|ώρ|ημ)[\w.]*(?:\s+ago)?\s*(?::\s*(.+))?")
+_SEEN_HOURS = {"m": 1 / 60, "λ": 1 / 60, "h": 1, "ώρ": 1, "d": 24, "ημ": 24}
+_SEEN_UNITS = (("year", 365 * 24), ("month", 30 * 24), ("day", 24), ("hour", 1), ("minute", 1 / 60))
+
+
+def last_seen(text):
+    """'2 months ago · Netflix' from Xbox's own sentence; wording it doesn't know is left alone."""
+    text = (text or "").replace("\u200d", "").strip()
+    if text in ("", "Offline", "Εκτός σύνδεσης"):
+        return "Offline"
+    m = _LAST_SEEN.fullmatch(text)
+    if not m:
+        return text
+    hours = int(m[1]) * _SEEN_HOURS[m[2]]
+    unit, size = next((u for u in _SEEN_UNITS if hours >= u[1]), _SEEN_UNITS[-1])
+    n = max(1, int(hours / size + 1e-6))
+    return f"{n} {unit}{'' if n == 1 else 's'} ago" + (f" · {m[3]}" if m[3] else "")
 
 
 def from_json(value):
@@ -302,6 +324,7 @@ def register_filters() -> None:
     templates.env.filters["shortdate"] = format_date
     templates.env.filters["fromjson"] = from_json
     templates.env.filters["timeago"] = format_timeago
+    templates.env.filters["lastseen"] = last_seen
     templates.env.filters["thumb"] = thumb
     templates.env.filters["platform"] = platform_name
     templates.env.globals["static_url"] = static_url

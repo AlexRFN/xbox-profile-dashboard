@@ -20,13 +20,13 @@
 }
 
 .bulk-progress {
-    font-family: var(--font-mono);
     font-size: 0.8em;
     color: var(--text-tertiary);
     max-width: 200px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 /* The sync detail line hangs under the button instead of sitting in the row:
@@ -150,11 +150,9 @@
 }
 
 .cal-title {
-    font-family: var(--font-display);
     font-weight: 600;
     font-size: var(--text-sm);
     color: var(--text-primary);
-    letter-spacing: 0.02em;
 }
 
 .cal-nav {
@@ -186,8 +184,6 @@
     font-size: var(--text-2xs);
     color: var(--text-secondary);
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     padding: 2px 0;
 }
 
@@ -327,11 +323,8 @@ html:not(.glass-refract) #library-table-wrap {
 .game-table thead th {
     background: var(--surface-elevated);
     color: var(--text-tertiary);
-    font-family: var(--font-display);
-    font-size: 0.7rem;
+    font-size: 0.78rem;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
     padding: 0.75rem 0.75rem;
     border-bottom: 1px solid var(--border-subtle);
     position: sticky;
@@ -361,7 +354,7 @@ html:not(.glass-refract) #library-table-wrap {
     cursor: pointer;
     transition: background var(--dur-micro) var(--ease-effect);
     content-visibility: auto;
-    contain-intrinsic-size: auto 56px;
+    contain-intrinsic-size: auto 68px;
 }
 
 .game-row:hover .game-name {
@@ -416,9 +409,9 @@ html:not(.glass-refract) #library-table-wrap {
 }
 
 .gs-current {
-    font-family: var(--font-mono);
     color: var(--xbox-green);
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
 }
 
 .gs-maxed {
@@ -432,9 +425,10 @@ html:not(.glass-refract) #library-table-wrap {
 }
 
 .gs-total {
-    font-family: var(--font-mono);
+    margin-left: 0.15em;
     color: var(--text-tertiary);
     font-size: 0.85em;
+    font-variant-numeric: tabular-nums;
 }
 
 .gs-cell {
@@ -450,11 +444,11 @@ html:not(.glass-refract) #library-table-wrap {
 }
 
 .progress-cell span {
-    font-family: var(--font-mono);
     font-size: 0.85em;
     white-space: nowrap;
     width: 3.5ch;
     text-align: right;
+    font-variant-numeric: tabular-nums;
 }
 
 /* Progress bars */
@@ -523,10 +517,10 @@ html:not(.glass-refract) #library-table-wrap {
     background: transparent;
 }
 
-.pct-complete { font-family: var(--font-mono); color: var(--xbox-green); font-weight: 600; }
-.pct-high { font-family: var(--font-mono); color: #3b82f6; }
-.pct-low { font-family: var(--font-mono); color: #f59e0b; }
-.pct-zero { font-family: var(--font-mono); color: #6b7280; }
+.pct-complete { color: var(--xbox-green); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pct-high { color: #3b82f6; font-variant-numeric: tabular-nums; }
+.pct-low { color: #f59e0b; font-variant-numeric: tabular-nums; }
+.pct-zero { color: #6b7280; font-variant-numeric: tabular-nums; }
 
 .date-cell {
     white-space: nowrap;
@@ -654,11 +648,8 @@ html:not(.glass-refract) #library-table-wrap {
     background: none;
     border: none;
     color: var(--text-tertiary);
-    font-family: var(--font-display);
-    font-size: 0.7rem;
+    font-size: 0.78rem;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
     padding: 0;
 }
 
@@ -854,16 +845,15 @@ html:not(.glass-refract) #library-table-wrap {
 }
 
 .lib-grid-progress span {
-    font-family: var(--font-mono);
     font-size: 0.72rem;
     white-space: nowrap;
     width: 4.5ch;
     text-align: right;
     flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
 }
 
 .lib-grid-gs {
-    font-family: var(--font-mono);
     font-size: 0.72rem;
     color: var(--gold);
     font-weight: 600;

@@ -4,10 +4,7 @@
     <article class="pc anim-blur-rise">
         <header class="pc-head">
             <h4 class="section-title">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21.21 15.89A10 10 0 118 2.83"/><path d="M22 12A10 10 0 0012 2v10z"/>
-                </svg>
-                Your Library
+                Your library
             </h4>
         </header>
         <div class="pc-big" data-countup>{{ "{:,}".format(stats.completed_games or 0) }} of {{ "{:,}".format(stats.total_games) }}</div>
@@ -32,10 +29,7 @@
     <article class="pc anim-blur-rise">
         <header class="pc-head">
             <h4 class="section-title">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
-                </svg>
-                Most Played
+                Most played
             </h4>
             {% set top = stats.most_played[0] %}
             <p class="pc-read" aria-hidden="true"><strong>{{ top.name }}</strong> <em>{{ "{:,}h".format((top.minutes_played / 60) | round | int) }}</em></p>
@@ -62,10 +56,7 @@
     <article class="pc pc-year anim-blur-rise" data-year-chart='{{ year.months | tojson }}' data-best="{{ year.best }}">
         <header class="pc-head">
             <h4 class="section-title">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>
-                </svg>
-                The Past Year
+                The past year
             </h4>
             <p class="pc-read" aria-hidden="true"><strong>{{ year.months[year.best].long }}</strong> <i>{{ "{:,}".format(year.months[year.best].gs) }}G</i> <em>{{ year.months[year.best].n }} achievements</em></p>
         </header>

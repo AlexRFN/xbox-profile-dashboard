@@ -135,10 +135,7 @@
     {% if ach_stats and ach_stats.rarity_breakdown %}
     <article class="sidebar-widget sidebar-rarity anim-blur-rise" style="--i: 1">
         <h4 class="sidebar-widget-title">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-            </svg>
-            Rarity Breakdown
+            Rarity breakdown
         </h4>
         <div class="sidebar-rarity-bars">
             {% for r in ach_stats.rarity_breakdown %}
@@ -151,7 +148,7 @@
                     <div class="sidebar-rarity-fill rarity-fill-{{ r.category | lower }}" style="width: {{ r.percentage }}%"></div>
                 </div>
                 <div class="sidebar-rarity-meta">
-                    <span class="sidebar-rarity-count">{{ r.count }}</span>
+                    <span class="sidebar-rarity-count">{{ "{:,}".format(r.count) }}</span>
                     <span class="sidebar-rarity-gs">{{ "{:,}".format(r.gamerscore or 0) }}G</span>
                 </div>
             </div>
@@ -164,10 +161,7 @@
     {% if near_completion %}
     <article class="sidebar-widget sidebar-near anim-blur-rise" style="--i: 2">
         <h4 class="sidebar-widget-title">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M8 21h8m-4-4v4m-5.2-4h10.4c1.68 0 2.52 0 3.16-.33a3 3 0 001.31-1.3C22 14.72 22 13.88 22 12.2V7.8c0-1.68 0-2.52-.33-3.16a3 3 0 00-1.3-1.31C19.72 3 18.88 3 17.2 3H6.8c-1.68 0-2.52 0-3.16.33a3 3 0 00-1.31 1.3C2 5.28 2 6.12 2 7.8v4.4c0 1.68 0 2.52.33 3.16a3 3 0 001.3 1.31C4.28 17 5.12 17 6.8 17z"/>
-            </svg>
-            Almost There
+            Almost there
         </h4>
         <div class="sidebar-near-list">
             {% for g in near_completion %}

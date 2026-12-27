@@ -30,10 +30,8 @@
 .friends-section-label-muted { color: var(--text-tertiary); margin-bottom: 0; }
 
 .friends-section-count {
-    font-family: var(--font-mono);
     font-size: 0.72rem;
     color: var(--text-tertiary);
-    letter-spacing: 0.05em;
 }
 
 .friends-header-same {
@@ -114,7 +112,6 @@
 .friend-fav { color: var(--gold); margin-left: 0.25rem; }
 
 .friend-gs {
-    font-family: var(--font-mono);
     font-size: 0.85rem;
     color: var(--xbox-green);
     font-weight: 600;

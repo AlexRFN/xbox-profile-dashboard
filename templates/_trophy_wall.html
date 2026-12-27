@@ -5,10 +5,7 @@
 <article class="tw anim-blur-rise">
     <header class="tw-head">
         <h4 class="section-title anim-drop">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/>
-            </svg>
-            Completed Games <span class="ach-count">{{ stats.completed_list | length }}</span>
+            Completed games <span class="ach-count">{{ stats.completed_list | length }}</span>
         </h4>
         <p class="tw-now" aria-hidden="true">
             <span class="tw-totals"><b data-tw-count="{{ stats.completed_hours }}">{{ "{:,}".format(stats.completed_hours) }}</b> hours played

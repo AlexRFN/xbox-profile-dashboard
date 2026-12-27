@@ -146,10 +146,7 @@
 
 .tracking-form .form-label {
     display: block;
-    font-family: var(--font-display);
-    font-size: var(--text-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    font-size: 0.82rem;
     color: var(--text-secondary);
     font-weight: 600;
     margin-bottom: 0.45rem;
@@ -306,21 +303,9 @@ article.track-card { overflow: visible; contain: layout style; }
 
 /* ========== Section Titles ========== */
 .section-title {
-    font-family: var(--font-display);
-    font-size: var(--text-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-secondary);
-    font-weight: 600;
     margin-bottom: 1rem;
     display: flex;
     align-items: center;
     gap: 0.5rem;
-}
-
-.section-title svg {
-    color: var(--xbox-green);
-    opacity: 0.7;
-    flex-shrink: 0;
 }
 

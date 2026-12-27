@@ -65,7 +65,7 @@
 
 {# OOB result count — only rendered for htmx partial responses, not {% include %} #}
 {% if oob is not defined or oob != false %}
-<span id="ach-result-count" hx-swap-oob="true">{{ "{:,}".format(ach_total) }} achievements</span>
+<span id="ach-result-count" hx-swap-oob="true">{{ "{:,}".format(ach_total) }}</span>
 {% endif %}
 
 {# Infinite-scroll sentinel / end cap — last child of #ach-grid-wrap. Rendered in

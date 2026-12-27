@@ -1,5 +1,7 @@
 """Tests for Jinja2 filter functions and event grouping helpers in helpers.py."""
 
+import pytest
+
 from helpers import (
     _batch_events,
     format_date,
@@ -7,6 +9,7 @@ from helpers import (
     format_timeago,
     from_json,
     group_events_by_month,
+    last_seen,
     normalize_image_url,
     thumb,
 )
@@ -293,3 +296,26 @@ class TestGroupEventsByMonth:
         groups = group_events_by_month(events, month_counts)
         assert groups[0]["achievement_count"] == 99
         assert groups[0]["gamerscore"] == 500
+
+
+def test_playtime_has_a_thousands_comma():
+    assert format_playtime(13628 * 60 + 11) == "13,628h 11m"
+
+
+@pytest.mark.parametrize(
+    ("said", "shown"),
+    [
+        ("Last seen 60d ago: Netflix", "2 months ago · Netflix"),
+        ("Last seen 1h ago", "1 hour ago"),
+        ("Last seen 25m ago: Halo: Reach", "25 minutes ago · Halo: Reach"),
+        ("Τελευταία εμφάνιση πριν από 1286 ημ.: Microsoft \u200dStore", "3 years ago · Microsoft Store"),
+        ("Τελευταία εμφάνιση πριν από 13 ώρ.: Online", "13 hours ago · Online"),
+        ("Τελευταία εμφάνιση πριν από 36 λ.: Home", "36 minutes ago · Home"),
+        ("Εκτός σύνδεσης", "Offline"),
+        (None, "Offline"),
+        ("Last seen: yesterday", "Last seen: yesterday"),
+    ],
+)
+def test_last_seen_puts_the_time_first(said, shown):
+    # Xbox's own sentence ends with the time, and every card cut it off.
+    assert last_seen(said) == shown

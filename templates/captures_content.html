@@ -2,7 +2,7 @@
 <div class="page-header-actions">
     <hgroup class="anim-drop">
         <h1>Captures</h1>
-        <p>{{ total_screenshots }} screenshots</p>
+        <p>{{ "{:,}".format(total_screenshots or 0) }} screenshots</p>
     </hgroup>
     <div class="library-actions captures-actions anim-stagger">
             <div class="view-toggle-captures anim-drop" style="--i: 0">

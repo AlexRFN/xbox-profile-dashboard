@@ -60,13 +60,21 @@ body {
 }
 
 h1, h2, h3, h4, h5, h6 {
-    font-family: var(--font-display);
     line-height: 1.2;
-    font-weight: 600;
-    letter-spacing: 0.02em;
+    font-weight: 650;
+    letter-spacing: -0.012em;
 }
 
-h1 { font-size: var(--text-3xl); font-weight: 700; }
+h1 { font-size: 1.85rem; font-weight: 700; letter-spacing: -0.022em; }
+
+/* What a panel or a list is called. One look, in plain capitals, and no icon beside it:
+   the words already say it. */
+.section-title, .sidebar-widget-title, .profile-card-title, .timeline-month-label, .friends-section-label {
+    font-size: 1.07rem;
+    font-weight: 650;
+    letter-spacing: -0.012em;
+    color: var(--text-primary);
+}
 h2 { font-size: var(--text-xl); }
 h3 { font-size: var(--text-lg); }
 h4 { font-size: var(--text-md); }
@@ -421,13 +429,10 @@ textarea { resize: vertical; min-height: 3.5rem; }
 
 label {
     display: block;
-    font-family: var(--font-display);
     font-size: 0.85rem;
     font-weight: 500;
     color: var(--text-secondary);
     margin-bottom: 0.3rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
 }
 
 /* ========== Tables ========== */
@@ -443,11 +448,8 @@ th, td {
 }
 
 th {
-    font-family: var(--font-display);
-    font-size: 0.75rem;
+    font-size: 0.78rem;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
     color: var(--text-secondary);
     background: var(--surface-elevated);
 }

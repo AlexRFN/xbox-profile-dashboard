@@ -26,7 +26,7 @@
 }
 .rarity-legend li { display: flex; align-items: baseline; gap: 0.45rem; margin: 0; list-style: none; }
 .rarity-legend i { align-self: center; width: 8px; height: 8px; border-radius: 50%; }
-.rarity-legend b { font-family: var(--font-display); font-size: 1.1rem; font-weight: 700; line-height: 1; color: #fff; }
+.rarity-legend b { font-size: 1rem; font-weight: 700; line-height: 1; color: #fff; }
 .rarity-legend span { font-size: 0.78rem; color: var(--text-tertiary); }
 .rarity-bar-common { background: #aeb6c4; }
 .rarity-bar-rare { background: #60a5fa; }
@@ -191,11 +191,11 @@
 }
 
 .near-completion-remaining {
-    font-family: var(--font-mono);
     font-size: var(--text-xs);
     color: var(--text-tertiary);
     white-space: nowrap;
     flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
 }
 
 /* ========== Achievement Browse Grid ========== */
@@ -217,7 +217,7 @@
                 box-shadow var(--dur-fast) var(--ease-effect),
                 background var(--dur-fast) var(--ease-effect);
     content-visibility: auto;
-    contain-intrinsic-block-size: auto 85px;
+    contain-intrinsic-block-size: auto 107px;
     contain: layout style paint;
 }
 
@@ -325,7 +325,6 @@
 }
 
 .ach-gs {
-    font-family: var(--font-mono);
     font-weight: 600;
     color: var(--gold);
 }
@@ -385,7 +384,6 @@
 }
 
 .ach-group-name {
-    font-family: var(--font-display);
     font-weight: 600;
     font-size: var(--text-md);
 }

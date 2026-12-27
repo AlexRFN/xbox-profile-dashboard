@@ -103,7 +103,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-family: var(--font-display, sans-serif);
     font-size: 3.5rem;
     font-weight: 700;
     color: var(--text-color);
@@ -172,16 +171,15 @@
 
 .profile-hero-milestone-label {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
     font-size: 0.78rem;
-    font-family: var(--font-mono, monospace);
     color: var(--muted-color, #a0a0a0);
-    letter-spacing: 0.02em;
 }
 
 .profile-hero-milestone-label .muted {
-    opacity: 0.55;
+    opacity: 0.75;
 }
 
 .profile-hero-stats {
@@ -192,11 +190,10 @@
 }
 
 .profile-hero-stat .v {
-    font-family: var(--font-display, sans-serif);
-    font-size: clamp(1.5rem, 1rem + 1.4vw, 2.25rem);
+    font-size: clamp(1.35rem, 0.9rem + 1.25vw, 2rem);
     font-weight: 700;
     line-height: 1;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.022em;
 }
 
 .profile-hero-stat .v.gold {
@@ -205,9 +202,7 @@
 
 .profile-hero-stat .l {
     margin-top: 0.3rem;
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    font-size: 0.8rem;
     color: var(--muted-color, #a0a0a0);
 }
 
@@ -312,9 +307,7 @@
 .profile-np-live {
     color: var(--xbox-green);
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    font-size: 0.7rem;
+    font-size: 0.8rem;
 }
 
 /* Body lays the art + info as side-by-side columns. Info uses space-between
@@ -392,11 +385,6 @@
 
 .profile-card-title {
     margin: 0;
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--muted-color, #a0a0a0);
-    font-weight: 600;
 }
 
 /* Stacked layout: title → big number → foot text → sparkline (full width).
@@ -407,14 +395,14 @@
 }
 
 .profile-week-big {
-    font-family: var(--font-display, sans-serif);
-    font-size: clamp(1.5rem, 1.1rem + 1vw, 2rem);
+    font-size: clamp(1.35rem, 1rem + 0.9vw, 1.8rem);
     font-weight: 700;
     line-height: 1;
     color: var(--rarity-legendary);
     display: flex;
     align-items: baseline;
     gap: 0.4rem;
+    letter-spacing: -0.022em;
 }
 
 .profile-week-big .g-suffix {
@@ -468,6 +456,21 @@
 .profile-week-spark > i[data-gs="0"] {
     background: rgba(255, 255, 255, 0.07);
 }
+
+.profile-week-none { margin: 0; font-size: 0.85rem; line-height: 1.45; }
+.profile-week-last {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: auto;
+    color: inherit;
+    text-decoration: none;
+}
+.profile-week-last img { border-radius: var(--radius-sm); object-fit: cover; flex-shrink: 0; }
+.profile-week-last span { min-width: 0; }
+.profile-week-last :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-week-last b { font-size: 0.9rem; font-weight: 600; }
+.profile-week-last small { font-size: 0.78rem; color: var(--text-secondary); }
 
 /* --- Rarest unlocks --- */
 .profile-rare-list {
@@ -529,10 +532,10 @@
 }
 
 .profile-rare-pct {
-    font-family: var(--font-mono, monospace);
     font-size: 0.78rem;
     color: #ffc766;
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
 }
 
 /* ============================================================ */
@@ -578,17 +581,15 @@
 .profile-kpi.amber .profile-kpi-ic { color: var(--rarity-legendary); }
 
 .profile-kpi .v {
-    font-family: var(--font-display, sans-serif);
-    font-size: 1.35rem;
+    font-size: 1.2rem;
     font-weight: 700;
     line-height: 1;
+    letter-spacing: -0.022em;
 }
 
 .profile-kpi .l {
     margin-top: 0.2rem;
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    font-size: 0.8rem;
     color: var(--muted-color, #a0a0a0);
 }
 

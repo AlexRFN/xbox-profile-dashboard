@@ -954,3 +954,11 @@ def test_small_labels_are_one_thing():
                 assert "background" not in body and "border-radius" not in body, f"{sel} painted again in {f}.css"
     # An unlocked achievement is clear glass: a green tint over it turned muddy.
     assert "ach-grid-unlocked {" not in _read("static/css/achievements.css")
+
+
+def test_one_font_and_plain_capitals():
+    css = {p.name: p.read_text(encoding="utf-8") for p in Path("static/css").glob("*.css") if p.name != "bundle.css"}
+    for name, text in css.items():
+        assert "--font-display" not in text and "--font-mono" not in text, name
+        assert "text-transform: uppercase" not in text, name
+    assert [p.name for p in Path("static/fonts").glob("*.woff2")] == ["inter.woff2"]

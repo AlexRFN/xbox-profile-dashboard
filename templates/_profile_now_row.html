@@ -43,6 +43,7 @@
     {# --- This week — vertical stack: title → number → foot → sparkline below --- #}
     <article class="profile-week anim-blur-rise" style="--i:1">
         <h4 class="profile-card-title">This week</h4>
+        {% if stats.week_unlocks or not stats.last_unlock %}
         <div class="profile-week-big">
             {{ "{:,}".format(stats.week_gamerscore or 0) }}<span class="g-suffix">G</span>
             {% if stats.week_delta_pct is not none %}
@@ -53,8 +54,7 @@
             {% endif %}
         </div>
         <div class="profile-week-foot">
-            {{ stats.week_unlocks or 0 }} ACHIEVEMENTS
-            {% if stats.week_games %}· {{ stats.week_games }} GAMES{% endif %}
+            {{ stats.week_unlocks }} achievement{{ '' if stats.week_unlocks == 1 else 's' }}{% if stats.week_games %} in {{ stats.week_games }} game{{ '' if stats.week_games == 1 else 's' }}{% endif %}
         </div>
         {% if stats.week_spark %}
         {% set spark_max = (stats.week_spark | map(attribute='gs') | max) or 1 %}
@@ -64,6 +64,16 @@
             <i style="height: {{ [h, 6] | max }}%" data-gs="{{ d.gs }}"></i>
             {% endfor %}
         </div>
+        {% endif %}
+        {% else %}
+        {% set last = stats.last_unlock %}
+        <p class="profile-week-none">Nothing unlocked yet</p>
+        <a class="profile-week-last" href="/game/{{ last.title_id }}"
+           hx-get="/game/{{ last.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
+           hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
+            <img src="{{ last.game_image|thumb(48) }}" alt="" width="44" height="44" loading="eager" decoding="async">
+            <span><b>{{ last.name }}</b><small>{{ last.game_name }}</small><small>Last unlock, {{ last.time_unlocked | shortdate }}</small></span>
+        </a>
         {% endif %}
     </article>
 

@@ -188,10 +188,8 @@
 
 .nav-pill-glow span {
     padding: 0.4rem 0.85rem;
-    font-family: var(--font-display);
     font-weight: 500;
-    font-size: 0.82rem;
-    letter-spacing: 0.03em;
+    font-size: 0.86rem;
     color: var(--xbox-green);
     /* Static glow (the former 2.5s infinite pulse's midpoint). text-shadow can't
        animate on the compositor, so the pulse dirtied style + repainted the nav —
@@ -206,10 +204,8 @@
 .nav-link {
     text-decoration: none;
     padding: 0.4rem 0.85rem;
-    font-family: var(--font-display);
     font-weight: 500;
-    font-size: 0.82rem;
-    letter-spacing: 0.03em;
+    font-size: 0.86rem;
     color: var(--text-secondary);
     border-radius: calc(var(--radius-btn) - 2px);
     transition: color var(--dur-fast) var(--ease-effect), background var(--dur-fast) var(--ease-effect);
@@ -240,7 +236,6 @@
 }
 
 .rate-limit-badge {
-    font-family: var(--font-mono);
     font-size: 0.65rem;
     color: var(--text-tertiary);
     display: inline-flex;
@@ -300,10 +295,8 @@
 }
 
 .nav-gamertag {
-    font-family: var(--font-display);
     font-weight: 600;
-    font-size: 0.75rem;
-    letter-spacing: 0.03em;
+    font-size: 0.8rem;
     color: var(--text-secondary);
     transition: color var(--dur-fast) var(--ease-effect);
 }
@@ -353,9 +346,7 @@ tr.inf-end > td {
     padding: 2.5rem 1rem;
 }
 .inf-end span {
-    font-size: 0.72rem;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
+    font-size: 0.8rem;
     opacity: 0.4;
 }
 .inf-end span::before { content: "\00b7\00a0\00a0"; }
@@ -439,11 +430,6 @@ footer {
 }
 
 /* ========== Page Headers ========== */
-.page-header h1 {
-    font-weight: 700;
-    letter-spacing: 0.02em;
-}
-
 .page-header p {
     color: var(--text-tertiary);
 }

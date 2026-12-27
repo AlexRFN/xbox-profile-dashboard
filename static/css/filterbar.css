@@ -115,10 +115,8 @@
 .filters-inline.fbar.fb-folded .fchip-facet { display: none; }
 .fmenu-head {
     padding: 0.55rem 0.7rem 0.25rem;
-    font-size: 0.68rem;
+    font-size: 0.78rem;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: var(--text-tertiary);
 }
 .fmenu-head:not(:first-child) {
@@ -232,7 +230,6 @@
 .fmenu-item > .fchip-ico {
     margin-left: auto;
     padding-left: 1rem;
-    font-family: var(--font-mono);
     font-size: 0.72rem;
     color: var(--text-tertiary);
     box-sizing: content-box;
