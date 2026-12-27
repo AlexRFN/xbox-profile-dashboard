@@ -42,6 +42,7 @@ BROWSERS = [
 # ── Limits ────────────────────────────────────────────────────────────────────
 MAX_UNSEEN = 40  # animations one step may start on things out of sight
 MAX_RUNNING_AFTER_FLING = 60  # animations still going as a fast scroll ends
+MAX_RUNNING_AT_WALL = 100  # the profile's fling ends on the trophy wall: ~74 covers, all in sight, land once
 MAX_WAITING = 12  # cards in sight still coming in just after a fast scroll stops
 MAX_ENDLESS = 0  # endless animations in sight at rest: the page never goes idle
 
@@ -210,7 +211,14 @@ class Tour:
         time.sleep(0.3)
 
     # One step of the tour, and what it cost
-    def step(self, name: str, do: Callable[[], object], settle: float = 0.9, fling: bool = False) -> None:
+    def step(
+        self,
+        name: str,
+        do: Callable[[], object],
+        settle: float = 0.9,
+        fling: bool = False,
+        max_running: int = MAX_RUNNING_AFTER_FLING,
+    ) -> None:
         self.page.js("__smooth.reset(); 1")
         do()
         after = self.page.js("__smooth.now()") if fling else None
@@ -230,10 +238,8 @@ class Tour:
         if unseen > MAX_UNSEEN:
             most = ", ".join(f"{k} {n}" for k, n in Counter(now["unseen"]).most_common(3))
             wrong.append(f"{unseen} animations on things out of sight (at most {MAX_UNSEEN}): {most}")
-        if after and after["running"] > MAX_RUNNING_AFTER_FLING:
-            wrong.append(
-                f"{after['running']} animations still running after the fling (at most {MAX_RUNNING_AFTER_FLING})"
-            )
+        if after and after["running"] > max_running:
+            wrong.append(f"{after['running']} animations still running after the fling (at most {max_running})")
         if waiting > MAX_WAITING:
             wrong.append(f"{waiting} cards in sight still blank as the page stopped (at most {MAX_WAITING})")
         if rest["blank"]:
@@ -261,7 +267,7 @@ class Tour:
 
 # ── The stops ─────────────────────────────────────────────────────────────────
 def stop_profile(t: Tour) -> None:
-    t.step("profile: scroll", t.fling, fling=True)
+    t.step("profile: scroll", t.fling, fling=True, max_running=MAX_RUNNING_AT_WALL)
     t.step("Ctrl+K: open", lambda: t.key("k", 75, ctrl=True))
     t.step("Ctrl+K: close", lambda: t.key("Escape", 27))
 

@@ -248,6 +248,10 @@ def test_games_join_a_query_typed_before_the_index_was_ready():
         assert.strictEqual(_miniSearch, null);
         land(); await settle();
         assert(box.innerHTML.includes('Finished'));
+        // One letter matches half the library: only the best few are drawn.
+        _miniSearch.g = Array.from({ length: 79 }, (_, i) => ({ title_id: String(i), name: 'Halo ' + i }));
+        renderCmdResults('halo');
+        assert.strictEqual(_cmdItems.length, 9);     // eight games, and the library search
         """,
     )
     assert "fetch(msg.url, { cache: 'no-cache' })" in _read("static/js/minisearch.worker.js")
@@ -264,7 +268,7 @@ def test_clicking_a_result_goes_the_way_enter_does():
         startSpaNav = (href) => calls.push(href);
         initCmdPalette();
         renderCmdResults('');
-        const link = (href, idx) => ({ dataset: { cmdIdx: idx }, target: '', getAttribute: () => href, hasAttribute: () => false });
+        const link = (href, idx) => ({ dataset: { cmdIdx: idx }, target: '', matches: () => false, getAttribute: () => href, hasAttribute: () => false });
         // Bubbles as in the page: the result list first, then the document.
         const click = (el, o, inPalette = true) => {
             const e = event({ target: { closest: () => el }, ...o });
@@ -288,6 +292,45 @@ def test_clicking_a_result_goes_the_way_enter_does():
         calls.length = 0;
         click(link('/library'), {}, false);
         assert.deepStrictEqual(calls, ['full /library'], 'a plain link elsewhere is as before');
+        """,
+    )
+
+
+@needs_node
+def test_a_link_clicked_with_a_key_held_is_left_to_the_browser():
+    _run(
+        ["utils", "nav"],
+        r"""
+        const el = (tag, parent) => ({ matches: (s) => tag.startsWith(s), closest(s) { return s.split(', ').includes(tag) ? this : parent?.closest(s) || null; } });
+        const link = el('a[hx-get]'), card = el('img', link), button = el('button', link), row = el('td');
+        const stopped = (at, o) => { let s = false; document.fire('click', event({ target: at, stopPropagation() { s = true; }, ...o })); return s; };
+        for (const key of ['ctrlKey', 'metaKey', 'shiftKey']) {
+            assert.strictEqual(stopped(link, { [key]: true }), true, key);
+            assert.strictEqual(stopped(card, { [key]: true }), true, key);
+            assert.strictEqual(stopped(button, { [key]: true }), false, 'a button in a link does its own thing');
+            assert.strictEqual(stopped(row, { [key]: true }), false);
+        }
+        """,
+    )
+    # In the capture phase: htmx listens on the link itself.
+    assert re.search(r"closest\('a\[hx-get\], button'\).*\n\}, true\);", _read("static/js/src/nav.js"))
+
+
+@needs_node
+def test_a_slow_month_does_not_draw_over_a_newer_one():
+    _run(
+        ["utils", "timeline"],
+        r"""
+        const answers = {};
+        _calActivity = (y, m) => new Promise((r) => { answers[m] = () => r({}); });
+        updateCalStatus = () => {};
+        _cal.dropdown = { innerHTML: '', querySelector: () => null };
+        Object.assign(_cal, { year: 2026, month: 5 });
+        calNav(-1); calNav(-1);
+        answers[3](); await settle();
+        assert(_cal.dropdown.innerHTML.includes('April 2026'));
+        answers[4](); await settle();
+        assert(_cal.dropdown.innerHTML.includes('April 2026'), 'May came late');
         """,
     )
 

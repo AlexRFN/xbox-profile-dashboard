@@ -30,10 +30,10 @@ cp .env.example .env
 # Edit .env and set OPENXBL_API_KEY=your_key_here
 
 # 3. Start the server
-uvicorn main:app --reload --port 8000
+uvicorn main:app --port 8000
 ```
 
-**Windows:** double-click `start.bat` — it sets up its own Python environment (in `%LOCALAPPDATA%\xbox-dashboard\venv`), installs or updates deps when `requirements.txt` changes, starts the dev server, and opens the browser once it is ready.
+**Windows:** double-click `start.bat` — it sets up its own Python environment (in `%LOCALAPPDATA%\xbox-dashboard\venv`), installs or updates deps when `requirements.txt` changes, starts the server, and opens the browser once it is ready. To edit the code, run `start.bat dev` instead: it restarts and rebuilds as files change.
 
 Open http://localhost:8000. The SQLite database is created automatically on first run. Your XUID and gamertag are resolved from the API — no manual lookup needed.
 
@@ -245,7 +245,7 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 
 > **There is no login.** With `--host 0.0.0.0`, anyone on your network can read and change everything. Leave `--host` out to keep the app on this machine only.
 
-**Windows:** `start.bat` launches the dev server and opens the browser automatically.
+**Windows:** `start.bat dev` does the same as the first command and opens the browser. Without `dev`, changes to the code show after a restart.
 
 **SQLite backups:** the Sync button first saves a copy of the database in `data/`, as a dated `.bak` file: one per day, the last seven kept. For continuous backups there is a ready `litestream.yml` (local files, or any S3-compatible storage once you uncomment that section), but nothing runs it for you: install [Litestream](https://litestream.io) and start it yourself with `litestream replicate -config litestream.yml`.
 

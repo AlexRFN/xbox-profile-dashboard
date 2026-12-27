@@ -630,7 +630,7 @@ function renderCmdResults(query) {
 
         // MiniSearch game results
         if (_miniSearch) {
-            const results = _miniSearch.search(query.trim(), { limit: 8 });
+            const results = _miniSearch.search(query.trim()).slice(0, 8);
             if (results.length) {
                 html += '<div class="cmd-section-label">Games</div>';
                 results.forEach(r => {
