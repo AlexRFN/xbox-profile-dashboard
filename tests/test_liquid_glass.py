@@ -767,6 +767,7 @@ def test_floating_glass_is_the_same_material_as_the_cards():
     # No tint, no drop shadow, no painted sheen: the cards have none.
     base = _read("static/css/liquid.css").split("\n.liquid-glass [data-liquid] {", 1)[1].split("}", 1)[0]
     assert "background-color: transparent;" in base and "box-shadow: var(--lg-side);" in base
+    assert "195, 255, 235" not in _read("static/css/library.css")
     # The light lies on whole screen pixels, one texel each: a fraction off, the same line was
     # weaker on one control than on the next.
     assert "painted() {" in src and "const px = (v) => Math.round(v * dpr) / dpr;" in src
