@@ -63,7 +63,7 @@
                 <div class="friend-presence">{{ friend.presenceText or 'Offline' }}</div>
             {% endif %}
             {% if friend.presenceDevice and variant != 'away' %}
-            <div class="friend-device-tag">{{ friend.presenceDevice }}</div>
+            <div class="friend-device-tag">{{ friend.presenceDevice | platform }}</div>
             {% endif %}
         </div>
     </div>

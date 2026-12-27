@@ -9,11 +9,6 @@
    hx-get="/game/{{ ach.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
    hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
 {% endif %}
-    {% if is_unlocked %}
-    <div class="ach-grid-border ach-grid-border-{{ rarity_lc }}"></div>
-    {% else %}
-    <div class="ach-grid-border ach-grid-border-locked"></div>
-    {% endif %}
     <div class="ach-grid-body">
         {% set media = ach.media_assets | fromjson if ach.media_assets is string else ach.media_assets %}
         <div class="ach-grid-icon-wrap">

@@ -1,0 +1,47 @@
+/* === labels.css === Every small label: platform, rarity, event type, month totals, trophies.
+
+   One label for all of them. A round slate spot on the glass: darker than a bright background,
+   so its light text always reads, and lighter than a black one, so it still shows and the text
+   in it doesn't look indented. Tinted boxes with tinted text were the hardest thing to read. Colour only where it says something: --hue tints the text and, a
+   little, the spot. Rarity also gets a dot of its full colour. Platforms have no hue. */
+.tag, .rarity, .timeline-rarity, .timeline-type-badge, .month-stat, .friend-device-tag, .friend-same-as-you,
+.showcase-label, .lib-grid-gp {
+    --hue: #aab2c0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.24rem 0.55rem;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--hue) 10%, rgba(44, 46, 60, 0.56));
+    color: color-mix(in srgb, var(--hue) 58%, #fff);
+    font-family: var(--font-body);
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+/* Rarity */
+.rarity::before, .timeline-rarity::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--hue);
+}
+:is(.rarity, .timeline-rarity).rarity-common { --hue: var(--rarity-common); }
+:is(.rarity, .timeline-rarity).rarity-rare { --hue: #60a5fa; }
+:is(.rarity, .timeline-rarity).rarity-epic { --hue: #a78bfa; }
+:is(.rarity, .timeline-rarity).rarity-legendary { --hue: #fbbf24; }
+:is(.rarity, .timeline-rarity).rarity-diamond { --hue: var(--cyan); }
+
+/* What happened, and how much of it */
+.badge-achievement, .month-stat-ach, .showcase-label-recent, .friend-same-as-you, .lib-grid-gp { --hue: var(--xbox-green); }
+.badge-completion, .month-stat-comp { --hue: var(--cyan); }
+.badge-first-played, .month-stat-start { --hue: #60a5fa; }
+.month-stat-gs, .showcase-label-gamerscore { --hue: var(--gold); }
+.showcase-label-rarity { --hue: #a78bfa; }
+
+/* On a cover there is a picture behind it, not glass. */
+.lib-grid-gp { background: rgba(9, 9, 15, 0.62); }

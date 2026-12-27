@@ -339,7 +339,7 @@ a.outline.reveal-item            { --reveal-intensity: 0.95; --reveal-mid: 0.55;
 
 /* ========== Off-screen animation pause ========== */
 /* Class toggled by IntersectionObserver in animations.js. Pauses infinite decorative
-   animations (liquid-sweep, bar-shine, online-pulse, legendary-glow, legendary-badge-pulse)
+   animations (liquid-sweep, bar-shine, online-pulse, legendary-glow)
    when their host element is outside the viewport. Visually identical when on-screen;
    removes idle paint cost off-screen. */
 .paused-offscreen,

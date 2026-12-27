@@ -61,9 +61,9 @@
 {% if devs or is_gamepass %}
 <div class="device-tags">
     {% for dev in devs %}
-    <span class="tag tag-{{ dev | lower }}">{{ dev }}</span>
+    <span class="tag">{{ dev | platform }}</span>
     {% endfor %}
-    {% if is_gamepass %}<span class="tag tag-gamepass">{{ gp_label }}</span>{% endif %}
+    {% if is_gamepass %}<span class="tag">{{ gp_label }}</span>{% endif %}
 </div>
 {% endif %}
 {% endmacro %}

@@ -102,6 +102,7 @@ _CSS_FILES = [
     "css/palette.css",
     "css/responsive.css",
     "css/overhaul.css",
+    "css/labels.css",
     "css/liquid.css",
     "css/filterbar.css",
     "css/vendor/lenis.css",
@@ -259,6 +260,22 @@ def from_json(value):
     return value if value else []
 
 
+_PLATFORMS = {
+    "XboxSeries": "Xbox Series",
+    "Scarlett": "Xbox Series",  # its codename, which presence still sends
+    "XboxOne": "Xbox One",
+    "Durango": "Xbox One",
+    "Xbox360": "Xbox 360",
+    "WindowsOneCore": "PC",
+    "Win32": "PC",
+}
+
+
+def platform_name(device):
+    """What people call it: the API sends one-word names and codenames."""
+    return _PLATFORMS.get(device, device)
+
+
 def thumb(url, size=240):
     """Resize Xbox-origin image URLs to the requested width.
 
@@ -284,6 +301,7 @@ def register_filters() -> None:
     templates.env.filters["fromjson"] = from_json
     templates.env.filters["timeago"] = format_timeago
     templates.env.filters["thumb"] = thumb
+    templates.env.filters["platform"] = platform_name
     templates.env.globals["static_url"] = static_url
     templates.env.globals["css_bundle_url"] = get_bundle_url
 

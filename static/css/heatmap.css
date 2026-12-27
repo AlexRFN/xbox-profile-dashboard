@@ -263,7 +263,6 @@
     button[aria-busy="true"]::after { animation: none; }
     .lightbox-spinner { animation: none; }
     .htmx-request > tbody::after { animation: none; }
-    .rarity-legendary { animation: none; }
     .timeline-celebration-confetti span { animation: none; }
 }
 

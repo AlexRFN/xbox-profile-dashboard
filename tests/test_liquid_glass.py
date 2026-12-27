@@ -922,3 +922,16 @@ def test_glint_is_steady_on_panels_and_stronger_on_controls():
     src = _read("static/js/src/liquid.js")
     even = set(re.findall(r"(?m)^        (\w+): +\{ even: 1,", src))
     assert even == {"header", "panel", "sheet"} and "o.even ? CATCH_EVEN : CATCH" in src
+
+
+def test_small_labels_are_one_thing():
+    # Six versions of a tinted square box had grown over the pages, the hardest text to read.
+    labels = _read("static/css/labels.css")
+    kinds = (".tag", ".rarity", ".timeline-rarity", ".timeline-type-badge", ".month-stat", ".friend-device-tag")
+    for sel in (*kinds, ".showcase-label", ".lib-grid-gp"):
+        assert re.search(re.escape(sel) + r"[,\s]", labels), sel
+        for f in ("achievements", "library", "timeline", "friends", "overhaul"):
+            for body in re.findall(r"(?m)^" + re.escape(sel) + r" \{([^}]*)\}", _read(f"static/css/{f}.css")):
+                assert "background" not in body and "border-radius" not in body, f"{sel} painted again in {f}.css"
+    # An unlocked achievement is clear glass: a green tint over it turned muddy.
+    assert "ach-grid-unlocked {" not in _read("static/css/achievements.css")

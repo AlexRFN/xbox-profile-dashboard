@@ -49,7 +49,7 @@ const Rehearse = (() => {
         // page's own classes and really move, because a layer in motion is drawn differently.
         { name: 'game', here: '[href^="/game/"], [data-href^="/game/"]', hold: 620, play() {
             const src = someCover();
-            const card = (cls, img, extra = 'common') => `<div class="${cls}" style="position:relative;width:240px;margin:8px"><div class="ach-grid-border ach-grid-border-${extra}"></div><div class="ach-grid-body"><div class="ach-grid-icon-wrap"><img class="${img}" src="${src}" width="85" height="48" alt=""><div class="ach-grid-icon-glow ach-grid-icon-glow-${extra}"></div></div></div></div>`;
+            const card = (cls, img, extra = 'common') => `<div class="${cls}" style="position:relative;width:240px;margin:8px"><div class="ach-grid-body"><div class="ach-grid-icon-wrap"><img class="${img}" src="${src}" width="85" height="48" alt=""><div class="ach-grid-icon-glow ach-grid-icon-glow-${extra}"></div></div></div></div>`;
             return stage('<div style="position:absolute;left:12vw;top:14vh;width:60vw">'
                 // The hero: the glow behind the cover, the 100% diamond
                 + `<article class="game-hero"><div class="game-hero-grid">`
