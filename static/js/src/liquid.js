@@ -62,13 +62,8 @@ const LiquidGlass = (() => {
     //               preset (only a held lens gets 4, see LIFT_SS):
     //               the frost blur runs *after* the displacement and anti-aliases
     //               it for free; 4× measured ~2× the GPU cost of the whole nav.
-    //   blur      — frost σ for the body of the glass (legibility).
-    //   rimBlur   — σ for the bezel band. Equal to `blur` everywhere: frost is
-    //               the surface of the pane, so the rim bends the *same* frosted
-    //               image the body shows. A crisper rim (the old capsule look)
-    //               read as a sharp strip glued around a frosted middle. Equal
-    //               blurs also skip the rim path entirely (fewer filter passes).
-    //   rimGain   — how fast the bezel band hands over to the body.
+    //   blur      — frost σ (legibility), the same up to the edge: a crisper rim (the old
+    //               capsule look) read as a sharp strip glued around a frosted middle.
     //   tone      — brightness of the transmitted image (<1 dims for legibility).
     //   knee      — how much of the light above 75% is left (1 = all). The page behind never
     //               gets there, a white screenshot does: light labels must stay legible on it.
@@ -95,11 +90,11 @@ const LiquidGlass = (() => {
         // bend. Label legibility over busy art is the job of the knee and the
         // labels' own dark halo (liquid.css), not of fogging the glass.
         // Tone 1: glass passes light, it doesn't smoke it.
-        capsule: { bezel: 17, thickness: 56, ior: 1.5, ss: 1, blur: 1.1, rimBlur: 1.1,  rimGain: 3.2, saturate: 1.17,  tone: 0.86,  knee: 0.1,  spec: 1.85,  edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0 },
+        capsule: { bezel: 17, thickness: 56, ior: 1.5, ss: 1, blur: 1.1, saturate: 1.17,  tone: 0.86,  knee: 0.1,  spec: 1.85,  edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0 },
         // Sliding selection indicator: the clearest glass in the app — a magnifier.
-        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 1, caLive: 1, lift: { mag: 2.2, fall: 1.4 }, blur: 0.9, rimBlur: 0.9,  rimGain: 3.2, saturate: 1.17,  tone: 0.86, knee: 0.1, spec: 1.65,  edge: 0, specWhite: 0.145, glow: 0,  ca: 0 },
+        lens:    { bezel: 12, thickness: 26, ior: 1.5, ss: 1, caLive: 1, lift: { mag: 2.2, fall: 1.4 }, blur: 0.9, saturate: 1.17,  tone: 0.86, knee: 0.1, spec: 1.65,  edge: 0, specWhite: 0.145, glow: 0,  ca: 0 },
         // Floating bars with body text (toasts, captures selection bar): light frost.
-        bar:     { bezel: 19, thickness: 50, ior: 1.5, ss: 1, blur: 3,   rimBlur: 3,    rimGain: 2.2, saturate: 1.17,  tone: 0.86,  knee: 0.1, spec: 2, edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0 },
+        bar:     { bezel: 19, thickness: 50, ior: 1.5, ss: 1, blur: 3, saturate: 1.17,  tone: 0.86,  knee: 0.1, spec: 2, edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0 },
         // Sticky section headers (timeline months, the library column header):
         // the bar's optics with a little more frost and shade (3px, tone 0.92) —
         // rows scroll right under small column labels, and at the bar's 1.6px a
@@ -108,7 +103,7 @@ const LiquidGlass = (() => {
         // compositor from 3 to 9ms a frame while scrolling (44fps on the iGPU),
         // sliced 5ms at 60fps. Scrolling re-sends a header's map every frame —
         // the content under it moves — so it pays where a toast never does.
-        header:  { even: 1, bezel: 19, thickness: 50, ior: 1.5, ss: 1, blur: 3,   rimBlur: 3,    rimGain: 2.2, saturate: 1.17,  tone: 0.86, knee: 0.1, spec: 2, edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0, sliced: 1 },
+        header:  { even: 1, bezel: 19, thickness: 50, ior: 1.5, ss: 1, blur: 3, saturate: 1.17,  tone: 0.86, knee: 0.1, spec: 2, edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0, sliced: 1 },
         // Large floating panels (command palette): the most frost, since
         // lists of text sit on it — still half what it was (8px read as fog).
         // sliced: a sheet's whole map is mostly neutral interior, and Chromium
@@ -116,7 +111,7 @@ const LiquidGlass = (() => {
         // submits (a caret blink, a keystroke): the palette's whole maps were
         // ~3.2M texels a frame, ~25ms of compositor time — 13fps while typing.
         // Its nine-slice tiles carry ~1/27 of that: 60fps, same glass.
-        panel:   { even: 1, bezel: 28, thickness: 45, ior: 1.5, ss: 1, blur: 4,   rimBlur: 4,    rimGain: 1.3, saturate: 1.17, tone: 0.86,  knee: 0.1, spec: 2,  edge: 0, specWhite: 0.145, glow: 0.2, ca: 0, sliced: 1 },
+        panel:   { even: 1, bezel: 28, thickness: 45, ior: 1.5, ss: 1, blur: 4, saturate: 1.17, tone: 0.86,  knee: 0.1, spec: 2,  edge: 0, specWhite: 0.145, glow: 0.2, ca: 0, sliced: 1 },
         // Modal sheets (command palette, shortcuts) — iOS Control Center: the
         // page around the sheet is blurred by the overlay's scrim, which is cut
         // away under the sheet (cmd-palette.js _cmdHole), so the sheet refracts
@@ -125,7 +120,7 @@ const LiquidGlass = (() => {
         // contrast comes from the content modules on the sheet (liquid.css),
         // not from fogging the glass: at frost 6 the sheet matched the blurred
         // page around it and lost its edge.
-        sheet:   { even: 1, bezel: 30, thickness: 45, ior: 1.5, ss: 1, blur: 4.5, rimBlur: 4.5,    rimGain: 1.3, saturate: 1.17,  tone: 0.92, knee: 0.1,  spec: 2,  edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0, sliced: 1 },
+        sheet:   { even: 1, bezel: 30, thickness: 45, ior: 1.5, ss: 1, blur: 4.5, saturate: 1.17,  tone: 0.92, knee: 0.1,  spec: 2,  edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0, sliced: 1 },
     };
 
     // How strongly the rim light and dark edge follow the glass's own colour, against the white
@@ -837,10 +832,9 @@ const LiquidGlass = (() => {
     const CATCH = '0.14 0.308 0.468 0.614 0.68 0.60 0.44 0.36 0.33 0.32 0.32';
     // Headers, menus and sheets: the cards' steadier light (glass-core.js, `even`).
     const CATCH_EVEN = '0.13 0.30 0.40 0.43 0.43 0.40 0.385 0.36 0.33 0.32 0.32';
-    const rimGainRow = (g) => '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ' + g + ' ' + g + ' 0 0 -0.02';
 
-    // `full` builds every optional path (crisp rim + chromatic aberration) even
-    // when this preset would skip them, so a morph ghost can blend between
+    // `full` builds the optional path (chromatic aberration) even
+    // when this preset would skip it, so a morph ghost can blend between
     // presets that differ in topology (see handle.blendLook).
     // `mode` — 'whole' or 'sliced' map layout (see planeTree), or 'group': one
     // filter for several glass shapes (see group()), `grp` = [{x, y, w, h, tiles,
@@ -987,11 +981,6 @@ const LiquidGlass = (() => {
         };
         buildMap();
 
-        // Two lens paths, as real glass reads: a *crisp* refraction in the curved
-        // bezel band (with chromatic fringing) over a *frosted* body. The bezel
-        // mask comes from the displacement map itself — |R−½| + |G−½| is the
-        // bend magnitude, folded with a V-shaped table and summed into alpha —
-        // so it hugs every shape exactly with no extra tiles.
         const disps = [];   // [{node, k}] — scale = base × strength × k
         const dmap = (src, result, k, map) => {
             const n = mk('feDisplacementMap', { in: src, in2: map || 'map', scale: 1, xChannelSelector: 'A', yChannelSelector: 'G', result });
@@ -1198,7 +1187,6 @@ const LiquidGlass = (() => {
     }
 
     const LIFT_SS = 4;
-    const TINT_BLUR = 2.5;
     function attach(el, presetName, full) {
         if (!supported || !el || _handles.has(el)) return _handles.get(el) || null;
         const o = Object.assign({}, presetFor(presetName));
@@ -1467,8 +1455,6 @@ const LiquidGlass = (() => {
                 for (const x of fxs) {
                     const n = x.nodes;
                     n.frost.setAttribute('stdDeviation', L('blur').toFixed(3));
-                    if (n.crisp) n.crisp.setAttribute('stdDeviation', L('rimBlur').toFixed(3));
-                    if (n.rimMask) n.rimMask.setAttribute('values', rimGainRow(L('rimGain').toFixed(3)));
                     n.sat.setAttribute('values', L('saturate').toFixed(3));
                     for (const fn of n.tone) fn.setAttribute('tableValues', tt);
                     const rk = rimK(look, n.rimSoft);
@@ -1590,8 +1576,6 @@ const LiquidGlass = (() => {
     //   el.__lgHoleSinks entry); the group subtracts the same capsule, offset
     //   to where that member sits in the group.
     const _groupOf = new WeakMap();   // member el → group
-    let _groupingOn = true;
-    const _groups = new Set();
     function group(container, els, presetName, opts) {
         if (!supported || !container || !els.length) return null;
         const o = Object.assign({}, presetFor(presetName));
@@ -1610,7 +1594,6 @@ const LiquidGlass = (() => {
         }
         let fx = null, fxKey = '', maskKey = '', raf = 0, drawn = new Set();
         const solo = (el) => {
-            if (!_groupingOn) return true;
             for (let a = el; a && a !== container; a = a.parentElement) {
                 const cs = getComputedStyle(a);
                 if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 1) return true;
@@ -1705,15 +1688,8 @@ const LiquidGlass = (() => {
         for (const el of els) el.addEventListener('transitionend', () => g.refresh());
         window.addEventListener('resize', () => g.refresh(), { passive: true });
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => g.refresh());
-        _groups.add(g);
         g.refresh();
         return g;
-    }
-    // A/B switch: off = every member wears its own filter again.
-    function grouping(on) {
-        _groupingOn = !!on;
-        for (const g of _groups) g.build();
-        return _groupingOn;
     }
 
     // Attach every [data-liquid] under root; drop handles whose element left the
@@ -1886,7 +1862,7 @@ const LiquidGlass = (() => {
         };
     }
 
-    return { supported, attach, scan, get, morph, group, grouping, PRESETS, _tileCache, _handles, _bendAt: bendAt };
+    return { supported, attach, scan, get, morph, group, PRESETS, _tileCache, _handles, _bendAt: bendAt };
 })();
 window.LiquidGlass = LiquidGlass;
 

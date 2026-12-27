@@ -72,7 +72,7 @@ const Segmented = (() => {
         const base = LiquidGlass.PRESETS.lens;
         _liftLook = {
             base,
-            lifted: Object.assign({}, base, { blur: 0.3, rimBlur: 0.3, rimGain: 4.4, saturate: 1.5, tone: 1.03, specWhite: 0.6 }),
+            lifted: Object.assign({}, base, { blur: 0.3, saturate: 1.5, tone: 1.03, specWhite: 0.6 }),
         };
         return _liftLook;
     }

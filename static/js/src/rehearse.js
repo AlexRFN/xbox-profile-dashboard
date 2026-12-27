@@ -113,7 +113,7 @@ const Rehearse = (() => {
             (el) => {
                 const g = glass(el, 'lens');
                 if (!g) return null;
-                const base = LiquidGlass.PRESETS.lens, clear = Object.assign({}, base, { blur: 0.3, rimBlur: 0.3 });
+                const base = LiquidGlass.PRESETS.lens, clear = Object.assign({}, base, { blur: 0.3 });
                 const at = [0.2, 0.55, 1];
                 g.lens.setLifted(true);
                 const step = () => { g.lens.blendLook(base, clear, at.shift()); };
