@@ -264,7 +264,7 @@ function setCapturesView(view) {
                 requestGlassPanelsUpdate();
             });
         })
-            .catch(() => {});
+            .catch(() => showToast('Could not load captures', true));
         return;
     }
 

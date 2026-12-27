@@ -13,7 +13,10 @@
                     b.classList.toggle('active', b.dataset.view === saved);
                 });
                 // Lazy-load by-game content
-                fetch('/api/captures/by-game').then(function(r) { return r.text(); }).then(function(html) {
+                fetch('/api/captures/by-game').then(function(r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.text();
+                }).then(function(html) {
                     byGameWrap.innerHTML = html;
                     if (typeof _lightboxDirty !== 'undefined') _lightboxDirty = true;
                     if (typeof initRevealHighlight === 'function') initRevealHighlight(byGameWrap);
@@ -21,6 +24,11 @@
                         if (typeof initCaptureGroupAnimations === 'function') initCaptureGroupAnimations(byGameWrap);
                         if (window.updateGlassPanels) window.updateGlassPanels();
                     });
+                }).catch(function() {
+                    // By Game loads again on the next click (setCapturesView).
+                    const say = function() { showToast('Could not load captures', true); };
+                    if (typeof showToast === 'function') say();
+                    else document.addEventListener('DOMContentLoaded', say);   // app.js is still to come
                 });
             }
         }

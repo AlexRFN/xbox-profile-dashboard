@@ -137,14 +137,16 @@ function applyEarlyLibraryView() {
     });
     const qs = params.toString();
     fetch('/api/library/grid' + (qs ? '?' + qs : ''))
-        .then(r => r.text())
+        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
         .then(html => {
             if (gw.children.length) return;  // htmx beat us
             gw.innerHTML = html;
             gw.style.minHeight = '';
             if (typeof htmx !== 'undefined') htmx.process(gw);
             if (typeof onInlineGridLoad === 'function') onInlineGridLoad(gw);
-        });
+        })
+        // No message here: restoreLibraryView() asks again and shows its own.
+        .catch(() => { gw.style.minHeight = ''; });
 }
 
 function restoreLibraryView() {
