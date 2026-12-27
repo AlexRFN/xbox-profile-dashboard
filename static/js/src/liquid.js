@@ -833,32 +833,30 @@ const LiquidGlass = (() => {
     // Headers, menus and sheets: the cards' steadier light (glass-core.js, `even`).
     const CATCH_EVEN = '0.13 0.30 0.40 0.43 0.43 0.40 0.385 0.36 0.33 0.32 0.32';
 
-    // `full` is a morph ghost: large and redrawn every frame, so its colour steps are a stage
-    // of their own. The rim reads the toned glass twice, and in one filter that ran the whole
-    // lens twice: 4.4ms of GPU a frame instead of 3 (measured, same pixels).
     // `mode` — 'whole' or 'sliced' map layout (see planeTree), or 'group': one
     // filter for several glass shapes (see group()), `grp` = [{x, y, w, h, tiles,
     // k}] — each member's whole planes placed at its offset over the neutral
     // flood, its codes rescaled by k (its map scale / the group's) so one
     // displacement scale serves all of them.
     //
-    // STAGES — one graph: a single <filter> without dispersion, three chained with it
+    // STAGES — two chained filters, three with dispersion
     //   (`backdrop-filter: url(#id-a) url(#id-b) url(#id-c)`):
     //     a  lens        map → refract → frost
     //     b  dispersion  (only with chromatic aberration) its own copy of the map
-    //     c  colour      saturate → tone → rim light, from stage b's output
-    //                    (without dispersion: the tail of stage a)
+    //     c  colour      saturate → tone → rim light, from the stage before
     // Chromium sends a backdrop filter to the compositor as a *tree*: every
     // result read by two primitives is written out (and run) once per reader,
     // map images included, on every frame the page submits — the aurora
-    // drifting, a caret blinking, a scroll. In the one-graph version the
+    // drifting, a caret blinking, a scroll. The rim light reads the toned glass
+    // twice: as the end of the lens filter it ran every pane's lens twice, a fifth
+    // of a scrolling page's graphics work. In the one-graph version the
     // rim light re-read the lens and the dispersion re-read the frost, so the
     // palette panel shipped its three map planes 21 times a frame (~80ms of
     // compositor time each repaint, measured). Across a stage boundary the
     // previous stage arrives as SourceGraphic — a finished image, free to read
     // any number of times. Same primitives, same order: pixel-identical
     // (measured: 0 levels of difference on the panel, dispersion included).
-    function buildFilter(id, o, full, mode, grp) {
+    function buildFilter(id, o, mode, grp) {
         const stage = (sid) => mk('filter', {
             id: sid, x: 0, y: 0, width: 1, height: 1,
             filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse',
@@ -1076,11 +1074,8 @@ const LiquidGlass = (() => {
             if (o.ss > 1) f.appendChild(mk('feGaussianBlur', { in: 'lens', stdDeviation: 0.35, edgeMode: 'duplicate', result: 'lensAA' }));
         }
         // ---- Colour stage: the lens (a, or b with dispersion) is SourceGraphic.
-        // Without dispersion the colour steps join the lens filter, except on a
-        // morph ghost (see `full` above).
-        const split = withCA || full;
-        const fc = split ? stage(id + '-c') : fa;
-        if (split) stages.push(fc);
+        const fc = stage(id + '-c');
+        stages.push(fc);
         f = fc;
         if (mode === 'group') {
             f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'noEdge' }));
@@ -1096,7 +1091,7 @@ const LiquidGlass = (() => {
             f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'noEdge' }));
             merge('ps', 'noEdge', SLICES.map((sl) => 'ps_' + sl));
         }
-        nodes.sat = mk('feColorMatrix', { in: split ? 'SourceGraphic' : 'lensFrost', type: 'saturate', values: o.saturate, result: 'sat' });
+        nodes.sat = mk('feColorMatrix', { in: 'SourceGraphic', type: 'saturate', values: o.saturate, result: 'sat' });
         f.appendChild(nodes.sat);
         const ct = mk('feComponentTransfer', { in: 'sat', result: 'tone' });
         nodes.tone = [];
@@ -1200,7 +1195,7 @@ const LiquidGlass = (() => {
         // A lifted lens is nearly clear, so its frost no longer hides the
         // point-sampled bend: straight lines behind it broke into stair-steps.
         // Only the filter worn while held is supersampled; the rest twin is not.
-        const fx = buildFilter(id, o.lift ? Object.assign({}, o, { ss: LIFT_SS }) : o, full, mode);
+        const fx = buildFilter(id, o.lift ? Object.assign({}, o, { ss: LIFT_SS }) : o, mode);
         // A lens with lifted-only paths (dispersion, the magnifier profile)
         // also gets a light twin without them, worn at rest: an unreferenced
         // filter costs nothing, but a referenced one re-runs every primitive
@@ -1213,14 +1208,14 @@ const LiquidGlass = (() => {
         // a whole map downsampled to 1.5 texels/px, which differed by up to ~18
         // levels at the rim: the lens visibly changed 120ms after it settled.)
         const fxRest = !full && (o.caLive || o.lift)
-            ? buildFilter(id + '-rest', Object.assign({}, o, { caLive: 0, lift: null }), false, 'sliced') : null;
+            ? buildFilter(id + '-rest', Object.assign({}, o, { caLive: 0, lift: null }), 'sliced') : null;
         const fxs = fxRest ? [fx, fxRest] : [fx];
         const restOn = () => fxRest && !h.lifted && h.restReady;
         // Once parked at a size for a moment, the twin's 20 slices are pasted into three
         // whole planes (16 steps instead of 35). At 2 texels/px they match the slices to
         // within a few levels on a few dozen pixels; at 1.5 the swap showed.
         const fxFlat = fxRest
-            ? buildFilter(id + '-flat', Object.assign({}, o, { caLive: 0, lift: null }), false, 'whole') : null;
+            ? buildFilter(id + '-flat', Object.assign({}, o, { caLive: 0, lift: null }), 'whole') : null;
         const flatOn = () => restOn() && h.flatReady;
         const ref = () => (flatOn() ? fxFlat.ref : restOn() ? fxRest.ref : fx.ref);
         // Per-frame work (spring-driven layout, lens strength) touches only the
@@ -1639,7 +1634,7 @@ const LiquidGlass = (() => {
                 if (key !== fxKey) {
                     fxKey = key;
                     const old = fx;
-                    fx = buildFilter('lg-g' + (++_seq), o, false, 'group', grp);
+                    fx = buildFilter('lg-g' + (++_seq), o, 'group', grp);
                     for (const st of fx.f) { st.setAttribute('width', W); st.setAttribute('height', H); }
                     for (const d of fx.disps) d.node.setAttribute('scale', (S * d.k).toFixed(2));
                     if (old) for (const st of old.f) st.remove();

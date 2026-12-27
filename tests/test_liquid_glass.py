@@ -171,7 +171,7 @@ def test_only_the_held_lens_is_supersampled():
     # bend: lines behind it broke into stair-steps. The rest twin keeps 1 sample.
     src = _read("static/js/src/liquid.js")
     assert "const LIFT_SS = 4;" in src
-    assert "o.lift ? Object.assign({}, o, { ss: LIFT_SS }) : o, full, mode)" in src
+    assert "o.lift ? Object.assign({}, o, { ss: LIFT_SS }) : o, mode)" in src
     assert src.count("ss: LIFT_SS") == 1
 
 
@@ -198,7 +198,7 @@ def test_lens_rests_on_its_own_tiles():
     # downsampled to 1.5 texels/px differed by up to ~18 levels at the rim, so the
     # lens visibly changed just after every move settled.
     src = _read("static/js/src/liquid.js")
-    assert "Object.assign({}, o, { caLive: 0, lift: null }), false, 'sliced')" in src
+    assert "Object.assign({}, o, { caLive: 0, lift: null }), 'sliced')" in src
     assert "const restOn = () => fxRest && !h.lifted && h.restReady;" in src
 
 
@@ -407,12 +407,11 @@ def test_filter_is_a_chain_of_stages():
     graph = src.split("function buildFilter", 1)[1].split("function setRect", 1)[0]
     assert "stage(id + '-a')" in graph and "stage(id + '-b')" in graph and "stage(id + '-c')" in graph
     assert "dmap('SourceGraphic', 'lr'," in graph, "dispersion must read the lens stage, not re-run it"
-    assert "nodes.sat = mk('feColorMatrix', { in: split ? 'SourceGraphic' : 'lensFrost'" in graph
-    # No dispersion = nothing read twice, so one filter: same pixels, ~15% less compositor time.
-    assert "const fc = split ? stage(id + '-c') : fa;" in graph
-    # The ghost that flies in Ctrl+K: no dispersion either, but the rim reads the toned glass
-    # twice, and without a stage boundary that ran its whole lens twice on every frame.
-    assert "const withCA = o.ca > 0 || !!o.caLive;" in graph and "const split = withCA || full;" in graph
+    # The colour steps are never the tail of the lens filter: the rim reads the toned glass
+    # twice, and that ran every pane's whole lens twice on every frame.
+    assert "const fc = stage(id + '-c');" in graph
+    assert "nodes.sat = mk('feColorMatrix', { in: 'SourceGraphic'" in graph
+    assert "const withCA = o.ca > 0 || !!o.caLive;" in graph
     assert "ref: stages.map(" in graph
     for caller in ("cmd-palette.js", "nav.js", "segmented.js"):
         assert "url(#" not in _read(f"static/js/src/{caller}"), "callers must not build url(#id) themselves"
