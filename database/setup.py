@@ -225,6 +225,9 @@ async def _run_migrations(conn) -> None:
             "Add case-insensitive games name index",
             "CREATE INDEX IF NOT EXISTS idx_games_name_nocase ON games(name COLLATE NOCASE)",
         ),
+        # What Xbox last said, next to the current_* columns that are recalculated from the achievements.
+        (9, "Add api_gamerscore column to games", "ALTER TABLE games ADD COLUMN api_gamerscore INTEGER"),
+        (10, "Add api_achievements column to games", "ALTER TABLE games ADD COLUMN api_achievements INTEGER"),
     ]
     for version, description, sql in MIGRATIONS:
         if version not in applied:

@@ -87,8 +87,8 @@ async def scheduled_detail_sync():
             log.warning("Scheduled detail sync — library fetch failed: %s", e)
             return
 
-        # Snapshot DB before upserting, then upsert library data so
-        # the games table stays current (prevents re-detecting same changes next cycle)
+        # Snapshot DB before upserting, then upsert library data so the games table stays
+        # current. The upsert keeps changed games due until their details are fetched.
         db_snapshot = await get_games_for_change_detection()
         await upsert_games_bulk(api_games)
 

@@ -109,7 +109,7 @@ async def sync_game_details(title_id: str, devices=None) -> SyncResult:
     if errors:
         msg += " Errors: " + "; ".join(errors)
 
-    if api_calls > 0:
+    if not errors:
         await mark_game_fetched(title_id)
 
     await update_sync_log(
@@ -182,8 +182,9 @@ def detect_changed_games(api_games: list[dict], db_snapshot: dict) -> list[dict]
 
         # Catch games played after our last detail fetch even when numeric stats haven't
         # changed yet (e.g., launched but no achievements earned since last sync).
-        db_played = (db.get("last_played") or "")[:10]
-        db_fetched = (db.get("stats_last_fetched") or "")[:10]
+        # Both are UTC; Xbox writes "2024-05-01T18:00:00.123Z", SQLite "2024-05-01 18:00:00".
+        db_played = (db.get("last_played") or "")[:19].replace("T", " ")
+        db_fetched = (db.get("stats_last_fetched") or "")[:19].replace("T", " ")
         if db_played and db_fetched and db_played > db_fetched:
             changes.append(
                 {
@@ -226,6 +227,9 @@ async def sync_game_selective(title_id: str, sync_type: str) -> SyncResult:
         except Exception as e:
             log.error("%s: selective achievement progress failed: %s", title_id, e, exc_info=True)
             errors.append(f"Achievements: {e}")
+
+    if not errors:
+        await mark_game_fetched(title_id)
 
     msg = f"Fetched ({api_calls} API calls)."
     if errors:

@@ -171,11 +171,6 @@ async def get_title_achievements(title_id: str) -> tuple[list[dict], int]:
             len(all_achs),
             continuation[:20] if continuation else "",
         )
-        if not can_make_requests():
-            log.warning(
-                "Title %s: stopping pagination — budget exhausted (%d achievements so far)", title_id, len(all_achs)
-            )
-            break
 
     log.info("Title achievements for %s: %d achievements in %d API call(s)", title_id, len(all_achs), api_calls)
     return all_achs, api_calls
@@ -199,9 +194,6 @@ async def get_player_achievements(title_id: str) -> list[dict]:
             break
 
         log.debug("Player achs %s: paginating (%d so far)", title_id, len(all_achs))
-        if not can_make_requests():
-            log.warning("Player achs %s: stopping pagination — budget exhausted (%d so far)", title_id, len(all_achs))
-            break
 
     return all_achs
 

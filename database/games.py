@@ -23,15 +23,17 @@ async def upsert_games_bulk(games: list[dict]) -> int:
                 game["name"],
                 image,
                 dumps(game.get("devices", [])),
-                game.get("current_gamerscore", 0),
-                game.get("total_gamerscore", 0),
+                game.get("current_gamerscore") or 0,
+                game.get("total_gamerscore") or 0,
                 game.get("progress_percentage", 0),
-                game.get("current_achievements", 0),
-                game.get("total_achievements", 0),
+                game.get("current_achievements") or 0,
+                game.get("total_achievements") or 0,
                 game.get("last_played"),
                 game.get("xbox_live_tier"),
                 game.get("pfn"),
                 1 if game.get("is_gamepass") else 0,
+                game.get("current_gamerscore") or 0,
+                game.get("current_achievements") or 0,
             )
         )
 
@@ -41,16 +43,34 @@ async def upsert_games_bulk(games: list[dict]) -> int:
             title_id, name, display_image, devices,
             current_gamerscore, total_gamerscore, progress_percentage,
             current_achievements, total_achievements, last_played,
-            xbox_live_tier, pfn, is_gamepass
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            xbox_live_tier, pfn, is_gamepass, api_gamerscore, api_achievements
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(title_id) DO UPDATE SET
+            -- New numbers: the details are out of date until a fetch succeeds. Once stored,
+            -- these numbers no longer show up as a change. Same fields as detect_changed_games.
+            stats_last_fetched = CASE
+                WHEN excluded.api_gamerscore IS NOT COALESCE(games.api_gamerscore, games.current_gamerscore)
+                  OR excluded.api_achievements IS NOT COALESCE(games.api_achievements, games.current_achievements)
+                  OR excluded.total_gamerscore IS NOT games.total_gamerscore
+                  OR (excluded.total_achievements > 0
+                      AND excluded.total_achievements IS NOT games.total_achievements)
+                THEN NULL
+                ELSE games.stats_last_fetched
+            END,
             name = excluded.name,
             display_image = excluded.display_image,
             devices = excluded.devices,
-            current_gamerscore = excluded.current_gamerscore,
+            -- recalc_game_from_achievements may have counted better numbers; keep them until Xbox's change.
+            current_gamerscore = CASE
+                WHEN excluded.api_gamerscore = games.api_gamerscore THEN games.current_gamerscore
+                ELSE excluded.current_gamerscore
+            END,
             total_gamerscore = excluded.total_gamerscore,
             progress_percentage = excluded.progress_percentage,
-            current_achievements = excluded.current_achievements,
+            current_achievements = CASE
+                WHEN excluded.api_achievements = games.api_achievements THEN games.current_achievements
+                ELSE excluded.current_achievements
+            END,
             -- API quirk: totalAchievements can be 0 even when achievements exist.
             -- Keep the highest known value rather than overwriting with 0.
             total_achievements = CASE
@@ -61,6 +81,8 @@ async def upsert_games_bulk(games: list[dict]) -> int:
             xbox_live_tier = excluded.xbox_live_tier,
             pfn = excluded.pfn,
             is_gamepass = excluded.is_gamepass,
+            api_gamerscore = excluded.api_gamerscore,
+            api_achievements = excluded.api_achievements,
             updated_at = datetime('now')
             -- status, notes, finished_date, rating intentionally omitted — never overwritten by sync
     """,
@@ -168,28 +190,17 @@ async def update_game_stats(title_id: str, minutes_played: int | None):
     conn = await get_connection()
     if minutes_played is not None and minutes_played > 0:
         await conn.execute(
-            """UPDATE games SET minutes_played = ?, stats_last_fetched = datetime('now'),
-               updated_at = datetime('now') WHERE title_id = ?""",
+            "UPDATE games SET minutes_played = ?, updated_at = datetime('now') WHERE title_id = ?",
             (minutes_played, title_id),
         )
-    else:
-        await conn.execute(
-            """UPDATE games SET stats_last_fetched = datetime('now'),
-               updated_at = datetime('now') WHERE title_id = ?""",
-            (title_id,),
-        )
-    await conn.commit()
-    _cache_invalidate(CacheKey.DASHBOARD_STATS)
+        await conn.commit()
+        _cache_invalidate(CacheKey.DASHBOARD_STATS)
 
 
 async def mark_game_fetched(title_id: str):
-    # Only sets stats_last_fetched when NULL — update_game_stats() handles the non-NULL case.
-    # This guard prevents overwriting a more recent fetch timestamp.
+    """Call only when everything the sync set out to fetch has arrived: this ends the game's turn."""
     conn = await get_connection()
-    await conn.execute(
-        "UPDATE games SET stats_last_fetched = datetime('now') WHERE title_id = ? AND stats_last_fetched IS NULL",
-        (title_id,),
-    )
+    await conn.execute("UPDATE games SET stats_last_fetched = datetime('now') WHERE title_id = ?", (title_id,))
     await conn.commit()
 
 
@@ -213,7 +224,6 @@ async def recalc_game_from_achievements(title_id: str):
         UPDATE games SET
             current_achievements = ?, current_gamerscore = ?,
             last_achievement_unlock = COALESCE(?, last_achievement_unlock),
-            stats_last_fetched = datetime('now'),
             updated_at = datetime('now')
         WHERE title_id = ?
     """,
@@ -268,10 +278,14 @@ async def get_games_needing_details(limit: int = 0) -> list[dict]:
 
 
 async def get_games_for_change_detection() -> dict:
+    # The current numbers as Xbox last gave them, not as recalculated from the achievements:
+    # where the two never agree, comparing with ours would find a change on every sync.
     conn = await get_connection()
     cursor = await conn.execute("""
-        SELECT title_id, last_played, current_gamerscore, total_gamerscore,
-               current_achievements, total_achievements, progress_percentage,
+        SELECT title_id, last_played, total_gamerscore,
+               COALESCE(api_gamerscore, current_gamerscore) AS current_gamerscore,
+               COALESCE(api_achievements, current_achievements) AS current_achievements,
+               total_achievements, progress_percentage,
                stats_last_fetched, last_achievement_unlock
         FROM games
     """)

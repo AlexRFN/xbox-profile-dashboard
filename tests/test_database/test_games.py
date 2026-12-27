@@ -136,4 +136,5 @@ async def test_update_game_stats():
 
     game = await get_game("3")
     assert game["minutes_played"] == 120
-    assert game["stats_last_fetched"] is not None
+    # The playtime is only half of a detail fetch.
+    assert game["stats_last_fetched"] is None
