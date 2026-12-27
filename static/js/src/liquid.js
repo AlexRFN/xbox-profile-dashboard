@@ -833,9 +833,9 @@ const LiquidGlass = (() => {
     // Headers, menus and sheets: the cards' steadier light (glass-core.js, `even`).
     const CATCH_EVEN = '0.13 0.30 0.40 0.43 0.43 0.40 0.385 0.36 0.33 0.32 0.32';
 
-    // `full` builds the optional path (chromatic aberration) even
-    // when this preset would skip it, so a morph ghost can blend between
-    // presets that differ in topology (see handle.blendLook).
+    // `full` is a morph ghost: large and redrawn every frame, so its colour steps are a stage
+    // of their own. The rim reads the toned glass twice, and in one filter that ran the whole
+    // lens twice: 4.4ms of GPU a frame instead of 3 (measured, same pixels).
     // `mode` — 'whole' or 'sliced' map layout (see planeTree), or 'group': one
     // filter for several glass shapes (see group()), `grp` = [{x, y, w, h, tiles,
     // k}] — each member's whole planes placed at its offset over the neutral
@@ -1042,7 +1042,7 @@ const LiquidGlass = (() => {
         f.appendChild(nodes.frost);
         // caLive: the dispersion path is built even at ca 0 so it can be ramped
         // live (the lifted selection drop — see setDispersion).
-        const withCA = full || o.ca > 0 || !!o.caLive;
+        const withCA = o.ca > 0 || !!o.caLive;
         const stages = [fa];
         if (withCA) {
             // Dispersion as a small *extra* bend of the already-refracted image:
@@ -1076,10 +1076,11 @@ const LiquidGlass = (() => {
             if (o.ss > 1) f.appendChild(mk('feGaussianBlur', { in: 'lens', stdDeviation: 0.35, edgeMode: 'duplicate', result: 'lensAA' }));
         }
         // ---- Colour stage: the lens (a, or b with dispersion) is SourceGraphic.
-        // Without dispersion every result is read once, so nothing is gained by
-        // a stage boundary: the colour steps join the lens filter.
-        const fc = withCA ? stage(id + '-c') : fa;
-        if (withCA) stages.push(fc);
+        // Without dispersion the colour steps join the lens filter, except on a
+        // morph ghost (see `full` above).
+        const split = withCA || full;
+        const fc = split ? stage(id + '-c') : fa;
+        if (split) stages.push(fc);
         f = fc;
         if (mode === 'group') {
             f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'noEdge' }));
@@ -1095,7 +1096,7 @@ const LiquidGlass = (() => {
             f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'noEdge' }));
             merge('ps', 'noEdge', SLICES.map((sl) => 'ps_' + sl));
         }
-        nodes.sat = mk('feColorMatrix', { in: withCA ? 'SourceGraphic' : 'lensFrost', type: 'saturate', values: o.saturate, result: 'sat' });
+        nodes.sat = mk('feColorMatrix', { in: split ? 'SourceGraphic' : 'lensFrost', type: 'saturate', values: o.saturate, result: 'sat' });
         f.appendChild(nodes.sat);
         const ct = mk('feComponentTransfer', { in: 'sat', result: 'tone' });
         nodes.tone = [];
