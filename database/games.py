@@ -234,49 +234,6 @@ async def recalc_game_from_achievements(title_id: str):
     invalidate_timeline()  # completion events show current_gamerscore
 
 
-async def recalc_all_games_from_achievements():
-    conn = await get_connection()
-    cursor = await conn.execute("""
-        UPDATE games SET
-            current_achievements = agg.current_ach,
-            current_gamerscore = agg.current_gs,
-            updated_at = datetime('now')
-        FROM (
-            SELECT title_id,
-                   SUM(CASE WHEN progress_state = 'Achieved' THEN 1 ELSE 0 END) as current_ach,
-                   SUM(CASE WHEN progress_state = 'Achieved' THEN gamerscore ELSE 0 END) as current_gs
-            FROM achievements
-            GROUP BY title_id
-        ) agg
-        WHERE games.title_id = agg.title_id
-    """)
-    updated = cursor.rowcount
-    await conn.commit()
-    _cache_invalidate(CacheKey.DASHBOARD_STATS, CacheKey.ACHIEVEMENT_STATS, CacheKey.PAGE_CONTEXT)
-    invalidate_timeline()
-    log.info("Batch recalc: updated %d games from achievements table", updated)
-    return updated
-
-
-async def get_games_needing_details(limit: int = 0) -> list[dict]:
-    conn = await get_read_connection()
-    # SQLite sorts NULLs last on DESC, so unplayed games land at the bottom
-    # naturally — the explicit CASE prefix isn't needed and blocks idx_games_last_played.
-    sql = """
-        SELECT title_id, name
-        FROM games
-        WHERE stats_last_fetched IS NULL
-        ORDER BY last_played DESC
-    """
-    params: list = []
-    if limit > 0:
-        sql += " LIMIT ?"
-        params.append(limit)
-    cursor = await conn.execute(sql, params)
-    rows = await cursor.fetchall()
-    return [dict(row) for row in rows]
-
-
 async def get_games_for_change_detection() -> dict:
     # The current numbers as Xbox last gave them, not as recalculated from the achievements:
     # where the two never agree, comparing with ours would find a change on every sync.

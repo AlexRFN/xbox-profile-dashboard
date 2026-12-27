@@ -152,16 +152,10 @@ _JS_SRC_FILES = [
     "js/src/rehearse.js",
     "js/src/init.js",
 ]
-_js_bundle_url: str | None = None
 
 
 def build_js_bundle() -> None:
-    global _js_bundle_url
-    _js_bundle_url = _build_bundle(_JS_SRC_FILES, BASE_DIR / "static" / "js" / "app.js", "// === {} ===")
-
-
-def get_js_bundle_url() -> str | None:
-    return _js_bundle_url
+    _build_bundle(_JS_SRC_FILES, BASE_DIR / "static" / "js" / "app.js", "// === {} ===")
 
 
 _static_url_cache: dict[str, str] = {}

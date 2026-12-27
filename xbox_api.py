@@ -35,11 +35,6 @@ def init_client():
     _client = httpx.AsyncClient(headers=HEADERS, timeout=30)
 
 
-def get_client() -> httpx.AsyncClient | None:
-    """Return the shared HTTP client for reuse (e.g., CDN proxy downloads)."""
-    return _client
-
-
 async def close_client():
     global _client
     if _client:
