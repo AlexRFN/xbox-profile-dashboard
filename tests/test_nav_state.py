@@ -317,6 +317,25 @@ def test_a_link_clicked_with_a_key_held_is_left_to_the_browser():
 
 
 @needs_node
+def test_a_slow_month_does_not_draw_over_a_newer_one():
+    _run(
+        ["utils", "timeline"],
+        r"""
+        const answers = {};
+        _calActivity = (y, m) => new Promise((r) => { answers[m] = () => r({}); });
+        updateCalStatus = () => {};
+        _cal.dropdown = { innerHTML: '', querySelector: () => null };
+        Object.assign(_cal, { year: 2026, month: 5 });
+        calNav(-1); calNav(-1);
+        answers[3](); await settle();
+        assert(_cal.dropdown.innerHTML.includes('April 2026'));
+        answers[4](); await settle();
+        assert(_cal.dropdown.innerHTML.includes('April 2026'), 'May came late');
+        """,
+    )
+
+
+@needs_node
 @pytest.mark.parametrize(
     "url",
     [

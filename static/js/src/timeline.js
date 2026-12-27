@@ -517,6 +517,7 @@ onSwapBatch((targets) => { if (targets.some((t) => t.id === 'main')) _cal.cache 
 async function renderCal() {
     const { year, month } = _cal;
     const activity = await _calActivity(year, month);
+    if (_cal.year !== year || _cal.month !== month) return;   // moved on while this month loaded
     const firstDow = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const todayStr = _localDateStr(new Date());
