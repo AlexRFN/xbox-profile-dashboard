@@ -665,7 +665,11 @@ document.body.addEventListener('htmx:responseError', _recoverSpaNav);
 document.body.addEventListener('htmx:sendError', _recoverSpaNav);
 
 // ─── Non-SPA link exit (game detail, external pages) ─────────────────────────
+// Ctrl, Cmd, Shift or Alt on a link is the browser's: a new tab, window or download.
+const _modifiedClick = (e) => e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
+
 document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || _modifiedClick(e)) return;
     const link = e.target.closest('a[href]');
     if (!link || link.target || link.hasAttribute('download') ||
         link.getAttribute('href').startsWith('#') ||

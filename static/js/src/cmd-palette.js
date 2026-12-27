@@ -704,10 +704,12 @@ function initCmdPalette() {
     document.getElementById('cmd-results')?.addEventListener('click', (e) => {
         const item = e.target.closest('.cmd-item');
         if (!item) return;
-        const run = _cmdItems[+item.dataset.cmdIdx]?.run;
+        const idx = +item.dataset.cmdIdx, run = _cmdItems[idx]?.run;
         if (run) e.preventDefault();
-        closeCmdPalette();
-        if (run) run();
+        else if (_modifiedClick(e)) return;   // a new tab: the palette stays
+        else e.preventDefault();              // or nav.js loads the whole page anew
+        _cmdActive = idx;
+        _cmdNavigate();
     });
 }
 
