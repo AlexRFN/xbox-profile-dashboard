@@ -172,27 +172,33 @@ async def get_dashboard_stats() -> dict:
                FROM games WHERE status = 'playing'
                ORDER BY last_played DESC"""
         ),
-        # This-week vs last-week unlocks (delta sparkline)
+        # This-week vs last-week unlocks (delta sparkline). A week is seven local calendar days,
+        # today included, the same seven the sparkline draws. The UTC range is only for the index,
+        # a day wider than the local days it must hold.
         _fetch_one(f"""
             SELECT
-                COUNT(CASE WHEN time_unlocked >= datetime('now', '-7 days') THEN 1 END) as week_count,
-                SUM(CASE WHEN time_unlocked >= datetime('now', '-7 days') THEN gamerscore ELSE 0 END) as week_gs,
-                COUNT(CASE WHEN time_unlocked >= datetime('now', '-14 days')
-                           AND time_unlocked <  datetime('now',  '-7 days') THEN 1 END) as prev_count,
-                SUM(CASE WHEN time_unlocked >= datetime('now', '-14 days')
-                         AND time_unlocked <  datetime('now',  '-7 days') THEN gamerscore ELSE 0 END) as prev_gs,
-                COUNT(CASE WHEN date(time_unlocked, 'localtime') = date('now', 'localtime') THEN 1 END)
-                    as today_count,
-                COUNT(DISTINCT CASE WHEN time_unlocked >= datetime('now', '-7 days') THEN title_id END) as week_games
-            FROM achievements
-            WHERE progress_state = 'Achieved' AND {valid_ts_sql()}
+                COUNT(CASE WHEN day >= date('now', 'localtime', '-6 days') THEN 1 END) as week_count,
+                SUM(CASE WHEN day >= date('now', 'localtime', '-6 days') THEN gamerscore ELSE 0 END) as week_gs,
+                COUNT(CASE WHEN day >= date('now', 'localtime', '-13 days')
+                           AND day <  date('now', 'localtime', '-6 days') THEN 1 END) as prev_count,
+                SUM(CASE WHEN day >= date('now', 'localtime', '-13 days')
+                         AND day <  date('now', 'localtime', '-6 days') THEN gamerscore ELSE 0 END) as prev_gs,
+                COUNT(CASE WHEN day = date('now', 'localtime') THEN 1 END) as today_count,
+                COUNT(DISTINCT CASE WHEN day >= date('now', 'localtime', '-6 days') THEN title_id END) as week_games
+            FROM (
+                SELECT date(time_unlocked, 'localtime') as day, gamerscore, title_id
+                FROM achievements
+                WHERE progress_state = 'Achieved' AND {valid_ts_sql()}
+                  AND time_unlocked >= date('now', '-15 days')
+            )
         """),
         # 7-day gamerscore sparkline (gap-filled in Python)
         _fetch_all(f"""
             SELECT date(time_unlocked, 'localtime') as day, SUM(gamerscore) as gs
             FROM achievements
             WHERE progress_state = 'Achieved' AND {valid_ts_sql()}
-              AND time_unlocked >= datetime('now', '-7 days')
+              AND time_unlocked >= date('now', '-8 days')
+              AND date(time_unlocked, 'localtime') >= date('now', 'localtime', '-6 days')
             GROUP BY day ORDER BY day ASC
         """),
         # Rarest unlocks for the dashboard "Now" row (top 3)
