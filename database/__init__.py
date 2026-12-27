@@ -1,11 +1,9 @@
 from .achievements import (
     get_achievement_counts,
-    get_achievement_ids,
     get_achievements,
     get_achievements_page,
     get_games_with_achievements,
     get_near_completion_games,
-    update_achievement_progress,
     upsert_achievements,
     warm_stats_cache,
 )
@@ -70,7 +68,6 @@ __all__ = [
     "create_sync_log",
     "fail_running_syncs",
     "get_achievement_counts",
-    "get_achievement_ids",
     "get_achievement_stats",
     # achievements
     "get_achievements",
@@ -121,7 +118,6 @@ __all__ = [
     "snapshot_db",
     # rate_limit
     "sync_rate_limit_from_headers",
-    "update_achievement_progress",
     "update_game_blurhash",
     "update_game_stats",
     "update_sync_log",

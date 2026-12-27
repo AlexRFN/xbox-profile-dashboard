@@ -49,13 +49,6 @@ async def get_achievement_counts(title_id: str) -> tuple[int, int]:
     return (row[0], row[1]) if row else (0, 0)
 
 
-async def get_achievement_ids(title_id: str) -> set[str]:
-    conn = await get_connection()
-    cursor = await conn.execute("SELECT achievement_id FROM achievements WHERE title_id = ?", (title_id,))
-    rows = await cursor.fetchall()
-    return {row["achievement_id"] for row in rows}
-
-
 async def upsert_achievements(title_id: str, achievements: list[dict]) -> int:
     conn = await get_connection()
     rows = []
@@ -102,32 +95,6 @@ async def upsert_achievements(title_id: str, achievements: list[dict]) -> int:
     await conn.commit()
     _invalidate_achievement_caches()
     log.info("Upserted %d achievements for title %s", len(rows), title_id)
-    return len(rows)
-
-
-async def update_achievement_progress(title_id: str, achievements: list[dict]) -> int:
-    conn = await get_connection()
-    rows = []
-    for ach in achievements:
-        rows.append(
-            (
-                ach.get("progress_state"),
-                ach.get("time_unlocked"),
-                ach.get("gamerscore", 0),
-                ach["achievement_id"],
-                title_id,
-            )
-        )
-    await conn.executemany(
-        """
-        UPDATE achievements
-        SET progress_state = ?, time_unlocked = ?, gamerscore = ?, last_fetched = datetime('now')
-        WHERE achievement_id = ? AND title_id = ?
-    """,
-        rows,
-    )
-    await conn.commit()
-    _invalidate_achievement_caches()
     return len(rows)
 
 

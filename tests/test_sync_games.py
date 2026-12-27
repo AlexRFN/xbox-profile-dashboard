@@ -284,17 +284,3 @@ async def test_selective_stats_only_error_returns_failure():
         result = await sync_game_selective("G1", "stats_only")
     assert result.success is False
     assert "timeout" in result.message.lower() or "Stats" in result.message
-
-
-@pytest.mark.asyncio
-async def test_selective_player_achievements_calls_merge():
-    """sync_type='player_achievements' calls stats + _merge_player_achievements_only."""
-    with (
-        patch("sync.games.get_game_stats", new_callable=AsyncMock, return_value={"minutes_played": 60}),
-        patch("sync.games.update_game_stats", new_callable=AsyncMock),
-        patch("sync.games._merge_player_achievements_only", new_callable=AsyncMock, return_value=(5, 1)) as mock_merge,
-    ):
-        result = await sync_game_selective("G1", "player_achievements")
-    mock_merge.assert_called_once_with("G1")
-    assert result.success is True
-    assert result.api_calls_used == 2  # 1 stats + 1 achievement

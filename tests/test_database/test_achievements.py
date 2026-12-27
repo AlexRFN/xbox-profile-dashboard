@@ -4,7 +4,6 @@ from database.achievements import (
     get_achievements,
     get_achievements_page,
     get_near_completion_games,
-    update_achievement_progress,
     upsert_achievements,
 )
 from database.games import upsert_games_bulk
@@ -120,29 +119,6 @@ async def test_upsert_and_get_achievements():
     assert len(saved) == 2
     assert saved[0]["achievement_id"] == "a1"
     assert saved[0]["progress_state"] == "Achieved"
-
-
-@pytest.mark.asyncio
-async def test_update_achievement_progress():
-    await upsert_games_bulk([{"title_id": "2", "name": "Game B"}])
-    await upsert_achievements("2", [{"achievement_id": "a1", "name": "Test", "progress_state": "NotStarted"}])
-
-    await update_achievement_progress(
-        "2",
-        [
-            {
-                "achievement_id": "a1",
-                "progress_state": "Achieved",
-                "gamerscore": 20,
-                "time_unlocked": "2023-01-02T00:00:00Z",
-            }
-        ],
-    )
-
-    saved = await get_achievements("2")
-    assert saved[0]["progress_state"] == "Achieved"
-    assert saved[0]["gamerscore"] == 20
-    assert saved[0]["time_unlocked"] == "2023-01-02T00:00:00Z"
 
 
 @pytest.mark.asyncio

@@ -16,7 +16,6 @@ from xbox_api import RateLimitExceeded, get_all_games, get_game_stats
 from .achievements import (
     _check_x360,
     _merge_modern_achievements,
-    _merge_player_achievements_only,
     _merge_x360_achievements,
 )
 from .core import close_sync_log
@@ -224,14 +223,6 @@ async def sync_game_selective(title_id: str, sync_type: str) -> SyncResult:
     except Exception as e:
         log.error("%s: selective stats failed: %s", title_id, e, exc_info=True)
         errors.append(f"Stats: {e}")
-
-    if sync_type == "player_achievements":
-        try:
-            _, ach_api = await _merge_player_achievements_only(title_id)
-            api_calls += ach_api
-        except Exception as e:
-            log.error("%s: selective achievement progress failed: %s", title_id, e, exc_info=True)
-            errors.append(f"Achievements: {e}")
 
     if not errors:
         await mark_game_fetched(title_id)
