@@ -104,8 +104,6 @@ main.tab-exit-back    { --exit-x: var(--slide-distance); }
 .stat-card.reveal-item           { --reveal-intensity: 0.95; --reveal-mid: 0.55; --reveal-tail: 0.25; --reveal-border-peak: 0.65; }
 .friend-card.reveal-item         { --reveal-intensity: 0.80; --reveal-mid: 0.45; --reveal-tail: 0.20; --reveal-border-peak: 0.50; }
 .timeline-event-card.reveal-item { --reveal-intensity: 0.90; --reveal-mid: 0.52; --reveal-tail: 0.22; --reveal-border-peak: 0.55; }
-.playing-game-card.reveal-item,
-.completed-game-card.reveal-item { --reveal-intensity: 0.90; --reveal-mid: 0.52; --reveal-tail: 0.24; --reveal-border-peak: 0.55; }
 .capture-card.reveal-item        { --reveal-intensity: 1.0;  --reveal-mid: 0.60; --reveal-tail: 0.28; --reveal-border-peak: 0.70; }
 .lib-grid-card.reveal-item       { --reveal-intensity: 0.95; --reveal-mid: 0.55; --reveal-tail: 0.25; --reveal-border-peak: 0.65; }
 

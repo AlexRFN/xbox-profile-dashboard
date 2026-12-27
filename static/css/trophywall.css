@@ -1,0 +1,119 @@
+/* === trophywall.css === Completed games on the profile page (_trophy_wall.html, trophywall.js) */
+
+.tw-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 1.5rem;
+    margin-bottom: 1rem;
+}
+.tw-head .section-title { margin: 0; flex-shrink: 0; }
+
+/* Totals and the hovered game's details share one place and fade across. */
+.tw-now {
+    display: grid;
+    min-width: 0;
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: rgba(236, 240, 245, 0.8);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.tw-now > span {
+    grid-area: 1 / 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: opacity 160ms ease-out, transform 220ms var(--ease-out);
+}
+.tw-now b { font-weight: inherit; }
+.tw-now i { margin-left: 0.6rem; font-style: normal; font-family: var(--font-mono); color: var(--gold); }
+.tw-detail strong { color: #fff; font-weight: 600; }
+.tw-detail em { margin-left: 0.6rem; font-style: normal; }
+.tw-detail { opacity: 0; transform: translateY(5px); }
+.tw-now.has-detail .tw-detail { opacity: 1; transform: none; }
+.tw-now.has-detail .tw-totals { opacity: 0; transform: translateY(-5px); }
+
+.tw-wall {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 12px;
+}
+.tw-tile { position: relative; aspect-ratio: 1; }
+
+.tw-year {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 0 0 6px 4px;
+    line-height: 1.1;
+}
+.tw-year b { font-family: var(--font-display); font-size: 1.75rem; font-weight: 600; color: #fff; }
+.tw-year span { margin-top: 3px; font-size: 0.75rem; color: rgba(236, 240, 245, 0.72); }
+
+.tw-cover {
+    display: block;
+    overflow: hidden;
+    border-radius: 14px;
+    transition: transform 280ms var(--ease-spatial), box-shadow 280ms var(--ease-effect);
+}
+.tw-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (hover: hover) {
+    .tw-cover:hover { z-index: 1; transform: scale(1.09); box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.65); }
+}
+.tw-cover:focus-visible { z-index: 1; transform: scale(1.09); outline: 2px solid var(--xbox-green); outline-offset: 2px; }
+
+/* ---------- Landing ----------
+   Each cover tips up from lying back and settles in its slot, the way you would set it on a
+   shelf, and a glint passes over it as it lands. trophywall.js picks the moment and --d, the
+   tile's place in the wave. Only transform and opacity move, so the GPU does it alone. */
+.scroll-ready .tw-tile:not(.tw-in, .tw-land) { opacity: 0; }
+.tw-cover.tw-land {
+    transform-origin: 50% 100%;
+    animation: tw-land 680ms cubic-bezier(0.22, 0.8, 0.3, 1) var(--d, 0ms) both;
+}
+/* The glint, one a row (see _wallSweep). */
+.tw-sweep {
+    position: absolute;
+    left: 0;
+    right: 0;
+    overflow: hidden;
+    pointer-events: none;
+    mask-repeat: no-repeat;
+}
+.tw-sweep i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 220px;
+    background: linear-gradient(112deg, transparent 34%, rgba(255, 255, 255, 0.46) 50%, transparent 66%);
+    animation: tw-sweep 620ms cubic-bezier(0.3, 0.3, 0.7, 0.75) var(--d, 0ms) both;
+}
+.tw-year.tw-land { animation: tw-year 520ms var(--ease-out) var(--d, 0ms) both; }
+
+@keyframes tw-land {
+    0% { opacity: 0; transform: perspective(520px) translateY(26px) rotateX(-40deg) scale(0.86); }
+    45% { opacity: 1; }
+    74% { transform: perspective(520px) translateY(-1.5px) rotateX(3deg) scale(1.01); }
+    100% { opacity: 1; transform: perspective(520px) translateY(0) rotateX(0deg) scale(1); }
+}
+@keyframes tw-sweep { from { transform: translateX(-220px); } to { transform: translateX(var(--w)); } }
+@keyframes tw-year { from { opacity: 0; transform: translateX(-14px); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .scroll-ready .tw-tile { opacity: 1 !important; animation: none !important; }
+    .tw-sweep { display: none; }
+    .tw-cover, .tw-now > span { transition: none; }
+}
+
+@media (max-width: 720px) {
+    .tw-head { flex-direction: column; }
+    .tw-now { width: 100%; text-align: left; }
+    .tw-wall { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 9px; }
+    .tw-cover { border-radius: 11px; }
+    .tw-year b { font-size: 1.35rem; }
+}
+@media (max-width: 560px) {
+    .tw-detail em:not(:last-child) { display: none; }   /* room for the name and the date */
+}

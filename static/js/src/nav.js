@@ -555,6 +555,7 @@ function _enterMain(main) {
     initPageEntrance();
     initScrollAnimations(main, true);
     initCaptureGroupAnimations(main);
+    initTrophyWall(main);
 
     const gen = _spaNavGen;
     requestAnimationFrame(() => {

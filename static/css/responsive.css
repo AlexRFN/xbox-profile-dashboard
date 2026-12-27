@@ -53,10 +53,6 @@
         grid-template-columns: 1fr;
     }
 
-    .completed-games-grid {
-        grid-template-columns: 1fr;
-    }
-
     .nav-gamertag {
         display: none;
     }

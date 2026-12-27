@@ -127,52 +127,29 @@
     gap: 0.75rem;
 }
 
-/* Content rows sit on a GPU glass panel, so in glass-refract mode they get a
-   flat tint only. Their own backdrop blur was glass-on-glass, and ~70 of them
-   re-blurring every scroll frame dropped 23 of 300 frames on the profile page
-   (0 without). The blur stays for the no-WebGPU fallback, where no panel
-   frosts behind them. */
-html:not(.glass-refract) .playing-game-card,
-html:not(.glass-refract) .completed-game-card {
-    backdrop-filter: blur(var(--glass-blur-radius)) var(--satf-surface, saturate(var(--glass-sat-surface))) brightness(var(--glass-brightness));
-    -webkit-backdrop-filter: blur(var(--glass-blur-radius)) var(--satf-surface, saturate(var(--glass-sat-surface))) brightness(var(--glass-brightness));
-}
-
 .playing-game-card {
     display: flex;
-    gap: 0.75rem;
-    padding: 0.75rem;
-    border-radius: var(--radius-md);
+    gap: 1rem;
     align-items: center;
-    border: 1px solid transparent;
-    background: rgba(16, 185, 129, 0.05);
-    text-decoration: none;
     color: inherit;
-    transition: background var(--dur-fast) var(--ease-effect), border-color var(--dur-fast) var(--ease-effect), box-shadow var(--dur-normal) var(--ease-effect);
-    box-shadow: var(--shadow-2);
-    content-visibility: auto;
-    contain-intrinsic-block-size: auto 72px;
+    text-decoration: none;
 }
 
 .playing-game-card { transition-delay: calc(var(--i, 0) * 30ms); }
 
-.playing-game-card:hover {
-    background: rgba(16, 185, 129, 0.10);
-    box-shadow: var(--shadow-4);
-    text-decoration: none;
-}
-
 .playing-game-img {
-    width: 48px;
-    height: 48px;
+    width: 72px;
+    height: 72px;
     object-fit: cover;
-    border-radius: var(--radius-sm);
+    border-radius: 14px;
     flex-shrink: 0;
-    transition: transform var(--dur-fast) var(--ease-spatial);
+    transition: transform 280ms var(--ease-spatial), box-shadow 280ms var(--ease-effect);
 }
 
+.playing-game-card:hover { text-decoration: none; }
 .playing-game-card:hover .playing-game-img {
-    transform: scale(1.1);
+    transform: scale(1.06);
+    box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.65);
 }
 
 .playing-game-info {
@@ -201,83 +178,6 @@ html:not(.glass-refract) .completed-game-card {
     display: flex;
     align-items: center;
     gap: 0.35rem;
-}
-
-.playing-badge {
-    color: var(--status-playing);
-    flex-shrink: 0;
-    opacity: 0.7;
-}
-
-/* ========== Completed Games Grid ========== */
-.completed-games-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 0.75rem;
-}
-
-.completed-game-card {
-    display: flex;
-    gap: 0.75rem;
-    padding: 0.75rem;
-    border-radius: var(--radius-md);
-    align-items: center;
-    border: 1px solid transparent;
-    background: var(--xbox-green-subtle);
-    text-decoration: none;
-    color: inherit;
-    transition: background var(--dur-fast) var(--ease-effect), border-color var(--dur-fast) var(--ease-effect), box-shadow var(--dur-normal) var(--ease-effect);
-    box-shadow: var(--shadow-2);
-    content-visibility: auto;
-    contain-intrinsic-block-size: auto 72px;
-    contain: style;
-}
-
-.completed-game-card:hover {
-    background: rgba(0, 210, 106, 0.12);
-    box-shadow: var(--shadow-4);
-    text-decoration: none;
-}
-
-.completed-game-img {
-    width: 48px;
-    height: 48px;
-    object-fit: cover;
-    border-radius: var(--radius-sm);
-    flex-shrink: 0;
-    transition: transform var(--dur-fast) var(--ease-spatial);
-}
-
-.completed-game-card:hover .completed-game-img {
-    transform: scale(1.1);
-}
-
-.completed-game-info {
-    flex: 1;
-    min-width: 0;
-}
-
-.completed-game-name {
-    font-weight: 600;
-    font-size: 0.9rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.completed-game-meta {
-    display: flex;
-    gap: 0.5rem;
-    font-size: 0.8rem;
-    color: var(--text-tertiary);
-    margin-top: 0.15rem;
-}
-
-.completed-badge {
-    color: var(--xbox-green);
-    font-weight: 700;
-    font-size: 1.1rem;
-    flex-shrink: 0;
 }
 
 /* ========== Dashboard Recently Played Table ========== */

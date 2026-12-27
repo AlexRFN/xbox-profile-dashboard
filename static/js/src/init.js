@@ -45,6 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
     whenSettled(() => {
         initScrollAnimations();
         initCaptureGroupAnimations();
+        initTrophyWall();
     });
 
     whenSettled(() => requestAnimationFrame(() => {

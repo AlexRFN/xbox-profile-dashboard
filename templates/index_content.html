@@ -95,11 +95,11 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
             <polygon points="5 3 19 12 5 21 5 3"/>
         </svg>
-        Currently Playing <span class="ach-count">({{ stats.playing_list | length }})</span>
+        Currently Playing <span class="ach-count">{{ stats.playing_list | length }}</span>
     </h4>
     <div class="playing-games-grid anim-stagger">
         {% for game in stats.playing_list %}
-        <a href="/game/{{ game.title_id }}" class="playing-game-card reveal-item anim-pop" style="--i: {{ loop.index0 }}"
+        <a href="/game/{{ game.title_id }}" class="playing-game-card anim-pop" style="--i: {{ loop.index0 }}"
            hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
            hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
             <img src="{{ game.display_image|thumb(240) }}" alt="{{ game.name }}" class="playing-game-img"
@@ -121,9 +121,6 @@
                     {% endif %}
                 </div>
             </div>
-            <span class="playing-badge">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            </span>
         </a>
         {% endfor %}
     </div>
@@ -157,42 +154,7 @@
 
 <!-- Completed Games (100%) -->
 {% if stats.completed_list %}
-<article class="anim-blur-rise">
-    <h4 class="section-title anim-drop">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/>
-        </svg>
-        Completed Games <span class="ach-count">({{ stats.completed_list | length }})</span>
-    </h4>
-    <div class="completed-games-grid anim-stagger">
-        {% for game in stats.completed_list %}
-        <a href="/game/{{ game.title_id }}" class="completed-game-card reveal-item anim-pop" style="--i: {{ loop.index0 }}"
-           hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
-           hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-            {# thumb(48): CSS renders this at 48x48 - the previous thumb(240) fetched a
-               480px-wide image per card (~25x the pixels needed) and decoded up to 100
-               of them while scrolling the dashboard. width/height reserve the box so
-               lazy loads can't shift layout. #}
-            <img src="{{ game.display_image|thumb(48) }}" alt="{{ game.name }}" class="completed-game-img"
-                 {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
-                 loading="lazy" decoding="async" width="48" height="48">
-            <div class="completed-game-info">
-                <div class="completed-game-name">{{ game.name }}</div>
-                <div class="completed-game-meta">
-                    <span class="ach-gs">{{ "{:,}".format(game.current_gamerscore) }}G</span>
-                    {% if game.minutes_played %}
-                    <span>{{ game.minutes_played | playtime }}</span>
-                    {% endif %}
-                    {% if game.last_played %}
-                    <span>{{ game.last_played | shortdate }}</span>
-                    {% endif %}
-                </div>
-            </div>
-            <span class="completed-badge">✓</span>
-        </a>
-        {% endfor %}
-    </div>
-</article>
+{% include "_trophy_wall.html" %}
 {% endif %}
 
 {% endif %}

@@ -1,4 +1,5 @@
 import asyncio
+from collections import Counter
 from datetime import date, timedelta
 
 from config import CacheKey
@@ -109,11 +110,13 @@ async def get_dashboard_stats() -> dict:
                FROM games WHERE minutes_played IS NOT NULL AND minutes_played > 0
                ORDER BY minutes_played DESC LIMIT 10"""
         ),
+        # The trophy wall: every finished game, by the day its last achievement came
         _fetch_all(
-            """SELECT title_id, name, display_image, blurhash, current_gamerscore,
-                      total_gamerscore, progress_percentage, last_played, minutes_played, status
+            """SELECT title_id, name, display_image, blurhash, current_gamerscore, minutes_played,
+                      CASE WHEN last_achievement_unlock > '0002'
+                           THEN date(last_achievement_unlock, 'localtime') END AS done_on
                FROM games WHERE progress_percentage = 100
-               ORDER BY last_played DESC LIMIT 100"""
+               ORDER BY done_on IS NULL, last_achievement_unlock DESC"""
         ),
         # 'localtime' groups achievements by the local calendar month, not UTC
         _fetch_all(f"""
@@ -175,7 +178,13 @@ async def get_dashboard_stats() -> dict:
     stats["total_captures"] = cap_row["cnt"] if cap_row else 0
     stats["recently_played"] = recently_played
     stats["most_played"] = most_played
+    completed_list = completed_list or []
+    for game in completed_list:
+        game["done_year"] = (game["done_on"] or "")[:4]
     stats["completed_list"] = completed_list
+    stats["completed_years"] = Counter(g["done_year"] for g in completed_list)
+    stats["completed_hours"] = sum(g["minutes_played"] or 0 for g in completed_list) // 60
+    stats["completed_gamerscore"] = sum(g["current_gamerscore"] or 0 for g in completed_list)
     stats["monthly_stats"] = monthly_stats
     stats["playing_list"] = playing_list
 

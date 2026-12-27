@@ -218,9 +218,27 @@ def test_aurora_rests_when_idle():
 def test_profile_content_cards_have_no_ungated_backdrop_blur():
     # ~70 cards each re-blurring every scroll frame dropped 23/300 frames.
     css = _read("static/css/profile.css")
-    for sel in (".completed-game-card {", ".playing-game-card {"):
-        block = css.split("\n" + sel, 1)[1].split("}", 1)[0]
-        assert "backdrop-filter" not in block, f"{sel} blurs its backdrop outside the fallback gate"
+    block = css.split("\n.playing-game-card {", 1)[1].split("}", 1)[0]
+    # Nor a tinted box of its own: it already sits on a pane of glass.
+    assert "backdrop-filter" not in block and "background" not in block and "box-shadow" not in block
+    assert "backdrop-filter" not in _read("static/css/trophywall.css")
+
+
+def test_trophy_wall_lands_by_the_one_rule():
+    # In sight only, nothing while the page flies past, settled at once with reduced motion.
+    js = _read("static/js/src/trophywall.js")
+    assert js.count("if (passing()) { els.forEach(settle); return; }") == 2
+    assert "if (_scrollingFast()) flungAt = performance.now();" in js and "if (justFlung()) return;" in js
+    assert "if (_reducedMotion) { tiles.forEach(settle); return; }" in js
+    # A row that comes into view later goes on with the same wave, never ahead of the one above.
+    assert "nextRow = now + wait + rows.length * WALL_ROW * squeeze;" in js
+    # Both ways onto the page start it: a full load and a tab switch.
+    assert "initTrophyWall();" in _read("static/js/src/init.js")
+    assert "initTrophyWall(main);" in _read("static/js/src/nav.js")
+    # Only what the GPU can move by itself.
+    css = _read("static/css/trophywall.css")
+    for frames in re.findall(r"@keyframes tw-\w+ \{(.*?)\n?\}\n", css, re.S):
+        assert set(re.findall(r"([a-z-]+):", frames)) <= {"opacity", "transform"}
 
 
 def test_segmented_controls_set_up_in_the_spa_swap():

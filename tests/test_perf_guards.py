@@ -14,7 +14,7 @@ Properties pinned here (and the commit that introduced each):
      zero SQL on a warm hit.
   3. Request-path reads run on the read pool, not the write connection.
   4. The dashboard inlines only the chart fields, not the full stats object.
-  5. The completed-games grid requests 96px proxy thumbs, not 480px.
+  5. The trophy wall requests 320px proxy thumbs, which are made ahead of time.
   6. The shell ships the provisional Lenis driver (scroll alive pre-GPU-init).
   7. The glass renderer bails out to CSS on software rasterizers.
   8. HTML is no-store; versioned static assets are immutable.
@@ -209,14 +209,43 @@ async def test_dashboard_inline_stats_stays_pruned(client):
 
 
 @pytest.mark.asyncio
-async def test_completed_grid_requests_small_thumbs(client):
+async def test_trophy_wall_requests_warmed_thumbs(client):
+    from config import IMG_WARM_WIDTHS
+
     await _seed()
     html = client.get("/").text
-    tags = re.findall(r"<img[^>]*completed-game-img[^>]*>", html)
-    assert tags, "completed-games grid missing from seeded dashboard"
+    tags = re.findall(r"<img[^>]*tw-img[^>]*>", html)
+    assert tags, "trophy wall missing from seeded dashboard"
+    assert min(w for w in IMG_WARM_WIDTHS if w >= 260) == 320, "sharp at 2x, and made ahead of time"
     for tag in tags:
-        assert "w=96" in tag, f"completed-game thumb regressed from 96px proxy width: {tag[:160]}"
-        assert 'width="48"' in tag and 'height="48"' in tag, "completed-game img lost its layout-reserving dims"
+        assert "w=320" in tag and 'loading="lazy"' in tag, f"trophy wall thumb: {tag[:160]}"
+        assert 'width="160"' in tag and 'height="160"' in tag, "it must reserve its place"
+
+
+@pytest.mark.asyncio
+async def test_trophy_wall_goes_by_the_day_a_game_was_finished(client):
+    await _seed()
+    conn = await db.get_connection()
+    await conn.execute("UPDATE games SET progress_percentage = 0")
+    rows = [
+        ("w1", "Old one", "2016-05-05T12:00:00Z", "2026-12-01T12:00:00Z", 60),
+        ("w2", "New one", "2026-02-02T12:00:00.1234567Z", "2026-02-03T12:00:00Z", 90),
+        ("w3", "Newest", "2026-03-03T12:00:00Z", "2026-03-03T12:00:00Z", None),
+        ("w4", "No date", "0001-01-01T00:00:00Z", "2026-12-05T12:00:00Z", 30),
+    ]
+    await conn.executemany(
+        """INSERT INTO games (title_id, name, last_achievement_unlock, last_played, minutes_played,
+                              progress_percentage, current_gamerscore) VALUES (?, ?, ?, ?, ?, 100, 1000)""",
+        rows,
+    )
+    await conn.commit()
+    db._cache_clear_all()
+    html = client.get("/").text
+    wall = html.split('<div class="tw-wall">', 1)[1].split("</article>", 1)[0]
+    order = re.findall(r"tw-year\"><b>([^<]+)</b><span>([^<]+)<|<img[^>]*alt=\"([^\"]+)\"", wall)
+    assert [y or n for y, _, n in order] == ["2026", "Newest", "New one", "2016", "Old one", "Earlier", "No date"]
+    assert [c for y, c, _ in order if y] == ["2 games", "1 game", "1 game"]
+    assert 'data-tw-count="3"' in html and 'data-tw-count="4000"' in html, "180 minutes, 4 x 1000G"
 
 
 def test_shell_ships_provisional_scroll_driver(client):
@@ -314,6 +343,23 @@ def test_first_use_effects_are_rehearsed():
     root = Path(__file__).resolve().parent.parent
     for f in ("init.js", "nav.js"):
         assert "Rehearse.schedule(" in (root / "static/js/src" / f).read_text(encoding="utf-8"), f
+    # Never while something is still landing: each holds a frame for 60-380ms.
+    src = root / "static/js/src"
+    assert "|| moving();" in (src / "rehearse.js").read_text(encoding="utf-8")
+    assert "Rehearse.moving()" in (src / "cmd-palette.js").read_text(encoding="utf-8")
+
+
+def test_trophy_wall_glint_is_one_light_a_row():
+    # A glint moving inside every rounded cover made the GPU draw each one aside and cut its
+    # corners, 40 a frame: the landing showed 12 frames a second (frames on screen; the page's
+    # own frame count looked perfect).
+    root = Path(__file__).resolve().parent.parent
+    css = (root / "static/css/trophywall.css").read_text(encoding="utf-8")
+    js = (root / "static/js/src/trophywall.js").read_text(encoding="utf-8")
+    assert not re.search(r"tw-(cover|tile)[^{]*::(before|after)", css)
+    assert js.count("_wallSweep(wall, covers") == 2 and "rows.forEach((top, r) => {" in js
+    # And they are put away a row at a time, once all are down.
+    assert "down.every((el) => el.dataset.twDown)" in js and "WALL_TIDY_MS" in js
 
 
 def test_animated_label_blur_stays_out_of_the_slow_range():

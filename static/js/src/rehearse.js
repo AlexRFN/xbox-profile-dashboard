@@ -4,7 +4,7 @@
 // filter menu, calendar, toast or screenshot viewer hitched, every later one did not.
 // So each is drawn once at an opacity nobody can see, one at a time, while nothing on
 // the page is moving. Ctrl+K has its own (cmd-palette.js _cmdRehearse).
-// globals: Rehearse (schedule, playing, done)
+// globals: Rehearse (schedule, playing, moving, done)
 
 const Rehearse = (() => {
     const QUIET = 600;          // ms without input before one may start
@@ -143,13 +143,21 @@ const Rehearse = (() => {
         if (e.type !== 'pointermove' && e.type !== 'scroll') end();
     }
 
+    // Something on the page is still arriving or leaving. No input is not enough: the trophy
+    // wall lands for a second after the last turn of the wheel, and a rehearsal in the middle of
+    // that held its frames for 60-380ms.
+    function moving() {
+        return document.getAnimations().some((a) => a.playState === 'running'
+            && a.effect && a.effect.getComputedTiming().iterations !== Infinity);
+    }
+
     function look() {
         const act = next();
         if (!act) return;       // until a page brings something new (schedule)
         const busy = performance.now() - last < QUIET || document.hidden
             || document.documentElement.classList.contains('lenis-scrolling')
             || (typeof _cmdRehearsal !== 'undefined' && _cmdRehearsal)
-            || document.querySelector('.lightbox.active');
+            || document.querySelector('.lightbox.active') || moving();
         if (busy) { timer = setTimeout(look, 250); return; }
         done.add(act.name);
         stop = act.play();
@@ -167,6 +175,7 @@ const Rehearse = (() => {
             timer = setTimeout(look, delay);
         },
         playing: () => !!stop,
+        moving,
         done: () => [...done],
     };
 })();
