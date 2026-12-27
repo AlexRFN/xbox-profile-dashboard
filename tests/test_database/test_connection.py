@@ -75,6 +75,14 @@ async def test_snapshot_db_keeps_seven_days_and_touches_nothing_else(db_file):
 
 
 @pytest.mark.asyncio
+async def test_snapshot_db_keeps_old_backups_after_a_long_gap(db_file):
+    for days_ago in range(60, 66):
+        _backup(db_file, days_ago).write_text("old")
+    await snapshot_db()
+    assert all(_backup(db_file, days_ago).exists() for days_ago in [0, *range(60, 66)])
+
+
+@pytest.mark.asyncio
 async def test_read_pool_is_read_only_and_sees_committed_writes():
     """Read-pool connections are distinct from the writer, reject writes, and
     observe data as soon as the writer commits (WAL snapshot isolation)."""
