@@ -361,6 +361,7 @@ async def page_ctx(request: Request) -> dict:
     """Common template context for all full-page routes."""
     ctx = await db.get_page_context_data()
     ctx["gamertag"] = xbox_api.GAMERTAG
+    ctx["rate_limit"] = db.get_rate_limit()
     ctx["is_spa_nav"] = is_spa_nav(request)
     return ctx
 

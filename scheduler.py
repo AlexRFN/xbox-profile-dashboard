@@ -54,9 +54,9 @@ async def scheduled_detail_sync():
     Budget: min(30, 50% of remaining) API calls per run.
     """
     from database import (
-        RATE_LIMIT_BUDGET,
         get_api_calls_last_hour,
         get_games_for_change_detection,
+        get_rate_limit_budget,
         upsert_games_bulk,
     )
     from sync import (
@@ -73,7 +73,7 @@ async def scheduled_detail_sync():
             return
 
         used = get_api_calls_last_hour()
-        remaining = RATE_LIMIT_BUDGET - used
+        remaining = get_rate_limit_budget() - used
 
         # Need at least 1 call for library scan + 2 for one game detail
         if remaining < MIN_SYNC_BUDGET:
@@ -100,7 +100,7 @@ async def scheduled_detail_sync():
 
         # Budget: use at most 30 calls or 50% of remaining (minus the 1 we just used)
         used_now = get_api_calls_last_hour()
-        budget = min(SCHEDULED_GAME_BUDGET_CAP, int((RATE_LIMIT_BUDGET - used_now) * SCHEDULED_GAME_BUDGET_PCT))
+        budget = min(SCHEDULED_GAME_BUDGET_CAP, int((get_rate_limit_budget() - used_now) * SCHEDULED_GAME_BUDGET_PCT))
         if budget < 2:
             log.info("Scheduled detail sync — budget too low after library scan")
             return

@@ -157,7 +157,7 @@ async def test_unified_sync_exits_when_no_budget():
 
     with (
         patch("sync.orchestrator.get_api_calls_last_hour", return_value=999),
-        patch("sync.orchestrator.RATE_LIMIT_BUDGET", 10),
+        patch("sync.orchestrator.get_rate_limit_budget", return_value=10),
     ):
         events = []
         async for item in _unified_sync_inner():
@@ -185,7 +185,7 @@ async def test_unified_sync_exits_on_rate_limit_exception():
 
     with (
         patch("sync.orchestrator.get_api_calls_last_hour", return_value=0),
-        patch("sync.orchestrator.RATE_LIMIT_BUDGET", 999),
+        patch("sync.orchestrator.get_rate_limit_budget", return_value=999),
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, side_effect=RateLimitExceeded("limit")),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock),
@@ -213,7 +213,7 @@ async def test_unified_sync_empty_library():
 
     with (
         patch("sync.orchestrator.get_api_calls_last_hour", return_value=0),
-        patch("sync.orchestrator.RATE_LIMIT_BUDGET", 999),
+        patch("sync.orchestrator.get_rate_limit_budget", return_value=999),
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=[]),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock),

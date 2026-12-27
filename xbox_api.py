@@ -6,7 +6,7 @@ import httpx
 from dotenv import load_dotenv
 
 from config import API_LANGUAGE
-from database import can_make_requests, sync_rate_limit_from_headers
+from database import can_make_requests, get_api_calls_last_hour, get_rate_limit, sync_rate_limit_from_headers
 
 load_dotenv()
 
@@ -52,7 +52,9 @@ async def _get(endpoint: str) -> dict:
         raise RuntimeError("HTTP client not initialized — call init_client() first")
     if not can_make_requests():
         log.warning("Rate limit budget exhausted — blocking request to %s", endpoint)
-        raise RateLimitExceeded("Rate limit budget exhausted (145/150). Try again later.")
+        raise RateLimitExceeded(
+            f"Rate limit budget exhausted ({get_api_calls_last_hour()}/{get_rate_limit()}). Try again later."
+        )
     url = f"{BASE_URL}{endpoint}"
     log.debug("GET %s", url)
     resp = await _client.get(url)

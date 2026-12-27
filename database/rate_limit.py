@@ -18,6 +18,7 @@ _rate_expires: float = math.inf
 
 # Dynamic rate limit — updated from X-RateLimit-Limit headers on each API call.
 # Falls back to config default until the first response comes in.
+# Read them through get_rate_limit() / get_rate_limit_budget(): an import copies the value.
 RATE_LIMIT_MAX: int = _DEFAULT_RATE_LIMIT_MAX
 RATE_LIMIT_BUDGET: int = _DEFAULT_RATE_LIMIT_MAX - RATE_LIMIT_BUFFER
 
@@ -72,6 +73,14 @@ async def sync_rate_limit_from_headers(headers, endpoint: str, status_code: int)
 
 def get_api_calls_last_hour() -> int:
     return _rate_spent if time.time() < _rate_expires else 0
+
+
+def get_rate_limit() -> int:
+    return RATE_LIMIT_MAX
+
+
+def get_rate_limit_budget() -> int:
+    return RATE_LIMIT_BUDGET
 
 
 def can_make_requests(count: int = 1) -> bool:

@@ -30,10 +30,10 @@ from .games import (
 )
 from .heatmap import get_heatmap_data, get_heatmap_year_range, get_monthly_activity
 from .rate_limit import (
-    RATE_LIMIT_BUDGET,
-    RATE_LIMIT_MAX,
     can_make_requests,
     get_api_calls_last_hour,
+    get_rate_limit,
+    get_rate_limit_budget,
     sync_rate_limit_from_headers,
 )
 from .screenshots import (
@@ -52,8 +52,6 @@ from .sync import clear_sync_failures, create_sync_log, get_sync_failures, log_s
 from .timeline import get_timeline_events, get_timeline_stats_and_months, invalidate_timeline, mark_timeline_dirty
 
 __all__ = [
-    "RATE_LIMIT_BUDGET",
-    "RATE_LIMIT_MAX",
     # cache
     "_cache_clear_all",
     "_cache_get",
@@ -94,6 +92,8 @@ __all__ = [
     "get_near_completion_games",
     "get_page_context_data",
     "get_random_backlog_game",
+    "get_rate_limit",
+    "get_rate_limit_budget",
     "get_screenshot_count",
     "get_screenshots_by_game",
     "get_screenshots_for_game",

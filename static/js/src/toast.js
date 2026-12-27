@@ -11,7 +11,7 @@ function updateRateBadge(rateUsed) {
     // Build safely: SVG via innerHTML (static), text via textContent
     const svg = document.createElement('span');
     svg.innerHTML = '<svg class="icon" width="12" height="12"><use href="/static/img/icons.svg#icon-clock"></use></svg>';
-    const text = document.createTextNode(' ' + val + '/150');
+    const text = document.createTextNode(' ' + val + '/' + badge.dataset.limit);
     badge.textContent = '';
     badge.appendChild(svg);
     badge.appendChild(text);

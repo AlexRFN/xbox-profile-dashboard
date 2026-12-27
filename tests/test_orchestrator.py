@@ -31,7 +31,7 @@ def _base_patches(*, api_games=None, changes=None, db_snapshot=None):
     """Return a dict of common patches for _unified_sync_inner."""
     return {
         "sync.orchestrator.get_api_calls_last_hour": 0,
-        "sync.orchestrator.RATE_LIMIT_BUDGET": 999,
+        "sync.orchestrator.get_rate_limit_budget": 999,
         "sync.orchestrator.get_all_games": AsyncMock(return_value=api_games or []),
         "sync.orchestrator.create_sync_log": AsyncMock(return_value=1),
         "sync.orchestrator.update_sync_log": AsyncMock(),
@@ -121,7 +121,7 @@ async def test_unified_sync_with_one_successful_game():
 
     with (
         patch("sync.orchestrator.get_api_calls_last_hour", side_effect=[0, 0, 0, 0]),
-        patch("sync.orchestrator.RATE_LIMIT_BUDGET", 999),
+        patch("sync.orchestrator.get_rate_limit_budget", return_value=999),
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=[api_game]),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock),
@@ -156,7 +156,7 @@ async def test_unified_sync_with_one_failed_game():
 
     with (
         patch("sync.orchestrator.get_api_calls_last_hour", side_effect=[0, 0, 0, 0]),
-        patch("sync.orchestrator.RATE_LIMIT_BUDGET", 999),
+        patch("sync.orchestrator.get_rate_limit_budget", return_value=999),
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=[api_game]),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock),
@@ -188,7 +188,7 @@ async def test_unified_sync_screenshots_phase_yields_progress():
 
     with (
         patch("sync.orchestrator.get_api_calls_last_hour", side_effect=[0, 0, 0, 0]),
-        patch("sync.orchestrator.RATE_LIMIT_BUDGET", 999),
+        patch("sync.orchestrator.get_rate_limit_budget", return_value=999),
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=[]),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock),
@@ -219,7 +219,7 @@ async def test_unified_sync_friends_failure_is_non_critical():
     """Friends sync failure should not abort the overall sync."""
     with (
         patch("sync.orchestrator.get_api_calls_last_hour", side_effect=[0, 0, 0, 0]),
-        patch("sync.orchestrator.RATE_LIMIT_BUDGET", 999),
+        patch("sync.orchestrator.get_rate_limit_budget", return_value=999),
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=[]),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock),
@@ -242,7 +242,7 @@ async def test_unified_sync_library_fetch_generic_exception():
     """Non-rate-limit exception during library fetch yields finished with error message."""
     with (
         patch("sync.orchestrator.get_api_calls_last_hour", return_value=0),
-        patch("sync.orchestrator.RATE_LIMIT_BUDGET", 999),
+        patch("sync.orchestrator.get_rate_limit_budget", return_value=999),
         patch(
             "sync.orchestrator.get_all_games", new_callable=AsyncMock, side_effect=ConnectionError("connection refused")
         ),
@@ -269,7 +269,7 @@ async def test_unified_sync_partial_status_when_changes_remain():
 
     with (
         patch("sync.orchestrator.get_api_calls_last_hour", side_effect=[0, 0, 0, 0]),
-        patch("sync.orchestrator.RATE_LIMIT_BUDGET", 9),
+        patch("sync.orchestrator.get_rate_limit_budget", return_value=9),
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=api_games),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock) as mock_update,

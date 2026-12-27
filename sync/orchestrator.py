@@ -4,11 +4,11 @@ import logging
 
 from config import MIN_SYNC_BUDGET, UNIFIED_GAME_BUDGET_PCT, UNIFIED_SYNC_CONCURRENCY
 from database import (
-    RATE_LIMIT_BUDGET,
     _cache_clear_all,
     create_sync_log,
     get_api_calls_last_hour,
     get_games_for_change_detection,
+    get_rate_limit_budget,
     log_sync_failure,
     snapshot_db,
     update_sync_log,
@@ -85,7 +85,7 @@ async def _unified_sync_inner():
     total_screenshots = 0
 
     used = get_api_calls_last_hour()
-    total_budget = RATE_LIMIT_BUDGET - used
+    total_budget = get_rate_limit_budget() - used
     if total_budget < MIN_SYNC_BUDGET:
         log.warning("Unified sync: not enough budget (%d remaining)", total_budget)
         await update_sync_log(sync_id, "failed", error_message=f"Only {total_budget} API calls remaining")
@@ -158,7 +158,7 @@ async def _unified_sync_inner():
 
     # ========== Phase 3: Game Details ==========
     used_now = get_api_calls_last_hour()
-    remaining_after_library = RATE_LIMIT_BUDGET - used_now
+    remaining_after_library = get_rate_limit_budget() - used_now
     games_budget = int(remaining_after_library * UNIFIED_GAME_BUDGET_PCT)
     log.info("Unified sync: games budget=%d API calls (remaining=%d)", games_budget, remaining_after_library)
 
@@ -200,7 +200,7 @@ async def _unified_sync_inner():
 
     # ========== Phase 4: Screenshots ==========
     used_now = get_api_calls_last_hour()
-    captures_budget = RATE_LIMIT_BUDGET - used_now
+    captures_budget = get_rate_limit_budget() - used_now
 
     if captures_budget > 0:
         yield _json({"type": "phase", "phase": "captures", "message": "Fetching captures..."})

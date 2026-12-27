@@ -43,9 +43,9 @@
 
             <!-- Right zone: Utilities + profile chip -->
             <div class="nav-right">
-                <span class="rate-limit-badge" data-liquid="capsule" title="API calls used this hour">
+                <span class="rate-limit-badge" data-liquid="capsule" data-limit="{{ rate_limit }}" title="API calls used this hour">
                     {{ icon('clock', 12) }}
-                    {{ rate_used | default(0) }}/150
+                    {{ rate_used | default(0) }}/{{ rate_limit }}
                 </span>
                 <button class="nav-search-btn" data-liquid="capsule" onclick="openCmdPalette()" title="Search (Ctrl+K)" aria-label="Open command palette">
                     {# Written out, not <use>: Ctrl+K flies a copy of it, and a copied <use> is empty for a frame. #}

@@ -18,8 +18,8 @@ async def api_monthly_activity(year: int, month: int):
 
 @router.get("/api/rate-limit")
 async def api_rate_limit():
-    used = db.get_api_calls_last_hour()
-    return {"used": used, "limit": db.RATE_LIMIT_MAX, "remaining": db.RATE_LIMIT_MAX - used}
+    used, limit = db.get_api_calls_last_hour(), db.get_rate_limit()
+    return {"used": used, "limit": limit, "remaining": limit - used}
 
 
 @router.get("/api/games/index")
