@@ -96,9 +96,6 @@ main.tab-exit-back    { --exit-x: var(--slide-distance); }
     transition: border-color var(--dur-normal) var(--ease-effect), box-shadow var(--dur-normal) var(--ease-effect);
 }
 
-/* Size presets */
-.reveal-item.reveal-sm   { --reveal-intensity: 1.0; --reveal-mid: 0.65; --reveal-tail: 0.30; --reveal-border-peak: 0.85; }
-.reveal-item.reveal-lg   { --reveal-intensity: 0.80; --reveal-mid: 0.45; --reveal-tail: 0.20; --reveal-border-peak: 0.50; }
 
 /* Auto-size by element type — cards */
 .friend-card.reveal-item         { --reveal-intensity: 0.80; --reveal-mid: 0.45; --reveal-tail: 0.20; --reveal-border-peak: 0.50; }
@@ -118,7 +115,6 @@ a.outline.reveal-item            { --reveal-intensity: 0.95; --reveal-mid: 0.55;
 .rate-limit-badge.reveal-item    { --reveal-intensity: 0.95; --reveal-mid: 0.55; --reveal-tail: 0.25; }
 .library-filter-input.reveal-item { --reveal-intensity: 0.85; --reveal-mid: 0.45; --reveal-tail: 0.20; --reveal-border-peak: 0.50; }
 .ach-card.reveal-item            { --reveal-intensity: 0.75; --reveal-mid: 0.40; --reveal-tail: 0.18; --reveal-border-peak: 0.45; }
-.rarity-strip-item.reveal-item  { --reveal-intensity: 0.80; --reveal-mid: 0.42; --reveal-tail: 0.18; --reveal-border-peak: 0.45; }
 .captures-game-header.reveal-item { --reveal-intensity: 0.80; --reveal-mid: 0.42; --reveal-tail: 0.18; --reveal-border-peak: 0.45; }
 
 /* The CSS glow exists only without the WebGPU renderer (which draws the reveal
@@ -338,7 +334,7 @@ a.outline.reveal-item            { --reveal-intensity: 0.95; --reveal-mid: 0.55;
 
 /* ========== Off-screen animation pause ========== */
 /* Class toggled by IntersectionObserver in animations.js. Pauses infinite decorative
-   animations (bar-shine, online-pulse, legendary-glow)
+   animations (bar-shine, online-pulse)
    when their host element is outside the viewport. Visually identical when on-screen;
    removes idle paint cost off-screen. */
 .paused-offscreen,
@@ -404,47 +400,6 @@ a.outline.reveal-item            { --reveal-intensity: 0.95; --reveal-mid: 0.55;
     100% { background-position: 200% 0; }
 }
 
-.skeleton-row td {
-    padding: 0.75rem 0.5rem;
-}
-
-.skeleton-bone {
-    height: 0.85rem;
-    border-radius: var(--radius-sm);
-    background: linear-gradient(
-        90deg,
-        var(--surface-card) 25%,
-        var(--surface-elevated) 50%,
-        var(--surface-card) 75%
-    );
-    background-size: 200% 100%;
-    animation: skeleton-shimmer 1.5s ease-in-out infinite;
-}
-
-.skeleton-bone-thumb {
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius-sm);
-    background: linear-gradient(
-        90deg,
-        var(--surface-card) 25%,
-        var(--surface-elevated) 50%,
-        var(--surface-card) 75%
-    );
-    background-size: 200% 100%;
-    animation: skeleton-shimmer 1.5s ease-in-out infinite;
-}
-
-/* Timeline skeleton card */
-.skeleton-card {
-    padding: 1rem;
-    border-radius: var(--radius-lg);
-    background: var(--surface-card);
-    border: 1px solid var(--border-subtle);
-}
-
-.skeleton-card .skeleton-bone { margin-bottom: 0.5rem; }
-.skeleton-card .skeleton-bone:last-child { width: 60%; margin-bottom: 0; }
 
 /* ========== Row Click Flash ========== */
 .game-row.row-click td {

@@ -135,24 +135,6 @@
 /* ========== Detail Cards ========== */
 .detail-card { transition-delay: calc(var(--i, 0) * 100ms); }
 
-.detail-card-title {
-    font-family: var(--font-display);
-    font-size: var(--text-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-secondary);
-    font-weight: 600;
-    margin-bottom: 1rem;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.detail-card-title svg {
-    color: var(--xbox-green);
-    opacity: 0.7;
-}
-
 /* Tracking form */
 .tracking-form select,
 .tracking-form textarea,

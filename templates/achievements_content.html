@@ -56,24 +56,19 @@
 
 <!-- Rarity Breakdown Bar -->
 {% if stats.rarity_breakdown %}
-<div class="rarity-section">
-    <div class="rarity-bar anim-blur-rise" title="Rarity distribution of unlocked achievements">
+<article class="rarity-panel anim-blur-rise">
+    <div class="rarity-bar" aria-hidden="true">
         {% for r in stats.rarity_breakdown %}
-        <div class="rarity-bar-seg rarity-bar-{{ r.category | lower }}"
-             style="flex-grow: {{ r.count }}"
-             title="{{ r.category }}: {{ r.count }} ({{ r.percentage }}%) — {{ '{:,}'.format(r.gamerscore or 0) }}G"></div>
+        <i class="rarity-bar-{{ r.category | lower }}" style="flex-grow: {{ r.count }}"></i>
         {% endfor %}
     </div>
-    <div class="rarity-strip anim-stagger">
+    <ul class="rarity-legend">
         {% for r in stats.rarity_breakdown %}
-        <div class="rarity-strip-item rarity-strip-{{ r.category | lower }} anim-blur-rise" style="--i: {{ loop.index0 }}">
-            <span class="rarity-strip-count">{{ r.count }}</span>
-            <span class="rarity-strip-label">{{ r.category }}</span>
-            <span class="rarity-strip-gs">{{ "{:,}".format(r.gamerscore or 0) }}G</span>
-        </div>
+        <li><i class="rarity-bar-{{ r.category | lower }}"></i>{{ r.category }} <b>{{ "{:,}".format(r.count) }}</b>
+            <span>{{ r.percentage }}% · {{ "{:,}".format(r.gamerscore or 0) }}G</span></li>
         {% endfor %}
-    </div>
-</div>
+    </ul>
+</article>
 {% endif %}
 
 <!-- Trophy Case — Showcase -->

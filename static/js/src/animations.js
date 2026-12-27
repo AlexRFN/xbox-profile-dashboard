@@ -830,7 +830,7 @@ function _resetAnimations(scope, onReady) {
 
 // ─── Off-screen animation pause ──────────────────────────────────────────────
 // Toggles `paused-offscreen` class on elements with infinite decorative animations
-// (bar-shine, online-pulse, legendary-glow) so
+// (bar-shine, online-pulse) so
 // the browser pauses their compositor work when they leave the viewport. CSS rule
 // in animations.css uses animation-play-state: paused on this class + its pseudos.
 // A single module-level observer is reused across SPA navigations; new elements are

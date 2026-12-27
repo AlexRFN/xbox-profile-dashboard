@@ -249,7 +249,7 @@ let _clickableRowsDelegated = false;
 
 function initClickableRows() {
     // Set ARIA attributes on new rows
-    document.querySelectorAll('.game-row[data-href], .recent-row[data-href]').forEach(row => {
+    document.querySelectorAll('.game-row[data-href]').forEach(row => {
         row.setAttribute('role', 'link');
         row.setAttribute('tabindex', '0');
     });
@@ -257,7 +257,7 @@ function initClickableRows() {
     if (_clickableRowsDelegated) return;
     _clickableRowsDelegated = true;
     document.body.addEventListener('click', (e) => {
-        const row = e.target.closest('.game-row[data-href], .recent-row[data-href]');
+        const row = e.target.closest('.game-row[data-href]');
         if (!row) return;
         if (e.target.closest('select') || e.target.closest('a') || e.target.closest('button')) return;
         row.classList.add('row-click');
@@ -265,7 +265,7 @@ function initClickableRows() {
     });
     document.body.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        const row = e.target.closest('.game-row[data-href], .recent-row[data-href]');
+        const row = e.target.closest('.game-row[data-href]');
         if (!row) return;
         e.preventDefault();
         row.classList.add('row-click');

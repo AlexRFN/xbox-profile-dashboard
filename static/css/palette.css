@@ -141,14 +141,6 @@
     font-size: 0.75rem;
 }
 
-.cmd-item-img {
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    object-fit: cover;
-    flex-shrink: 0;
-}
-
 .cmd-item-thumb {
     width: 32px;
     height: 32px;

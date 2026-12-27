@@ -54,7 +54,7 @@
         'article', '.friend-card',
         '.timeline-event-card', '.ach-grid-card',
         '.ach-card', '.showcase-card', '.near-completion-row',
-        '.grid-rows .game-row', '.grid-rows .recent-row', '.lib-grid-card',
+        '.grid-rows .game-row', '.lib-grid-card',
         '.captures-game-header',
         '.sidebar-widget',
         '.cmd-panel', '.shortcuts-panel',
@@ -64,7 +64,7 @@
         '.tracking-form select', '.tracking-form textarea', '.tracking-form input[type="date"]',
         '.view-toggle', '.view-toggle-captures',
         '.hm-seg', '.hm-year-btn', '.calendar-toggle-btn',
-        '.filters-inline button', '.rarity-strip-item',
+        '.filters-inline button',
         '.cal-nav', '.quick-nav-pills',
         '.calendar-dropdown'
     ].join(',');
@@ -78,7 +78,7 @@
         'article': 'surface', '.friend-card': 'surface',
         '.timeline-event-card': 'surface', '.ach-grid-card': 'surface', '.ach-card': 'surface',
         '.showcase-card': 'surface', '.near-completion-row': 'surface', '.lib-grid-card': 'surface',
-        '.grid-rows .game-row': 'nested', '.grid-rows .recent-row': 'nested',
+        '.grid-rows .game-row': 'nested',
         '.captures-game-header': 'surface',
         '.sidebar-widget': 'chrome',
         '.cmd-panel': 'overlay', '.shortcuts-panel': 'overlay', '.calendar-dropdown': 'overlay',
@@ -88,7 +88,7 @@
         'input[type="search"]': 'button', 'select': 'button',
         '.view-toggle': 'button', '.view-toggle-captures': 'button',
         '.hm-seg': 'button', '.hm-year-btn': 'button', '.calendar-toggle-btn': 'button',
-        '.filters-inline button': 'button', '.rarity-strip-item': 'button',
+        '.filters-inline button': 'button',
         '.cal-nav': 'button', '.quick-nav-pills': 'button'
     };
 

@@ -297,7 +297,6 @@
 }
 
 
-
 /* ========== Game Table ========== */
 /* Container sits behind GPU-glass rows/cards — no CSS backdrop-filter here.
    Fallback path (.glass-refract absent) restores the blur so browsers without
@@ -365,10 +364,6 @@ html:not(.glass-refract) #library-table-wrap {
     contain-intrinsic-size: auto 56px;
 }
 
-.recent-row {
-    cursor: pointer;
-}
-
 .game-row:hover .game-name {
     color: var(--xbox-green);
     text-shadow: 0 0 15px var(--xbox-green-glow);
@@ -387,14 +382,6 @@ html:not(.glass-refract) #library-table-wrap {
 .game-row:hover .game-thumb {
     transform: scale(1.1) perspective(200px) rotateY(-5deg);
     box-shadow: var(--shadow-8);
-}
-
-.game-thumb-sm {
-    width: 32px;
-    height: 32px;
-    object-fit: cover;
-    border-radius: var(--radius-sm);
-    transition: transform var(--dur-fast) var(--ease-spatial), box-shadow var(--dur-fast) var(--ease-spatial);
 }
 
 .game-cell {
@@ -510,7 +497,6 @@ html:not(.glass-refract) #library-table-wrap {
 }
 .game-row:hover .progress-bar-complete::after,
 .lib-grid-card:hover .progress-bar-complete::after,
-.recent-row:hover .progress-bar-complete::after,
 .near-completion-row:hover .progress-bar-complete::after {
     animation-iteration-count: infinite;
 }
@@ -558,7 +544,7 @@ html:not(.glass-refract) #library-table-wrap {
 .status-cell { text-align: center; }
 
 /* ========== Grid Rows Mode ========== */
-/* Add .grid-rows to #library-table-wrap or .recent-table-wrap to enable.
+/* Add .grid-rows to #library-table-wrap to enable.
    Remove the class to revert to standard <table> layout. */
 
 .grid-rows table,
@@ -577,16 +563,14 @@ html:not(.glass-refract) #library-table-wrap {
 }
 
 .grid-rows thead tr,
-.grid-rows .game-row,
-.grid-rows .recent-row {
+.grid-rows .game-row {
     display: grid;
     align-items: center;
 }
 
 /* Touching, the bottom glint of one row and the top glint of the next read as one thick
    line. 4px is a whole number of pixels at 100, 125 and 150%, so the edges stay sharp. */
-.grid-rows .game-row,
-.grid-rows .recent-row {
+.grid-rows .game-row {
     margin-bottom: 4px;
 }
 
@@ -597,12 +581,6 @@ html:not(.glass-refract) #library-table-wrap {
     gap: 0 0.5rem;
 }
 
-/* Recent table: 5 columns — thumb, name, progress, gamerscore, last played */
-.recent-table-wrap.grid-rows .recent-table thead tr,
-.recent-table-wrap.grid-rows .recent-row {
-    grid-template-columns: 48px 1fr 120px 120px 110px;
-    gap: 0 0.5rem;
-}
 
 /* Strip wrapper background in grid mode — each row is its own card.
    Also remove paint containment so rows can animate outside bounds. */
@@ -622,8 +600,7 @@ html:not(.glass-refract) #library-table-wrap {
 }
 
 /* Row card styling — amplified entrance: more travel + scale than default anim-blur-rise */
-.grid-rows .game-row,
-.grid-rows .recent-row {
+.grid-rows .game-row {
     --rise-distance: 48px;
     --scale-rise: 0.92;
     --inset: 0.5rem;
@@ -641,15 +618,13 @@ html:not(.glass-refract) #library-table-wrap {
     contain: layout style paint;
 }
 
-.grid-rows .game-row:hover,
-.grid-rows .recent-row:hover {
+.grid-rows .game-row:hover {
     transform: translateY(-1px);
     transition-delay: 0ms;
 }
 
 /* Rows become full reveal-items */
-.grid-rows .game-row.reveal-item,
-.grid-rows .recent-row.reveal-item {
+.grid-rows .game-row.reveal-item {
     --reveal-intensity: 0.85;
     --reveal-mid: 0.50;
     --reveal-tail: 0.22;
@@ -657,8 +632,7 @@ html:not(.glass-refract) #library-table-wrap {
 
 /* Noise grain texture — repurpose reveal-item ::after (rim lighting disabled).
    WebGL handles this for glass panels but these pseudo-elements may still exist. */
-:where(html:not(.glass-refract)) .grid-rows .game-row.reveal-item::after,
-:where(html:not(.glass-refract)) .grid-rows .recent-row.reveal-item::after {
+:where(html:not(.glass-refract)) .grid-rows .game-row.reveal-item::after {
     display: none;
     background-size: 200px 200px;
     transition: none;
@@ -706,8 +680,7 @@ html:not(.glass-refract) #library-table-wrap {
 }
 
 /* Keep the name glow on hover */
-.grid-rows .game-row:hover .game-name,
-.grid-rows .recent-row:hover .game-name {
+.grid-rows .game-row:hover .game-name {
     color: var(--xbox-green);
     text-shadow: 0 0 15px var(--xbox-green-glow);
 }
@@ -720,8 +693,7 @@ html:not(.glass-refract) #library-table-wrap {
 }
 
 /* Last row rounding (not needed — each row has its own radius) */
-.grid-rows .game-row:last-child td,
-.grid-rows .recent-row:last-child td {
+.grid-rows .game-row:last-child td {
     border-radius: 0;
 }
 

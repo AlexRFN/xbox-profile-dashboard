@@ -77,7 +77,7 @@ function initRevealHighlight(root) {
     // Grid-rows mode: rows are reveal-items — delegate on the grid-rows container
     scope.querySelectorAll('.grid-rows').forEach(wrap => {
         // Mark rows as reveal-items (needed for CSS pseudo-elements)
-        wrap.querySelectorAll('.game-row, .recent-row').forEach(row => {
+        wrap.querySelectorAll('.game-row').forEach(row => {
             if (!row.classList.contains('reveal-item')) row.classList.add('reveal-item');
         });
         // Single delegated listener instead of per-row
@@ -85,23 +85,11 @@ function initRevealHighlight(root) {
             wrap.dataset.revealInit = '1';
             if (!_revealFinePointer) return;
             wrap.addEventListener('mousemove', (e) => {
-                const row = e.target.closest('.game-row, .recent-row');
+                const row = e.target.closest('.game-row');
                 if (row) _revealMove(row, e);
             });
         }
     });
-    // Standard table mode fallback — event delegation on tbody
-    scope.querySelectorAll('#library-table-wrap:not(.grid-rows) #game-table-body, .recent-table-wrap:not(.grid-rows) .recent-table tbody').forEach(tbody => {
-        if (tbody.dataset.rowGlow) return;
-        tbody.dataset.rowGlow = '1';
-        if (!_revealFinePointer) return;
-        tbody.addEventListener('mousemove', (e) => {
-            const row = e.target.closest('.game-row, .recent-row');
-            if (!row) return;
-            _revealMove(row, e);
-        });
-    });
-
     // Focus-tracking for form inputs — reveal follows cursor while typing.
     // Routes through the same _revealMove → rAF path as all other reveal items so
     // getBoundingClientRect is read once per frame (not once per mousemove event)

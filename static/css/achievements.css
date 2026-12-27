@@ -8,83 +8,31 @@
     margin-left: 0.5rem;
 }
 
-/* ========== Rarity Bar (stacked horizontal) ========== */
-.rarity-section {
-    margin-bottom: 1.5rem;
+/* ========== How rare the unlocked ones are ========== */
+.rarity-panel {
+    margin: 0 0 1.5rem;
+    padding: 1.1rem 1.35rem 1rem;
 }
-
-.rarity-bar {
+.rarity-bar { display: flex; gap: 3px; height: 8px; }
+.rarity-bar i { flex-basis: 0; min-width: 6px; border-radius: var(--radius-pill); }
+.rarity-legend {
     display: flex;
-    height: 8px;
-    border-radius: 4px;
-    overflow: hidden;
-    background: var(--surface-card);
-    margin-bottom: 0.75rem;
-}
-
-.rarity-bar-seg {
-    min-width: 3px;
-    transition: flex-grow var(--dur-normal) var(--ease-effect);
-}
-
-.rarity-bar-common { background: var(--rarity-common); }
-.rarity-bar-rare { background: var(--rarity-rare); }
-.rarity-bar-epic { background: var(--rarity-epic); }
-.rarity-bar-legendary { background: var(--rarity-legendary); }
-.rarity-bar-unknown { background: var(--text-tertiary); }
-
-/* ========== Rarity Strip (chips below bar) ========== */
-.rarity-strip {
-    display: flex;
-    gap: 0.5rem;
     flex-wrap: wrap;
+    gap: 0.35rem 2rem;
+    margin: 0.85rem 0 0;
+    padding: 0;
+    font-size: 0.85rem;
+    color: rgba(236, 240, 245, 0.84);
 }
-
-.rarity-strip-item {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0.85rem;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--glass-border);
-    background: transparent;
-    flex: 1;
-    min-width: 120px;
-}
-
-.rarity-strip-count {
-    font-family: var(--font-mono);
-    font-size: var(--text-lg);
-    font-weight: 700;
-    line-height: 1;
-}
-
-.rarity-strip-label {
-    font-family: var(--font-display);
-    font-size: var(--text-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    font-weight: 600;
-}
-
-.rarity-strip-gs {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    color: var(--text-tertiary);
-    margin-left: auto;
-    white-space: nowrap;
-}
-
-.rarity-strip-common .rarity-strip-count,
-.rarity-strip-common .rarity-strip-label { color: var(--rarity-common); }
-.rarity-strip-rare .rarity-strip-count,
-.rarity-strip-rare .rarity-strip-label { color: var(--rarity-rare); }
-.rarity-strip-epic .rarity-strip-count,
-.rarity-strip-epic .rarity-strip-label { color: var(--rarity-epic); }
-.rarity-strip-legendary .rarity-strip-count,
-.rarity-strip-legendary .rarity-strip-label { color: var(--rarity-legendary); }
-.rarity-strip-unknown .rarity-strip-count,
-.rarity-strip-unknown .rarity-strip-label { color: var(--text-tertiary); }
+.rarity-legend li { display: flex; align-items: baseline; gap: 0.45rem; margin: 0; list-style: none; }
+.rarity-legend i { align-self: center; width: 8px; height: 8px; border-radius: 50%; }
+.rarity-legend b { font-family: var(--font-display); font-size: 1.1rem; font-weight: 700; line-height: 1; color: #fff; }
+.rarity-legend span { font-size: 0.78rem; color: rgba(236, 240, 245, 0.62); }
+.rarity-bar-common { background: #aeb6c4; }
+.rarity-bar-rare { background: #60a5fa; }
+.rarity-bar-epic { background: #a78bfa; }
+.rarity-bar-legendary { background: #fbbf24; }
+.rarity-bar-unknown { background: #6b7280; }
 
 /* ========== Showcase / Trophy Case ========== */
 .showcase-grid {
@@ -476,10 +424,6 @@
     background: var(--surface-card);
 }
 
-.ach-locked {
-    opacity: 0.4;
-}
-
 .ach-icon {
     /* Source icons are 1920x1080 (16:9) — keep that aspect, derive width. */
     height: 48px;
@@ -529,44 +473,7 @@
     text-shadow: 0 0 10px rgba(240, 192, 64, 0.3);
 }
 
-.ach-locked .ach-icon {
-    filter: grayscale(0.8);
-}
-
 /* ========== Game detail achievement card extras ========== */
-.ach-icon-wrap {
-    position: relative;
-    flex-shrink: 0;
-}
-
-.ach-icon-placeholder {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--surface-elevated);
-}
-
-.ach-rarity-glow {
-    position: absolute;
-    inset: -4px;
-    border-radius: var(--radius-md);
-    z-index: -1;
-    pointer-events: none;
-}
-
-.ach-rarity-glow-legendary {
-    box-shadow: 0 0 14px rgba(245, 158, 11, 0.35);
-}
-
-.ach-rarity-glow-epic {
-    box-shadow: 0 0 12px rgba(139, 92, 246, 0.25);
-}
-
-.ach-locked-overlay {
-    color: var(--text-tertiary);
-    opacity: 0.5;
-    flex-shrink: 0;
-}
 
 /* ========== Responsive ========== */
 @media (max-width: 768px) {
@@ -576,14 +483,6 @@
 
     .showcase-card {
         min-height: 120px;
-    }
-
-    .rarity-strip {
-        flex-direction: column;
-    }
-
-    .rarity-strip-item {
-        min-width: 0;
     }
 
     .ach-grid {
