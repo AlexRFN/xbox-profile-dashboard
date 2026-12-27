@@ -1,10 +1,5 @@
 /* Xbox Dashboard — game-detail */
 
-/* ========== Page-Specific Ambient ========== */
-.page-game-detail::before {
-    opacity: 0.015;
-}
-
 /* ========== Game Detail Hero ========== */
 .back-link {
     display: inline-flex;

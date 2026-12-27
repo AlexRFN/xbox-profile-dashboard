@@ -258,7 +258,6 @@ function setCapturesView(view) {
         capToggle.querySelectorAll('.view-btn').forEach(b => {
             b.classList.toggle('active', b.dataset.view === view);
         });
-        updateToggleSlider(capToggle);
     }
 
     // Show the target view and re-trigger scroll animations

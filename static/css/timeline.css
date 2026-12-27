@@ -712,10 +712,6 @@
         left: -20px;
     }
 
-    .timeline::before {
-        left: 4px;
-    }
-
     .timeline-month-header {
         margin-left: 0;
     }

@@ -122,10 +122,6 @@
     animation: confetti-burst 2.5s ease-out both;
 }
 
-.timeline-event:hover .timeline-celebration-confetti span {
-    animation-play-state: running;
-}
-
 .timeline-celebration-confetti span:nth-child(1) { background: var(--cyan);       left: 15%; top: 20%; animation-delay: 0s;    transform-origin: center; }
 .timeline-celebration-confetti span:nth-child(2) { background: var(--gold);       left: 30%; top: 60%; animation-delay: 0.1s;  transform-origin: center; }
 .timeline-celebration-confetti span:nth-child(3) { background: var(--xbox-green); left: 50%; top: 30%; animation-delay: 0.2s;  transform-origin: center; }

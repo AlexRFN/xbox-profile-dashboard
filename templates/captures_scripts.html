@@ -32,11 +32,5 @@
                 });
             }
         }
-        // Init slider position (no transition on first paint)
-        if (capToggle && typeof updateToggleSlider === 'function') {
-            updateToggleSlider(capToggle);
-        } else if (capToggle) {
-            document.addEventListener('DOMContentLoaded', function() { updateToggleSlider(capToggle); });
-        }
     })();
 </script>

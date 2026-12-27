@@ -108,25 +108,6 @@ function syncScrollLock() {
     document.body.style.overflow = open ? 'hidden' : '';
 }
 
-// --- Toggle slider helper ---
-// Used by library view toggle and captures view toggle.
-function updateToggleSlider(container) {
-    if (!container) return;
-    requestAnimationFrame(function() {
-        const active = container.querySelector('.view-btn.active');
-        if (!active) return;
-        // Batch all reads before any writes to avoid interleaved forced reflows.
-        const x = active.offsetLeft, w = active.offsetWidth, h = active.offsetHeight, top = active.offsetTop;
-        container.style.setProperty('--slider-x', x + 'px');
-        container.style.setProperty('--slider-w', w + 'px');
-        container.style.setProperty('--slider-h', h + 'px');
-        container.style.setProperty('--slider-top', top + 'px');
-        if (!container.classList.contains('slider-ready')) {
-            requestAnimationFrame(() => container.classList.add('slider-ready'));
-        }
-    });
-}
-
 // htmx fires afterSwap and afterSettle once PER INSERTED NODE: 48 cards arriving ran every
 // listener 98 times, each searching the whole page again. This runs `fn` once per batch,
 // with the events' targets, right after htmx is done and before anything is painted.

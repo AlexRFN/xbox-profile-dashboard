@@ -382,34 +382,6 @@ select:focus {
     box-shadow: 0 0 0 3px var(--xbox-green-subtle), 0 0 12px var(--xbox-green-glow);
 }
 
-/* Focus glow */
-.reveal-focus {
-    position: relative;
-    overflow: hidden;
-}
-
-.reveal-focus::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(
-        circle farthest-corner at -200px -200px,
-        rgba(0, 255, 128, 0.12) 0%,
-        rgba(0, 210, 106, 0.06) 40%,
-        transparent 80%
-    );
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity var(--dur-slow) var(--ease-effect);
-    z-index: 0;
-    border-radius: inherit;
-}
-
-.reveal-focus:focus::before {
-    opacity: 1;
-    transition: opacity var(--dur-fast) var(--ease-exit);
-}
-
 select {
     appearance: none;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b6b6b' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
@@ -494,27 +466,6 @@ th {
     contain: layout style paint;
 }
 
-/* Sliding pill indicator */
-.view-toggle::before,
-.view-toggle-captures::before {
-    content: '';
-    position: absolute;
-    top: var(--slider-top, 0px);
-    left: 0;
-    width: var(--slider-w, 36px);
-    height: var(--slider-h, 36px);
-    background: var(--xbox-green);
-    border-radius: var(--radius-btn);
-    transform: translateX(var(--slider-x, 0px));
-    z-index: 0;
-    pointer-events: none;
-}
-
-.view-toggle.slider-ready::before,
-.view-toggle-captures.slider-ready::before {
-    transition: transform var(--dur-fast) var(--ease-spring-soft), width var(--dur-fast) var(--ease-spring-soft);
-}
-
 .view-btn {
     display: flex;
     align-items: center;
@@ -554,17 +505,13 @@ th {
 /* One control, one thumb — the main nav, the library/captures view switches,
    the timeline ranges and the Gaming Activity mode all share this look.
    The thumb is a real element the script slides on a spring (translate/width)
-   and lifts on a spring (scale); the old ::before slider and every segment's
-   own active fill step aside so nothing reads as a separate button. */
+   and lifts on a spring (scale); every segment's own active fill steps aside so nothing reads as a separate button. */
 .seg {
     position: relative;
 }
 /* Paint containment would clip the lifted drop at the track's edge. */
 .seg.seg {
     contain: layout style;
-}
-.seg::before {
-    display: none !important;
 }
 .seg-ctl {
     -webkit-user-select: none;

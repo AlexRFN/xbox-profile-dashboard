@@ -41,7 +41,6 @@ function _setLibraryToggleState(toggle, view) {
     toggle.querySelectorAll('.view-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.view === view);
     });
-    updateToggleSlider(toggle);
 }
 
 function _syncLibraryRequestBindings(view, filtersEl) {
@@ -122,9 +121,6 @@ function applyEarlyLibraryView() {
         toggle.querySelectorAll('.view-btn').forEach(b => {
             b.classList.toggle('active', b.dataset.view === 'grid');
         });
-        // Reposition the sliding indicator over the grid button — without this
-        // the slider stays parked over Table from the SSR-rendered active class.
-        if (typeof updateToggleSlider === 'function') updateToggleSlider(toggle);
     }
 
     // Already populated (e.g. cached restore via history) — no fetch needed.

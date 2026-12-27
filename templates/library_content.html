@@ -176,12 +176,5 @@
             });
         }
     }
-    // Init slider position (no transition on first paint)
-    if (toggle && typeof updateToggleSlider === 'function') {
-        updateToggleSlider(toggle);
-    } else if (toggle) {
-        // app.js not loaded yet — defer to DOMContentLoaded
-        document.addEventListener('DOMContentLoaded', function() { updateToggleSlider(toggle); });
-    }
 })();
 </script>

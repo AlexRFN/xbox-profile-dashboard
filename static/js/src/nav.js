@@ -392,15 +392,6 @@ document.body.addEventListener('htmx:confirm', (evt) => {
 // ─── SPA post-swap: re-initialize page modules after htmx swaps <main> ───────
 const PAGE_BODY_CLASSES = ['page-game-detail', 'auto-fetch-friends'];
 
-// Fallback used by historyRestore when the cached HTML predates #spa-meta (e.g.
-// the page was first reached via full-page SSR, not an htmx swap).
-function _bodyClassesForPath(path) {
-    const classes = [];
-    if (path.startsWith('/game/')) classes.push('page-game-detail');
-    if (path === '/friends') classes.push('auto-fetch-friends');
-    return classes;
-}
-
 function _applyBodyClasses(classes) {
     PAGE_BODY_CLASSES.forEach(cls => document.body.classList.remove(cls));
     classes.forEach(cls => document.body.classList.add(cls));
@@ -457,8 +448,7 @@ function _updateNavActive(path, animate) {
     if (active) _positionPill(active, animate);
 }
 
-// Clear all exit-animation state left behind by _applySpaExitAnimation. Called
-// from both afterSwap (forward nav) and htmx:historyRestore (back/forward nav).
+// Clear all exit-animation state left behind by _applySpaExitAnimation.
 function _clearExitState(main) {
     if (!main) return;
     main.classList.remove(...ALL_EXIT_CLASSES);
@@ -467,9 +457,8 @@ function _clearExitState(main) {
     main.style.transition = '';
 }
 
-// Run the full re-init pipeline on a freshly-swapped <main>. Shared by afterSwap
-// and historyRestore so cached back-nav content gets glass, entrance, reveal, and
-// idle-deferred modules just like a forward nav does.
+// Run the full re-init pipeline on a freshly-swapped <main>: glass, entrance, reveal
+// and idle-deferred modules. Back and forward come through here too (preload.js).
 //
 // Over three frames, <main> hidden until the last. Done in one, it held a 40-65ms frame at
 // every tab switch: the page showed no sooner, and the tab highlight and the background
@@ -611,31 +600,6 @@ document.body.addEventListener('htmx:afterSwap', (evt) => {
     _processSPAOverlay(main);
     _executeSPAScripts(main);
 
-    _reinitMain(main);
-});
-
-// Back/forward nav: htmx swaps cached HTML into the history target and fires
-// historyRestore (NOT afterSwap). Without this handler, the exit classes from
-// the forward nav stay on <main>, body classes from the previous page remain,
-// and no entrance animation fires — children stay invisible and the dark aurora
-// shows through = "black flash on back". Mirror the afterSwap pipeline here.
-document.body.addEventListener('htmx:historyRestore', () => {
-    _spaNavGen++;
-    _spaNavInFlight = false;
-    const main = _getMain();
-    if (!main) return;
-    // Prefer #spa-meta if cached (SPA-swapped entry); otherwise derive body classes
-    // from URL so pages first reached via SSR (no #spa-meta in cache) still look right.
-    const hasMeta = !!main.querySelector('#spa-meta');
-    if (hasMeta) {
-        _processSPAMeta(main);
-    } else {
-        _applyBodyClasses(_bodyClassesForPath(location.pathname));
-        _setNavClasses(location.pathname);
-    }
-    _processSPAOverlay(main);
-    _executeSPAScripts(main);
-    sessionStorage.removeItem('nav-dir'); // back-nav shouldn't replay a tab-slide entrance
     _reinitMain(main);
 });
 

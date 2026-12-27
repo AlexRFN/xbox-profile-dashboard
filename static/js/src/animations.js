@@ -132,12 +132,11 @@ function _flushRevealQueue() {
     // per-frame scroll write, scrollTo() forces a synchronous reflow to flush
     // them (traced at ~498ms over a 4s timeline scroll, charged to setScroll —
     // plus per-frame getBoundingClientRect on the entrance-animating panels in
-    // collectPanels). The glass frame loop and the provisional lenis driver both
-    // drain __rowMutationQueue immediately after lenis.raf — the same post-scroll
+    // collectPanels). The page's frame loop (_shell_main_close.html) drains
+    // __rowMutationQueue immediately after lenis.raf — the same post-scroll
     // phase the edge-scale effect already exploits — so the invalidation flushes
     // in the browser's natural layout step instead of forcing one. Reduced motion
-    // has no smooth-scroll write to thrash against (and once glass stops re-arming
-    // its rAF there may be no queue drainer), so apply directly there.
+    // has no smooth-scroll write to thrash against, so apply directly there.
     if (_reducedMotion) {
         const all = _revealQueue;
         _revealQueue = null;
@@ -432,7 +431,7 @@ function initRowScrollReveal(scope) {
     // between frames (after layout, before next rAF); any DOM writes they perform
     // leave invalidations pending when lenis.raf runs, which then force a
     // synchronous style recalc via scrollTo. Queueing the mutations and draining
-    // them AFTER lenis.raf in glass-webgpu's frame (see __drainRowMutations below)
+    // them AFTER lenis.raf in the page's frame loop (_shell_main_close.html)
     // lets the invalidations flush during the browser's natural post-rAF layout
     // phase instead — no forced reflow.
     const queue = (window.__rowMutationQueue = window.__rowMutationQueue || []);
