@@ -670,3 +670,6 @@ th {
     --reveal-intensity: 0;
     --reveal-border-peak: 0;
 }
+
+/* Placeholders had the browser's own grey (117,117,117), the hardest text in the app to read. */
+::placeholder { color: var(--text-tertiary); opacity: 1; }

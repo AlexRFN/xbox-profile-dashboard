@@ -200,7 +200,7 @@
 }
 
 .profile-hero-stat .v.gold {
-    color: var(--rarity-legendary);
+    color: #ffc766;
 }
 
 .profile-hero-stat .l {
@@ -503,9 +503,9 @@
     background: rgba(255, 255, 255, 0.05);
 }
 
-.profile-rare-icon.rarity-legendary { color: var(--rarity-legendary); background: rgba(245, 158, 11, 0.1); }
-.profile-rare-icon.rarity-epic { color: var(--rarity-epic); background: rgba(139, 92, 246, 0.1); }
-.profile-rare-icon.rarity-rare { color: var(--rarity-rare); background: rgba(59, 130, 246, 0.1); }
+.profile-rare-icon.rarity-legendary { color: #ffc766; background: rgba(245, 158, 11, 0.1); }
+.profile-rare-icon.rarity-epic { color: #c0a9ff; background: rgba(139, 92, 246, 0.1); }
+.profile-rare-icon.rarity-rare { color: #8dbaff; background: rgba(59, 130, 246, 0.1); }
 .profile-rare-icon.rarity-common { color: var(--rarity-common); background: rgba(156, 163, 175, 0.1); }
 
 .profile-rare-info { min-width: 0; }
@@ -531,7 +531,7 @@
 .profile-rare-pct {
     font-family: var(--font-mono, monospace);
     font-size: 0.78rem;
-    color: var(--rarity-legendary);
+    color: #ffc766;
     font-weight: 600;
 }
 
@@ -613,7 +613,7 @@
 
 .profile-tl-more {
     font-size: 0.85rem;
-    color: var(--xbox-green, #00d26a);
+    color: #62e397;
     text-decoration: none;
     letter-spacing: 0.01em;
     transition: opacity 200ms ease, transform 200ms ease;

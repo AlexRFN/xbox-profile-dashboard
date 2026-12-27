@@ -79,7 +79,6 @@
     font-family: var(--font-body);
 }
 
-.cmd-input::placeholder { color: var(--text-tertiary); }
 
 .cmd-esc-hint {
     flex-shrink: 0;
@@ -233,7 +232,7 @@
 
 .nav-search-hint {
     font-family: var(--font-mono);
-    font-size: 0.62rem;
+    font-size: var(--text-2xs);
     color: var(--text-tertiary);
     background: none;
     border: none;

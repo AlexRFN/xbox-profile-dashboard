@@ -42,7 +42,7 @@
     font-weight: 500;
     /* Secondary grey washed out wherever the aurora behind the glass is
        bright: a lifted grey + the nav labels' thin dark edge. */
-    color: rgba(236, 240, 245, 0.84);
+    color: var(--text-body);
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
     white-space: nowrap;
     /* The page's .anim-drop entrance / tab exit (opacity + transform, staggered
@@ -104,7 +104,7 @@
 }
 .filters-inline .fchip-clear {
     padding: 0 0.8rem;
-    color: rgba(236, 240, 245, 0.66);   /* tertiary grey vanished on the glass */
+    color: var(--text-tertiary);   /* tertiary grey vanished on the glass */
     border-color: transparent;
 }
 .filters-inline .fchip-clear:hover { color: var(--text-primary); }
@@ -119,7 +119,7 @@
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: rgba(236, 240, 245, 0.55);
+    color: var(--text-tertiary);
 }
 .fmenu-head:not(:first-child) {
     margin-top: 4px;
@@ -173,7 +173,7 @@
     border-radius: 9px;
     border: 1px solid rgba(255, 255, 255, 0.12);
     background: rgba(255, 255, 255, 0.06);
-    color: rgba(236, 240, 245, 0.92);
+    color: var(--text-body);
     font-size: 0.8rem;
     box-shadow: none;
 }
@@ -185,7 +185,7 @@
 .fmenu-empty {
     padding: 0.6rem 0.7rem;
     font-size: 0.8rem;
-    color: rgba(236, 240, 245, 0.6);
+    color: var(--text-tertiary);
 }
 .fmenu-item[hidden], .fmenu-sep[hidden], .fmenu-empty[hidden] { display: none; }
 /* Liquid: the calendar's panel material — the lens carries the glass. */
@@ -209,7 +209,7 @@
     padding: 0.5rem 0.7rem 0.5rem 0.55rem;
     border-radius: 7px;   /* the menu's 14px less its 6px padding and 1px border */
     font-size: 0.82rem;
-    color: rgba(236, 240, 245, 0.88);
+    color: var(--text-body);
     cursor: pointer;
     user-select: none;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);

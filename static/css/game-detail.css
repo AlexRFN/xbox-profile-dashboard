@@ -168,7 +168,7 @@
 article.track-card { overflow: visible; contain: layout style; }
 .track-card input, .track-card textarea { margin: 0; }
 .track-status .view-btn { width: auto; padding-inline: 0.85rem; font-size: var(--text-sm); }
-.track-status .view-btn:not(.active) { color: #c6cad5; }
+.track-status .view-btn:not(.active) { color: var(--text-secondary); }
 @media (max-width: 480px) { .track-status .view-btn { padding-inline: 0.5rem; font-size: 0.78rem; } }
 /* Date field: button, clear, and the timeline's calendar panel under it */
 .date-field { position: relative; display: flex; align-items: center; gap: 0.25rem; }

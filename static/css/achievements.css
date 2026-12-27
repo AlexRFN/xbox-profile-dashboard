@@ -22,12 +22,12 @@
     margin: 0.85rem 0 0;
     padding: 0;
     font-size: 0.85rem;
-    color: rgba(236, 240, 245, 0.84);
+    color: var(--text-body);
 }
 .rarity-legend li { display: flex; align-items: baseline; gap: 0.45rem; margin: 0; list-style: none; }
 .rarity-legend i { align-self: center; width: 8px; height: 8px; border-radius: 50%; }
 .rarity-legend b { font-family: var(--font-display); font-size: 1.1rem; font-weight: 700; line-height: 1; color: #fff; }
-.rarity-legend span { font-size: 0.78rem; color: rgba(236, 240, 245, 0.62); }
+.rarity-legend span { font-size: 0.78rem; color: var(--text-tertiary); }
 .rarity-bar-common { background: #aeb6c4; }
 .rarity-bar-rare { background: #60a5fa; }
 .rarity-bar-epic { background: #a78bfa; }

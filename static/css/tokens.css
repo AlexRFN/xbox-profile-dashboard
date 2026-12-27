@@ -112,7 +112,7 @@ table { border-collapse: collapse; width: 100%; }
     --font-size: 15px;
 
     /* Type Scale */
-    --text-2xs: 0.65rem;
+    --text-2xs: 0.7rem;
     --text-xs: 0.75rem;
     --text-sm: 0.85rem;
     --text-base: 0.9rem;
@@ -209,8 +209,10 @@ table { border-collapse: collapse; width: 100%; }
 
     /* Text */
     --text-primary: #e8eaed;
+    --text-body: #dfe2ea;
     --text-secondary: #8b8fa3;
     --text-tertiary: #505366;
+    --muted-color: var(--text-secondary);
 
     /* Borders */
     --border-subtle: rgba(255, 255, 255, 0.06);

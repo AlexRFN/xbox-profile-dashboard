@@ -466,9 +466,28 @@ def test_card_glass_shows_the_page_in_its_own_colours():
 
 def test_small_text_has_lighter_greys_on_glass():
     # The two dimmest greys sat below 3:1 on most of the Friends page.
-    rule = _read("static/css/overhaul.css").split("/* ── Small text on glass and on the page ──", 1)[1].split("}", 1)[0]
-    for name in ("--text-secondary", "--text-tertiary", "--muted-color"):
-        assert name in rule
+    page = _read("static/css/tokens.css")
+    glass = _read("static/css/overhaul.css").split("/* ── Text on the glass ──", 1)[1].split("}", 1)[0]
+
+    def light(css, name):
+        return sum(bytes.fromhex(re.search(name + r": #([0-9a-f]{6});", css)[1]))
+
+    for name in ("--text-body", "--text-secondary", "--text-tertiary"):
+        assert light(glass, name) > light(page, name)
+    assert light(glass, "--text-tertiary") > 3 * 180, "placeholders and captions use this one"
+    assert "--muted-color:" in page and "--muted-color:" in glass
+
+
+def test_placeholders_take_the_apps_grey():
+    # Chrome's own (117, 117, 117) was the hardest text in the app to read.
+    assert "::placeholder { color: var(--text-tertiary); opacity: 1; }" in _read("static/css/base.css")
+
+
+def test_ctrl_k_magnifier_can_be_copied_at_once():
+    # A copied <use> icon is empty for its first frame: the magnifier blinked as it took off.
+    for name in ("templates/_shell_nav_open.html", "templates/_shell_main_close.html"):
+        assert '<circle cx="11" cy="11" r="8"' in _read(name)
+        assert "icon('search'" not in _read(name)
 
 
 def test_no_css_border_is_drawn_over_gpu_glass():

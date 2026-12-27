@@ -66,6 +66,6 @@
 .status-pill.status-pill-playing { --hue: #34d399; }
 .status-pill.status-pill-finished { --hue: #a78bfa; }
 .status-pill.status-pill-dropped { --hue: #f87171; }
-.status-pill.status-pill-unset { opacity: 0.55; }
+.status-pill.status-pill-unset { opacity: 0.8; }
 .status-pill.status-pill-unset::before { display: none; }
 .game-row:hover .status-pill-unset, .status-pill.status-pill-unset:focus-visible { opacity: 1; }
