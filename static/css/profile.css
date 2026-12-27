@@ -335,20 +335,7 @@ html:not(.glass-refract) .completed-game-card {
     border-bottom: none;
 }
 
-.recent-row:nth-child(even) td {
-    background: rgba(255, 255, 255, 0.025);
-}
-
 .recent-table .center { text-align: center; }
-
-.recent-row:hover td {
-    background: var(--xbox-green-subtle) !important;
-    border-bottom-color: rgba(0, 210, 106, 0.1);
-}
-
-.recent-row:hover td:first-child {
-    box-shadow: inset 3px 0 0 var(--xbox-green);
-}
 
 .recent-row:hover .game-name {
     color: var(--xbox-green);

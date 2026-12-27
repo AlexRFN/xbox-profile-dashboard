@@ -203,6 +203,7 @@ class Tour:
         for _ in range(16):
             self._mouse("mouseWheel", 640, 500, deltaX=0, deltaY=600)
             time.sleep(0.04)
+        self._mouse("mouseMoved", 640, 4)  # off the rows: a finished game's bar shines while hovered
 
     def top(self) -> None:
         self.page.js("lenis.scrollTo(0, { immediate: true }); 1")

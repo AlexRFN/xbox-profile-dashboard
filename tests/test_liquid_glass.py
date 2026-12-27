@@ -853,3 +853,12 @@ def test_no_soft_dark_halo_behind_labels_on_glass():
         for shadow in re.findall(r"text-shadow: ([^;]+);", _read(rel)):
             for blur in re.findall(r"0 (?:0|1px) (\d+)px rgba\(0, 0, 0", shadow):
                 assert int(blur) <= 2, f"{rel}: {shadow}"
+
+
+def test_glass_rows_are_not_striped():
+    # Each row is its own pane. A fill on every second one, left from the plain table, made
+    # those rows lighter, and the hover rule cleared it, so only they changed colour.
+    for rel in ("static/css/library.css", "static/css/profile.css"):
+        css = _read(rel)
+        assert "nth-child(even)" not in css, rel
+        assert not re.search(r"-row:hover td", css), rel

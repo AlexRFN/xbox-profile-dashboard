@@ -356,10 +356,6 @@ html:not(.glass-refract) #library-table-wrap {
 .game-row:last-child td:first-child { border-radius: 0 0 0 var(--radius-lg); }
 .game-row:last-child td:last-child  { border-radius: 0 0 var(--radius-lg) 0; }
 
-.game-row:nth-child(even) td {
-    background: rgba(255, 255, 255, 0.025);
-}
-
 .game-table .center { text-align: center; }
 
 .game-row {
@@ -371,32 +367,6 @@ html:not(.glass-refract) #library-table-wrap {
 
 .recent-row {
     cursor: pointer;
-}
-
-/* Per-row reveal glow — background on <tr> shows through transparent td backgrounds */
-.game-row:hover,
-.recent-row:hover {
-    background: radial-gradient(
-        circle farthest-corner at var(--reveal-x, -200px) var(--reveal-y, -200px),
-        rgba(150, 255, 200, 0.95) 0%,
-        rgba(0, 255, 128, 0.55) 35%,
-        rgba(0, 210, 106, 0.25) 70%,
-        transparent 100%
-    );
-}
-
-
-.game-row td {
-    transition: background var(--dur-micro) var(--ease-effect), box-shadow var(--dur-micro) var(--ease-effect);
-}
-
-.game-row:hover td {
-    background: var(--xbox-green-subtle) !important;
-    border-bottom-color: rgba(0, 210, 106, 0.1);
-}
-
-.game-row:hover td:first-child {
-    box-shadow: inset 3px 0 0 var(--xbox-green);
 }
 
 .game-row:hover .game-name {
@@ -632,6 +602,13 @@ html:not(.glass-refract) #library-table-wrap {
     align-items: center;
 }
 
+/* Touching, the bottom glint of one row and the top glint of the next read as one thick
+   line. 4px is a whole number of pixels at 100, 125 and 150%, so the edges stay sharp. */
+.grid-rows .game-row,
+.grid-rows .recent-row {
+    margin-bottom: 4px;
+}
+
 /* Library table: 7 columns — thumb, name, gamerscore, completion, status, last played, playtime */
 #library-table-wrap.grid-rows .game-table thead tr,
 #library-table-wrap.grid-rows .game-row {
@@ -705,12 +682,6 @@ html:not(.glass-refract) #library-table-wrap {
     transition: none;
 }
 
-/* Even-row banding — use background-color to preserve bloom gradients */
-.grid-rows .game-row:nth-child(even),
-.grid-rows .recent-row:nth-child(even) {
-    background-color: rgba(255, 255, 255, 0.02);
-}
-
 /* Header row — glass material matching timeline month headers */
 .grid-rows thead tr {
     padding: 0.65rem 0.75rem;
@@ -750,14 +721,6 @@ html:not(.glass-refract) #library-table-wrap {
 .grid-rows .status-cell,
 .grid-rows .date-cell {
     justify-content: center;
-}
-
-/* Hover uses reveal-item system — disable the old td-based hover */
-.grid-rows .game-row:hover td,
-.grid-rows .recent-row:hover td {
-    background: none !important;
-    box-shadow: none;
-    border-bottom-color: transparent;
 }
 
 /* Keep the name glow on hover */
