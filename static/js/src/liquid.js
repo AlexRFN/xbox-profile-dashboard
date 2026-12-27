@@ -108,7 +108,7 @@ const LiquidGlass = (() => {
         // compositor from 3 to 9ms a frame while scrolling (44fps on the iGPU),
         // sliced 5ms at 60fps. Scrolling re-sends a header's map every frame —
         // the content under it moves — so it pays where a toast never does.
-        header:  { bezel: 19, thickness: 50, ior: 1.5, ss: 1, blur: 3,   rimBlur: 3,    rimGain: 2.2, saturate: 1.17,  tone: 0.86, knee: 0.1, spec: 2, edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0, sliced: 1 },
+        header:  { even: 1, bezel: 19, thickness: 50, ior: 1.5, ss: 1, blur: 3,   rimBlur: 3,    rimGain: 2.2, saturate: 1.17,  tone: 0.86, knee: 0.1, spec: 2, edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0, sliced: 1 },
         // Large floating panels (command palette): the most frost, since
         // lists of text sit on it — still half what it was (8px read as fog).
         // sliced: a sheet's whole map is mostly neutral interior, and Chromium
@@ -116,7 +116,7 @@ const LiquidGlass = (() => {
         // submits (a caret blink, a keystroke): the palette's whole maps were
         // ~3.2M texels a frame, ~25ms of compositor time — 13fps while typing.
         // Its nine-slice tiles carry ~1/27 of that: 60fps, same glass.
-        panel:   { bezel: 28, thickness: 45, ior: 1.5, ss: 1, blur: 4,   rimBlur: 4,    rimGain: 1.3, saturate: 1.17, tone: 0.86,  knee: 0.1, spec: 2,  edge: 0, specWhite: 0.145, glow: 0.2, ca: 0, sliced: 1 },
+        panel:   { even: 1, bezel: 28, thickness: 45, ior: 1.5, ss: 1, blur: 4,   rimBlur: 4,    rimGain: 1.3, saturate: 1.17, tone: 0.86,  knee: 0.1, spec: 2,  edge: 0, specWhite: 0.145, glow: 0.2, ca: 0, sliced: 1 },
         // Modal sheets (command palette, shortcuts) — iOS Control Center: the
         // page around the sheet is blurred by the overlay's scrim, which is cut
         // away under the sheet (cmd-palette.js _cmdHole), so the sheet refracts
@@ -125,7 +125,7 @@ const LiquidGlass = (() => {
         // contrast comes from the content modules on the sheet (liquid.css),
         // not from fogging the glass: at frost 6 the sheet matched the blurred
         // page around it and lost its edge.
-        sheet:   { bezel: 30, thickness: 45, ior: 1.5, ss: 1, blur: 4.5, rimBlur: 4.5,    rimGain: 1.3, saturate: 1.17,  tone: 0.92, knee: 0.1,  spec: 2,  edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0, sliced: 1 },
+        sheet:   { even: 1, bezel: 30, thickness: 45, ior: 1.5, ss: 1, blur: 4.5, rimBlur: 4.5,    rimGain: 1.3, saturate: 1.17,  tone: 0.92, knee: 0.1,  spec: 2,  edge: 0, specWhite: 0.145, glow: 0.2,  ca: 0, sliced: 1 },
     };
 
     // How strongly the rim light and dark edge follow the glass's own colour, against the white
@@ -835,6 +835,8 @@ const LiquidGlass = (() => {
     // Light at the edge for glass of brightness 0, 0.1 … 1: fitted to the cards (their rim over
     // a black, a medium and a bright page: 33, 92 and 120 of 255).
     const CATCH = '0.14 0.308 0.468 0.614 0.68 0.60 0.44 0.36 0.33 0.32 0.32';
+    // Headers, menus and sheets: the cards' steadier light (glass-core.js, `even`).
+    const CATCH_EVEN = '0.13 0.30 0.40 0.43 0.43 0.40 0.385 0.36 0.33 0.32 0.32';
     const rimGainRow = (g) => '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ' + g + ' ' + g + ' 0 0 -0.02';
 
     // `full` builds every optional path (crisp rim + chromatic aberration) even
@@ -1132,7 +1134,7 @@ const LiquidGlass = (() => {
         const softRim = !o.caLive;
         if (softRim) {
             const ca = mk('feComponentTransfer', { in: 'tone', result: 'tint' });
-            for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) ca.appendChild(mk(ch, { type: 'table', tableValues: CATCH }));
+            for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) ca.appendChild(mk(ch, { type: 'table', tableValues: o.even ? CATCH_EVEN : CATCH }));
             f.appendChild(ca);
         }
         nodes.rimSoft = softRim;

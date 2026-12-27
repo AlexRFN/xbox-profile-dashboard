@@ -564,8 +564,12 @@
             let rimDark = RIM_EDGE * exp(-distFromEdge / (bezelW * 0.3)) * (1.0 - 0.35 * up) * (1.0 - gleam);
             let rimAmt = max(rimLit - rimDark * (1.0 - rimLit), 0.0);
             let facing = mix(RIM_SIDES, 1.0, wrap);
-            col += rimAmt * (RIM_TINT * col + vec3f(RIM_WHITE)) + gleam * facing * (RIM_LINE_FLOOR * (1.0 - 0.7 * up)
-                + RIM_LINE * smoothstep(0.02, 0.45, caughtLum) * (1.0 - 0.6 * smoothstep(0.35, 0.70, lum)) * (0.25 * caught / max(caughtLum, 0.06) * min(caughtLum * 4.0, 1.0) + 0.9 * col));
+            // Cards, rows and panels: about the same light at every brightness, as an iPhone's
+            // folders have. Buttons and search fields keep more, as its search bar does.
+            let even = 1.0 - 0.46 * smoothstep(0.12, 0.36, lum) + 0.18 * smoothstep(0.50, 0.85, lum);
+            let steady = mix(even, 1.0, smoothstep(1.17, 1.20, saturation));
+            col += steady * (rimAmt * (RIM_TINT * col + vec3f(RIM_WHITE)) + gleam * facing * (RIM_LINE_FLOOR * (1.0 - 0.7 * up)
+                + RIM_LINE * smoothstep(0.02, 0.45, caughtLum) * (1.0 - 0.6 * smoothstep(0.35, 0.70, lum)) * (0.25 * caught / max(caughtLum, 0.06) * min(caughtLum * 4.0, 1.0) + 0.9 * col)));
         }
 `
         },

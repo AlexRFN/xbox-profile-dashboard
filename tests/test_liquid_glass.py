@@ -889,3 +889,18 @@ def test_corners_inside_cards_run_parallel_to_the_card():
     assert inner in rule(library, ".grid-rows .game-thumb")
     assert inner in rule(_read("static/css/timeline.css"), ".timeline-event-card-compact .timeline-event-img")
     assert "calc(var(--radius-md) - var(--inset))" in rule(_read("static/css/achievements.css"), ".near-completion-img")
+
+
+def test_glint_is_steady_on_panels_and_stronger_on_controls():
+    # On an iPhone a folder's glint adds about the same light at any brightness, and the search
+    # bar's is stronger. Ours flared over medium tones, so a card's edge pulsed with the page.
+    core = _read("static/js/glass-core.js")
+    assert "let steady = mix(even, 1.0, smoothstep(1.17, 1.20, saturation));" in core
+    assert "col += steady * (rimAmt" in core
+    # That tells them apart by the tiers' own saturation: panels below 1.17, controls from 1.20.
+    sat = {n: float(v) for n, v in re.findall(r"(\w+):\s*\{sat:([\d.]+)", core)}
+    assert max(sat[n] for n in ("surface", "nested", "chrome")) < 1.17 and sat["button"] >= 1.20
+    # The floating panels follow the cards; the nav bar and its buttons keep the stronger light.
+    src = _read("static/js/src/liquid.js")
+    even = set(re.findall(r"(?m)^        (\w+): +\{ even: 1,", src))
+    assert even == {"header", "panel", "sheet"} and "o.even ? CATCH_EVEN : CATCH" in src
