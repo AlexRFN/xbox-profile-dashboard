@@ -833,9 +833,9 @@ const LiquidGlass = (() => {
     // Headers, menus and sheets: the cards' steadier light (glass-core.js, `even`).
     const CATCH_EVEN = '0.13 0.30 0.40 0.43 0.43 0.40 0.385 0.36 0.33 0.32 0.32';
 
-    // `full` builds the optional path (chromatic aberration) even
-    // when this preset would skip it, so a morph ghost can blend between
-    // presets that differ in topology (see handle.blendLook).
+    // `full` is a morph ghost: large and redrawn every frame, so its colour steps are a stage
+    // of their own. The rim reads the toned glass twice, and in one filter that ran the whole
+    // lens twice: 4.4ms of GPU a frame instead of 3 (measured, same pixels).
     // `mode` — 'whole' or 'sliced' map layout (see planeTree), or 'group': one
     // filter for several glass shapes (see group()), `grp` = [{x, y, w, h, tiles,
     // k}] — each member's whole planes placed at its offset over the neutral
@@ -1042,7 +1042,7 @@ const LiquidGlass = (() => {
         f.appendChild(nodes.frost);
         // caLive: the dispersion path is built even at ca 0 so it can be ramped
         // live (the lifted selection drop — see setDispersion).
-        const withCA = full || o.ca > 0 || !!o.caLive;
+        const withCA = o.ca > 0 || !!o.caLive;
         const stages = [fa];
         if (withCA) {
             // Dispersion as a small *extra* bend of the already-refracted image:
@@ -1076,10 +1076,11 @@ const LiquidGlass = (() => {
             if (o.ss > 1) f.appendChild(mk('feGaussianBlur', { in: 'lens', stdDeviation: 0.35, edgeMode: 'duplicate', result: 'lensAA' }));
         }
         // ---- Colour stage: the lens (a, or b with dispersion) is SourceGraphic.
-        // Without dispersion every result is read once, so nothing is gained by
-        // a stage boundary: the colour steps join the lens filter.
-        const fc = withCA ? stage(id + '-c') : fa;
-        if (withCA) stages.push(fc);
+        // Without dispersion the colour steps join the lens filter, except on a
+        // morph ghost (see `full` above).
+        const split = withCA || full;
+        const fc = split ? stage(id + '-c') : fa;
+        if (split) stages.push(fc);
         f = fc;
         if (mode === 'group') {
             f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'noEdge' }));
@@ -1095,7 +1096,7 @@ const LiquidGlass = (() => {
             f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'noEdge' }));
             merge('ps', 'noEdge', SLICES.map((sl) => 'ps_' + sl));
         }
-        nodes.sat = mk('feColorMatrix', { in: withCA ? 'SourceGraphic' : 'lensFrost', type: 'saturate', values: o.saturate, result: 'sat' });
+        nodes.sat = mk('feColorMatrix', { in: split ? 'SourceGraphic' : 'lensFrost', type: 'saturate', values: o.saturate, result: 'sat' });
         f.appendChild(nodes.sat);
         const ct = mk('feComponentTransfer', { in: 'sat', result: 'tone' });
         nodes.tone = [];
@@ -1683,7 +1684,13 @@ const LiquidGlass = (() => {
         // (individual scale/translate), a fade, a morph hiding the search capsule.
         const ro = new ResizeObserver(() => g.refresh());
         ro.observe(container);
-        const mo = new MutationObserver(() => g.refresh());
+        // Except the hole: it follows the sliding drop every frame, and moves no member.
+        let bare = '';
+        const mo = new MutationObserver((recs) => {
+            const was = bare;
+            if (holeEl) bare = holeEl.style.cssText.replace(/--hole-[^;]*;/g, '');
+            if (bare !== was || recs.some((r) => r.target !== holeEl || r.attributeName !== 'style')) g.refresh();
+        });
         for (const el of els) { ro.observe(el); mo.observe(el, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); }
         for (const el of els) el.addEventListener('transitionend', () => g.refresh());
         window.addEventListener('resize', () => g.refresh(), { passive: true });
@@ -1699,9 +1706,12 @@ const LiquidGlass = (() => {
     // fallback material, which matches the lens closely.
     const _idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 120));
     function visibleNow(el) {
+        // visibility is inherited: the buttons of the closed screenshot viewer are hidden too.
+        // Asked before the rect, which would lay out a page that has only just been swapped in.
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || cs.opacity === '0') return false;
         const r = el.getBoundingClientRect();
-        if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > innerHeight) return false;
-        return getComputedStyle(el).opacity !== '0';
+        return r.width >= 1 && r.height >= 1 && r.bottom >= 0 && r.top <= innerHeight;
     }
     function scan(rootEl) {
         if (!supported) return;
@@ -1970,21 +1980,23 @@ function initScrollEdgeHoles() {
     let _headers = null;
     const headers = () => (_headers || (_headers = main ? main.querySelectorAll('[data-liquid="header"]') : []));
     let raf = 0, last = '', burstUntil = 0;
+    const REACH = 80;      // px; no entrance or exit moves anything further (72, tokens.css)
     let capHoles = null;   // the capsules' holes; null = measure them again
     const build = () => {
         raf = 0;
-        if (performance.now() < burstUntil) raf = requestAnimationFrame(build);
         const box = edge.getBoundingClientRect();
         if (box.width < 1 || box.height < 1) return;
         const W = Math.ceil(box.width), H = Math.ceil(box.height);
-        let holes = '';
+        let holes = '', near = false;
         for (const el of headers()) {
             const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.bottom > box.top - REACH && r.top < box.bottom + REACH) near = true;
             if (r.width < 1 || r.bottom <= box.top || r.top >= box.bottom) continue;
             const rad = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, r.width / 2, r.height / 2);
             holes += '<rect x="' + (r.left - box.left).toFixed(1) + '" y="' + (r.top - box.top).toFixed(1) +
                 '" width="' + r.width.toFixed(1) + '" height="' + r.height.toFixed(1) + '" rx="' + rad.toFixed(1) + '" fill="black"/>';
         }
+        if (near && performance.now() < burstUntil) raf = requestAnimationFrame(build);
         // The nav is fixed: its capsules only move when they resize.
         const measured = capHoles === null;
         if (measured) capHoles = '';
@@ -2010,7 +2022,8 @@ function initScrollEdgeHoles() {
     const queue = () => { if (!raf) raf = requestAnimationFrame(build); };
     const remeasure = () => { capHoles = null; queue(); };
     // Re-measure every frame for a while: page entrances / exits move headers
-    // without scrolling.
+    // without scrolling. Only while one is near enough to get into the strip that way
+    // (a scroll asks again).
     const burst = (ms) => { burstUntil = Math.max(burstUntil, performance.now() + ms); queue(); };
     window.addEventListener('scroll', () => { if (headers().length) queue(); }, { passive: true });
     onSwapBatch((targets) => { if (main && targets.some((t) => t === main || main.contains(t) || !t.isConnected)) {
@@ -2019,8 +2032,9 @@ function initScrollEdgeHoles() {
         // 1.2s after each batch the captures grid loads mid-scroll.
         if (headers().length) burst(1200); else queue();
     } });
-    // A swap aimed at #main or inside it (tab exit, filter dim) moves headers too.
-    document.addEventListener('htmx:beforeRequest', (e) => {
+    // A swap aimed at #main or inside it (tab exit, filter dim) moves headers too. The
+    // exit starts at confirm; the request comes when it is over.
+    document.addEventListener('htmx:confirm', (e) => {
         const t = e.detail && e.detail.target;
         if (main && t && (t === main || main.contains(t)) && headers().length) burst(700);
     });

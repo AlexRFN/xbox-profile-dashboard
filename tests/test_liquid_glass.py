@@ -407,9 +407,12 @@ def test_filter_is_a_chain_of_stages():
     graph = src.split("function buildFilter", 1)[1].split("function setRect", 1)[0]
     assert "stage(id + '-a')" in graph and "stage(id + '-b')" in graph and "stage(id + '-c')" in graph
     assert "dmap('SourceGraphic', 'lr'," in graph, "dispersion must read the lens stage, not re-run it"
-    assert "nodes.sat = mk('feColorMatrix', { in: withCA ? 'SourceGraphic' : 'lensFrost'" in graph
+    assert "nodes.sat = mk('feColorMatrix', { in: split ? 'SourceGraphic' : 'lensFrost'" in graph
     # No dispersion = nothing read twice, so one filter: same pixels, ~15% less compositor time.
-    assert "const fc = withCA ? stage(id + '-c') : fa;" in graph
+    assert "const fc = split ? stage(id + '-c') : fa;" in graph
+    # The ghost that flies in Ctrl+K: no dispersion either, but the rim reads the toned glass
+    # twice, and without a stage boundary that ran its whole lens twice on every frame.
+    assert "const withCA = o.ca > 0 || !!o.caLive;" in graph and "const split = withCA || full;" in graph
     assert "ref: stages.map(" in graph
     for caller in ("cmd-palette.js", "nav.js", "segmented.js"):
         assert "url(#" not in _read(f"static/js/src/{caller}"), "callers must not build url(#id) themselves"

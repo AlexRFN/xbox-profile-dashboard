@@ -196,6 +196,8 @@ function openLightboxAt(index) {
         dlBtn.dataset.filename = _captureFilename(item.game, item.date);
     }
 
+    // Opened right after the page came in: the buttons' glass may still be waiting for an idle moment.
+    if (window.LiquidGlass) lb.querySelectorAll('[data-liquid]').forEach((b) => LiquidGlass.attach(b, b.dataset.liquid));
     lb.classList.add('active');
     syncScrollLock();
     updateLightboxArrows();
