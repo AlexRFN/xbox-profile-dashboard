@@ -368,6 +368,8 @@ function _cascadeAboveFold(aboveFold, unit, isFirstPaint, gen) {
 
 let _rowEntryObs = null;
 let _rowExitObs = null;
+const _watchedRows = new Set();   // only the rows near the window (initEdgeScale picks them)
+let _lookAtRows = () => {};       // has initEdgeScale look again next frame
 let _cachedNavH = 56;
 let _cachedTheadH = 35;
 let _scrollRevealTopExit = _cachedNavH + _cachedTheadH + 60;
@@ -397,15 +399,22 @@ document.addEventListener('DOMContentLoaded', () => {
 const ROW_REENTER_MS = 420;
 const ROW_EXIT_MS = 240;
 
+function _watchRow(row) {
+    if (_watchedRows.has(row)) return;
+    _watchedRows.add(row);
+    _rowEntryObs.observe(row);
+    _rowExitObs.observe(row);
+}
+
 function initRowScrollReveal(scope) {
     // Disconnect before the early return so stale observers don't hold library DOM
     // nodes alive when navigating away from the library to a non-library page.
     if (_rowEntryObs) { _rowEntryObs.disconnect(); _rowEntryObs = null; }
     if (_rowExitObs)  { _rowExitObs.disconnect();  _rowExitObs  = null; }
+    _watchedRows.clear();
 
     const container = scope || document;
-    const rows = container.querySelectorAll('.game-row.anim-blur-rise');
-    if (!rows.length) return;
+    if (!container.querySelector('.game-row')) return;
 
     const topInset = _cachedNavH + _cachedTheadH;
 
@@ -442,7 +451,7 @@ function initRowScrollReveal(scope) {
 
     // The observers go by where a row is drawn, and one that is sliding in or out is drawn up to
     // --rise-distance away from its place. That matters at their first look, on arriving at the
-    // page and again whenever new rows load: a row caught mid-slide was taken for gone, or for
+    // page and again whenever a row comes near: a row caught mid-slide was taken for gone, or for
     // back at the top, and blinked. The bottom also has a strip where a row counts as arrived
     // but not yet as inside: the last row in the window came in and was hidden a second later.
     // So a row whose place is in the window is never hidden at the first look, nor while the
@@ -514,160 +523,78 @@ function initRowScrollReveal(scope) {
                 });
             }
         }
+        _lookAtRows();   // the page can move without a scroll (a filter's chips, new rows settling)
     }, { threshold: 0.05, rootMargin: `-${_scrollRevealTopExit}px 0px -60px 0px` });
 
-    rows.forEach(row => {
-        _rowEntryObs.observe(row);
-        _rowExitObs.observe(row);
-    });
+    // Shown already, and maybe scrolled away before this ran: those still have to hide.
+    container.querySelectorAll('.game-row.animate-in').forEach(_watchRow);
 }
 
 // ─── Edge proximity scale ─────────────────────────────────────────────────────
 // Continuously scales game rows down as they approach the top/bottom viewport edges.
-// An IntersectionObserver tracks the nearby-rows set (activeRows) so the rAF loop
-// only processes rows near the viewport. --edge-scale is written to each row only
-// when the value changes.
+// Each scroll frame finds the rows near the window by halving the list, so the cost does
+// not grow with its length, and rows added later need no setup. --edge-scale is written
+// to a row only when the value changes. The same rows are the ones the reveal observers
+// watch: every watched row costs time on every frame, however far away it is.
 
 let _edgeScaleCleanup = null;
-let _edgeScaleRowsObs = null;
 
 function initEdgeScale() {
     if (_edgeScaleCleanup) _edgeScaleCleanup();
 
+    const tbody = document.getElementById('game-table-body');
+    if (!tbody) return;
+    const tableWrap = document.getElementById('library-table-wrap');
+
     // _cachedNavH/_cachedTheadH are kept fresh by _refreshScrollRevealHeights (DOMContentLoaded
     // + debounced resize). Reading offsetHeight here would duplicate the same forced layout.
-    const navH   = _cachedNavH;
-    const theadH = _cachedTheadH;
-    const topBound = navH + theadH + 60;
+    const topBound = _cachedNavH + _cachedTheadH + 60;
     const FADE_ZONE = 160;
     const MIN_SCALE = 0.96;
     const ACTIVE_MARGIN = 220;
-
-    const allRows = Array.from(document.querySelectorAll('.game-row.anim-blur-rise'));
-    if (!allRows.length) return;
-
-    const activeRows = new Set();
-    const rowDocTop = new Float32Array(allRows.length);
-    const rowHeight  = new Float32Array(allRows.length);
-    const rowIdx     = new Map();
-
-    // offsetTop walks up the offsetParent chain. Critically, it returns the
-    // LAYOUT position — transforms (animate-in scale, hidden translateY+48,
-    // mid-transition states) are ignored. getBoundingClientRect bakes the
-    // current transform into rect.top, so caching r.top + scrollY produced
-    // a stale value of (layout_top + 48) for any row first observed while
-    // hidden — never refreshed once the row finished its entrance transition.
-    // That stale +48 propagated as a constant offset on every animate-in row's
-    // computed midpoint, miscalibrating both edge fades by 48px.
-    function _layoutDocTop(el) {
-        let top = 0;
-        let cur = el;
-        while (cur) {
-            top += cur.offsetTop;
-            cur = cur.offsetParent;
-        }
-        return top;
-    }
-    function seedRowPositions() {
-        for (let i = 0; i < allRows.length; i++) {
-            rowDocTop[i] = _layoutDocTop(allRows[i]);
-            rowHeight[i] = allRows[i].offsetHeight;
-        }
-    }
-
-    function seedActiveRows() {
-        const scrollY = window.scrollY;
-        const vpH = window.innerHeight;
-        for (let i = 0; i < allRows.length; i++) {
-            const docTop = rowDocTop[i];
-            const inRange = docTop + rowHeight[i] >= scrollY - ACTIVE_MARGIN
-                         && docTop <= scrollY + vpH + ACTIVE_MARGIN;
-            if (inRange) activeRows.add(allRows[i]);
-            else activeRows.delete(allRows[i]);
-        }
-    }
-
-    // Positions are seeded lazily as rows enter the active set, avoiding a full
-    // table layout read when the library initializes.
-    for (let i = 0; i < allRows.length; i++) {
-        rowIdx.set(allRows[i], i);
-    }
-
-    if (_edgeScaleRowsObs) _edgeScaleRowsObs.disconnect();
-    _edgeScaleRowsObs = new IntersectionObserver((entries) => {
-        // IO callbacks run AFTER the frame's layout step, so reading offsetTop
-        // here costs nothing (layout is already clean — no forced reflow). This
-        // is the right moment to re-seed a row's cached position: at init,
-        // rows below the fold use the contain-intrinsic-size placeholder for
-        // their offsetTop computation, so their cached values can be off by
-        // (actualHeight - 56)*N. Reading the row's live offsetTop the moment
-        // it enters the active set replaces the stale init value with the
-        // correct post-layout one before update() ever consumes it.
-        for (const entry of entries) {
-            const row = entry.target;
-            if (entry.isIntersecting) {
-                activeRows.add(row);
-                const i = rowIdx.get(row);
-                rowDocTop[i] = _layoutDocTop(row);
-                rowHeight[i] = row.offsetHeight;
-            } else {
-                activeRows.delete(row);
-            }
-        }
-        if (activeRows.size) onScroll();
-    }, { threshold: 0, rootMargin: `${ACTIVE_MARGIN}px 0px ${ACTIVE_MARGIN}px 0px` });
-
-    for (let i = 0; i < allRows.length; i++) {
-        _edgeScaleRowsObs.observe(allRows[i]);
-    }
 
     let ticking = false;
 
     function update() {
         ticking = false;
-        if (!activeRows.size) return;
+        if (!tbody.isConnected || tableWrap.style.display === 'none') return;
+        const first = tbody.querySelector('.game-row');
+        if (!first) return;
 
         const vpH = window.innerHeight;
-        const scrollY = window.scrollY;
         const botBound = vpH - 60;
 
-        // Re-seed every frame for active rows. content-visibility: auto means
-        // sizes can shift unpredictably as rows render for the first time, and
-        // RO-based shift detection is unreliable enough across browsers that
-        // gating on it brought back visible drift. The IO callback already
-        // pre-seeds rows the moment they join the active set (which is the
-        // free path — IO callbacks run post-layout), so this loop is mostly
-        // confirming positions and catching the rare case of layout shifting
-        // beneath rows that stayed in the active set.
-        //
-        // All game-rows share the same offsetParent chain (the <table> and
-        // everything above it), so walk it ONCE per frame instead of per row.
-        // Same single layout flush, but ~3× fewer property reads after the
-        // flush. row.offsetTop alone gives the row's offset within the table.
-        let ancestorOffset = 0;
-        const sharedParent = allRows[0].offsetParent;
-        for (let cur = sharedParent; cur; cur = cur.offsetParent) {
-            ancestorOffset += cur.offsetTop;
+        // offsetTop is the LAYOUT position: getBoundingClientRect has the entrance slide
+        // and the shrink itself in it. The rows share their offsetParent chain (the list
+        // and everything above it), so walk it once. Reads first, then writes.
+        let listTop = -window.scrollY;
+        for (let cur = first.offsetParent; cur; cur = cur.offsetParent) listTop += cur.offsetTop;
+        const all = tbody.children;
+        let lo = 0, hi = all.length;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (listTop + all[mid].offsetTop + all[mid].offsetHeight < -ACTIVE_MARGIN) lo = mid + 1;
+            else hi = mid;
         }
-        for (const row of activeRows) {
-            if (!row.isConnected) { activeRows.delete(row); continue; }
-            const i = rowIdx.get(row);
-            rowDocTop[i] = ancestorOffset + row.offsetTop;
-            rowHeight[i] = row.offsetHeight;
+        const near = new Map();   // row → its middle, from the top of the window
+        for (let row = all[lo]; row; row = row.nextElementSibling) {
+            const top = listTop + row.offsetTop;
+            if (top > vpH + ACTIVE_MARGIN) break;
+            if (row.classList.contains('game-row')) near.set(row, top + row.offsetHeight * 0.5);
         }
 
-        for (const row of activeRows) {
-            const i = rowIdx.get(row);
-            const rTop = rowDocTop[i] - scrollY;
-            const rHeight = rowHeight[i];
+        if (_rowEntryObs) {
+            near.forEach((_, row) => _watchRow(row));
+            for (const row of _watchedRows) {
+                // One still shown is let go only once the exit observer has hidden it.
+                if (near.has(row) || row.classList.contains('animate-in')) continue;
+                _watchedRows.delete(row);
+                _rowEntryObs.unobserve(row);
+                _rowExitObs.unobserve(row);
+            }
+        }
 
-            // rowDocTop is layout-relative (via offsetTop), so rowMid is the
-            // row's layout midpoint in viewport coords — independent of any
-            // active transform. The previous ±48 compensate existed only to
-            // undo a stale getBoundingClientRect-based cache and is no longer
-            // needed.
-            const rowMid = rTop + rHeight * 0.5;
-
+        for (const [row, rowMid] of near) {
             const distFromTop = rowMid - topBound;
             const distFromBot = botBound - rowMid;
             const closest = Math.min(distFromTop, distFromBot);
@@ -697,27 +624,14 @@ function initEdgeScale() {
 
     function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
 
-    // seedRowPositions reads offsetTop/offsetHeight for every row — debounce at 120ms
-    // so continuous window-drag resize only triggers one batch read after the user pauses.
-    let _edgeResizeTimer = 0;
-    function onResize() {
-        clearTimeout(_edgeResizeTimer);
-        _edgeResizeTimer = setTimeout(() => { seedRowPositions(); seedActiveRows(); onScroll(); }, 120);
-    }
-
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onResize, { passive: true });
-
-    // Initial seeding is handled by the IntersectionObserver callback (which
-    // populates rowDocTop/rowHeight from entry.boundingClientRect). The first
-    // update() runs from onScroll once the user scrolls — no synchronous
-    // getBoundingClientRect pass at init time.
+    window.addEventListener('resize', onScroll, { passive: true });
+    _lookAtRows = onScroll;
+    onScroll();   // the rows in the window now
 
     _edgeScaleCleanup = () => {
         window.removeEventListener('scroll', onScroll);
-        window.removeEventListener('resize', onResize);
-        clearTimeout(_edgeResizeTimer); // cancel any pending debounce
-        if (_edgeScaleRowsObs) { _edgeScaleRowsObs.disconnect(); _edgeScaleRowsObs = null; }
+        window.removeEventListener('resize', onScroll);
         _edgeScaleCleanup = null;
     };
 }

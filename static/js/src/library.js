@@ -518,8 +518,7 @@ function _handleInfiniteAppend(sentinelId) {
         _appendSteps(tbody,
             () => requestGlassPanelsUpdate(),
             () => initClickableRows(),
-            () => initRowScrollReveal(tbody),
-            () => initEdgeScale(),
+            () => initEdgeScale(),   // new rows in sight already, with no scroll to notice them
             () => initBlurhash(tbody),
             () => initOffscreenAnimationPause(tbody));
     } else if (sentinelId === 'library-grid-sentinel') {
