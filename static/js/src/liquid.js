@@ -331,14 +331,14 @@ const LiquidGlass = (() => {
     //        backdrop in the filter)
     //   A    255 — tiles are opaque so overlapping slices never blend
     // (The filter does not read this RGBA directly: planeTree splits it into
-    // grey planes and buildFilter repacks them colour-proof — dx into alpha.)
+    // grey planes and buildFilter repacks them colour-proof — dy into alpha.)
     function tilePixels(c, r, o) {
         let maxBend = 0;
         for (let d = 0; d < o.bezel; d += 0.25) maxBend = Math.max(maxBend, bendAt(d, o));
         // ×4, not ×2: displacements use only the middle half of the code range,
-        // ¼..¾. dx ends up in the map's alpha and dy in its premultiplied grey,
-        // so dy's precision scales with alpha — keeping alpha ≥ ¼ keeps dy to
-        // ≥ 32 levels across the full bend even where dx is at its extreme.
+        // ¼..¾. dy ends up in the map's alpha and dx in its premultiplied grey,
+        // so dx's precision scales with alpha — keeping alpha ≥ ¼ keeps dx to
+        // ≥ 32 levels across the full bend even where dy is at its extreme.
         const scale = Math.max(1, maxBend * 4 * 1.02);
         const enc = (v) => Math.max(0, Math.min(255, Math.round(255 * (0.5 + v / scale))));
         const n = Math.max(1, Math.round(c * SS));
@@ -439,7 +439,7 @@ const LiquidGlass = (() => {
     // reflection leaned a few degrees). Only maths-born maps (feFlood +
     // transfers) escape, and only two things survive the conversion exactly:
     // alpha, and a grey colour. So the map the displacement reads is
-    // (dy, dy, dy) with alpha dx, selected as A and G — see buildFilter.
+    // (dx, dx, dx) with alpha dy, selected as G and A — see buildFilter.
     //   x: R = dx   y: R = dy   s: R = rim plane (½ = neither light nor dark)
     // Two layouts:
     //   whole  — one image per plane covering the element (static glass): no
@@ -810,7 +810,7 @@ const LiquidGlass = (() => {
         // the graph is kept as short as the look allows: ~15 steps for a
         // (whole-map) capsule, down from ~37.
         // ---- The map: grey planes (see planeTree) repacked into 'map' =
-        // grey dy with alpha dx, read by feDisplacementMap as G and A: the only
+        // grey dx with alpha dy, read by feDisplacementMap as G and A: the only
         // two things the display colour conversion leaves alone (see the
         // colour-proof note above planeTree). The rim plane goes straight
         // to the colour stage.
@@ -827,9 +827,10 @@ const LiquidGlass = (() => {
             for (const i of ins) m.appendChild(mk('feMergeNode', { in: i }));
             f.appendChild(m);
         };
-        // x plane's grey → alpha, the y plane made opaque grey, then cut 'in'
-        // that alpha: premultiplied (dy·dx, dy·dx, dy·dx, dx), which the
-        // displacement reads unpremultiplied as G = dy, A = dx.
+        // y plane's grey → alpha, the x plane made opaque grey, then cut 'in' that alpha:
+        // premultiplied (dx·dy, dx·dy, dx·dy, dy), which the displacement reads
+        // unpremultiplied as G = dx, A = dy. y in alpha, because grey loses steps to the
+        // premultiplying and the long edges of bars and sheets bend up and down.
         // Both matrices read the planes' *unpremultiplied* grey and write a
         // fixed alpha, so image coverage never reaches the map. It must not:
         // the filter is pixel-snapped at the element's top-left, so its
@@ -838,9 +839,9 @@ const LiquidGlass = (() => {
         // A = 0.78·dx — a leftward bend of ~7px along the bottom row: the
         // rim light dragged each colour ~10px right of where it belongs.
         const pack = (x, y, result) => {
-            f.appendChild(mk('feColorMatrix', { in: x, type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0', result: x + 'A' }));
-            f.appendChild(mk('feColorMatrix', { in: y, type: 'matrix', values: '1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1', result: y + 'O' }));
-            return f.appendChild(mk('feComposite', { in: y + 'O', in2: x + 'A', operator: 'in', result }));
+            f.appendChild(mk('feColorMatrix', { in: y, type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0', result: y + 'A' }));
+            f.appendChild(mk('feColorMatrix', { in: x, type: 'matrix', values: '1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1', result: x + 'O' }));
+            return f.appendChild(mk('feComposite', { in: x + 'O', in2: y + 'A', operator: 'in', result }));
         };
         // Member planes for a group: placed, hrefs set now (a group is rebuilt
         // when its members' maps change), rescaled toward neutral when k < 1.
@@ -916,7 +917,7 @@ const LiquidGlass = (() => {
         // dispersion path took the nav to ~24ms of GPU per frame (vs 7.7 without).
         // It is also the evener material: frost on the pane's surface, the same
         // everywhere in screen space, however hard the rim bends behind it.
-        const disp = f.appendChild(mk('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: 1, xChannelSelector: 'A', yChannelSelector: 'G', result: 'bent' }));
+        const disp = f.appendChild(mk('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: 1, xChannelSelector: 'G', yChannelSelector: 'A', result: 'bent' }));
         nodes.frost = mk('feGaussianBlur', { in: 'bent', stdDeviation: o.blur, edgeMode: 'duplicate', result: 'lensFrost' });
         f.appendChild(nodes.frost);
         // ---- Colour stage: the lens is SourceGraphic.
@@ -1007,6 +1008,15 @@ const LiquidGlass = (() => {
         e.setAttribute('y', y);
         e.setAttribute('width', Math.max(0, w));
         e.setAttribute('height', Math.max(0, h));
+    }
+
+    // Chromium starts a backdrop filter at the whole screen pixel just outside the element's edge,
+    // not at the edge. At rest that is the same place; on glass that is scaled or sliding the maps
+    // sat up to a pixel off, by another fraction every frame, and snapped as the edge crossed one.
+    // How far in from there the edge is, in the element's own px (scale: how much it is enlarged).
+    function edgeOffset(edge, scale) {
+        const d = window.devicePixelRatio || 1, at = edge * d;
+        return (at - Math.floor(at)) / d / scale;
     }
 
     // ------------------------------------------------------------------ handles
@@ -1131,13 +1141,14 @@ const LiquidGlass = (() => {
             // Lay the nine slices out for the current size (a handful of attribute
             // writes — cheap enough for every frame of a spring).
             place() {
-                const c = this.c, [w, hgt] = this.painted();
+                const c = this.c, [w, hgt] = this._still || this.painted();
                 if (!c || !w) return;
+                const [ex, ey] = this._off;
                 for (const st of fx.f) {
-                    st.setAttribute('width', w);
-                    st.setAttribute('height', hgt);
+                    st.setAttribute('width', w + (ex && ex + 1));
+                    st.setAttribute('height', hgt + (ey && ey + 1));
                 }
-                if (mode === 'whole') { for (const p of fx.planes) setRect(p.els, 0, 0, w, hgt); return; }
+                if (mode === 'whole') { for (const p of fx.planes) setRect(p.els, ex, ey, w, hgt); return; }
                 // Tiles are opaque and every border is covered twice: edges
                 // overlap corners by 1px, corners overlap each other by TILE_OV
                 // (their tiles are built that much larger) — no anti-aliased tile
@@ -1152,9 +1163,25 @@ const LiquidGlass = (() => {
                     tl: [0, 0, co, co], tr: [w - co, 0, co, co],
                     bl: [0, hgt - co, co, co], br: [w - co, hgt - co, co, co],
                 };
-                for (const p of fx.planes) for (const n in p.els) setRect(p.els[n], ...R[n]);
+                for (const p of fx.planes) for (const n in p.els) setRect(p.els[n], R[n][0] + ex, R[n][1] + ey, R[n][2], R[n][3]);
             },
             c: 0, live: false,
+            // Pressed glass is scaled, so its edges fall between pixels: after every frame it is
+            // written, the map is put back where they are (edgeOffset). follow(true) first at rest;
+            // the map keeps the size it has there.
+            _off: [0, 0], _still: null,
+            follow(on) {
+                if (!on) { this._still = null; this._off = [0, 0]; this.place(); return; }
+                const r = el.getBoundingClientRect();
+                if (!this._still) {       // the full size: the painted one can end a tenth of a pixel early
+                    const p = this.painted();
+                    this._still = [Math.max(r.width, p[0]), Math.max(r.height, p[1])];
+                    this._box = r;
+                }
+                const b = this._box, still = ['left', 'top', 'width', 'height'].every((k) => Math.abs(r[k] - b[k]) < 1e-4);
+                this._off = still ? [0, 0] : [edgeOffset(r.left, r.width / b.width), edgeOffset(r.top, r.height / b.height)];
+                this.place();
+            },
             // Lens strength multiplier (0..1+): a press deepens the lens (press.js).
             strength: 1, baseScale: 1, _appliedScale: -1,
             setStrength(k) { this.strength = k; this.applyStrength(); },
@@ -1278,6 +1305,17 @@ const LiquidGlass = (() => {
             }
             return false;
         };
+        // Chrome drops the fraction of a pixel an element starts at while the element is scaled. A
+        // capsule resting between two pixels therefore jumped once more after every press (press.js),
+        // with its icon and text. So the ones that can be pressed rest on whole screen pixels.
+        const onGrid = (el, dpr) => {
+            if (el.classList.contains('nav-pill-glass')) return;
+            const st = el.style, r = el.getBoundingClientRect();
+            const at = (edge, side) => { const own = parseFloat(st[side]) || 0, v = edge - own; return Math.round(v * dpr) / dpr - v; };
+            const x = at(r.left, 'left'), y = at(r.top, 'top');
+            if (Math.abs(x - (parseFloat(st.left) || 0)) < 0.01 && Math.abs(y - (parseFloat(st.top) || 0)) < 0.01) return;
+            Object.assign(st, { position: 'relative', left: x.toFixed(3) + 'px', top: y.toFixed(3) + 'px' });
+        };
         const g = {
             layer, els,
             draws: (el) => drawn.has(el),
@@ -1289,6 +1327,7 @@ const LiquidGlass = (() => {
                 for (const el of els) {
                     const h = _handles.get(el);
                     if (!h || !h.live || !h.tiles || !el.isConnected || solo(el)) continue;
+                    onGrid(el, dpr);
                     // Where Chrome paints it: on whole screen pixels (transformed members went solo).
                     const r = el.getBoundingClientRect();
                     if (r.width < 1 || r.height < 1) continue;
@@ -1524,7 +1563,7 @@ const LiquidGlass = (() => {
         };
     }
 
-    return { supported, attach, scan, get, morph, group, _tileCache, _handles, _bendAt: bendAt };
+    return { supported, edgeOffset, attach, scan, get, morph, group, _tileCache, _handles, _bendAt: bendAt };
 })();
 window.LiquidGlass = LiquidGlass;
 

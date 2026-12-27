@@ -20,6 +20,8 @@
 //   keyframe list and handed to the compositor (WAAPI). Clicks usually start a
 //   page swap that keeps the main thread busy for the next ~100ms; a rAF
 //   release would stutter right through it, the compositor one doesn't.
+//   Glass is the exception: it stays in rAF, because the map of its lens has to
+//   be corrected in the very frame its edges move (liquid.js follow).
 //   A tap shorter than MIN_HOLD still plays the full press before releasing, so
 //   a quick click reads as a press, not a flicker. Re-pressing mid-release
 //   picks the motion up from the baked curve, velocity included.
@@ -79,6 +81,10 @@ const Press = (() => {
             Math.abs(s.tx - t.tx) < 0.02 && Math.abs(s.ty - t.ty) < 0.02 &&
             Math.abs(s.vsx) < 1e-3 && Math.abs(s.vsy) < 1e-3 && Math.abs(s.vtx) < 0.1 && Math.abs(s.vty) < 0.1;
     }
+    // Glass let go stops a hundredth of a pixel short. Closer, one side is written as exactly at rest
+    // and the other not, and which pixel its map starts at is anyone's guess (liquid.js edgeOffset).
+    const glassAtRest = (s) => Math.abs(s.sx - 1) < 3e-4 && Math.abs(s.sy - 1) < 3e-4 && Math.abs(s.tx) < 0.02 && Math.abs(s.ty) < 0.02 &&
+        Math.abs(s.vsx) < 6e-3 && Math.abs(s.vsy) < 6e-3 && Math.abs(s.vtx) < 0.4 && Math.abs(s.vty) < 0.4;
     const fmtScale = (s) => s.sx.toFixed(4) + ' ' + s.sy.toFixed(4);
     const fmtTrans = (s) => s.tx.toFixed(2) + 'px ' + s.ty.toFixed(2) + 'px';
 
@@ -204,6 +210,7 @@ const Press = (() => {
             el.style.transformOrigin = ox.toFixed(1) + 'px ' + oy.toFixed(1) + 'px';
         }
         _cur = rec;
+        if (rec.lensH && !red) rec.lensH.follow(true);
         run(rec);
     }
 
@@ -228,7 +235,17 @@ const Press = (() => {
             last = now;
             const t = target(rec);
             const n = Math.max(1, Math.round(dt / DT));
-            for (let i = 0; i < n; i++) step(rec.s, t, rec.m.pressK, rec.m.pressZ, dt / n);
+            const [k, z] = rec.held ? [rec.m.pressK, rec.m.pressZ] : [rec.m.relK, rec.m.relZ];
+            for (let i = 0; i < n; i++) step(rec.s, t, k, z, dt / n);
+            if (!rec.held && glassAtRest(rec.s)) {
+                rec.raf = 0;
+                rec.s = makeState();
+                rec.el.style.scale = '';
+                rec.el.style.translate = '';
+                if (rec.lensH) rec.lensH.setStrength(1);
+                finish(rec);
+                return;
+            }
             rec.el.style.scale = fmtScale(rec.s);
             rec.el.style.translate = fmtTrans(rec.s);
             if (rec.light && rec.held) {
@@ -239,11 +256,11 @@ const Press = (() => {
                 trailLight(rec.light, dt);
             }
             if (rec.lensH) {
+                if (!rec.red) rec.lensH.follow(true);
                 const k = 1 + (rec.m.lens - 1) * clamp((rec.s.sx - 1) / (rec.m.depth - 1 || 1), 0, 1.2);
                 rec.lensH.setStrength(k);
             }
-            if (rec.held || !atRest(rec.s, t)) { rec.raf = requestAnimationFrame(tick); return; }
-            rec.raf = 0;
+            rec.raf = requestAnimationFrame(tick);
         };
         rec.raf = requestAnimationFrame(tick);
     }
@@ -260,9 +277,12 @@ const Press = (() => {
             return;
         }
         rec.held = false;
-        if (rec.raf) { cancelAnimationFrame(rec.raf); rec.raf = 0; }
         dropLight(rec.el, rec.light);
         rec.light = null;
+        // Glass goes on in the same loop: its map has to be corrected in the very frame its edges
+        // move (liquid.js follow), and a compositor animation is always a frame ahead of that.
+        if (rec.lensH && !rec.red) { run(rec); return; }
+        if (rec.raf) { cancelAnimationFrame(rec.raf); rec.raf = 0; }
         bakeRelease(rec);
     }
 
@@ -295,25 +315,15 @@ const Press = (() => {
             for (const k of Object.keys(samples[i])) out[k] = samples[i][k] + (samples[j][k] - samples[i][k]) * u;
             return out;
         };
-        if (rec.lensH) tweenLens(rec.lensH, dur);
         if (dur < 1) { finish(rec); return; }
         rec.anim = el.animate(frames, { duration: dur, easing: 'linear' });
         rec.anim.onfinish = () => { if (rec.anim) { rec.anim = null; finish(rec); } };
     }
 
-    function tweenLens(h, dur) {
-        const from = h.strength, t0 = performance.now(), d = Math.max(160, dur * 0.6);
-        const tick = (now) => {
-            const u = clamp((now - t0) / d, 0, 1);
-            h.setStrength(from + (1 - from) * (1 - Math.pow(1 - u, 3)));
-            if (u < 1) requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-    }
-
     function finish(rec) {
         if (rec.held || rec.anim) return;
         rec.el.style.transformOrigin = '';
+        if (rec.lensH && !rec.red) rec.lensH.follow(false);
         if (rec.restoreTr !== null) rec.el.style.transition = rec.restoreTr;
         _live.delete(rec.el);
         if (window.trackGlassMotion) window.trackGlassMotion(rec.el, false);

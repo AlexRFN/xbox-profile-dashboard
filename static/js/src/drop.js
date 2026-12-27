@@ -203,11 +203,13 @@ const Drop = (() => {
                 blend('sharp', 'edge', 1, 1, 'all');
             },
             use(map) { for (const k in img) img[k].setAttribute('href', map.src[k]); },
-            place(w, h) {
+            // off: where the filter's own origin lies against the drop's corner (liquid.js edgeOffset).
+            place(w, h, off = [0, 0]) {
                 const c = h / 2, at = {};
                 for (const k of ['x', 'y']) Object.assign(at, { [k + 'l']: [0, c + 1], [k + 'r']: [w - c - 1, c + 1], [k + 'm']: [c, w - h] });
-                f.setAttribute('width', w.toFixed(2));
-                f.setAttribute('height', h);
+                const [ex, ey] = off;
+                f.setAttribute('width', (w + ex + 1).toFixed(2));
+                f.setAttribute('height', (h + ey + 1).toFixed(2));
                 if (middle) {
                     const [ix, iy] = middle.inset.map((v) => v * h);
                     middle.f.setAttribute('x', ix.toFixed(2));
@@ -216,8 +218,8 @@ const Drop = (() => {
                     middle.f.setAttribute('height', Math.max(0.01, h - 2 * iy).toFixed(2));
                 }
                 for (const k in img) {
-                    img[k].setAttribute('x', at[k][0].toFixed(2));
-                    img[k].setAttribute('y', 0);
+                    img[k].setAttribute('x', (at[k][0] + ex).toFixed(3));
+                    img[k].setAttribute('y', ey.toFixed(3));
                     img[k].setAttribute('width', Math.max(0.01, at[k][1]).toFixed(2));
                     img[k].setAttribute('height', h);
                 }
@@ -271,12 +273,13 @@ const Drop = (() => {
                     lens.ready = true;
                 });
             },
-            draw(w, h, lift, out, zoom) {
+            // edge: how far into a screen pixel its left and top edges fall, in its own px.
+            draw(w, h, lift, out, zoom, edge) {
                 const on = lift > 0.003 && lens.ready;
                 if (on) {
                     const past = clamp(out / OUT, 0, 1), bend = lift * (BEND_IN + (1 - BEND_IN) * past * past * (3 - 2 * past));
-                    const b = w.toFixed(2) + ' ' + h, s = lift.toFixed(3) + ' ' + bend.toFixed(3) + ' ' + zoom.map((z) => z.toFixed(2)).join(' ');
-                    if (b !== box) { box = b; for (const f of all) f.place(w, h); }
+                    const b = [w, h, ...edge].map((v) => v.toFixed(2)).join(' '), s = lift.toFixed(3) + ' ' + bend.toFixed(3) + ' ' + zoom.map((z) => z.toFixed(2)).join(' ');
+                    if (b !== box) { box = b; page.place(w, h, edge); split.place(w, h); label.place(w, h); }
                     if (s !== bent) { bent = s; page.strength(pm.scale * bend, zoom); split.strength(sm.scale * lift, zoom); label.strength(lm.scale * lift, zoom); }
                 }
                 if (on === worn) return;
@@ -361,6 +364,7 @@ const Drop = (() => {
         const down = grid(G.top + oy + (st.o.nav ? 0 : window.scrollY)), top = down(box.top - G.top - oy);
         st.h = +(down(box.top + box.height - G.top - oy) - top).toFixed(3);
         const radius = getComputedStyle(on).borderTopLeftRadius;
+        st.from = [G.left + ox, G.top + oy + top];      // where the bar's px start on the screen, and the pill's top
         Object.assign(th.style, { left: st.x0.toFixed(3) + 'px', top: top.toFixed(3) + 'px', bottom: 'auto', height: st.h + 'px', borderRadius: radius });
         st.segs = items.map((b, i) => {
             const r = rectOf(b), copy = st.copies[i], x = r.left - G.left - ox;
@@ -449,7 +453,10 @@ const Drop = (() => {
             th.style.setProperty('--drop-lift', ls);
             for (const c of st.copies) c.style.scale = (1 + LABEL_MAG * lc).toFixed(4);
         }
-        if (st.lens) st.lens.draw(w, h, lc, (h * sy - st.bar) / 2, [sx * st.dpr, sy * st.dpr]);
+        if (st.lens) {
+            const edge = [LiquidGlass.edgeOffset(st.from[0] + st.c - half, sx), LiquidGlass.edgeOffset(st.from[1] + h / 2 * (1 - sy), sy)];
+            st.lens.draw(w, h, lc, (h * sy - st.bar) / 2, [sx * st.dpr, sy * st.dpr], edge);
+        }
         cut(st, st.c - half, st.c + half);
     }
     // The real labels are cut away under the drop: inside it only the green copies show, or a
@@ -581,7 +588,7 @@ const Drop = (() => {
     function bind(g, o) {
         for (const st of _all) if (!st.g.isConnected) destroy(st);      // pages come and go
         const st = {
-            g, o, thumb: o.thumb, segs: null, dpr: 1, onGrid: null, x0: 0, h: 0, bar: 0, grow: 0, tall: 1, lens: null, dead: false,
+            g, o, thumb: o.thumb, segs: null, dpr: 1, onGrid: null, x0: 0, from: [0, 0], h: 0, bar: 0, grow: 0, tall: 1, lens: null, dead: false,
             c: 0, w: 0, vc: 0, vw: 0, tc: 0, tw: 0, travel: TAP,
             lift: 0, vlift: 0, up: false, holdUntil: 0,
             flex: 0, vflex: 0, speed: 0, acc: 0,

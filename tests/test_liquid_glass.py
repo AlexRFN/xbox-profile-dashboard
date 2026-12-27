@@ -109,16 +109,17 @@ def test_maps_are_colour_proof_grey_planes():
     # ...and the planes must not be repacked into a *coloured* map: Chromium converts
     # any feImage-derived result as a colour when feDisplacementMap reads it, so a
     # (R dx, G dy) map leaked ~20% of dy into dx (the reflection leaned a few degrees).
-    # Only alpha and grey survive: dx rides in alpha, dy in a grey colour.
+    # Only alpha and grey survive: dy rides in alpha, dx in a grey colour. (Grey is stored times
+    # alpha and loses half its steps; the long edges of a bar or a sheet bend up and down.)
     graph = src.split("function buildFilter", 1)[1].split("function setRect", 1)[0]
-    assert "xChannelSelector: 'A', yChannelSelector: 'G'" in graph
+    assert "xChannelSelector: 'G', yChannelSelector: 'A'" in graph
     assert "xChannelSelector: 'R'" not in graph and "operator: 'in', result" in graph
-    # dx lives in alpha, so feImage edge coverage must not reach it: the filter's
+    # dy lives in alpha, so feImage edge coverage must not reach it: the filter's
     # bottom/right rows are only partly covered (~78% at DPR 1.25), and a
     # partly-transparent dy plane cut 'in' dx bent the bottom row ~7px left —
     # each colour's rim light ran ~10px past its edge. The dy plane goes opaque first.
-    assert "values: '1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1', result: y + 'O'" in graph
-    assert "in: y + 'O', in2: x + 'A', operator: 'in'" in graph
+    assert "values: '1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1', result: x + 'O'" in graph
+    assert "in: x + 'O', in2: y + 'A', operator: 'in'" in graph
     # Small static glass wears one whole map per size: fewer filter steps than
     # nine-slice. Large sheets go sliced: a whole map is mostly neutral interior and
     # every map pixel is re-sent to the compositor each frame (palette: ~3.2M texels,
@@ -896,3 +897,15 @@ def test_old_glass_does_not_overcolour():
     # Phone-size windows: 2.8 turned the CSV and JSON buttons red over a red patch.
     amounts = re.findall(r"--glass-sat-\w+: +([\d.]+);", _read("static/css/tokens.css"))
     assert len(amounts) == 6 and max(map(float, amounts)) <= 1.3
+
+
+def test_a_pressed_button_does_not_jump_when_it_comes_to_rest():
+    # Chrome starts a backdrop filter at the whole pixel outside the element's edge, so on scaled
+    # glass the bend sat up to a pixel off. It is put right in every frame, in the loop that scales
+    # the button: from a compositor animation it came a frame late, a flicker of its own.
+    liquid, press = _read("static/js/src/liquid.js"), _read("static/js/src/press.js")
+    assert "return (at - Math.floor(at)) / d / scale;" in liquid, "no tolerance: Chrome has none"
+    assert "if (rec.lensH && !rec.red) { run(rec); return; }" in press
+    # At rest its box, icon and text start on whole screen pixels.
+    assert "onGrid(el, dpr);" in liquid
+    assert "LiquidGlass.edgeOffset(" in _read("static/js/src/drop.js"), "the held pill is scaled too"
