@@ -1,6 +1,6 @@
 import logging
 import re
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
@@ -9,7 +9,8 @@ from starlette.background import BackgroundTask
 import database as db
 from config import CAPTURES_PAGE_SIZE
 from helpers import templates
-from xbox_api import get_client
+
+from . import img
 
 log = logging.getLogger("xbox.captures")
 router = APIRouter()
@@ -69,15 +70,19 @@ async def proxy_capture_download(url: str = Query(...), filename: str = Query("c
         return Response(status_code=403, content="Forbidden host")
     if not (host.endswith(".xboxlive.com") or host.endswith(".xbox.com")):
         return Response(status_code=403, content="Forbidden host")
+    # Stored URLs are whatever Xbox sent, and it sends http for some images.
+    url = parsed._replace(scheme="https").geturl()
     # Strip path traversal chars and shell-unsafe characters from the filename
-    safe_filename = re.sub(r"[^\w\s\-\.]", "", filename).strip() or "capture.png"
-    client = get_client()
-    if client is None:
-        return Response(status_code=503, content="HTTP client not initialized")
+    safe_filename = re.sub(r"[^\w \-\.]", "", filename).strip() or "capture.png"
+    # Headers are latin-1: the real name goes in filename*, this one is for clients that can't read it.
+    ascii_filename = re.sub(r"[^ -~]", "_", safe_filename)
+    # The image proxy's client, not xbox_api's: that one sends the OpenXBL key with every request.
+    client = await img._get_client()
     # Stream upstream → client instead of buffering: captures are multi-MB PNGs,
     # so this keeps memory flat and starts the download on the first chunk.
     try:
-        upstream = await client.send(client.build_request("GET", url, timeout=30), stream=True)
+        # A redirect could leave the hosts allowed above, so it counts as a failed fetch.
+        upstream = await client.send(client.build_request("GET", url, timeout=30), stream=True, follow_redirects=False)
     except Exception as e:
         log.warning("Capture download failed: %s", e)
         return Response(status_code=502, content="Failed to fetch from Xbox CDN")
@@ -85,7 +90,9 @@ async def proxy_capture_download(url: str = Query(...), filename: str = Query("c
         await upstream.aclose()
         log.warning("Capture download upstream %d for %s", upstream.status_code, url)
         return Response(status_code=502, content="Failed to fetch from Xbox CDN")
-    headers = {"Content-Disposition": f'attachment; filename="{safe_filename}"'}
+    headers = {
+        "Content-Disposition": f"attachment; filename=\"{ascii_filename}\"; filename*=UTF-8''{quote(safe_filename)}"
+    }
     content_length = upstream.headers.get("Content-Length")
     if content_length:
         headers["Content-Length"] = content_length
@@ -101,9 +108,13 @@ async def proxy_capture_download(url: str = Query(...), filename: str = Query("c
         finally:
             await upstream.aclose()
 
-    return StreamingResponse(
-        _stream(),
-        media_type=upstream.headers.get("Content-Type", "image/png"),
-        headers=headers,
-        background=BackgroundTask(upstream.aclose),  # aclose is idempotent
-    )
+    try:
+        return StreamingResponse(
+            _stream(),
+            media_type=upstream.headers.get("Content-Type", "image/png"),
+            headers=headers,
+            background=BackgroundTask(upstream.aclose),  # aclose is idempotent
+        )
+    except Exception:
+        await upstream.aclose()
+        raise
