@@ -2,6 +2,7 @@ import logging
 
 from .connection import DB_PATH, get_connection
 from .rate_limit import _init_rate_limit_from_db
+from .sync import fail_running_syncs
 
 log = logging.getLogger("xbox.db")
 
@@ -269,6 +270,7 @@ async def init_db():
         await _create_schema(conn)
         await _run_migrations(conn)
         await _purge_stale_logs(conn)
+        await fail_running_syncs("Interrupted by a restart")
         await _init_rate_limit_from_db()
     except Exception:
         log.exception("Failed to initialize database")

@@ -7,6 +7,7 @@ import pytest
 
 import database as db
 from database.connection import get_connection
+from sync.orchestrator import _unified_sync_inner
 from sync.screenshots import _sync_screenshots_inner
 from xbox_api import RateLimitExceeded
 
@@ -150,3 +151,18 @@ async def test_failed_save_ends_with_a_failed_event_and_log_row():
     assert finished["ok"] is False
     assert "disk full" in finished["message"]
     assert (await _log_row())["status"] == "failed"
+
+
+async def test_failed_captures_make_the_full_sync_partial():
+    with (
+        patch("sync.orchestrator.snapshot_db", new_callable=AsyncMock),
+        patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=[]),
+        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock, return_value=True),
+        patch("sync.orchestrator.sync_friends", new_callable=AsyncMock),
+        patch("sync.orchestrator.fire_and_forget", side_effect=lambda coro: coro.close()),
+        patch("sync.screenshots.get_screenshots", new=FakeXbox(["a"], fail_at=0, error=RuntimeError("network"))),
+    ):
+        finished = [json.loads(e) async for e in _unified_sync_inner()][-1]
+    assert finished["status"] == "partial"
+    cursor = await (await get_connection()).execute("SELECT * FROM sync_log WHERE sync_type = 'unified_sync'")
+    assert "network" in (await cursor.fetchone())["error_message"]

@@ -19,6 +19,7 @@ from .achievements import (
     _merge_player_achievements_only,
     _merge_x360_achievements,
 )
+from .core import close_sync_log
 from .profile import sync_profile
 
 log = logging.getLogger("xbox.sync")
@@ -91,11 +92,15 @@ async def sync_game_details(title_id: str, devices=None) -> SyncResult:
 
     # Run stats and achievements in parallel — they hit different endpoints and are independent.
     # return_exceptions=True lets one failure not cancel the other.
-    results = await asyncio.gather(
-        _fetch_stats(),
-        _fetch_achievements(),
-        return_exceptions=True,
-    )
+    try:
+        results = await asyncio.gather(
+            _fetch_stats(),
+            _fetch_achievements(),
+            return_exceptions=True,
+        )
+    except asyncio.CancelledError:  # stream closed, or the time for one game is up
+        await close_sync_log(sync_id)
+        raise
     for i, result in enumerate(results):
         label = "Stats" if i == 0 else "Achievements"
         if isinstance(result, Exception):

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from contextlib import aclosing
 
 from config import MIN_SYNC_BUDGET, UNIFIED_GAME_BUDGET_PCT, UNIFIED_SYNC_CONCURRENCY
 from database import (
@@ -18,7 +19,7 @@ from database import (
 from models import SyncResult
 from xbox_api import RateLimitExceeded, get_all_games
 
-from .core import _guarded_sync, _json, fire_and_forget, fit_changes_to_budget
+from .core import _guarded_sync, _json, cancel_tasks, close_sync_log, fire_and_forget, fit_changes_to_budget
 from .games import detect_changed_games, sync_game_selective
 from .profile import backfill_game_art, sync_friends, sync_profile
 from .screenshots import _sync_screenshots_inner
@@ -80,6 +81,15 @@ def unified_sync():
 async def _unified_sync_inner():
     log.info("Unified sync started")
     sync_id = await create_sync_log("unified_sync")
+    try:
+        async with aclosing(_unified_sync_steps(sync_id)) as steps:
+            async for item in steps:
+                yield item
+    finally:
+        await close_sync_log(sync_id)
+
+
+async def _unified_sync_steps(sync_id: int):
     total_api_calls = 0
     total_games_updated = 0
     total_screenshots = 0
@@ -177,24 +187,27 @@ async def _unified_sync_inner():
 
             # as_completed streams progress events as each game finishes rather than
             # waiting for the whole batch — important for SSE responsiveness.
-            for coro in asyncio.as_completed(tasks):
-                game_name, reason, result = await coro
-                total_api_calls += result.api_calls_used
-                if result.success:
-                    fetched += 1
-                else:
-                    skipped += 1
+            try:
+                for coro in asyncio.as_completed(tasks):
+                    game_name, reason, result = await coro
+                    total_api_calls += result.api_calls_used
+                    if result.success:
+                        fetched += 1
+                    else:
+                        skipped += 1
 
-                yield _json(
-                    {
-                        "type": "progress",
-                        "phase": "games",
-                        "game": game_name,
-                        "reason": reason,
-                        "done": fetched + skipped,
-                        "total": len(batch),
-                    }
-                )
+                    yield _json(
+                        {
+                            "type": "progress",
+                            "phase": "games",
+                            "game": game_name,
+                            "reason": reason,
+                            "done": fetched + skipped,
+                            "total": len(batch),
+                        }
+                    )
+            finally:
+                await cancel_tasks(tasks)
 
             total_games_updated = fetched
 
@@ -205,13 +218,16 @@ async def _unified_sync_inner():
     if captures_budget > 0:
         yield _json({"type": "phase", "phase": "captures", "message": "Fetching captures..."})
 
-        async for item in _sync_screenshots_inner(max_api_calls=captures_budget):
-            data = json.loads(item)
-            if data.get("type") == "finished":
-                total_api_calls += data.get("api_calls_used", 0)
-                total_screenshots = data.get("total_screenshots", 0)
-            else:
-                yield item
+        async with aclosing(_sync_screenshots_inner(max_api_calls=captures_budget)) as captures:
+            async for item in captures:
+                data = json.loads(item)
+                if data.get("type") == "finished":
+                    total_api_calls += data.get("api_calls_used", 0)
+                    total_screenshots = data.get("total_screenshots", 0)
+                    if data.get("ok") is False:
+                        phase_warnings.append(f"captures sync failed: {data['message']}")
+                else:
+                    yield item
 
     # ========== Final summary ==========
     batch_size = len(batch) if changes and games_budget > 0 else 0
@@ -225,7 +241,7 @@ async def _unified_sync_inner():
         total_api_calls,
     )
 
-    # Non-critical phase failures (profile/friends) don't abort the sync, but the
+    # Non-critical phase failures (profile/friends/captures) don't abort the sync, but the
     # log entry should reflect them instead of reading "success".
     status = "success" if remaining_changes == 0 and not phase_warnings else "partial"
     await update_sync_log(
