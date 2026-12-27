@@ -1,0 +1,377 @@
+"""State that outlives a page swap: notes being typed, the viewer, Ctrl+K, failed views.
+
+The browser code runs under node with a stub page where a test needs its behaviour;
+those tests are skipped on a machine without node.
+"""
+
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+import database as db
+from config import IMG_WARM_WIDTHS
+from helpers import thumb
+
+ROOT = Path(__file__).resolve().parent.parent
+NODE = shutil.which("node")
+needs_node = pytest.mark.skipif(not NODE, reason="node is not installed")
+
+# A page of nothing: listeners can be fired, elements are looked up in `els`.
+STUBS = r"""
+const assert = require('node:assert');
+const target = () => ({ on: {}, addEventListener(t, f) { (this.on[t] ||= []).push(f); },
+    removeEventListener() {}, fire(t, e = {}) { (this.on[t] || []).forEach((f) => f(e)); return e; } });
+const event = (o = {}) => ({ defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...o });
+const classes = (...c) => { const s = new Set(c); return { add: (x) => s.add(x), remove: (x) => s.delete(x), contains: (x) => s.has(x),
+    toggle: (x, on) => (on ? s.add(x) : s.delete(x)) }; };
+const els = {}, toasts = [], calls = [];
+globalThis.window = Object.assign(target(), { matchMedia: () => ({ matches: false }), scrollTo() {} });
+globalThis.document = Object.assign(target(), { body: Object.assign(target(), { style: {}, classList: classes() }),
+    documentElement: { classList: classes() }, fullscreenElement: null, activeElement: null,
+    getElementById: (id) => els['#' + id] || null, querySelectorAll: () => [],
+    querySelector: (s) => (s === '.lightbox.active' ? (els['#lightbox']?.classList.contains('active') ? els['#lightbox'] : null) : els[s] || null) });
+globalThis.history = {};
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+const settle = () => new Promise((r) => setTimeout(r, 5));
+function showToast(m, err) { toasts.push([m, err]); }
+"""
+
+
+def _read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def _run(files: list[str], script: str) -> None:
+    src = [STUBS, *(_read(f"static/js/src/{f}.js") for f in files), f"(async () => {{ {script} }})()"]
+    done = subprocess.run(
+        [NODE, "--unhandled-rejections=strict", "-"],
+        input="\n".join(src),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=30,
+    )
+    assert done.returncode == 0, done.stderr
+
+
+# ── Notes ─────────────────────────────────────────────────────────────────────
+
+TRACK = r"""
+const card = (id) => {
+    const state = { isConnected: true, textContent: '', classList: classes() };
+    const c = { dataset: { titleId: id }, state };
+    els['#track-card'] = c;
+    els[`#track-card[data-title-id="${id}"] #track-state`] = state;
+    return c;
+};
+const gone = (c) => { c.state.isConnected = false; delete els[`#track-card[data-title-id="${c.dataset.titleId}"] #track-state`]; };
+let ok = true;
+globalThis.fetch = async (url, o) => { calls.push([url, o.body, o.keepalive]); return { ok, status: ok ? 200 : 500 }; };
+globalThis._invalidateGameIndex = () => calls.push('index');
+window.dropPrefetched = () => calls.push('prefetched');
+const swap = () => document.body.fire('htmx:beforeSwap', { detail: { target: { id: 'main' } } });
+"""
+
+
+@needs_node
+def test_a_pending_note_is_saved_to_its_own_game():
+    # Typed, then Back to another game's page within the 700ms: it went to that game.
+    _run(
+        ["tracking"],
+        TRACK
+        + r"""
+        const a = card('A');
+        trackNotes({ value: 'about A', closest: () => a });
+        swap();
+        gone(a);
+        const b = card('B');
+        await settle();
+        assert.deepStrictEqual(calls[0], ['/api/game/A/tracking', '{"notes":"about A"}', true]);
+        assert.strictEqual(b.state.textContent, '', 'B must not say Saved');
+        trackNotes({}, true);
+        window.fire('pagehide');
+        assert.strictEqual(calls.filter(Array.isArray).length, 1, 'saved once');
+
+        // Lost with the page it was typed on: say so somewhere.
+        ok = false;
+        trackNotes({ value: 'about B', closest: () => b });
+        swap();
+        gone(b);
+        await settle();
+        assert.deepStrictEqual(toasts, [['Not saved: HTTP 500', true]]);
+        """,
+    )
+
+
+@needs_node
+def test_a_new_status_drops_what_still_shows_the_old_one():
+    _run(
+        ["tracking"],
+        TRACK
+        + r"""
+        card('A');
+        await trackSave({ status: 'playing' });
+        assert.deepStrictEqual(calls.slice(1), ['index', 'prefetched']);
+        calls.length = 0;
+        await trackSave({ rating: 3 });
+        assert.deepStrictEqual(calls.slice(1), ['prefetched']);
+        """,
+    )
+    src = _read("static/js/src/tracking.js")
+    assert "_putTracking(titleId, { status: next })" in src, "the Library's status pill saves the same way"
+    assert "window.dropPrefetched = () => cache.clear();" in _read("static/js/src/preload.js")
+
+
+def test_a_refresh_waits_for_the_note_being_typed():
+    refresh = _read("static/js/src/preload.js").split("window.refreshMain = function", 1)[1]
+    assert "Promise.resolve(_trackNotesFlush()).then(() => fetchPartial(url))" in refresh
+
+
+# ── The viewer and what lies over it ──────────────────────────────────────────
+
+VIEWER = r"""
+els['#lightbox'] = { classList: classes('active') };
+let _selectMode = false;
+const moves = [];
+lightboxPrev = () => moves.push('prev');
+lightboxNext = () => moves.push('next');
+lightboxFullscreen = () => moves.push('fullscreen');
+const key = (k, o) => document.fire('keydown', event({ key: k, ...o }));
+"""
+
+
+@needs_node
+def test_leaving_the_page_closes_the_viewer():
+    # Back emptied the overlay without closing it: the next page could not scroll.
+    _run(
+        ["utils", "lightbox", "cmd-palette"],
+        VIEWER
+        + r"""
+        let left = 0;
+        document.exitFullscreen = async () => { left++; };
+        syncScrollLock();
+        assert.strictEqual(document.body.style.overflow, 'hidden');
+        document.fullscreenElement = els['#lightbox'];
+        document.body.style.cursor = 'none';
+        document.body.fire('htmx:beforeSwap', { detail: { target: { id: 'library-grid-wrap' } } });
+        assert.strictEqual(document.body.style.overflow, 'hidden', 'only a page change closes it');
+        document.body.fire('htmx:beforeSwap', { detail: { target: { id: 'main' } } });
+        assert.strictEqual(document.body.style.overflow, '');
+        assert.strictEqual(left, 1);
+        // The browser reports the end of fullscreen after the viewer is gone.
+        delete els['#lightbox'];
+        document.fullscreenElement = null;
+        document.fire('fullscreenchange');
+        assert.strictEqual(document.body.style.cursor, '');
+        """,
+    )
+
+
+@needs_node
+def test_the_viewer_ignores_keys_meant_for_something_else():
+    _run(
+        ["utils", "lightbox", "cmd-palette"],
+        VIEWER
+        + r"""
+        key('f', { ctrlKey: true }); key('ArrowLeft', { altKey: true }); key('f', { metaKey: true });
+        document.activeElement = { tagName: 'INPUT' };
+        key('f');
+        document.activeElement = null;
+        _cmdOpen = true; key('f'); key('ArrowRight'); key('Escape');
+        _cmdOpen = false; _shortcutsOpen = true; key('Escape');
+        assert.deepStrictEqual(moves, []);
+        assert(els['#lightbox'].classList.contains('active'), 'Escape closes the top layer only');
+        // The palette closes, the viewer stays: so does the lock.
+        syncScrollLock();
+        _shortcutsOpen = false;
+        syncScrollLock();
+        assert.strictEqual(document.body.style.overflow, 'hidden');
+        key('ArrowLeft'); key('ArrowRight'); key('F');
+        assert.deepStrictEqual(moves, ['prev', 'next', 'fullscreen']);
+        key('Escape');
+        assert(!els['#lightbox'].classList.contains('active'));
+        assert.strictEqual(document.body.style.overflow, '');
+        """,
+    )
+
+
+def test_only_one_place_locks_the_page_scroll():
+    for f in (ROOT / "static/js/src").glob("*.js"):
+        assert len(re.findall(r"body\.style\.overflow\s*=", f.read_text(encoding="utf-8"))) == (f.name == "utils.js"), f
+
+
+# ── Ctrl+K ────────────────────────────────────────────────────────────────────
+
+PALETTE = r"""
+const input = Object.assign(target(), { value: '' }), box = Object.assign(target(), { innerHTML: '' });
+els['#cmd-input'] = input;
+els['#cmd-results'] = box;
+globalThis.setTimeout = ((real) => (f, ms) => real(f, Math.min(ms, 5)))(setTimeout);
+closeCmdPalette = () => { _cmdOpen = false; calls.push('closed'); };
+globalThis.startSpaNav = (href) => calls.push(href);
+let games = [{ title_id: '7', name: 'Halo', status: 'backlog', display_image: 'https://store-images.s-microsoft.com/image/a' }], land;
+globalThis.MiniSearch = class { addAll(g) { this.g = g; } search(q) { return this.g.filter((x) => x.name.toLowerCase().includes(q.toLowerCase())); } };
+globalThis.fetch = (url, o) => { calls.push([url, o.cache]); return new Promise((r) => { land = () => r({ json: async () => games }); }); };
+globalThis.Worker = undefined;
+"""
+
+
+@needs_node
+def test_games_join_a_query_typed_before_the_index_was_ready():
+    _run(
+        ["utils", "cmd-palette"],
+        PALETTE
+        + r"""
+        _cmdOpen = true;
+        _ensureGameIndex();
+        assert.deepStrictEqual(calls.pop(), ['/api/games/index', 'no-cache']);
+        input.value = 'halo';
+        renderCmdResults('halo');
+        _cmdActive = 0;                         // "Search for halo"
+        const chosen = _cmdItems[0].href;
+        const lit = [];
+        els['#cmd-results [data-cmd-idx="1"]'] = { classList: { add: (c) => lit.push(c) } };
+        land(); await settle();
+        assert.deepStrictEqual(_cmdItems.map((i) => i.href), ['/game/7', '/library?q=halo']);
+        assert.strictEqual(_cmdItems[_cmdActive].href, chosen);
+        assert.deepStrictEqual(lit, ['active']);
+
+        // The games change while an index is being built: that one is thrown away.
+        _invalidateGameIndex();
+        const old = land;
+        games = [{ ...games[0], status: 'finished' }];
+        _invalidateGameIndex();
+        old(); await settle();
+        assert.strictEqual(_miniSearch, null);
+        land(); await settle();
+        assert(box.innerHTML.includes('Finished'));
+        """,
+    )
+    assert "fetch(msg.url, { cache: 'no-cache' })" in _read("static/js/minisearch.worker.js")
+
+
+@needs_node
+def test_clicking_a_result_goes_the_way_enter_does():
+    _run(
+        ["utils", "nav", "cmd-palette"],
+        PALETTE
+        + r"""
+        initCmdPalette = ((init) => () => { _cmdScheduleRehearsal = () => {}; init(); })(initCmdPalette);
+        startFullNav = (href) => calls.push('full ' + href);
+        startSpaNav = (href) => calls.push(href);
+        initCmdPalette();
+        renderCmdResults('');
+        const link = (href, idx) => ({ dataset: { cmdIdx: idx }, target: '', getAttribute: () => href, hasAttribute: () => false });
+        // Bubbles as in the page: the result list first, then the document.
+        const click = (el, o, inPalette = true) => {
+            const e = event({ target: { closest: () => el }, ...o });
+            if (inPalette) box.fire('click', e);
+            document.fire('click', e);
+            return e.defaultPrevented;
+        };
+        assert.strictEqual(click(link('/library', '1')), true);
+        assert.deepStrictEqual(calls, ['closed', '/library']);
+        calls.length = 0;
+        for (const mod of ['ctrlKey', 'metaKey', 'shiftKey']) {
+            assert.strictEqual(click(link('/library', '1'), { [mod]: true }), false, mod);
+            assert.strictEqual(click(link('/library'), { [mod]: true }, false), false, mod);
+        }
+        assert.deepStrictEqual(calls, []);
+        // A setting acts, whatever key is held: its "#" is no address.
+        const at = _cmdItems.findIndex((i) => i.run);
+        _cmdItems[at].run = () => calls.push('ran');
+        assert.strictEqual(click(link('#', String(at)), { ctrlKey: true }), true);
+        assert.deepStrictEqual(calls, ['closed', 'ran']);
+        calls.length = 0;
+        click(link('/library'), {}, false);
+        assert.deepStrictEqual(calls, ['full /library'], 'a plain link elsewhere is as before');
+        """,
+    )
+
+
+@needs_node
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://store-images.s-microsoft.com/image/apps.1.2(a)'b*c!~?q=x y&w=2",
+        "https://images-eds-ssl.xboxlive.com/image?url=8Oaj9Ryq1G1_p3lLnXlsaZ",
+        "https://example.com/img.png",
+    ],
+)
+def test_palette_thumbs_share_the_librarys_files(url):
+    _run(["utils", "cmd-palette"], f"assert.strictEqual(_cmdThumb({url!r}), {thumb(url, 48)!r});")
+    assert 96 in IMG_WARM_WIDTHS, "warmed at sync time"
+
+
+# ── Downloads and the Library page ────────────────────────────────────────────
+
+
+def test_downloads_are_not_taken_for_pages(client):
+    # nav.js fades the page out before following a link; a download never replaces it.
+    html = client.get("/library").text
+    for kind in ("csv", "json"):
+        link = re.search(rf'<a [^>]*id="export-{kind}"[^>]*>', html).group(0)
+        assert " download " in link and f'href="/api/export/{kind}"' in link
+    captures = _read("static/js/src/captures.js").split("function _downloadCapture(", 1)[1].split("\n}", 1)[0]
+    assert "anchor.download = filename;" in captures
+
+
+async def test_library_filters_xbox_360(client):
+    base = {
+        "display_image": "",
+        "current_gamerscore": 0,
+        "total_gamerscore": 1000,
+        "progress_percentage": 0,
+        "current_achievements": 0,
+        "total_achievements": 0,
+        "last_played": "2012-01-01T00:00:00Z",
+        "is_gamepass": False,
+    }
+    await db.upsert_games_bulk(
+        [
+            {**base, "title_id": "360", "name": "Old Game", "devices": ["Xbox360"]},
+            {**base, "title_id": "720", "name": "New Game", "devices": ["XboxOne"]},
+        ]
+    )
+    page = client.get("/library?platform=Xbox360").text
+    assert '<option value="Xbox360" selected>Xbox 360</option>' in page
+    for html in (page, client.get("/api/library/grid?platform=Xbox360").text):
+        assert "Old Game" in html and "New Game" not in html
+
+
+# ── Views that fail to load ───────────────────────────────────────────────────
+
+
+def _inline_script(path: str) -> str:
+    return re.search(r"<script>(.*?)</script>", _read(path), re.S).group(1)
+
+
+@needs_node
+def test_a_failed_view_is_never_put_in_the_page():
+    page = r"""
+    const wrap = () => ({ style: {}, children: [], innerHTML: '' });
+    localStorage.getItem = (k) => (k === 'libraryView' ? 'grid' : 'by-game');
+    for (const id of ['library-table-wrap', 'library-grid-wrap', 'captures-all-wrap', 'captures-by-game-wrap']) els['#' + id] = wrap();
+    globalThis.fetch = async (url) => { calls.push(url); return { ok: false, status: 500, text: async () => '<h1>Error</h1>' }; };
+    const grid = els['#library-grid-wrap'], byGame = els['#captures-by-game-wrap'];
+    const blank = (el) => assert.strictEqual(el.innerHTML + (el.style.minHeight || ''), '');
+    """
+    library = _inline_script("templates/library_content.html")
+    captures = _inline_script("templates/captures_scripts.html")
+    # Loaded by the page itself; the Library then asks again through htmx, which reports failures.
+    _run([], page + library + "await settle(); blank(grid); assert.strictEqual(calls.length, 1);")
+    _run(["library"], page + "applyEarlyLibraryView(); await settle(); blank(grid);")
+    once = "assert.deepStrictEqual(toasts, [['Could not load captures', true]]);"
+    _run([], page + captures + "await settle(); blank(byGame);" + once)
+    # The same before app.js has run: the message waits for it.
+    late = "const later = showToast; showToast = undefined;" + captures + "await settle(); showToast = later;"
+    _run([], page + late + "assert.deepStrictEqual(toasts, []); document.fire('DOMContentLoaded');" + once)
+    # Clicking By Game again asks again.
+    twice = "setCapturesView('by-game'); await settle(); setCapturesView('by-game'); await settle();"
+    _run(
+        ["captures"],
+        page + twice + "blank(byGame); assert.strictEqual(calls.length, 2); assert.strictEqual(toasts.length, 2);",
+    )
