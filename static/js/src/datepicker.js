@@ -2,7 +2,7 @@
 // One date in the glass calendar of the timeline (same panel, days and activity dots),
 // instead of the browser's own. Markup: date_field macro (macros.html).
 // The value lives in a hidden input; a pick fires its `change`.
-// globals: DatePicker (toggle, clear, nav). Uses _cal.cache, _calMonths, _fmtShortDate,
+// globals: DatePicker (toggle, clear, nav). Uses _calActivity, _calMonths, _fmtShortDate,
 //          _localDateStr from timeline.js.
 
 const DatePicker = (() => {
@@ -15,18 +15,6 @@ const DatePicker = (() => {
     });
     const parse = (iso) => new Date(iso + 'T00:00:00');
     const chevron = (d) => '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><path d="' + d + '"/></svg>';
-
-    async function activity(y, m) {
-        const key = y + '-' + m;
-        if (!_cal.cache[key]) {
-            try {
-                const r = await fetch('/api/activity/month?year=' + y + '&month=' + (m + 1));
-                if (!r.ok) throw new Error(`HTTP ${r.status}`);
-                _cal.cache[key] = await r.json();
-            } catch { return {}; }   // the dots are a hint; try again next time
-        }
-        return _cal.cache[key];
-    }
 
     function draw() {
         const c = cur, { y, m } = c;
@@ -48,7 +36,7 @@ const DatePicker = (() => {
                 '<span class="cal-day-num">' + d + '</span></button>';
         }
         c.panel.innerHTML = html + '</div>';
-        activity(y, m).then((days_) => {
+        _calActivity(y, m).then((days_) => {
             if (cur !== c || c.y !== y || c.m !== m) return;
             c.panel.querySelectorAll('.cal-day[data-day]').forEach((el) => {
                 const n = parseInt(days_[el.dataset.day], 10) || 0;

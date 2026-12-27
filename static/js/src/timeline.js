@@ -499,20 +499,27 @@ function calNav(delta) {
     renderCal();
 }
 
-async function renderCal() {
-    const { year, month } = _cal;
-    const key = year + '-' + month;
-    if (!_cal.cache[key]) {
+// Unlocks per day of one month (0-based), for the dots. datepicker.js uses it too.
+async function _calActivity(year, month) {
+    const key = year + '-' + month, cache = _cal.cache;
+    if (!cache[key]) {
         try {
             const r = await fetch('/api/activity/month?year=' + year + '&month=' + (month + 1));
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
-            _cal.cache[key] = await r.json();
-        } catch { _cal.cache[key] = {}; }
+            cache[key] = await r.json();
+        } catch { return {}; }   // the dots are a hint; try again next time
     }
-    const activity = _cal.cache[key];
+    return cache[key];
+}
+// A sync ends in a fresh #main (softRefresh), and may have brought new unlocks.
+onSwapBatch((targets) => { if (targets.some((t) => t.id === 'main')) _cal.cache = {}; });
+
+async function renderCal() {
+    const { year, month } = _cal;
+    const activity = await _calActivity(year, month);
     const firstDow = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = _localDateStr(new Date());
     const mm = String(month + 1).padStart(2, '0');
 
     let html = '<div class="cal-header">' +
