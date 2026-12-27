@@ -13,7 +13,7 @@
             <span class="captures-game-count">{{ group.count }} capture{{ 's' if group.count != 1 }}</span>
         </div>
     </a>
-    <div class="captures-preview-grid reveal-container anim-stagger" id="game-captures-{{ group.title_id }}">
+    <div class="captures-preview-grid anim-stagger" id="game-captures-{{ group.title_id }}">
         {% for s in group.previews %}
             {{ capture_card(s, i=loop.index0, eager_count=0) }}
         {% endfor %}

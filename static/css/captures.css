@@ -731,21 +731,8 @@ body.select-mode main {
     font-size: 0.75rem;
 }
 
-/* Lightbox button inner cursor glow — ::after with opacity transition */
-/* Lightbox buttons — overexposed reveal for small circular buttons */
 .lightbox .reveal-item {
-    --reveal-border-peak: 0.95;
     overflow: hidden;
-}
-
-.lightbox .reveal-item::before {
-    background: radial-gradient(
-        circle farthest-corner at var(--reveal-x, 50%) var(--reveal-y, 50%),
-        rgba(220, 255, 240, 0.92) 0%,
-        rgba(120, 255, 190, 0.70) 35%,
-        rgba(0, 230, 115, 0.40) 70%,
-        rgba(0, 190, 95, 0.18) 100%
-    );
 }
 
 .lightbox .reveal-item > svg,

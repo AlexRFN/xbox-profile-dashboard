@@ -617,21 +617,6 @@ html:not(.glass-refract) #library-table-wrap {
     transition-delay: 0ms;
 }
 
-/* Rows become full reveal-items */
-.grid-rows .game-row.reveal-item {
-    --reveal-intensity: 0.85;
-    --reveal-mid: 0.50;
-    --reveal-tail: 0.22;
-}
-
-/* Noise grain texture — repurpose reveal-item ::after (rim lighting disabled).
-   WebGL handles this for glass panels but these pseudo-elements may still exist. */
-:where(html:not(.glass-refract)) .grid-rows .game-row.reveal-item::after {
-    display: none;
-    background-size: 200px 200px;
-    transition: none;
-}
-
 /* Header row — glass material matching timeline month headers */
 .grid-rows thead tr {
     padding: 0.65rem 0.75rem 0.65rem 0.5rem;   /* its columns line up with the rows' */
@@ -726,7 +711,7 @@ html:not(.glass-refract) #library-table-wrap {
     gap: 1rem;
 }
 
-/* Glass grid card — bloom + bevels on element itself (::before/::after reserved for reveal-item) */
+/* Glass grid card */
 .lib-grid-card {
     display: flex;
     flex-direction: column;

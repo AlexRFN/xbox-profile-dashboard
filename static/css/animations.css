@@ -54,137 +54,16 @@ main.tab-exit-back    { --exit-x: var(--slide-distance); }
     transition-duration: var(--dur-exit) !important;
 }
 
-/* ========== Fluent Reveal Highlight — Size-Aware Physics ========== */
-/* Small elements (buttons): tight, intense → pop out */
-/* Medium elements (cards, rows): balanced */
-/* Large elements (friend cards, articles): wide, soft wash */
-
-/* Pointer-tracked cursor/rim offsets written from reveal.js every rAF during
-   hover. inherits:false confines style invalidation to the owning reveal-item
-   instead of cascading to every descendant — mirrors the --edge-scale pattern.
-   Initial values match the pre-hover fallback (-200px = off-screen gradient),
-   so the opacity:0 default state still renders identically. */
-@property --reveal-x {
-    syntax: '<length>';
-    inherits: false;
-    initial-value: -200px;
-}
-@property --reveal-y {
-    syntax: '<length>';
-    inherits: false;
-    initial-value: -200px;
-}
-@property --rim-x {
-    syntax: '<length>';
-    inherits: false;
-    initial-value: 0px;
-}
-@property --rim-y {
-    syntax: '<length>';
-    inherits: false;
-    initial-value: 0px;
-}
-
+/* ========== Hover highlight ========== */
 .reveal-item {
     position: relative;
     overflow: hidden;
-    --reveal-r: 140px;
-    --reveal-intensity: 0.95;
-    --reveal-mid: 0.55;
-    --reveal-tail: 0.25;
-    --reveal-border-peak: 0.65;
     transition: border-color var(--dur-normal) var(--ease-effect), box-shadow var(--dur-normal) var(--ease-effect);
 }
-
-
-/* Auto-size by element type — cards */
-.friend-card.reveal-item         { --reveal-intensity: 0.80; --reveal-mid: 0.45; --reveal-tail: 0.20; --reveal-border-peak: 0.50; }
-.timeline-event-card.reveal-item { --reveal-intensity: 0.90; --reveal-mid: 0.52; --reveal-tail: 0.22; --reveal-border-peak: 0.55; }
-.capture-card.reveal-item        { --reveal-intensity: 1.0;  --reveal-mid: 0.60; --reveal-tail: 0.28; --reveal-border-peak: 0.70; }
-.lib-grid-card.reveal-item       { --reveal-intensity: 0.95; --reveal-mid: 0.55; --reveal-tail: 0.25; --reveal-border-peak: 0.65; }
-
-/* Auto-size — interactive elements (auto-inited by JS) */
-.nav-link.reveal-item            { --reveal-intensity: 1.0;  --reveal-mid: 0.60; --reveal-tail: 0.28; }
-.nav-profile-chip.reveal-item   { --reveal-intensity: 0.95; --reveal-mid: 0.55; --reveal-tail: 0.25; }
-.view-btn.reveal-item            { --reveal-intensity: 1.0;  --reveal-mid: 0.60; --reveal-tail: 0.28; }
-button.outline.reveal-item,
-a.outline.reveal-item            { --reveal-intensity: 0.95; --reveal-mid: 0.55; --reveal-tail: 0.25; }
-.quick-nav-pill.reveal-item      { --reveal-intensity: 1.0;  --reveal-mid: 0.60; --reveal-tail: 0.28; --reveal-border-peak: 0.75; }
-.hm-tab.reveal-item              { --reveal-intensity: 0.95; --reveal-mid: 0.55; --reveal-tail: 0.25; --reveal-border-peak: 0.65; }
-.hm-year-btn.reveal-item         { --reveal-intensity: 1.0;  --reveal-mid: 0.60; --reveal-tail: 0.28; --reveal-border-peak: 0.75; }
-.rate-limit-badge.reveal-item    { --reveal-intensity: 0.95; --reveal-mid: 0.55; --reveal-tail: 0.25; }
-.library-filter-input.reveal-item { --reveal-intensity: 0.85; --reveal-mid: 0.45; --reveal-tail: 0.20; --reveal-border-peak: 0.50; }
-.ach-card.reveal-item            { --reveal-intensity: 0.75; --reveal-mid: 0.40; --reveal-tail: 0.18; --reveal-border-peak: 0.45; }
-.captures-game-header.reveal-item { --reveal-intensity: 0.80; --reveal-mid: 0.42; --reveal-tail: 0.18; --reveal-border-peak: 0.45; }
-
-/* The CSS glow exists only without the WebGPU renderer (which draws the reveal
-   glow itself). Scoped, not merely hidden: any ::before/::after rule that matches
-   an animating card made Chromium restyle the card's whole subtree on every
-   animation tick — measured on the profile page's first scroll, ~5000 extra
-   element restyles and 6-7ms recalcs; unmatched, ~330 and ~1ms.
-   --reveal-x/y are non-inherited (see @property above), so the pseudos pull
-   them from their own element explicitly. */
-:where(html:not(.glass-refract)) .reveal-item::before {
-    --reveal-x: inherit;
-    --reveal-y: inherit;
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(
-        circle farthest-corner at var(--reveal-x) var(--reveal-y),
-        rgba(150, 255, 200, var(--reveal-intensity)) 0%,
-        rgba(0, 255, 128, var(--reveal-mid)) 35%,
-        rgba(0, 210, 106, var(--reveal-tail)) 70%,
-        transparent 100%
-    );
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity var(--dur-slow) var(--ease-effect);
-    z-index: 1;
-    border-radius: inherit;
-}
-
-:where(html:not(.glass-refract)) .reveal-item:hover::before {
-    opacity: 1;
-    transition: opacity var(--dur-fast) var(--ease-exit);
-}
-
-/* Directional inset rim — light spills from cursor direction */
+/* Without the drawn glass only (overhaul.css clears it there): a lighter edge and a little
+   light inside it. A shadow, so it stays under the text and the pictures. */
 .reveal-item:hover {
-    box-shadow:
-        inset var(--rim-x) var(--rim-y) 28px rgba(0, 255, 128, 0.18),
-        inset 0 0 1px rgba(0, 255, 128, 0.25);
-}
-
-/* Rim lighting — cursor-tracked border glow on all reveal-items */
-:where(html:not(.glass-refract)) .reveal-item::after {
-    --reveal-x: inherit;
-    --reveal-y: inherit;
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    border: 2px solid transparent;
-    background: radial-gradient(
-        circle farthest-corner at var(--reveal-x) var(--reveal-y),
-        rgba(200, 255, 230, var(--reveal-border-peak)) 0%,
-        rgba(0, 255, 128, 0.30) 40%,
-        rgba(0, 210, 106, 0.12) 70%,
-        transparent 100%
-    ) border-box;
-    -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
-    mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity var(--dur-slow) var(--ease-effect);
-    z-index: 2;
-}
-
-:where(html:not(.glass-refract)) .reveal-item:hover::after {
-    opacity: 1;
-    transition: opacity var(--dur-fast) var(--ease-exit);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 0 28px rgba(255, 255, 255, 0.06);
 }
 
 /* ========== Scroll-triggered Animations ========== */

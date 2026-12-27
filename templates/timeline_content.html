@@ -61,9 +61,7 @@
 <div class="timeline-layout">
 
 <div class="timeline-main">
-    {# reveal-container: one delegated mousemove listener covers every event
-       card, including infinite-scroll appends — no per-card binding. #}
-    <div class="timeline reveal-container" id="timeline">
+    <div class="timeline" id="timeline">
         {% if grouped_events %}<div class="timeline-line anim-blur-rise"></div>{% else %}{% include "timeline_empty.html" %}{% endif %}
         {% for group in grouped_events %}
         <div class="timeline-month">

@@ -46,28 +46,8 @@ document.body.addEventListener('htmx:beforeSwap', (evt) => {
     }
 });
 
-// --- Shared perf guards for reveal + glass update batching ---
-// Reveal highlights no longer follow the cursor (2026-12-14): no mousemove
-// listeners are attached, and the CSS glow keeps its default anchor off the
-// top-left corner — the same upper-left key light the GPU glass now uses.
-const _REVEAL_TRACK_CURSOR = false;
-const _revealFinePointer = _REVEAL_TRACK_CURSOR && (window.matchMedia('(pointer: fine)').matches
-    || window.matchMedia('(any-pointer: fine)').matches);
-let _revealScrollWatchInit = false;
-let _revealScrollSuppressUntil = 0;
+// --- Glass update batching ---
 let _glassPanelsUpdateQueued = false;
-
-function _initRevealScrollWatch() {
-    if (_revealScrollWatchInit) return;
-    _revealScrollWatchInit = true;
-    window.addEventListener('scroll', () => {
-        _revealScrollSuppressUntil = performance.now() + 90;
-    }, { passive: true });
-}
-
-function _revealCanTrack() {
-    return _revealFinePointer && performance.now() >= _revealScrollSuppressUntil;
-}
 
 function requestGlassPanelsUpdate() {
     if (typeof window.updateGlassPanels !== 'function') return;

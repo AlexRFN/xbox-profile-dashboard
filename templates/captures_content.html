@@ -37,7 +37,7 @@
 <!-- All view (chronological) -->
 <div id="captures-all-wrap" {% if view != 'all' %}style="display:none"{% endif %}>
     {% if screenshots %}
-    <div class="captures-grid reveal-container anim-stagger" id="captures-grid">
+    <div class="captures-grid anim-stagger" id="captures-grid">
         {% for s in screenshots %}
             {{ capture_card(s, i=loop.index0) }}
         {% endfor %}

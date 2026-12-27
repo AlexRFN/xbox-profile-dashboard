@@ -37,7 +37,7 @@
    variant: 'playing' | 'idle' | 'away' — controls grid density + tint, NOT card construction. #}
 {% macro friend_card(friend, variant, idx) %}
 {% set has_art = variant != 'away' %}
-<article class="friend-card {% if has_art %}friend-card-online{% endif %} friend-card-{{ variant }} reveal-item reveal-border anim-slide-blur"
+<article class="friend-card {% if has_art %}friend-card-online{% endif %} friend-card-{{ variant }} reveal-item anim-slide-blur"
          style="--i: {{ idx }}">
     {% if friend.sameAsYou %}<span class="friend-same-as-you" title="In your library">Same as you</span>{% endif %}
     <div class="friend-card-content">

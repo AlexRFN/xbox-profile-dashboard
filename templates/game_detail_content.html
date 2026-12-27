@@ -118,7 +118,7 @@
            hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>View all captures &rarr;</a>
         {% endif %}
     </h4>
-    <div class="captures-grid game-captures reveal-container anim-stagger">
+    <div class="captures-grid game-captures anim-stagger">
         {% for s in screenshots %}
             {{ capture_card(s) }}
         {% endfor %}

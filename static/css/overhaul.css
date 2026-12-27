@@ -229,8 +229,7 @@ html:not(.glass-refract) .tracking-form input[type="date"] {
    diagonal + corner glow over the glass surface, which we *want* on top. */
 .glass-refract article:not(.profile-hero)::before,
 .glass-refract article:not(.profile-hero)::after,
-/* Pointer reveal glow handled by the WebGPU shader — the CSS reveal pseudos are
-   scoped out of .glass-refract in animations.css (not just hidden here). */
+/* The CSS hover highlight (animations.css) is for the fallback glass. */
 .glass-refract .reveal-item:hover {
     box-shadow: none;
 }
