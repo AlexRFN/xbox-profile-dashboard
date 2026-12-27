@@ -1976,21 +1976,23 @@ function initScrollEdgeHoles() {
     let _headers = null;
     const headers = () => (_headers || (_headers = main ? main.querySelectorAll('[data-liquid="header"]') : []));
     let raf = 0, last = '', burstUntil = 0;
+    const REACH = 80;      // px; no entrance or exit moves anything further (72, tokens.css)
     let capHoles = null;   // the capsules' holes; null = measure them again
     const build = () => {
         raf = 0;
-        if (performance.now() < burstUntil) raf = requestAnimationFrame(build);
         const box = edge.getBoundingClientRect();
         if (box.width < 1 || box.height < 1) return;
         const W = Math.ceil(box.width), H = Math.ceil(box.height);
-        let holes = '';
+        let holes = '', near = false;
         for (const el of headers()) {
             const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.bottom > box.top - REACH && r.top < box.bottom + REACH) near = true;
             if (r.width < 1 || r.bottom <= box.top || r.top >= box.bottom) continue;
             const rad = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, r.width / 2, r.height / 2);
             holes += '<rect x="' + (r.left - box.left).toFixed(1) + '" y="' + (r.top - box.top).toFixed(1) +
                 '" width="' + r.width.toFixed(1) + '" height="' + r.height.toFixed(1) + '" rx="' + rad.toFixed(1) + '" fill="black"/>';
         }
+        if (near && performance.now() < burstUntil) raf = requestAnimationFrame(build);
         // The nav is fixed: its capsules only move when they resize.
         const measured = capHoles === null;
         if (measured) capHoles = '';
@@ -2016,7 +2018,8 @@ function initScrollEdgeHoles() {
     const queue = () => { if (!raf) raf = requestAnimationFrame(build); };
     const remeasure = () => { capHoles = null; queue(); };
     // Re-measure every frame for a while: page entrances / exits move headers
-    // without scrolling.
+    // without scrolling. Only while one is near enough to get into the strip that way
+    // (a scroll asks again).
     const burst = (ms) => { burstUntil = Math.max(burstUntil, performance.now() + ms); queue(); };
     window.addEventListener('scroll', () => { if (headers().length) queue(); }, { passive: true });
     onSwapBatch((targets) => { if (main && targets.some((t) => t === main || main.contains(t) || !t.isConnected)) {
