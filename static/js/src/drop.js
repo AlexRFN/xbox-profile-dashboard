@@ -14,11 +14,11 @@
 //   page   (backdrop-filter) the rim samples further OUT: the surroundings are pulled in and
 //          the bar's own outline curves inside the drop. Then red and blue part along the rim.
 //   labels (filter on the green copy) the rim samples further IN: letters fold at the edge.
-//   Both bends are 0 in the middle, and the drop has no blur or tint of its own: it shows what
+//   Both bends are 0 in the middle, and the glass has no blur or tint of its own: it shows what
 //   is under it, the bar's glass and glint included, as clearly as beside it.
-//   Chromium's feDisplacementMap takes the nearest pixel. Each bend is therefore read three
-//   times at slightly different strengths and averaged: smooth at the rim, untouched inside.
-//   (A fixed sub-pixel jitter plus a 0.3px blur kept 33% of the detail behind the drop.)
+//   Chromium's feDisplacementMap takes the nearest pixel. Each bend is therefore read four times
+//   at slightly different strengths and averaged, and the colours part in five overlapping
+//   steps: smooth at the rim, untouched in the middle.
 // Maps are grey planes for the reason given in liquid.js ("Colour-proof encoding").
 
 const Drop = (() => {
@@ -36,22 +36,25 @@ const Drop = (() => {
     // Flex follows the change of speed, not the speed: at a steady pace it keeps its shape.
     const ACC_FULL = 2100;          // px/s2 for a full flex
     const SPEEDING = { long: 0.12, cross: -0.17 }, BRAKING = { long: -0.13, cross: 0.13 };
-    const LIFT_NAV = 1.13, LIFT_SEG = 1.30;     // lifted height, x the bar's
-    const NAV_TALL = 0.75;          // the topbar sits 4px from the window's edge: braking grows it less
+    const LIFT_NAV = 1.2, LIFT_SEG = 1.30;      // lifted height, x the bar's
     const LABEL_MAG = 0.15;
     const DRAG_SLOP = 4;            // px before a press becomes a drag
     const LET_GO = 60;              // px above or below the bar where letting go changes nothing
     // Bends as a share of the drop's height: how far the rim reaches, over how wide a band.
-    const PAGE = { reach: 0.122, band: 0.49 }, LABEL = { reach: 0.238, band: 0.152 };
-    const SPLIT = 0.38;             // red and blue apart along the rim, x the bend
+    // UIKit's own lens in its real size (iOS 27.2: 9 over 36, 17.5 over 11.2 and 2.7 over 14
+    // points) on our 47px drop. Shrunk along with the drop, which is 73.5 points high there,
+    // the bend and the rainbow all but vanished.
+    const PAGE = { reach: 0.192, band: 0.49 }, LABEL = { reach: 0.374, band: 0.239 }, SPLIT = { reach: 0.058, band: 0.3 };
     // While the drop is no taller than its bar the page bends this much, then up to 1 over the
     // first OUT px past it. At full strength the rim smeared the bar's glint into a thick white
     // band for the one frame in which the two edges met.
     const BEND_IN = 0.3, OUT = 1.4;
-    const TAPS = { page: [0.9, 1, 1.1], label: [0.84, 1, 1.16] };
+    const TAPS = { page: [0.82, 0.94, 1.06, 1.18], label: [0.82, 0.94, 1.06, 1.18] };
 
     // ------------------------------------------------------------------ maps
-    const curve = (t) => 1 - Math.sqrt(Math.max(0, 1 - t * t));
+    // A quarter circle with its infinite slope at the rim taken off: that crushed whole letters
+    // into one row of pixels.
+    const curve = (t) => (1.0198 - Math.sqrt(1.04 - t * t)) / 0.8198;
     // Offset along the outward normal at depth d. The page bend never reads past the drop's
     // own edge: there is no backdrop there.
     function pageBend(d, h) {
@@ -62,43 +65,59 @@ const Drop = (() => {
         const band = LABEL.band * h;
         return d >= band ? 0 : -LABEL.reach * h * curve(1 - d / band);
     }
-    // One map per bend, height and corner: two end caps and a middle column that stretches, so
+    // [x, y] offsets at u px from an end and y px from the top; side -1 is the left end.
+    // Bends point along the rim's normal, leant half way to that of an ellipse, as Apple's do.
+    const bent = (bend) => (g, h, side) => {
+        const lean = 0.5 * g.in, l = Math.hypot(g.nx * (1 - lean) + g.ex * lean, g.ny * (1 - lean) + g.ey * lean) || 1;
+        const m = bend(g.d, h) / l;
+        return [side * (g.nx * (1 - lean) + g.ex * lean) * m, (g.ny * (1 - lean) + g.ey * lean) * m];
+    };
+    // The colours part along the rim at the ends and the long sides, across it in between.
+    function parted(g, h, side) {
+        const m = SPLIT.reach * h * clamp(1 - g.d / (SPLIT.band * h), 0, 1), l = Math.hypot(g.in, g.ry) || 1;
+        return [g.ry / l * m, side * g.in / l * m];
+    }
+    const FIELDS = { page: bent(pageBend), label: bent(labelBend), split: parted };
+    const PEAK = { page: PAGE.reach, label: LABEL.reach, split: SPLIT.reach };
+
+    // One map per field, height and corner: two end caps and a middle column that stretches, so
     // a new width is a few attributes and never a new map.
     const _maps = new Map();
-    function mapFor(bend, h, r) {
-        const S = Math.max(2, (window.devicePixelRatio || 1) * 2), key = [bend.name, h, r, S].join('|');
+    function mapFor(kind, h, r) {
+        const S = Math.max(2, (window.devicePixelRatio || 1) * 2), key = [kind, h, r, S].join('|');
         if (_maps.has(key)) return _maps.get(key);
-        const mid = h / 2, nx = Math.round((mid + 1) * S), ny = Math.round(h * S);
-        let peak = 0.01;
-        for (let d = 0; d < mid; d += 0.05) peak = Math.max(peak, Math.abs(bend(d, h)));
-        const scale = peak * 4.08;      // only the middle half of the codes is used, see liquid.js tilePixels
-        const field = (x, y) => {       // the left end; [x, y] offset
-            const ay = Math.abs(y - mid), qx = r - x, qy = ay - (mid - r), up = y < mid ? -1 : 1;
-            let d, nX, nY;
-            if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy); d = r - l; nX = -qx / l; nY = up * qy / l; }
-            else if (x < mid - ay) { d = x; nX = -1; nY = 0; }
-            else { d = mid - ay; nX = 0; nY = up; }
-            const m = bend(Math.max(d, 0), h);
-            return [nX * m, nY * m];
+        const mid = h / 2, nx = Math.round((mid + 1) * S), ny = Math.round(h * S), W = nx / S;
+        const scale = PEAK[kind] * h * 4.08;      // only the middle half of the codes is used, see liquid.js tilePixels
+        const at = (u, y, side) => {
+            const ay = Math.abs(y - mid), qx = r - u, qy = ay - (mid - r), up = y < mid ? -1 : 1;
+            const g = { in: clamp(1 - u / mid, 0, 1), ry: (y - mid) / mid };     // 1 at the end, 0 where the middle starts
+            if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy); Object.assign(g, { d: r - l, nx: qx / l, ny: up * qy / l }); }
+            else if (u < mid - ay) Object.assign(g, { d: u, nx: 1, ny: 0 });
+            else Object.assign(g, { d: mid - ay, nx: 0, ny: up });
+            g.d = Math.max(g.d, 0);
+            const l = Math.hypot(g.in, g.ry) || 1;
+            g.ex = g.in / l;
+            g.ey = g.ry / l;
+            return FIELDS[kind](g, h, side);
         };
-        const plane = (w, at) => {
+        const plane = (w, value) => {
             const cv = document.createElement('canvas');
             cv.width = w; cv.height = ny;
-            const g = cv.getContext('2d'), im = g.createImageData(w, ny);
+            const c = cv.getContext('2d'), im = c.createImageData(w, ny);
             for (let j = 0, p = 0; j < ny; j++) for (let i = 0; i < w; i++, p += 4) {
-                const v = clamp(Math.round(255 * (0.5 + at((i + 0.5) / S, (j + 0.5) / ny * h) / scale)), 0, 255);
+                const v = clamp(Math.round(255 * (0.5 + value((i + 0.5) / S, (j + 0.5) / ny * h) / scale)), 0, 255);
                 im.data[p] = im.data[p + 1] = im.data[p + 2] = v;
                 im.data[p + 3] = 255;
             }
-            g.putImageData(im, 0, 0);
+            c.putImageData(im, 0, 0);
             return cv.toDataURL();
         };
-        const W = nx / S;
-        const m = { scale, src: {
-            xl: plane(nx, (x, y) => field(x, y)[0]), xr: plane(nx, (x, y) => -field(W - x, y)[0]),
-            yl: plane(nx, (x, y) => field(x, y)[1]), yr: plane(nx, (x, y) => field(W - x, y)[1]),
-            ym: plane(1, (x, y) => field(mid, y)[1]),
-        } };
+        const m = { scale, src: {} };
+        ['x', 'y'].forEach((k, i) => {
+            m.src[k + 'm'] = plane(1, (x, y) => at(mid, y, 1)[i]);
+            m.src[k + 'l'] = plane(nx, (x, y) => at(x, y, -1)[i]);
+            m.src[k + 'r'] = plane(nx, (x, y) => at(W - x, y, 1)[i]);
+        });
         // Decoded before use: a map that is still loading bends nothing.
         m.ready = Promise.all(Object.values(m.src).map((u) => { const i = new Image(); i.src = u; return i.decode().catch(() => {}); }));
         _maps.set(key, m);
@@ -127,32 +146,44 @@ const Drop = (() => {
         const matrix = (from, values, result) => add('feColorMatrix', { in: from, type: 'matrix', values, result });
         const blend = (a, b, k2, k3, result) => add('feComposite', { in: a, in2: b, operator: 'arithmetic', k1: 0, k2, k3, k4: 0, result });
         const img = {}, bends = [];
+        let middle = null;
         add('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'zero' });
-        for (const k of ['xl', 'xr', 'yl', 'yr', 'ym']) img[k] = add('feImage', { preserveAspectRatio: 'none', result: k });
+        for (const k of ['xm', 'xl', 'xr', 'ym', 'yl', 'yr']) img[k] = add('feImage', { preserveAspectRatio: 'none', result: k });
         const merge = (result, parts) => { const m = add('feMerge', { result }); for (const p of parts) m.appendChild(mk('feMergeNode', { in: p })); };
-        merge('mx', ['zero', 'xl', 'xr']);
+        merge('mx', ['zero', 'xm', 'xl', 'xr']);
         merge('my', ['zero', 'ym', 'yl', 'yr']);
+        // Grey planes to a map with x in alpha and y in grey.
+        matrix('mx', '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0', 'a');
+        matrix('my', '1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1', 'o');
+        add('feComposite', { in: 'o', in2: 'a', operator: 'in', result: 'map' });
         return {
             f, matrix, blend,
-            // Grey planes to a map with x in alpha and y in grey. sign -1 turns x round.
-            pack(x, sign, y) {
-                matrix(x, '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ' + sign + ' 0 0 0 ' + (1 - sign) / 2, 'a');
-                matrix(y, '1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1', 'o');
-                add('feComposite', { in: 'o', in2: 'a', operator: 'in', result: 'map' });
+            bend(k, result, from = 'SourceGraphic') {
+                bends.push([add('feDisplacementMap', { in: from, in2: 'map', scale: 0, xChannelSelector: 'A', yChannelSelector: 'G', result }), k]);
             },
-            bend(k, result) {
-                bends.push([add('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: 0, xChannelSelector: 'A', yChannelSelector: 'G', result }), k]);
-            },
-            average(taps) {
-                taps.forEach((k, i) => this.bend(k, 't' + i));
+            average(taps, from) {
+                taps.forEach((k, i) => this.bend(k, 't' + i, from));
                 blend('t0', 't1', 0.5, 0.5, 't01');
-                blend('t01', 't2', 0.6667, 0.3333, 'out');
+                blend('t2', 't3', 0.5, 0.5, 't23');
+                blend('t01', 't23', 0.5, 0.5, 'out');
+            },
+            soften(result, by) { add('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: by, result }); },
+            // The untouched picture, but for a band (x the height) at each end.
+            keepMiddle(band) {
+                const f0 = add('feFlood', { 'flood-color': '#000', result: 'box' });
+                middle = { f: f0, band };
+                add('feGaussianBlur', { in: 'box', stdDeviation: 0.8, result: 'inner' });
+                add('feComposite', { in: 'SourceGraphic', in2: 'inner', operator: 'in', result: 'sharp' });
+                add('feComposite', { in: 'out', in2: 'inner', operator: 'out', result: 'ends' });
+                blend('sharp', 'ends', 1, 1, 'all');
             },
             use(map) { for (const k in img) img[k].setAttribute('href', map.src[k]); },
             place(w, h) {
-                const c = h / 2, at = { xl: [0, c + 1], xr: [w - c - 1, c + 1], yl: [0, c + 1], yr: [w - c - 1, c + 1], ym: [c, w - h] };
+                const c = h / 2, at = {};
+                for (const k of ['x', 'y']) Object.assign(at, { [k + 'l']: [0, c + 1], [k + 'r']: [w - c - 1, c + 1], [k + 'm']: [c, w - h] });
                 f.setAttribute('width', w.toFixed(2));
                 f.setAttribute('height', h);
+                if (middle) for (const [k, v] of [['x', middle.band * h], ['y', -4], ['width', w - 2 * middle.band * h], ['height', h + 8]]) middle.f.setAttribute(k, Math.max(v, k === 'width' ? 0.01 : v).toFixed(2));
                 for (const k in at) {
                     img[k].setAttribute('x', at[k][0].toFixed(2));
                     img[k].setAttribute('y', 0);
@@ -167,30 +198,31 @@ const Drop = (() => {
     // The drop's glass: worn only while it is lifted.
     function lensFor(st) {
         const id = 'drop-' + (++_seq), page = bendFilter(id + '-page'), split = bendFilter(id + '-split'), label = bendFilter(id + '-label');
-        page.pack('mx', 1, 'my');
         page.average(TAPS.page);
-        // Along the rim, not across it: the same bend turned a quarter.
-        split.pack('my', -1, 'mx');
-        split.bend(SPLIT, 'r');
-        split.bend(-SPLIT, 'b');
-        split.matrix('r', '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 1', 'R');
-        split.matrix('SourceGraphic', '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 0 1', 'G');
-        split.matrix('b', '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 0 1', 'B');
-        split.blend('R', 'G', 1, 1, 'RG');
-        split.blend('RG', 'B', 1, 1, 'out');
-        label.pack('mx', 1, 'my');
-        label.average(TAPS.label);
+        // Five steps through the spectrum, overlapping: two hard ones, red and blue, left
+        // coloured blocks. [how far, red, green, blue]; each colour adds up to 1.
+        const SPECTRUM = [[1, 0.571, 0.067, 0], [0.5, 0.333, 0.233, 0], [0, 0.096, 0.4, 0.096], [-0.5, 0, 0.233, 0.333], [-1, 0, 0.067, 0.571]];
+        SPECTRUM.forEach(([k, r, g, b], i) => {
+            if (k) split.bend(k, 's' + i);
+            split.matrix(k ? 's' + i : 'SourceGraphic', `${r} 0 0 0 0  0 ${g} 0 0 0  0 0 ${b} 0 0  0 0 0 0 1`, 'c' + i);
+            if (i) split.blend(i > 1 ? 'sum' + (i - 1) : 'c0', 'c' + i, 1, 1, 'sum' + i);
+        });
+        // The fold squeezes several rows of a letter into one, and Chromium picks a single pixel of
+        // them: specks. Folded letters are read from a soft copy; the sharp ones cover the middle.
+        label.soften('soft', 0.75);
+        label.average(TAPS.label, 'soft');
+        label.keepMiddle(LABEL.band);
         const all = [page, split, label];
-        let pm = null, lm = null, worn = false, box = '', bent = '';
+        let pm = null, lm = null, sm = null, worn = false, box = '', bent = '';
         const lens = {
             ready: false,
             shape(h, r) {
-                const p = mapFor(pageBend, h, r), l = mapFor(labelBend, h, r);
+                const p = mapFor('page', h, r), l = mapFor('label', h, r), c = mapFor('split', h, r);
                 if (p === pm && l === lm) return;
-                pm = p; lm = l;
-                Promise.all([p.ready, l.ready]).then(() => {
+                pm = p; lm = l; sm = c;
+                Promise.all([p.ready, l.ready, c.ready]).then(() => {
                     if (pm !== p || lm !== l) return;
-                    page.use(p); split.use(p); label.use(l);
+                    page.use(p); split.use(c); label.use(l);
                     box = bent = '';
                     lens.ready = true;
                 });
@@ -201,7 +233,7 @@ const Drop = (() => {
                     const past = clamp(out / OUT, 0, 1), bend = lift * (BEND_IN + (1 - BEND_IN) * past * past * (3 - 2 * past));
                     const b = w.toFixed(2) + ' ' + h, s = lift.toFixed(3) + ' ' + bend.toFixed(3);
                     if (b !== box) { box = b; for (const f of all) f.place(w, h); }
-                    if (s !== bent) { bent = s; page.strength(pm.scale * bend); split.strength(pm.scale * bend); label.strength(lm.scale * lift); }
+                    if (s !== bent) { bent = s; page.strength(pm.scale * bend); split.strength(sm.scale * lift); label.strength(lm.scale * lift); }
                 }
                 if (on === worn) return;
                 worn = on;
@@ -293,10 +325,12 @@ const Drop = (() => {
             return { b, l: b.offsetLeft, w: b.offsetWidth, x: l, xw: right - l, cut: '', on: b.classList.contains('seg-cut') };
         });
         // A bar that scrolls (narrow window) clips what sticks out: there it fills the bar at most.
-        const scrolls = g.scrollWidth > g.clientWidth + 1, over = scrolls ? 1 : st.o.nav ? LIFT_NAV : LIFT_SEG;
+        const scrolls = g.scrollWidth > g.clientWidth + 1, over = scrolls ? g.clientHeight / g.offsetHeight : st.o.nav ? LIFT_NAV : LIFT_SEG;
         st.bar = g.offsetHeight;
-        st.grow = Math.max(0, (over * g.clientHeight - st.h) / 2);
-        st.tall = scrolls ? 0 : st.o.nav ? NAV_TALL : 1;
+        st.grow = Math.max(0, (over * st.bar - st.h) / 2);
+        // Braking makes it taller, as far as the window's edge above the topbar leaves room.
+        const room = 2 * (G.top + g.offsetHeight / 2) / (st.h + 2 * st.grow) - 1;
+        st.tall = scrolls ? 0 : st.o.nav ? clamp(room / BRAKING.cross, 0, 1) : 1;
         if (st.lens) st.lens.shape(st.h, Math.min(px(radius), st.h / 2));
         return true;
     }

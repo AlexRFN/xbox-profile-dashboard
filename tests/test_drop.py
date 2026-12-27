@@ -20,8 +20,9 @@ def _run(code: str):
     head = "globalThis.window = { addEventListener() {} }; const LiquidMotion = { reduced: () => false };"
     inside = DROP.replace("    return { bind };", "    return { step, settled, pageBend, labelBend, TAP, MIN_LIFT };")
     assert inside != DROP
+    # Through stdin: the file is longer than a Windows command line may be.
     out = subprocess.run(
-        [node, "-e", f"{head}\n{inside}\n{code}"], capture_output=True, text=True, check=True, timeout=20
+        [node, "-"], input=f"{head}\n{inside}\n{code}", capture_output=True, encoding="utf-8", check=True, timeout=20
     )
     return json.loads(out.stdout)
 
@@ -71,8 +72,9 @@ def test_the_page_bend_stays_inside_the_drop_and_leaves_the_middle_alone():
 def test_the_drop_is_one_engine_and_cleans_up():
     files = helpers._JS_SRC_FILES
     assert files.index("js/src/liquid.js") < files.index("js/src/drop.js") < files.index("js/src/segmented.js")
-    # No blur anywhere in its glass: that is what made the page behind the old one look soft.
-    assert "feGaussianBlur" not in DROP.split("// ---", 1)[1]
+    # No blur in its glass: that is what made the page behind the old one look soft. Only the
+    # letters that fold at the rim are read from a soft copy.
+    assert DROP.count("feGaussianBlur") == 2 and "page.soften" not in DROP and "split.soften" not in DROP
     # Glass only while lifted; at rest it is a flat pill that costs nothing.
     assert "const on = lift > 0.003 && lens.ready;" in DROP
     # Re-rendered controls (the heatmap's) left three filters behind each time.
@@ -91,3 +93,17 @@ def test_the_drop_shows_the_bar_it_lies_on():
     # the resting pill, and read as exactly that: a crystal-clear hole with frosted glass round it.
     for name in ("js/src/nav.js", "js/src/liquid.js", "js/src/drop.js", "css/liquid.css"):
         assert "--hole-" not in (ROOT / "static" / name).read_text(encoding="utf-8")
+
+
+def test_the_lifted_drop_rises_above_the_topbar():
+    # Measured without the bar's border it came out 1.08 times as high as the bar, 1.5px past it:
+    # no room for the bent edge and its rainbow, which is where the glass shows.
+    assert "(over * st.bar - st.h) / 2" in DROP and "const LIFT_NAV = 1.2," in DROP
+
+
+def test_the_spectrum_adds_up():
+    # Each colour's steps must sum to 1, or the page behind the glass changes colour.
+    rows = json.loads("[" + DROP.split("const SPECTRUM = [", 1)[1].split("];", 1)[0] + "]")
+    assert len(rows) == 5
+    for colour in (1, 2, 3):
+        assert abs(sum(r[colour] for r in rows) - 1) < 0.002

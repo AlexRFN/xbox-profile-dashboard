@@ -37,8 +37,12 @@
 .liquid-glass .drop-fill {
     opacity: calc(1 - var(--drop-lift, 0));
 }
+/* The folded letters fade out just before the rim: drawn up to it, they broke into specks. */
+@property --drop-fade { syntax: '<length>'; inherits: true; initial-value: 0px; }
 .drop-labels {
+    --drop-fade: calc(1.6px * var(--drop-lift, 0));
     overflow: hidden;
+    mask: linear-gradient(90deg, transparent calc(var(--drop-fade) * 0.35), #000 var(--drop-fade), #000 calc(100% - var(--drop-fade)), transparent calc(100% - var(--drop-fade) * 0.35));
 }
 .drop-strip {
     position: absolute;
