@@ -107,3 +107,12 @@ def test_the_spectrum_adds_up():
     assert len(rows) == 5
     for colour in (1, 2, 3):
         assert abs(sum(r[colour] for r in rows) - 1) < 0.002
+
+
+def test_the_pill_is_as_wide_as_its_segment():
+    # Measured while its card was still growing into place, it stayed 3-4px too narrow; asked to
+    # stay where it was in numbers, it kept the width of the fallback font.
+    measure = DROP.split("function measure(st) {", 1)[1].split("\n    }\n", 1)[0]
+    assert "/ zoom" in measure and measure.count("getBoundingClientRect()") == 2, "only through rectOf"
+    forget = DROP.split("function forget(st) {", 1)[1].split("\n    }", 1)[0]
+    assert "a.offsetLeft, a.offsetWidth" in forget and "st.aim = seg.b" in DROP

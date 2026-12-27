@@ -283,22 +283,30 @@ const Drop = (() => {
     //   - the pill rests on the grid, and its layout box is always whole pixels wide (render);
     //   - labels grow from their baseline, which then never changes rows.
     let _text = null;
-    function baselineOf(e, box) {
-        const r = document.createRange(), cs = getComputedStyle(e);
+    // Where a segment's text stands, as a share of its height.
+    function baselineOf(e) {
+        const r = document.createRange(), cs = getComputedStyle(e), box = e.getBoundingClientRect();
         r.selectNodeContents(e);
         const line = r.getBoundingClientRect();
-        if (!e.textContent.trim() || !line.height) return box.height / 2;     // an icon
+        if (!e.textContent.trim() || !line.height) return 0.5;     // an icon
         _text = _text || document.createElement('canvas').getContext('2d');
         _text.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
         const m = _text.measureText('x'), up = m.fontBoundingBoxAscent;
-        return line.top - box.top + line.height * up / (up + m.fontBoundingBoxDescent);
+        return (line.top - box.top + line.height * up / (up + m.fontBoundingBoxDescent)) / box.height;
     }
     // Every box the frames need, read once: nothing is measured while it moves.
     function measure(st) {
         const g = st.g, th = st.thumb, gs = getComputedStyle(g), px = (v) => parseFloat(v) || 0;
         const items = st.o.items(), on = st.o.active() || items[0];
         // clientLeft rounds the 0.8px a 1px border really is at 125%, and the copies sat a pixel off.
-        const G = g.getBoundingClientRect(), box = on.getBoundingClientRect();
+        // A card growing into place scales every rect in it: taken out again, or the pill stays
+        // a few px too narrow. (bind measures once more when entrances are over.)
+        const G = g.getBoundingClientRect(), grown = G.width / g.offsetWidth, zoom = Math.abs(grown - 1) > 0.01 ? grown : 1;
+        const rectOf = (e) => {
+            const r = e.getBoundingClientRect();
+            return { left: G.left + (r.left - G.left) / zoom, top: G.top + (r.top - G.top) / zoom, width: r.width / zoom, height: r.height / zoom };
+        };
+        const box = rectOf(on);
         if (!(box.height > 0)) return false;
         const ox = px(gs.borderLeftWidth) - g.scrollLeft, oy = px(gs.borderTopWidth);
         const dpr = st.dpr = window.devicePixelRatio || 1;
@@ -307,18 +315,18 @@ const Drop = (() => {
         st.onGrid = grid(G.left + ox);
         st.x0 = st.onGrid(0);
         const down = grid(G.top + oy + (st.o.nav ? 0 : window.scrollY)), top = down(box.top - G.top - oy);
-        st.h = +(down(box.bottom - G.top - oy) - top).toFixed(3);
+        st.h = +(down(box.top + box.height - G.top - oy) - top).toFixed(3);
         const radius = getComputedStyle(on).borderTopLeftRadius;
         Object.assign(th.style, { left: st.x0.toFixed(3) + 'px', top: top.toFixed(3) + 'px', bottom: 'auto', height: st.h + 'px', borderRadius: radius });
         st.segs = items.map((b, i) => {
-            const r = b.getBoundingClientRect(), copy = st.copies[i], x = r.left - G.left - ox;
+            const r = rectOf(b), copy = st.copies[i], x = r.left - G.left - ox;
             const l = st.onGrid(x), right = st.onGrid(x + r.width);
             if (copy) {
                 const y = r.top - G.top - oy, t = down(y);
                 Object.assign(copy.style, {
                     left: (l - st.x0).toFixed(3) + 'px', top: (t - top).toFixed(3) + 'px',
                     width: r.width.toFixed(3) + 'px', height: r.height.toFixed(3) + 'px',
-                    transformOrigin: '50% ' + (y - t + baselineOf(b, r)).toFixed(2) + 'px',
+                    transformOrigin: '50% ' + (y - t + baselineOf(b) * r.height).toFixed(2) + 'px',
                 });
                 Object.assign(copy.firstChild.style, { left: (x - l).toFixed(3) + 'px', top: (y - t).toFixed(3) + 'px' });
             }
@@ -497,7 +505,7 @@ const Drop = (() => {
         if (!st.segs && !measure(st)) return;
         // Asked for in whole px (offsetLeft); it rests on the segment's real box, on the grid.
         const seg = travel !== DRAG && st.segs.find((s) => Math.abs(s.l - x) < 1 && Math.abs(s.w - w) < 1);
-        if (seg) { x = seg.x; w = seg.xw; }
+        if (seg) { x = seg.x; w = seg.xw; st.aim = seg.b; }
         const c = x + w / 2, same = Math.abs(c - st.tc) < 0.5 && Math.abs(w - st.tw) < 0.5;
         // A late "put it there" for where it is already flying must not cut the flight short.
         if (same && st.raf && !travel) return;
@@ -516,7 +524,13 @@ const Drop = (() => {
         if (st.lens) st.lens.destroy();
         _all.delete(st);
     }
-    const forget = (st) => { st.segs = null; if (st.w > 0 && !st.drag) to(st, st.tc - st.tw / 2, st.tw, !!st.raf); };
+    // The boxes changed (a late font, a zoom): measure again, and stay on the same segment.
+    function forget(st) {
+        st.segs = null;
+        if (!(st.w > 0) || st.drag) return;
+        const a = st.aim;
+        if (a) to(st, a.offsetLeft, a.offsetWidth, !!st.raf); else to(st, st.tc - st.tw / 2, st.tw, !!st.raf);
+    }
     window.addEventListener('resize', () => { for (const st of _all) forget(st); }, { passive: true });
 
     // o: { thumb, items(), active(), write(x, w), select(item), nav }
@@ -527,7 +541,7 @@ const Drop = (() => {
             c: 0, w: 0, vc: 0, vw: 0, tc: 0, tw: 0, travel: TAP,
             lift: 0, vlift: 0, up: false, holdUntil: 0,
             flex: 0, vflex: 0, speed: 0, acc: 0,
-            pressed: false, drag: null, swallow: false, raf: 0, last: 0, shown: '',
+            pressed: false, drag: null, aim: null, swallow: false, raf: 0, last: 0, shown: '',
         };
         _all.add(st);
         g.classList.add('seg-ctl');
@@ -545,6 +559,7 @@ const Drop = (() => {
         }, true);
         new ResizeObserver(() => forget(st)).observe(g);
         if (document.fonts) document.fonts.ready.then(() => forget(st));
+        setTimeout(() => { if (!st.dead && g.isConnected) forget(st); }, 1300);      // entrances are over
         return {
             // While it is held it follows the pointer; letting go puts it right.
             to(x, w, animate) { if (!st.drag) to(st, x, w, animate); },
