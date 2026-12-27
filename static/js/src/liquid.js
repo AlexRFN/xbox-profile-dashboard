@@ -1683,7 +1683,13 @@ const LiquidGlass = (() => {
         // (individual scale/translate), a fade, a morph hiding the search capsule.
         const ro = new ResizeObserver(() => g.refresh());
         ro.observe(container);
-        const mo = new MutationObserver(() => g.refresh());
+        // Except the hole: it follows the sliding drop every frame, and moves no member.
+        let bare = '';
+        const mo = new MutationObserver((recs) => {
+            const was = bare;
+            if (holeEl) bare = holeEl.style.cssText.replace(/--hole-[^;]*;/g, '');
+            if (bare !== was || recs.some((r) => r.target !== holeEl || r.attributeName !== 'style')) g.refresh();
+        });
         for (const el of els) { ro.observe(el); mo.observe(el, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); }
         for (const el of els) el.addEventListener('transitionend', () => g.refresh());
         window.addEventListener('resize', () => g.refresh(), { passive: true });
