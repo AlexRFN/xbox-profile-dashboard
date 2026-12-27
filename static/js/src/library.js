@@ -365,7 +365,6 @@ function _handleLibraryTableBeforeRequest(target) {
 function _showCachedGridView(gridWrap) {
     _resetAnimations(gridWrap, () => {
         if (_currentLibView !== 'grid' || !gridWrap.isConnected || gridWrap.style.display === 'none') return;
-        initAmbientGlow(gridWrap);
         updateExportLinks();
         if (window.invalidateGlassRects) window.invalidateGlassRects();
         initRevealHighlight(gridWrap);
@@ -415,7 +414,6 @@ function _handleLibraryGridSwap(target) {
     if (!_viewToggleSwap) _revealFilterRowIfNeeded(target);
     _gridDirty = false;
     if (!_viewToggleSwap) _tableDirty = true; // filter change → table is now stale
-    initAmbientGlow(target);
     updateExportLinks();
     // updateGlassPanelsNow() skips the 3-frame cooldown — the htmx swap is complete so
     // getBoundingClientRect() is stable. Eliminates the ~66ms "stale panels" window.
@@ -495,9 +493,7 @@ document.body.addEventListener('htmx:afterRequest', (evt) => {
 //     bumps the generation), which orphans below-fold elements outside the
 //     container and cancels the entrance cascade when a prefetch lands during
 //     page entry. revealAppended (infinite.js) is the additive equivalent.
-//   initRevealHighlight — every list container uses one delegated mousemove
-//     listener (reveal-container / .grid-rows) and items carry reveal-item in
-//     markup; re-running it cost ~70ms per append and grew with list size.
+//   initRevealHighlight — items carry reveal-item in markup.
 function _appendIdle(fn, timeout = 500) {
     if (window.requestIdleCallback) requestIdleCallback(fn, { timeout });
     else setTimeout(fn, 50);
@@ -532,7 +528,6 @@ function _handleInfiniteAppend(sentinelId) {
         revealAppended(wrap);
         _appendSteps(wrap,
             () => requestGlassPanelsUpdate(),
-            () => initAmbientGlow(wrap),
             () => initBlurhash(wrap),
             () => initOffscreenAnimationPause(wrap));
     } else if (sentinelId === 'captures-sentinel') {

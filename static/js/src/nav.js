@@ -69,8 +69,6 @@ let _spaNavInFlight = false;
 // invalidated on every mutation that can shift the pill layout (window resize,
 // font swap, nav DOM swap) via _invalidatePillCache().
 let _lastPillEl = null;
-let _lastPillX = -1;
-let _lastPillW = -1;
 let _lastPillAnimate = null;
 function _invalidatePillCache() { _lastPillEl = null; }
 
@@ -206,8 +204,6 @@ function _positionPill(el, animate) {
         }
     }
     _lastPillEl = el;
-    _lastPillX = x;
-    _lastPillW = w;
     _lastPillAnimate = wantAnimate;
 }
 window.addEventListener('resize', _invalidatePillCache, { passive: true });
@@ -531,7 +527,7 @@ function _measureMain(main) {
     // Re-initialize page modules in priority order:
     //   This frame: glass resume + prewarm
     //   Next rAF:   entrance direction + scroll animations (_enterMain)
-    //   Then:       reveal highlight + blurhash + ambient glow
+    //   Then:       reveal highlight + blurhash
     //   Idle:       non-visual-critical modules
     //
     // Glass must prewarm BEFORE initPageEntrance so the GPU panel list is populated
@@ -574,15 +570,13 @@ function _enterMain(main) {
         // Blurhash: O(1) dominant-color fast path per image + async Worker dispatch.
         // Safe to call here — nothing blocks; full decode happens off-thread.
         initBlurhash(main);
-        // Ambient glow: O(1) per card via blurhash DC component (no canvas, no image decode).
-        initAmbientGlow(main);
         // Pause infinite decorative animations when off-screen (idempotent, scoped).
         initOffscreenAnimationPause(main);
 
         // Delay truly CPU-heavy idle tasks until AFTER the entrance cascade completes.
         // Worst case: ≤8 above-fold leaders × 80ms/step = ~640ms. Without this guard,
         // requestIdleCallback fires between the first few steps (browser idle between
-        // 80ms gaps) and heavy tasks (ambient glow, scroll reveal) cause a visible
+        // 80ms gaps) and heavy tasks (scroll reveal) cause a visible
         // mid-cascade pause — "1-3 tiles appear, freeze, then the rest animate".
         const CASCADE_WAIT = 680;
         const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 16));
