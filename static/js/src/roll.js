@@ -119,8 +119,10 @@ const Roll = (() => {
         el.textContent = text;
         play(el, before);
     }
-    // A number that comes in turns up to itself.
+    // A number that comes in turns up to itself. Not one that is turning: its text is drums then, "0123456789",
+    // which would get drums of their own. Three at once made 5000 animations of two numbers.
     function arrive(el) {
+        if (live.has(el)) return;
         play(el, (el.textContent.match(NUMBER) || []).map((t) => resting(t.replace(/\d/g, '0'))));
     }
 

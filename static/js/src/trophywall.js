@@ -83,13 +83,17 @@ function initTrophyWall(root) {
     }, { rootMargin: '0px 0px -64px 0px' });
     tiles.forEach((el) => _wallObs.observe(el));
 
+    // Once for as long as the page lives: it comes back from a game with its elements, and with a lookout
+    // more each time. They all went off together as the wall came into view.
     const head = wall.parentElement.querySelector('.tw-head');
+    if (head.dataset.twCounts || !tiles.length) return;
+    head.dataset.twCounts = '1';
     const countObs = new IntersectionObserver((entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         countObs.disconnect();
         if (!_scrollingFast()) head.querySelectorAll('[data-tw-count]').forEach(Roll.arrive);
     });
-    if (tiles.length) countObs.observe(head);
+    countObs.observe(head);
 }
 
 // The cover under the pointer, or with keyboard focus, is described in the header.

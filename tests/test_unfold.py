@@ -137,6 +137,27 @@ def test_a_number_that_comes_in_turns_up_to_itself():
     assert starts == pytest.approx([0] * 5, abs=0.01) and ends == pytest.approx([2, 4, 1, 2, 5], abs=0.01)
 
 
+def test_a_turning_number_is_not_made_to_come_in_again():
+    # Its text is its drums then, "01234...", and each of those digits got drums: 5000 animations, and a frozen page.
+    once, again, text = _run("""
+        const el = new El(); el.textContent = '68,875';
+        Roll.arrive(el);
+        const once = anims(el).length;
+        Roll.arrive(el); Roll.arrive(el);
+        const again = anims(el).length;
+        await rest(el);
+        console.log(JSON.stringify([once, again, el.textContent]));
+    """)
+    assert once == again > 0 and text == "68,875"
+
+
+def test_the_trophy_walls_numbers_have_one_lookout():
+    # The page is kept and set up again after every game: each time one more waited, and all went off at once.
+    js = (ROOT / "static/js/src/trophywall.js").read_text(encoding="utf-8")
+    guard = "if (head.dataset.twCounts || !tiles.length) return;"
+    assert js.index(guard) < js.index("const countObs = new IntersectionObserver")
+
+
 def test_a_number_changed_while_it_turns_goes_on_from_there():
     first, second = _run("""
         const el = new El(); el.textContent = '10';
