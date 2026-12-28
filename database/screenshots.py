@@ -186,6 +186,15 @@ async def get_capture_thumb_urls() -> list[str]:
     return [r["url"] for r in await cursor.fetchall() if r["url"]]
 
 
+async def get_newest_capture_urls(limit: int) -> list[str]:
+    """The originals of the newest captures."""
+    conn = await get_read_connection()
+    cursor = await conn.execute(
+        "SELECT download_uri FROM screenshots WHERE download_uri != '' ORDER BY capture_date DESC LIMIT ?", (limit,)
+    )
+    return [r["download_uri"] for r in await cursor.fetchall()]
+
+
 async def get_screenshot_count(title_id: str | None = None) -> int:
     conn = await get_read_connection()
     if title_id:

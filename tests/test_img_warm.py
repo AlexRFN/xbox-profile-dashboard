@@ -6,6 +6,7 @@ disk cache and need no cleanup.
 """
 
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from PIL import Image, UnidentifiedImageError
@@ -197,3 +198,16 @@ class TestCaptureThumbs:
         monkeypatch.setattr(shots, "_gone", set())
         assert await self._run(cache_dir, monkeypatch, [PROXIED_URL], status=404) == (0, [PROXIED_URL])
         assert await self._run(cache_dir, monkeypatch, [PROXIED_URL], status=404) == (0, [])
+
+    async def test_the_newest_are_ready_for_the_viewer(self, cache_dir, monkeypatch):
+        from config import CAPTURE_VIEWER_WIDTH
+        from sync import screenshots as shots
+
+        async def newest(limit):
+            return [PROXIED_URL]
+
+        monkeypatch.setattr(shots, "get_newest_capture_urls", newest)
+        assert await self._run(cache_dir, monkeypatch, []) == (1, [PROXIED_URL])
+        assert missing_warm_widths(PROXIED_URL, (CAPTURE_VIEWER_WIDTH,)) == []
+        lightbox = Path(__file__).resolve().parent.parent / "static/js/src/lightbox.js"
+        assert f"_LIGHTBOX_COPY_W = {CAPTURE_VIEWER_WIDTH};" in lightbox.read_text(encoding="utf-8")

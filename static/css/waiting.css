@@ -29,7 +29,8 @@
     inset: 0;
     z-index: 1;
     border-radius: inherit;
-    padding: 1px;
+    --line: round(nearest, 1px, var(--px, 1px));      /* whole pixels of the screen: at 125% it was 1 below and 2 above */
+    padding: var(--line);
     background: linear-gradient(100deg, transparent 36%, rgba(224, 255, 239, 0.95) 50%, transparent 64%) 150% 0 / 300% 100% no-repeat;
     mask: linear-gradient(#000, #000) content-box exclude, linear-gradient(#000, #000);
 }
@@ -40,7 +41,7 @@
 @keyframes sweep-edge { from { background-position: 100% 0; } to { background-position: 0% 0; } }
 
 .nav-pill > .sweep { border-radius: calc(var(--radius-btn) - 1px); }    /* .nav-pill-glass */
-.lightbox-crop > .sweep { --sweep: 0.8; }
+.lightbox-crop > .sweep { --sweep: 0.8; }      /* its corners: corners.css */
 
 @media (prefers-reduced-motion: reduce) {
     /* It glows and fades in place. */

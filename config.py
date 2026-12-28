@@ -31,6 +31,9 @@ IMG_WARM_WIDTHS = (96, 320, 400, 480, 960)
 CAPTURE_WARM_WIDTHS = (320, 480, 1508)
 # Captures with no copy on disk that one warming run may download (~0.5 MB each).
 CAPTURE_WARM_DOWNLOADS = 50
+# The viewer's copy (lightbox.js _LIGHTBOX_COPY_W) is made from the original, 5-10 MB: ready for the newest.
+CAPTURE_VIEWER_WIDTH = 1920
+CAPTURE_WARM_NEWEST = 60
 
 # ── Log file ───────────────────────────────────────────────────────────────────
 LOG_FILE_BYTES = 1_000_000  # data/logs/app.log starts anew at this size

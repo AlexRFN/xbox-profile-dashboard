@@ -102,11 +102,40 @@ function _lightboxLoadAhead(step) {
     const src = item && _lightboxSrc(item);
     if (!src || (_lightboxAhead && _lightboxAhead.src === src)) return;
     const img = new Image();
-    img.decoding = 'async';
-    img.src = src;
-    if (img.decode) img.decode().catch(() => {});
+    img.src = src;          // fetched only: decoding it as well held up a frame of the one just opened
     _lightboxAhead = img;
 }
+
+// --- Ready before it is opened ---
+// The copy is made from the original, and Xbox takes over 2 s to send that: a capture never opened before
+// stayed soft for 3 s. So the one that is pointed at is fetched, and at rest those in sight, one at a time.
+const _ready = { busy: 0, timer: 0 };
+function _readyShot(card) {
+    const src = card.dataset.full && _lightboxSrc(card.dataset);
+    if (card.dataset.ready || !src || !src.includes('/img?')) return false;      // the original itself is not kept
+    card.dataset.ready = '1';
+    _ready.busy++;
+    fetch(src, { priority: 'low' }).then((r) => r.blob()).catch(() => {}).then(() => { _ready.busy--; _askReady(300); });
+    return true;
+}
+function _askReady(ms) {
+    clearTimeout(_ready.timer);
+    _ready.timer = setTimeout(() => {
+        if (_ready.busy || navigator.connection?.saveData) return;
+        if (document.hidden || document.querySelector('.lightbox.active')) { _askReady(2000); return; }     // later
+        for (const card of document.querySelectorAll('#main .capture-card:not([data-ready])')) {
+            const r = card.getBoundingClientRect();
+            if (r.width && r.top > 0 && r.bottom < innerHeight && _readyShot(card)) return;
+        }
+    }, ms);
+}
+document.addEventListener('pointerover', (e) => {
+    const card = e.target.closest?.('.capture-card');
+    if (card && !card.dataset.ready) setTimeout(() => { if (card.matches(':hover') && _ready.busy < 2) _readyShot(card); }, 90);
+}, { passive: true });
+window.addEventListener('scroll', () => _askReady(1200), { passive: true });
+onSwapBatch(() => _askReady(1500));
+document.addEventListener('DOMContentLoaded', () => _askReady(2500));
 
 function openLightboxAt(index) {
     const step = index < _lightboxIndex ? -1 : 1;
@@ -171,7 +200,7 @@ function openLightboxAt(index) {
         img.src = preload.src;
         img.style.opacity = '1';
         _shotWaiting(false);
-        setTimeout(() => { if (_lightboxPreload === preload) _lightboxLoadAhead(step); }, 400);   // after the fade
+        setTimeout(() => { if (_lightboxPreload === preload) _lightboxLoadAhead(step); }, 700);   // it is there, and at rest
     };
     preload.onload = () => {
         if (_lightboxPreload !== preload) return; // stale

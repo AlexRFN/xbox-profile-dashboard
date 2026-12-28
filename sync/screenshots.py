@@ -4,7 +4,9 @@ import logging
 import time
 from contextlib import aclosing
 
-from config import CAPTURE_WARM_DOWNLOADS, CAPTURE_WARM_WIDTHS
+from PIL import UnidentifiedImageError
+
+from config import CAPTURE_VIEWER_WIDTH, CAPTURE_WARM_DOWNLOADS, CAPTURE_WARM_NEWEST, CAPTURE_WARM_WIDTHS
 from database import (
     can_make_requests,
     create_sync_log,
@@ -12,6 +14,7 @@ from database import (
     get_capture_thumb_urls,
     get_existing_screenshot_ids,
     get_games_for_change_detection,
+    get_newest_capture_urls,
     get_setting,
     set_setting,
     update_sync_log,
@@ -36,7 +39,7 @@ _SKIPPED = "captures_skipped"
 
 
 async def warm_capture_thumbs(max_downloads: int = CAPTURE_WARM_DOWNLOADS) -> int:
-    """Make the small thumbs capture cards show before anyone scrolls to them.
+    """Make the small thumbs capture cards show before anyone scrolls to them, and the viewer's copy of the newest.
 
     Made on demand they compete with the scroll for the CPU, and the cards stay
     blank meanwhile. One capture at a time, and only while no page is loading
@@ -50,15 +53,17 @@ async def warm_capture_thumbs(max_downloads: int = CAPTURE_WARM_DOWNLOADS) -> in
     _warming = True
     made = downloads = 0
     try:
-        for url in await get_capture_thumb_urls():
+        todo = [(url, CAPTURE_WARM_WIDTHS) for url in await get_capture_thumb_urls()]
+        todo += [(url, (CAPTURE_VIEWER_WIDTH,)) for url in await get_newest_capture_urls(CAPTURE_WARM_NEWEST)]
+        for url, widths in todo:
             if url in _gone:
                 continue
-            if not await asyncio.to_thread(img.missing_warm_widths, url, CAPTURE_WARM_WIDTHS):
+            if not await asyncio.to_thread(img.missing_warm_widths, url, widths):
                 continue
             while time.monotonic() - img.last_request_at < _WARM_QUIET:
                 await asyncio.sleep(1)
             try:
-                if not await asyncio.to_thread(img.warm_from_disk, url, CAPTURE_WARM_WIDTHS):
+                if not await asyncio.to_thread(img.warm_from_disk, url, widths):
                     if downloads >= max_downloads:
                         continue
                     downloads += 1
@@ -67,9 +72,11 @@ async def warm_capture_thumbs(max_downloads: int = CAPTURE_WARM_DOWNLOADS) -> in
                         if resp.status_code in (403, 404, 410):
                             _gone.add(url)
                         continue
-                    await asyncio.to_thread(img.warm_thumbs, url, resp.content, CAPTURE_WARM_WIDTHS)
+                    await asyncio.to_thread(img.warm_thumbs, url, resp.content, widths)
                 made += 1
             except Exception as e:
+                if isinstance(e, UnidentifiedImageError):  # not a picture: don't download it again each run
+                    _gone.add(url)
                 log.debug("Capture thumb warming failed for %s: %s", url, e)
             await asyncio.sleep(0.1)
     finally:
