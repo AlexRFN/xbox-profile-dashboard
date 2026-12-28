@@ -725,7 +725,7 @@ def test_floating_glass_is_the_same_material_as_the_cards():
     # A straight line for anything the page can be; only a screenshot's white meets the knee.
     assert "const KNEE_AT = 0.75" in src
     # Their hairline: 47% and 38% over each other take off as much as the cards' line does.
-    assert "rgba(0, 0, 0, 0.32)" in _read("static/css/liquid.css")
+    assert "rgba(0, 0, 0, calc(0.32 * var(--formed, 1)))" in _read("static/css/liquid.css")
     # No tint, no drop shadow, no painted sheen: the cards have none.
     base = _read("static/css/liquid.css").split("\n.liquid-glass [data-liquid] {", 1)[1].split("}", 1)[0]
     assert "background-color: transparent;" in base and "box-shadow: var(--lg-side);" in base

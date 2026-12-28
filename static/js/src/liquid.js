@@ -974,7 +974,7 @@ const LiquidGlass = (() => {
         for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) ca.appendChild(mk(ch, { type: 'table', tableValues: o.even ? CATCH_EVEN : CATCH }));
         f.appendChild(ca);
         f.appendChild(mk('feComposite', { in: 'ps', in2: 'tint', operator: 'arithmetic', k1: 1, k2: 0, k3: -0.5, k4: 0.5, result: 'light' }));
-        f.appendChild(mk('feComposite', { in: 'tone', in2: 'light', operator: 'arithmetic', k1: 0, k2: 1, k3: 2, k4: -1, result: 'lit' }));
+        nodes.light = f.appendChild(mk('feComposite', { in: 'tone', in2: 'light', operator: 'arithmetic', k1: 0, k2: 1, k3: 2, k4: -1, result: 'lit' }));
         }
         // Wide-gamut screens: the colour chain (frost onward) runs on sRGB
         // numbers as designed, between a P3 → sRGB and an sRGB → P3 step
@@ -1221,10 +1221,24 @@ const LiquidGlass = (() => {
             strength: 1, baseScale: 1, _appliedScale: -1,
             setStrength(k) { this.strength = k; this.applyStrength(); },
             applyStrength() {
-                const sc = Math.round(this.baseScale * this.strength * 100) / 100;
+                const sc = Math.round(this.baseScale * this.strength * this.formed * 100) / 100;
                 if (sc === this._appliedScale) return;
                 this._appliedScale = sc;
                 fx.disp.setAttribute('scale', sc.toFixed(2));
+            },
+            // How much of the glass is there: 1 as ever, 0 the bare page (materialize.js). Everything
+            // it does to the page goes together: bend, frost, colour and light.
+            formed: 1,
+            form(k) {
+                if (k === this.formed) return;
+                this.formed = k;
+                const n = fx.nodes, tone = toneTable(o).split(' ').map((y, i, all) => (i / (all.length - 1) * (1 - k) + y * k).toFixed(4)).join(' ');
+                n.frost.setAttribute('stdDeviation', (o.blur * k).toFixed(3));
+                n.sat.setAttribute('values', (1 + (o.saturate - 1) * k).toFixed(3));
+                for (const fn of n.tone) fn.setAttribute('tableValues', tone);
+                n.light.setAttribute('k3', (2 * k).toFixed(3));
+                n.light.setAttribute('k4', (-k).toFixed(3));
+                this.applyStrength();
             },
             // Material somewhere between two presets (t 0 → a, 1 → b): frost, saturation and
             // tone. A morph ghost calls it every frame so a capsule-sized ghost wears the
@@ -1298,7 +1312,11 @@ const LiquidGlass = (() => {
                         const want = r.target.classList.contains(cls);
                         clearTimeout(hd._ht);
                         if (want) { if (!hd.shown) { hd.shown = true; hd.wear(); } }
-                        else if (hd.shown) hd._ht = setTimeout(() => { hd.shown = false; hd.wear(); }, SHOW_GRACE_MS);
+                        else if (hd.shown) {
+                            // Not while it is still dissolving, however slowly (materialize.js).
+                            const off = () => { if (hd.formed < 1) hd._ht = setTimeout(off, 100); else { hd.shown = false; hd.wear(); } };
+                            hd._ht = setTimeout(off, SHOW_GRACE_MS);
+                        }
                     }
                 });
             }

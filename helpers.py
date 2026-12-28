@@ -131,6 +131,7 @@ _JS_SRC_FILES = [
     "js/src/segmented.js",
     "js/src/morph.js",
     "js/src/pour.js",
+    "js/src/materialize.js",
     "js/src/filterbar.js",
     "js/src/toast.js",
     "js/src/reveal.js",

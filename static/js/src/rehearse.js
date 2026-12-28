@@ -31,6 +31,14 @@ const Rehearse = (() => {
         return lens && { lens, off: () => lens.destroy() };
     }
 
+    // Forming and dissolving. Both, because building the first frames holds the way in for so long
+    // that it skips some strengths of blur; the way out passes them all.
+    function inAndOut(el, cls) {
+        Materialize.show(el, cls);
+        const t = setTimeout(() => Materialize.hide(el, cls), 700);
+        return () => { clearTimeout(t); Materialize.stop(el, cls); };
+    }
+
     // A picture that is on the page already, so a stand-in never loads anything.
     function someCover() {
         const img = [...document.images].find((i) => i.complete && i.naturalWidth > 20 && i.src.includes('/img?'));
@@ -98,13 +106,13 @@ const Rehearse = (() => {
             return () => { if (real) lb.classList.remove('is-rehearsing'); else lb.remove(); };
         } },
         // The captures selection bar itself
-        { name: 'select', here: '#captures-select-bar:not(.is-open)', hold: 520, play() {
+        { name: 'select', here: '#captures-select-bar:not(.is-open)', hold: 1500, play() {
             const bar = document.getElementById('captures-select-bar');
             bar.style.setProperty('opacity', UNSEEN, 'important');
             bar.style.setProperty('pointer-events', 'none', 'important');
-            bar.classList.add('is-open');
+            const off = inAndOut(bar, 'is-open');
             return () => {
-                bar.classList.remove('is-open');
+                off();
                 const show = () => { bar.style.removeProperty('opacity'); bar.style.removeProperty('pointer-events'); };
                 // Input ended it: the click may be opening the bar right now.
                 if (performance.now() - last < 50) show(); else setTimeout(show, 260);   // its exit
@@ -118,9 +126,15 @@ const Rehearse = (() => {
         { name: 'label', here: 'body', hold: 420, play: () => stage(
             '<button type="button" style="position:absolute;left:30vw;top:30vh">Show all</button>',
             (el) => { Morph.label(el, 'Show less'); }) },
-        { name: 'toast', here: 'body', hold: 520, play: () => stage(
-            '<div class="toast info" data-liquid="bar" style="position:absolute;left:30vw;top:30vh"><span>Saved</span></div>',
-            (el) => { const g = glass(el, 'bar'); el.offsetWidth; el.classList.add('show'); return g?.off; }) },
+        // A message, the real one: a simpler stand-in left the driver with work for the first.
+        { name: 'toast', here: 'body', hold: 1500, play: () => stage('<div class="toast-container"></div>', (box) => {
+            const el = _makeToast('Downloaded your captures', 'info');
+            el.removeAttribute('role');     // an alert is read aloud
+            box.append(el);
+            el.setAttribute('data-liquid', 'bar');
+            const g = glass(el, 'bar'), off = inAndOut(el, 'show');
+            return () => { off(); g?.off(); };
+        }) },
     ];
     const next = () => ACTS.find((a) => !done.has(a.name) && document.querySelector(a.here));
 

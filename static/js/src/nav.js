@@ -651,7 +651,7 @@ function initScrollNav() {
             const show = scrollY > window.innerHeight * 1.5;
             if (show !== backVisible) {
                 backVisible = show;
-                backTop.classList.toggle('visible', show);
+                Materialize[show ? 'show' : 'hide'](backTop, 'visible');
             }
         }
     }

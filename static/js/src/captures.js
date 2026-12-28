@@ -348,13 +348,12 @@ function toggleSelectMode() {
         bar.setAttribute('aria-hidden', String(!_selectMode));
         // The count is only touched while the bar is (becoming) visible: the
         // leaving bar keeps its "n selected" rather than flipping to 0 on its
-        // way out; it resets here, as the arriving bar starts its slide in.
+        // way out; it resets here, as the bar starts to form.
         if (_selectMode) {
             const countEl = document.getElementById('select-count');
             if (countEl) Morph.label(countEl, _selectedCaptures.size + ' selected');
         }
-        // The bar slides up from the bottom (CSS, on .is-open).
-        bar.classList.toggle('is-open', _selectMode);
+        Materialize[_selectMode ? 'show' : 'hide'](bar, 'is-open');
     }
     const topDl = document.getElementById('download-selected-top');
     if (topDl) Morph.show(topDl, _selectMode, { display: 'inline-flex' });

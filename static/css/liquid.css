@@ -135,11 +135,28 @@
    outside the left and right edges, fading all the way round the corners. A shadow's offset
    less its negative spread is its width at the side (0.8px each); the first pair is gone by
    40 degrees from the side, the second by 80, and together they follow the iPhone's fade. See-through, so
-   it stays a deeper shade of the page. */
-.liquid-glass {
+   it stays a deeper shade of the page. --formed: how much of the glass is there (materialize.js). */
+.liquid-glass, .liquid-glass .forming {
+    --lg-side-a: rgba(0, 0, 0, calc(0.32 * var(--formed, 1)));
+    --lg-side-b: rgba(0, 0, 0, calc(0.3 * var(--formed, 1)));
     --lg-side:
-        4px 0 0 -3.2px rgba(0, 0, 0, 0.32), -4px 0 0 -3.2px rgba(0, 0, 0, 0.32),
-        0.96px 0 0 -0.16px rgba(0, 0, 0, 0.3), -0.96px 0 0 -0.16px rgba(0, 0, 0, 0.3);
+        4px 0 0 -3.2px var(--lg-side-a), -4px 0 0 -3.2px var(--lg-side-a),
+        0.96px 0 0 -0.16px var(--lg-side-b), -0.96px 0 0 -0.16px var(--lg-side-b);
+}
+
+/* Forming and dissolving: the element stays, its glass comes and goes in the filter, and what is on
+   it has a pace and a blur of its own (--ink, --soft). */
+.liquid-glass .forming.forming {
+    opacity: 1 !important;
+    transition: none !important;
+}
+.liquid-glass .forming.forming:not(.show, .visible, .is-open) { pointer-events: none; }
+.liquid-glass .forming.forming > *,
+.liquid-glass .forming.forming::before,
+.liquid-glass .forming.forming::after {
+    opacity: calc(var(--ink-rest, 1) * var(--ink)) !important;
+    filter: var(--soft);
+    transition: none !important;
 }
 
 /* No white sheen in the fill: a top-down highlight gradient on every surface
@@ -227,16 +244,16 @@
 }
 
 /* ---------- Back to top ---------- */
-/* Materializes on a spring (scale up from 0.82) rather than sliding a solid disc. */
+/* It forms and dissolves (materialize.js). */
 .liquid-glass .back-to-top {
-    background-color: rgba(255, 255, 255, 0.03);
-    transform: translateY(0.6rem) scale(0.82);
-}
-.liquid-glass .back-to-top.visible {
+    background-color: rgba(255, 255, 255, calc(0.03 * var(--formed, 1)));
     transform: none;
 }
+/* No fade of its own (every capsule has one): it began when the button had dissolved, and showed
+   it once more. */
+.liquid-glass .back-to-top.back-to-top[data-liquid] { transition: background-color var(--dur-fast) var(--ease-effect); }
 .liquid-glass .back-to-top:hover {
-    background-color: rgba(255, 255, 255, 0.07);
+    background-color: rgba(255, 255, 255, calc(0.07 * var(--formed, 1)));
 }
 
 /* ---------- Lightbox controls ---------- */
@@ -341,23 +358,24 @@
 
 .liquid-glass .toast[data-liquid],
 .liquid-glass .captures-select-bar[data-liquid] {
-    background-color: rgba(14, 15, 21, 0.24);
-    box-shadow: var(--lg-side), 0 14px 34px -16px rgba(0, 0, 0, 0.28);
+    background-color: rgba(14, 15, 21, calc(0.24 * var(--formed, 1)));
+    box-shadow: var(--lg-side), 0 14px 34px -16px rgba(0, 0, 0, calc(0.28 * var(--formed, 1)));
 }
 
-/* Toasts materialize where they live instead of sliding in from off-screen:
-   a short drop from the nav with a scale-up, released on the lift spring.
-   They leave by shrinking up and fading — quick, accelerating, no spring. */
+/* Both form and dissolve in place (materialize.js). */
 .liquid-glass .toast[data-liquid] {
-    transform: translateY(-12px) scale(0.92);
-    transform-origin: top right;
-    transition:
-        transform var(--dur-lg-lift) var(--ease-lg-lift),
-        opacity 220ms ease-out;
-}
-.liquid-glass .toast[data-liquid].show {
     transform: none;
+    transition: none;
 }
+.liquid-glass .captures-select-bar[data-liquid] {
+    left: 0;
+    right: 0;
+    width: fit-content;
+    margin-inline: auto;
+    transform: none;
+    transition: none;
+}
+.liquid-glass .captures-select-bar.forming > button:disabled { --ink-rest: 0.4; }
 /* Countdown: a fine rounded line inside the glass, clear of the corner curves
    and lifted off the rim. Full-width at the very bottom, the corner radius cut
    its ends and it read as a flat stripe pasted across the glass's edge. */
@@ -369,31 +387,8 @@
     height: 2px;
     border-radius: 1px;
     opacity: 0.75;
+    --ink-rest: 0.75;
 }
-.liquid-glass .toast[data-liquid].exit {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.94);
-    transition:
-        transform 220ms cubic-bezier(0.4, 0, 1, 1),
-        opacity 200ms ease-in;
-}
-
-/* Selection bar: rises a little and scales up into place on the lift spring
-   (the old full-height slide read as a solid block, not glass appearing). */
-.liquid-glass .captures-select-bar[data-liquid] {
-    transform: translate(-50%, 18px) scale(0.9);
-    transform-origin: 50% 100%;
-    transition:
-        opacity 180ms ease-in,
-        transform 220ms cubic-bezier(0.4, 0, 1, 1);
-}
-.liquid-glass .captures-select-bar[data-liquid].is-open {
-    transform: translate(-50%, 0) scale(1);
-    transition:
-        opacity 240ms ease-out,
-        transform var(--dur-lg-lift) var(--ease-lg-lift);
-}
-
 /* ---------- Calendar dropdown, shortcuts overlay ---------- */
 /* The calendar used a near-opaque scrim (0.72) for legibility; the panel
    preset's frost + tone carries legibility now, so the fill can drop and let the
@@ -538,8 +533,8 @@
    liquid layer entirely — see liquid.js detect().) */
 @media (prefers-contrast: more) {
     .liquid-glass [data-liquid] {
-        background: rgba(10, 11, 16, 0.78);
-        border-color: rgba(255, 255, 255, 0.38);
+        background: rgba(10, 11, 16, calc(0.78 * var(--formed, 1)));
+        border-color: rgba(255, 255, 255, calc(0.38 * var(--formed, 1)));
     }
     .liquid-glass .cmd-backdrop {
         background: rgba(0, 0, 0, 0.7);
@@ -549,20 +544,6 @@
 @media (prefers-reduced-motion: reduce) {
     .liquid-glass [data-liquid="capsule"]:not(.nav-pill-glass) {
         transition: opacity var(--dur-normal) linear, background var(--dur-fast) linear;
-    }
-    .liquid-glass .back-to-top,
-    .liquid-glass .back-to-top.visible,
-    .liquid-glass .toast[data-liquid],
-    .liquid-glass .toast[data-liquid].exit {
-        transform: none;
-    }
-    .liquid-glass .toast[data-liquid] {
-        transition: opacity 200ms linear;
-    }
-    .liquid-glass .captures-select-bar[data-liquid],
-    .liquid-glass .captures-select-bar[data-liquid].is-open {
-        transform: translateX(-50%);
-        transition: opacity 200ms linear;
     }
     .liquid-glass .shortcuts-panel[data-liquid] {
         animation: none;
