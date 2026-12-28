@@ -3,7 +3,7 @@
     <div class="profile-hero-grid">
         <div class="profile-hero-pic" data-light="green">
             {% if gamerpic %}
-            <img src="{{ gamerpic }}" alt="{{ gamertag }} gamerpic" width="120" height="120"
+            <img src="{{ gamerpic|thumb(160) }}" alt="{{ gamertag }} gamerpic" width="120" height="120"
                  loading="eager" decoding="async">
             {% else %}
             <div class="profile-hero-pic-fallback">{{ gamertag[:1] | upper if gamertag else 'X' }}</div>

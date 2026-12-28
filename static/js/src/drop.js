@@ -158,7 +158,9 @@ const Drop = (() => {
         const planes = (w, spot, side) => {
             const cv = document.createElement('canvas');
             cv.width = w; cv.height = ny;
-            const c = cv.getContext('2d'), both = [c.createImageData(w, ny), c.createImageData(w, ny)];
+            // In the computer's memory: read back from the graphics card, each of these held the page for
+            // 15-50ms, right when somebody made the first clicks.
+            const c = cv.getContext('2d', { willReadFrequently: true }), both = [c.createImageData(w, ny), c.createImageData(w, ny)];
             for (let j = 0, p = 0; j < ny; j++) for (let i = 0; i < w; i++, p += 4) {
                 const v = FIELDS[kind](spotAt(spot((i + 0.5) / S), (j + 0.5) / ny * h, h, r), h, side);
                 both.forEach(({ data }, a) => {
