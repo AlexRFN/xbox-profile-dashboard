@@ -10,11 +10,18 @@ from config import DIAG_MAX_BYTES
 router = APIRouter()
 log = logging.getLogger("page")
 _BAD = {"stuck", "error", "crash"}
+_KINDS = _BAD | {"back", "slow", "busy"}
+# Another site can only send these after asking the app, which says no.
+_TYPES = {"application/json", "application/reports+json"}
 
 
 @router.post("/api/diag", status_code=204, include_in_schema=False)
 async def api_diag(request: Request):
     """The recorder's entries, or a report of Chrome's own (Reporting-Endpoints, main.py)."""
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() not in _TYPES:
+        return Response(status_code=415)
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        return Response(status_code=403)
     body = bytearray()
     async for part in request.stream():
         body += part
@@ -27,7 +34,9 @@ async def api_diag(request: Request):
     for entry in (entries if isinstance(entries, list) else [entries])[:20]:
         if not isinstance(entry, dict):
             continue
-        kind = str(entry.pop("kind", None) or entry.pop("type", "?"))[:20]
+        kind = entry.pop("kind", None) or entry.pop("type", None)
+        if not isinstance(kind, str) or kind not in _KINDS:
+            kind = "?"
         # json.dumps keeps it on one line, whatever is in it.
         log.log(logging.ERROR if kind in _BAD else logging.INFO, "%s %s", kind, json.dumps(entry, ensure_ascii=True))
     return Response(status_code=204)

@@ -90,11 +90,31 @@ def test_it_ends_up_in_the_log_one_line_each(client, caplog):
             ],
         )
         assert r.status_code == 204
-        assert (client.post("/api/diag", content="{")).status_code == 400
-        assert (client.post("/api/diag", content="x" * 70_000)).status_code == 413
+        assert (client.post("/api/diag", content="{", headers={"Content-Type": "application/json"})).status_code == 400
+        assert (
+            client.post("/api/diag", content="x" * 70_000, headers={"Content-Type": "application/json"})
+        ).status_code == 413
     lines = [(m.levelname, m.getMessage()) for m in caplog.records if m.name == "page"]
     assert [m[0] for m in lines] == ["ERROR", "ERROR"] and all("\n" not in m[1] for m in lines)
     assert "unresponsive" in lines[1][1]
+
+
+def test_nobody_else_writes_in_the_log(client, caplog):
+    with caplog.at_level(logging.INFO, logger="page"):
+        assert (
+            client.post("/api/diag", content='[{"kind": "error"}]', headers={"Content-Type": "text/plain"}).status_code
+            == 415
+        )
+        assert (
+            client.post("/api/diag", json=[{"kind": "error"}], headers={"Sec-Fetch-Site": "cross-site"}).status_code
+            == 403
+        )
+        assert not [m for m in caplog.records if m.name == "page"]
+        client.post("/api/diag", json=[{"kind": "x\nERROR made up"}, {"kind": ["stuck"]}])
+        report = {"Content-Type": "application/reports+json", "Sec-Fetch-Site": "same-origin"}
+        assert client.post("/api/diag", content='[{"type": "crash"}]', headers=report).status_code == 204
+    lines = [m.getMessage() for m in caplog.records if m.name == "page"]
+    assert lines == ["? {}", "? {}", "crash {}"]
 
 
 def test_chrome_is_asked_where_a_page_hung(client):
