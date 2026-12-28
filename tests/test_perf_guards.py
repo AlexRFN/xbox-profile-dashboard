@@ -410,7 +410,7 @@ def test_first_use_effects_are_rehearsed():
     assert "Press.down(b, i % 2 ? 110 : 0)" in src
     # Every act has a turn, or it would never be played.
     acts = re.findall(r"\{ name: '(\w+)', here:", src)
-    turns = re.search(r"const TURNS = (\[\[.*?\]\]);", src).group(1)
+    turns = re.findall(r"const TURNS = (\[\[.*?\]\]);", src)[0]
     assert sorted(acts) == sorted(re.findall(r"\w+", turns)) and len(acts) >= 11
     # Once a page's content is coming in; nothing moves until it is done, so a held frame cannot be seen.
     for f in ("init.js", "nav.js"):

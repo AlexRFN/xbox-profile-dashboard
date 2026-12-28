@@ -55,7 +55,7 @@ def _run(code: str):
     return json.loads(out.stdout)
 
 
-STEP = int(re.search(r"STEP = (\d+)", SRC).group(1))
+STEP = int(re.findall(r"STEP = (\d+)", SRC)[0])
 
 
 def test_a_held_frame_skips_nothing():
