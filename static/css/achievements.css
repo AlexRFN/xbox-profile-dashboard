@@ -87,8 +87,9 @@
     border-radius: var(--radius-md);
     flex-shrink: 0;
     box-shadow: var(--shadow-4);
-    object-fit: cover;
+    overflow: hidden;
 }
+.showcase-icon img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .showcase-info {
     min-width: 0;

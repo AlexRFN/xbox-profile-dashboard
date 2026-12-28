@@ -108,6 +108,7 @@ _CSS_FILES = [
     "css/liquid.css",
     "css/drop.css",
     "css/filterbar.css",
+    "css/corners.css",
     "css/vendor/lenis.css",
 ]
 _bundle_url: str | None = None

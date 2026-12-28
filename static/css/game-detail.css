@@ -73,7 +73,6 @@
     transition: transform var(--dur-normal) var(--ease-spatial), box-shadow var(--dur-normal) var(--ease-spatial);
     position: relative;
     z-index: 1;
-    border: 1px solid var(--glass-border-top);
 }
 
 .hero-image:hover {

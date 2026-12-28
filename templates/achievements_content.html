@@ -95,8 +95,9 @@
                 <div class="showcase-card-body">
                     {% set media = ach.media_assets | fromjson if ach.media_assets is string else ach.media_assets %}
                     {% if media and media | length > 0 %}
-                    <img src="{{ (media[0].url if media[0] is mapping else '')|thumb(64) }}" alt="" class="showcase-icon" data-light
-                         loading="lazy" decoding="async" width="114" height="64">
+                    <div class="showcase-icon" data-light>
+                        <img src="{{ (media[0].url if media[0] is mapping else '')|thumb(64) }}" alt="" loading="lazy" decoding="async" width="114" height="64">
+                    </div>
                     {% endif %}
                     <div class="showcase-info">
                         <div class="showcase-name">{{ ach.name }}</div>

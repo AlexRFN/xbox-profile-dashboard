@@ -207,8 +207,8 @@
 
         // Continuous corners, as on Apple's panels: how much further along the edge the curve
         // reaches than a circle's (measured on an iPhone's folders), and its exponent there.
-        // The CSS outlines stay circles, a fraction of a pixel away: Chrome draws pictures and
-        // borders with corner-shape without smoothing, and they came out stepped.
+        // Pictures get the same curve from corners.css. CSS outlines and small fills stay circles, a
+        // fraction of a pixel away: Chrome draws corner-shape in 3 shades, and it came out stepped.
         CORNER_REACH:                 { type: 'float', value: 1.296 },
         CORNER_N:                     { type: 'float', value: 2.706 },
         DEEP_RADIUS:                  { type: 'float', value: 1.35 },  // of the bezel: how round the inner end of the bend is
