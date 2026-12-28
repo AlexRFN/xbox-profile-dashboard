@@ -53,6 +53,7 @@ const Hover = (() => {
         return { xs, vs };
     }
     function now(m) {
+        if (m.held) return [m.to, 0];
         const at = Math.min((m.anim.currentTime || 0) / 1000 / STEP, m.xs.length - 1), i = Math.floor(at), t = at - i;
         const mix = (a) => a[i] + ((a[i + 1] ?? a[i]) - a[i]) * t;
         return at >= m.xs.length - 1 ? [m.to, 0] : [mix(m.xs), mix(m.vs)];
@@ -64,10 +65,28 @@ const Hover = (() => {
         if (window.trackGlassMotion && window.__glassCore && el.matches(__glassCore.GLASS_SEL)) trackGlassMotion(el, moves);
     }
 
+    // Up and still, it stands there by its own style: as long as the animation holds it, Chrome shows the small
+    // picture stretched, a third of its detail gone. Not if its transform has something else to do as well.
+    function wear(el, pose) {
+        const was = el.style.transition;
+        el.style.transition = 'none';       // an entrance's would take it there once more
+        el.style.transform = pose;
+        void getComputedStyle(el).transform;
+        el.style.transition = was;
+    }
+    function hold(el, m) {
+        const v = new DOMMatrix(getComputedStyle(el).transform);
+        if (el.style.transform || Math.abs(v.a - 1 - m.grow) > 0.001 || Math.abs(v.e) > 0.05 || Math.abs(v.f + m.y) > 0.05) return;
+        m.held = true;
+        wear(el, `translateY(${-m.y}px) scale(${1 + m.grow})`);
+        m.anim.cancel();
+    }
+
     function send(el, to, how) {
         const m = moving.get(el);
         if (m ? m.to === to : !to) return;
         const { y, grow } = how || m, [x, v] = m ? now(m) : [0, 0], { xs, vs } = curve(x, v, to, Z);
+        if (m && m.held) wear(el, '');
         const anim = el.animate(xs.map((h) => ({ transform: `translateY(${(-y * h).toFixed(3)}px) scale(${(1 + grow * h).toFixed(5)})` })),
             { duration: Math.max(1, (xs.length - 1) * STEP * 1000), fill: 'forwards', composite: 'add' });
         if (m) m.anim.cancel();
@@ -77,7 +96,7 @@ const Hover = (() => {
         anim.onfinish = () => {
             if (moving.get(el) !== next) return;
             follow(el, false);
-            if (!to) { moving.delete(el); anim.cancel(); }
+            if (to) hold(el, next); else { moving.delete(el); anim.cancel(); }
         };
     }
 

@@ -56,10 +56,6 @@
     transition: box-shadow var(--dur-fast) var(--ease-effect);
 }
 
-.showcase-card:hover {
-    box-shadow: var(--shadow-8);
-}
-
 .showcase-label {
     position: absolute;
     top: 0.75rem;
@@ -211,7 +207,6 @@
 }
 
 .ach-grid-card:hover {
-    box-shadow: var(--shadow-4);
     background: var(--surface-card);
 }
 

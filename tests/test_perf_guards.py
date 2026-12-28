@@ -755,6 +755,14 @@ def test_no_digit_is_left_showing_beside_a_number_at_rest():
     assert 1 + 2 * apart - 0.73 / 2 > 0.5 + fade
 
 
+def test_no_card_throws_a_shadow_under_the_pointer():
+    # It rises, and the light in it answers. A shadow of the stylesheet's came on top, on some cards only.
+    root = Path(__file__).resolve().parent.parent / "static/css"
+    for f in ("achievements", "library", "timeline", "friends", "profile", "profile-hero", "captures", "layout"):
+        css = re.sub(r"/\*.*?\*/", "", (root / f"{f}.css").read_text(encoding="utf-8"), flags=re.S)
+        assert not re.search(r":hover[^{}]*\{[^}]*(box-shadow|drop-shadow)", css), f
+
+
 def test_a_picture_is_only_a_picture():
     # Glows, rings, blurred copies and a shadow of its own under the pointer, each in another way: the light
     # on a card is the renderer's (glass-light.js), and a picture has its corners and nothing else.

@@ -181,6 +181,7 @@ function _arriveFinished(els) {
 
 // The page is leaving sideways: only what is in sight slides (animations.css .leaving).
 function _markLeaving(main) {
+    Hover.stop();       // what is held up has a transform of its own, and would stay behind
     const seen = Array.from(main.querySelectorAll('.animate-in')).filter(_inSight);
     seen.forEach((el) => el.classList.add('leaving'));
 }

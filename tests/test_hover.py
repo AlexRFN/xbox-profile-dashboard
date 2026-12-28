@@ -24,11 +24,14 @@ globalThis.scrollX = globalThis.scrollY = 0;
 globalThis.window = globalThis;
 globalThis.LiquidMotion = { reduced: () => reduced };
 globalThis.document = { addEventListener: (t, f) => { heard[t] = f; }, body: { classList: { contains: () => false } }, documentElement: { addEventListener() {} } };
-const el = (cls, box) => ({ cls, box, isConnected: true, anims: [], marks: new Set(), parentElement: null,
+const el = (cls, box) => ({ cls, box, isConnected: true, anims: [], style: {}, marks: new Set(), parentElement: null,
     get classList() { return { contains: (c) => this.marks.has(c) }; }, matches(s) { return s.split(',').some((x) => x.trim() === '.' + cls); },
     closest(s) { return this.matches(s) ? this : null; }, querySelector() { return this.part || null; },
     getBoundingClientRect() { return { left: box[0], top: box[1], width: box[2], height: box[3] }; },
     animate(frames, o) { const at = clock, a = { frames, o, off: false, get currentTime() { return Math.min(clock - at, o.duration); }, cancel() { this.off = true; } }; this.anims.push(a); return a; } });
+// What its transform comes to: its own style's, and the last keyframe of what is still on.
+globalThis.DOMMatrix = class { constructor(t) { const n = (r) => +((r.exec(t) || [])[1] || 0); this.a = n(/scale\\(([\\d.]+)/) || 1; this.e = 0; this.f = n(/translateY\\((-?[\\d.]+)/); } };
+globalThis.getComputedStyle = (e) => { const on = e.anims.filter((a) => !a.off).at(-1); return { transform: on ? on.frames.at(-1).transform : (e.style.transform || 'none') }; };
 const card = el('showcase-card', [100, 100, 300, 120]);
 card.part = el('showcase-icon', [110, 110, 48, 48]);
 const point = (target, x, y, type = 'pointerover') => heard[type]({ type, pointerType: 'mouse', target, pageX: x, pageY: y });
@@ -144,6 +147,24 @@ def test_the_glass_is_redrawn_only_for_what_is_glass():
         console.log(JSON.stringify(told));
     """)
     assert told == [["showcase-card", True], ["showcase-card", False]], "its picture is none"
+
+
+def test_up_and_still_it_is_drawn_anew():
+    """Held up by its animation, Chrome shows the small picture stretched: a third of its detail gone."""
+    held, handed, down = _run("""
+        point(card, 200, 150);
+        const up = card.anims[0];
+        clock = 2000; up.onfinish();
+        const held = [card.style.transform, up.off];
+        point(still, 900, 900);
+        const down = card.anims[1];
+        const handed = [card.style.transform, down.frames[0].transform];
+        clock = 4000; down.onfinish();
+        console.log(JSON.stringify([held, handed, [card.style.transform, down.off]]));
+    """)
+    assert held == ["translateY(-4px) scale(1.012)", True]
+    assert handed == ["", "translateY(-4.000px) scale(1.01200)"], "and goes down from there"
+    assert down == ["", True]
 
 
 def test_what_comes_to_lie_under_the_pointer_waits_until_it_is_moved():

@@ -121,11 +121,6 @@
     align-items: center;
     text-decoration: none;
     flex-shrink: 0;
-    transition: filter var(--dur-fast) var(--ease-spatial);
-}
-
-.nav-brand:hover {
-    filter: drop-shadow(0 0 8px var(--xbox-green-glow));
 }
 
 .nav-xbox-logo {
@@ -225,7 +220,6 @@
 .nav-profile-chip:hover {
     background: var(--surface-card-hover);
     border-color: var(--border-default);
-    box-shadow: 0 0 12px var(--xbox-green-glow);
 }
 
 .nav-avatar {
