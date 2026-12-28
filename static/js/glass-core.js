@@ -196,6 +196,15 @@
         LIGHT_CHROMA:                 { type: 'float', value: 1.60 },  // makes up for neighbours' colours averaging out
         LIGHT_POWER:                  { type: 'float', value: 5.0 },   // how far it takes the page over
         LIGHT_LEVEL:                  { type: 'float', value: 1.00 },  // brightness; makes up for the glass tier's dimming
+        // The light under the pointer (glass-touch.js): soft and wide, with the edge catching it.
+        TOUCH_GLOW:                   { type: 'float', value: 0.30 },  // under the pointer, pressed
+        TOUCH_CORE_PX:                { type: 'float', value: 46.0 },  // its bright middle...
+        TOUCH_CORE:                   { type: 'float', value: 0.55 },  // ...and the share of the light in it
+        TOUCH_COLOUR:                 { type: 'float', value: 0.62 },  // how much it is the glass's own colour, brought out
+        TOUCH_LIFT:                   { type: 'float', value: 0.055 }, // all of what is pressed
+        TOUCH_BESIDE:                 { type: 'float', value: 0.55 },  // what the glass beside it gets of it
+        TOUCH_EDGE:                   { type: 'float', value: 0.55 },
+        TOUCH_OWN:                    { type: 'float', value: 0.6 },   // how much a lit card gives it its cover's colour
         // Glass over black stays faintly visible instead of vanishing.
         BLACK_LIFT:                   { type: 'float', value: 0.032 },
         BLACK_LIFT_END:               { type: 'float', value: 0.30 },
@@ -502,6 +511,24 @@
 `
         },
         {
+            // It lights the glass from inside: the text and the pictures lie above the canvas.
+            name: 'touchLight',
+            wgsl: `
+    let touchAway = screenPos - uniforms.touch.xy;
+    let touchReach = max(uniforms.touch.w, 1.0);
+    let touchShare = mix(TOUCH_BESIDE, 1.0, touchOwn);
+    let touchD2 = dot(touchAway, touchAway);
+    let touched = uniforms.touch.z * touchShare * mix(exp(-touchD2 / (2.0 * touchReach * touchReach)),
+        exp(-touchD2 / (2.0 * TOUCH_CORE_PX * TOUCH_CORE_PX)), TOUCH_CORE);
+    // White laid over it was a grey highlight. Light brings out the colour that is in the glass.
+    let touchOf = max(max(col.r, col.g), max(col.b, 0.05));
+    let touchGlass = mix(vec3f(0.94, 1.0, 0.97), pow(col / touchOf, vec3f(1.3)), TOUCH_COLOUR * smoothstep(0.04, 0.16, touchOf));
+    let touchHue = mix(touchGlass, min(wash.rgb * 1.9, vec3f(1.0)), wash.a * TOUCH_OWN);
+    // Where the glass is bright already there is less to add, or it turns to milk.
+    col += touchHue * (TOUCH_GLOW * touched + TOUCH_LIFT * uniforms.touchLift * touchOwn) * (1.0 - 0.8 * smoothstep(0.15, 0.6, lum));
+`
+        },
+        {
             name: 'edgeMirror',
             wgsl: `
     if (inEdge) {
@@ -554,6 +581,7 @@
             let steady = mix(even, 1.0, smoothstep(1.17, 1.20, saturation));
             col += steady * (rimAmt * (RIM_TINT * col + vec3f(RIM_WHITE)) + gleam * facing * (RIM_LINE_FLOOR * (1.0 - 0.7 * up)
                 + RIM_LINE * smoothstep(0.02, 0.45, caughtLum) * (1.0 - 0.6 * smoothstep(0.35, 0.70, lum)) * (0.25 * caught / max(caughtLum, 0.06) * min(caughtLum * 4.0, 1.0) + 0.9 * col)));
+            col += touchHue * gleam * touched * TOUCH_EDGE;
         }
 `
         },

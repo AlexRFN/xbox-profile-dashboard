@@ -6,8 +6,9 @@
 //            doesn't sink), lets it stretch like a gel toward the pointer
 //            while held, lights it from the touch point, and deepens the lens.
 //   content  cards, rows, buttons, links. The surface *sinks* a few px toward
-//            the pressed point (the scale origin is the pointer, so the far
-//            side travels most) and catches a faint light where touched.
+//            the pressed point (that point keeps still, so the far side travels
+//            most), is lit where touched, and springs back on the spring it
+//            rises on when pointed at (hover.js): one motion, not two.
 //
 // Depth is set in px, not as a fixed scale: a 1200px row and a 40px button both
 // move their edges a similar, felt distance (scale(0.97) on a wide row is 36px
@@ -34,7 +35,9 @@ const Press = (() => {
     const SEL = [
         'a[href]', 'button', 'summary', 'label[for]',
         '[role="button"]', '[role="link"]', '[role="tab"]', '[role="menuitem"]', '[role="option"]',
-        '.cmd-item', '[data-press]',
+        '.cmd-item', '.capture-card', '[data-press]',
+        // Not links, but they rise and light up like the ones that are (hover.js, glass-touch.js).
+        '.friend-card', '.ach-grid-card', '.timeline-event-card', '.profile-kpi',
     ].join(',');
     // Text inputs and drag surfaces keep native behaviour; whole-page scrims
     // and the nav pill (a container, its links press individually) never press.
@@ -51,16 +54,26 @@ const Press = (() => {
     // ---- Material, per element ------------------------------------------------
     // Tuned for restraint: the press-in never overshoots (ζ ≥ 0.86 — a press
     // that bounces on the way *in* reads as a toy), the release settles with
-    // one soft overshoot on glass (ζ 0.68) and almost none on content (ζ 0.8).
-    // Glass swells ≤10%, content sinks ≤4%.
+    // one soft overshoot on glass (ζ 0.68), a livelier one on content (ζ 0.5).
+    // Glass swells ≤10%, content sinks ≤5%.
+    // Cards and rows give way under the finger, and spring back past where they were: at 9px over a
+    // whole row, and hardly a bounce, nobody saw that a row answered at all.
     function materialOf(el, r) {
         const glass = el.matches('[data-liquid="capsule"]');
         const sum = r.width + r.height;
         return glass
             ? { glass: true, depth: 1 + clamp(12 / sum, 0.03, 0.10), lean: 0.22, stretch: 0.45,
                 pressK: 520, pressZ: 0.86, relK: 300, relZ: 0.68, light: 0.17, lens: 1.22 }
-            : { glass: false, depth: 1 - clamp(9 / sum, 0.006, 0.04), lean: 0.05, stretch: 0,
-                pressK: 700, pressZ: 0.95, relK: 420, relZ: 0.8, light: el.matches('tr') ? 0 : 0.065, lens: 1 };
+            : { glass: false, depth: 1 - clamp(22 / sum, 0.012, 0.05), lean: 0.05, stretch: 0,
+                pressK: 560, pressZ: 0.86, relK: 300, relZ: 0.5, light: lightOn(el), lens: 1 };
+    }
+
+    // GPU glass is lit from inside (glass-touch.js). Pictures and plain links have the light laid on them.
+    // A game card is mostly its cover, which lies over the glass.
+    function lightOn(el) {
+        if (el.matches('.lib-grid-card')) return 0.13;
+        if (window.__glassCore && document.documentElement.classList.contains('glass-refract') && el.matches(__glassCore.GLASS_SEL)) return 0;
+        return el.matches('.capture-card, .tw-cover, .pc-cover') ? 0.16 : el.matches('tr') ? 0 : 0.1;
     }
 
     // ---- Spring state --------------------------------------------------------
@@ -86,7 +99,9 @@ const Press = (() => {
     const glassAtRest = (s) => Math.abs(s.sx - 1) < 3e-4 && Math.abs(s.sy - 1) < 3e-4 && Math.abs(s.tx) < 0.02 && Math.abs(s.ty) < 0.02 &&
         Math.abs(s.vsx) < 6e-3 && Math.abs(s.vsy) < 6e-3 && Math.abs(s.vtx) < 0.4 && Math.abs(s.vty) < 0.4;
     const fmtScale = (s) => s.sx.toFixed(4) + ' ' + s.sy.toFixed(4);
-    const fmtTrans = (s) => s.tx.toFixed(2) + 'px ' + s.ty.toFixed(2) + 'px';
+    // Content sinks around the finger, (fx, fy) from its scale origin. That was the origin itself, but
+    // a card that has risen is scaled around it: moving it threw the card up to 5px aside.
+    const fmtTrans = (s, rec) => (s.tx + (1 - s.sx) * rec.fx).toFixed(2) + 'px ' + (s.ty + (1 - s.sy) * rec.fy).toFixed(2) + 'px';
 
     // ---- Touch light -----------------------------------------------------------
     // A soft spot of light inside the element's shape. Structure: a clip layer
@@ -159,11 +174,11 @@ const Press = (() => {
                 rec.anim = null;
                 Object.assign(rec.s, samp);
                 el.style.scale = fmtScale(rec.s);
-                el.style.translate = fmtTrans(rec.s);
+                el.style.translate = fmtTrans(rec.s, rec);
             }
             if (rec.light) dropLight(el, rec.light);
         } else {
-            rec = { el, s: makeState(), gen: 0, restoreTr: null };
+            rec = { el, s: makeState(), gen: 0, restoreTr: null, fx: 0, fy: 0 };
             _live.set(el, rec);
             // `transition: all` (or one naming scale/translate) would smooth every
             // spring sample into lag and hijack the release. Later entries win,
@@ -188,26 +203,20 @@ const Press = (() => {
             light: makeLight(el, m, lx, ly, w, h),
             lensH: m.glass && window.LiquidGlass ? LiquidGlass.get(el) : null,
         });
-        // The scale origin is only chosen from rest: moving it while the element
-        // is still scaled would make it jump.
+        // Chosen from rest only: moving it while the element is still scaled would make it jump.
         if (!red && fresh) {
-            // Content sinks around the finger; glass swells from just off-centre
-            // toward it (anchoring the swell fully at the finger looks like a
-            // slide, not a swell).
-            let ox = m.glass ? w / 2 + (lx - w / 2) * 0.35 : lx;
-            let oy = m.glass ? h / 2 + (ly - h / 2) * 0.35 : ly;
-            // The individual `scale` applies on top of the element's own
-            // `transform`, so a translate there (lightbox prev/next are
-            // translateY(-50%)) would be scaled too and the button would jump
-            // off its centre. Shift the origin by that translation so the
-            // chosen point stays put on screen.
-            const tm = getComputedStyle(el).transform;
-            if (tm && tm !== 'none') {
-                const v = tm.match(/-?[\d.e]+/g).map(Number);
-                if (v.length === 6) { ox += v[4]; oy += v[5]; }
-                else if (v.length === 16) { ox += v[12]; oy += v[13]; }
+            const cs = getComputedStyle(el), o = (cs.transformOrigin || '').split(' ').map(parseFloat);
+            const v = (cs.transform || 'none') === 'none' ? [] : cs.transform.match(/-?[\d.e]+/g).map(Number);
+            // Its own `transform`: a rise, or the translateY(-50%) that centres the viewer's arrows.
+            const [zoom, ex, ey] = v.length === 6 ? [v[0], v[4], v[5]] : v.length === 16 ? [v[0], v[12], v[13]] : [1, 0, 0];
+            if (m.glass) {
+                // Glass swells from just off its centre towards the finger: anchored fully at the
+                // finger it looks like a slide, not a swell.
+                el.style.transformOrigin = (w / 2 + (lx - w / 2) * 0.35 + ex).toFixed(1) + 'px ' + (h / 2 + (ly - h / 2) * 0.35 + ey).toFixed(1) + 'px';
+            } else {
+                rec.fx = lx - zoom * (o[0] || 0) + ex;
+                rec.fy = ly - zoom * (o[1] || 0) + ey;
             }
-            el.style.transformOrigin = ox.toFixed(1) + 'px ' + oy.toFixed(1) + 'px';
         }
         _cur = rec;
         if (rec.lensH && !red) rec.lensH.follow(true);
@@ -247,7 +256,7 @@ const Press = (() => {
                 return;
             }
             rec.el.style.scale = fmtScale(rec.s);
-            rec.el.style.translate = fmtTrans(rec.s);
+            rec.el.style.translate = fmtTrans(rec.s, rec);
             if (rec.light && rec.held) {
                 // Where the pointer is in the element's own box now: it moved by
                 // (dx, dy) on screen while the element itself leaned by (tx, ty).
@@ -292,12 +301,12 @@ const Press = (() => {
         const el = rec.el, m = rec.m;
         const rest = { sx: 1, sy: 1, tx: 0, ty: 0 };
         const s = Object.assign({}, rec.s);
-        const frames = [{ scale: fmtScale(s), translate: fmtTrans(s) }];
+        const frames = [{ scale: fmtScale(s), translate: fmtTrans(s, rec) }];
         const samples = [Object.assign({}, s)];
         const FR = 1 / 60;
         for (let i = 0; i < 90 && !atRest(s, rest); i++) {
             for (let j = 0; j < 2; j++) step(s, rest, m.relK, m.relZ, FR / 2);
-            frames.push({ scale: fmtScale(s), translate: fmtTrans(s) });
+            frames.push({ scale: fmtScale(s), translate: fmtTrans(s, rec) });
             samples.push(Object.assign({}, s));
         }
         frames.push({ scale: '1 1', translate: '0px 0px' });
@@ -352,6 +361,9 @@ const Press = (() => {
         // Inline text links press as text, i.e. not at all — scaling a run of
         // text mid-paragraph reads as a glitch.
         const d = getComputedStyle(el).display;
+        // A game's name in its row is the row.
+        const row = el.matches('.game-name') && el.closest('.game-row');
+        if (row) return row;
         if (d === 'inline' || d === 'contents') return null;
         return el;
     }
@@ -432,6 +444,8 @@ const Press = (() => {
         window.addEventListener('blur', onUp);
     }
 
-    return { init, cancel, tap, down, up, _live };
+    // takes: is there something to press here, or elsewhere in this panel? Only then does the light in the
+    // glass flare: as on Apple's, a panel with buttons answers all over, one that only tells you something doesn't.
+    return { init, cancel, tap, down, up, takes: (t, panel) => !!(pressable(t) || panel.querySelector(SEL)), _live };
 })();
 window.Press = Press;

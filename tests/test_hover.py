@@ -46,6 +46,46 @@ def _run(code: str):
     return json.loads(out.stdout)
 
 
+def test_a_press_lets_go_on_the_spring_things_rise_on():
+    k, bounce = re.search(r"const K = (\d+), IN = ([\d.]+)", _read("static/js/src/hover.js")).groups()
+    assert f"relK: {k}, relZ: {bounce}, light: lightOn(el)" in _read("static/js/src/press.js")
+
+
+def test_a_raised_card_sinks_around_the_finger_without_a_jump():
+    """Risen, a card is scaled around its centre. Pressed near its end, that end must keep still."""
+    ends = _press("""
+        card.style.transform = 'matrix(1.02, 0, 0, 1.02, 0, -4)';
+        const end = () => { const [s] = (card.style.scale || '1').split(' ').map(Number), [x] = (card.style.translate || '0px').split(' ').map(parseFloat); return 250 + x + s * 1.02 * 120; };
+        const before = end();
+        heard.pointerdown({ button: 0, isPrimary: true, target: card, clientX: before, clientY: 160, pointerId: 1 });
+        const seen = [end() - before, card.style.transformOrigin || ''];
+        for (let i = 1; i < 40; i++) tick(i * 16);
+        console.log(JSON.stringify([...seen, end() - before, parseFloat(card.style.scale)]));
+    """)
+    assert ends[0] == 0 and ends[1] == "" and abs(ends[2]) < 0.05 and ends[3] < 0.98
+
+
+def _press(code: str):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    page = """
+        const heard = {}; let tick;
+        globalThis.window = globalThis;
+        Object.assign(globalThis, { innerWidth: 1500, innerHeight: 900, matchMedia: () => ({ matches: false }), addEventListener() {},
+            LiquidMotion: { frame: (el, f) => { tick = f; return 1; }, unframe() {} },
+            document: { addEventListener: (t, f) => { heard[t] = f; }, documentElement: { classList: { contains: () => false } },
+                createElement: () => ({ style: {}, setAttribute() {}, appendChild() {}, animate() {} }) },
+            getComputedStyle: () => ({ display: 'block', position: 'relative', transitionProperty: 'none', transitionDuration: '0s', transformOrigin: '150px 60px', transform: card.style.transform }) });
+        // 300 x 120 at (100, 100), risen: 1.02 times its size and 4px up.
+        const card = { style: {}, closest: (s) => s.includes('.friend-card') ? card : null, matches: () => false, appendChild() {},
+            getBoundingClientRect: () => ({ left: 97, top: 94.8, width: 306, height: 122.4 }) };
+    """
+    page += f"{_read('static/js/src/press.js')}\nPress.init();\n{code}"
+    out = subprocess.run([node, "-"], input=page, capture_output=True, encoding="utf-8", check=True, timeout=20)
+    return json.loads(out.stdout)
+
+
 def test_it_springs_up_and_down_and_nothing_is_left():
     up, down, part, left, kept = _run("""
         point(card, 200, 150);

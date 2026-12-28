@@ -1,7 +1,7 @@
 // === hover.js ===
 // What the pointer is on rises towards you: small cards and covers, stars, labels. One spring for all
 // of it, the topbar buttons' (press.js) with more bounce, and moving on half way keeps its speed.
-// Wide rows and large panels keep still; the picture in them grows.
+// Wide rows rise a little, large panels keep still; the picture in them grows.
 //
 // Not in the stylesheet: an entrance leaves `transform: none` on every card, and that beat the :hover
 // rules, so no card had moved for a long time. This is added on top of whatever the element's
@@ -17,6 +17,7 @@ const Hover = (() => {
         ['.friend-card', { y: 4, grow: 0.015 }, '.friend-avatar', 0.08],
         ['.showcase-card', { y: 4, grow: 0.012 }, '.showcase-icon', 0.05],
         ['.ach-grid-card', { y: 3, grow: 0.01 }],
+        ['.profile-kpi', { y: 3, grow: 0.012 }],
         ['.capture-card', { y: 0, grow: 0.05 }],
         ['.tw-cover', { y: 0, grow: 0.09 }],
         ['.pc-cover:first-child', { y: 0, grow: 0.03 }],
@@ -25,11 +26,14 @@ const Hover = (() => {
         ['.status-pill', { y: 0, grow: 0.06 }],
         ['.star-rating .star', { y: 0, grow: 0.2 }],
         ['.nav-brand', { y: 0, grow: 0.08 }],
-        ['.game-row', null, '.game-thumb', 0.1],
+        // Wide ones only a little: the light in them does the rest (glass-touch.js).
+        ['.game-row', { y: 1.5, grow: 0.006 }, '.game-thumb', 0.12],
+        ['.near-completion-row', { y: 1.5, grow: 0.006 }, '.near-completion-img', 0.12],
+        ['.timeline-event-card', { y: 1.5, grow: 0.006 }, '.timeline-event-img', 0.1],
         ['.playing-game-card', null, '.playing-game-img', 0.06],
     ];
     const ALL = RISE.map(([s]) => s).join(',');
-    const K = 300, IN = 0.5, OUT = 0.62;    // stiffness, damping there and back
+    const K = 300, IN = 0.5, OUT = 0.62;    // stiffness, damping there and back; a press lets go on the same (press.js)
     const STEP = 1 / 60, FINE = 4;          // s between keyframes, steps in each
     const moving = new WeakMap();           // element → its motion
     let on = [];                            // what is up now, the innermost first

@@ -179,6 +179,8 @@ struct GlassUniforms {
     scrollY: f32,   // doc-space scroll offset; VS subtracts this per stable panel
     lit: f32,           // 1 = covers light this page
     calm: f32,          // 0..1, the "Calmer glass" setting
+    touchLift: f32,     // 0..1, something is pressed
+    touch: vec4f,       // the light under the pointer (glass-touch.js): where, how strong, how far
 };
 
 struct PanelData {
@@ -209,6 +211,7 @@ struct VSOutput {
     @location(12) @interpolate(flat) wash: vec4f,   // this card's own cover: colour, share
     @location(13) @interpolate(flat) washB: vec4f,  // wide panels: a second colour, how wide
     @location(14) @interpolate(flat) lampX: vec2f,  // and where the cover is: centre x, half width
+    @location(15) @interpolate(flat) touchOwn: f32, // 1 = the pointer is on this panel, less just beside it
 };
 
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VSOutput {
@@ -236,6 +239,8 @@ struct VSOutput {
     out.tintAlpha = panel.extra.w;
     out.opacity = panel.opac.x;
     out.lit = uniforms.lit;
+    let touchIn = abs(uniforms.touch.xy - ctr) - hs;
+    out.touchOwn = 1.0 - smoothstep(0.0, 24.0, max(touchIn.x, touchIn.y));   // a hard step flicked from row to row
     out.wash = washOf(panel.opac.y);
     out.washB = washToo(panel.opac.y, out.wash.rgb, hs);
     out.lampX = vec2f(panel.light.x, panel.light.z);
@@ -315,6 +320,7 @@ fn edgeBend(depth: f32, bezelW: f32, shortHalf: f32) -> vec2f {
     @location(12) @interpolate(flat) wash: vec4f,
     @location(13) @interpolate(flat) washB: vec4f,
     @location(14) @interpolate(flat) lampX: vec2f,
+    @location(15) @interpolate(flat) touchOwn: f32,
 ) -> @location(0) vec4f {
     let shortHalf = edge.x;
     let bezelW = edge.y;
@@ -468,10 +474,10 @@ ${core.buildGlassFSBody()}
     // Glass uniforms: vec2 viewport + vec2 mouse + f32 time + f32 scrollY = 24 bytes (round to 32)
     var glassUniformBuf = device.createBuffer({
         label: 'glass uniforms',
-        size: 32,
+        size: 48,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
-    var glassUniformData = new Float32Array(8);
+    var glassUniformData = new Float32Array(12);
 
     // Panel storage buffer: each panel = rect(4) + extra(4) + opac(2) + pad(2) + light(4) = 16 floats = 64 bytes
     var PANEL_STRIDE = 16; // floats per panel
@@ -490,6 +496,7 @@ ${core.buildGlassFSBody()}
         },
         wake: function () { if (_forceFrames < 2) _forceFrames = 2; wakeFrames(); }
     });
+    var touch = window.__glassTouch.create({ glass: core.GLASS_SEL, wake: function () { if (_forceFrames < 1) _forceFrames = 1; wakeFrames(); } });
     var _litCount = 0;           // lit panels drawn this frame
     var _fieldDirty = false, _fieldScrollY = -1, _fieldShown = false;
     var texField = null, viewField = null, blitLitBindGroup = null, fieldBindGroup = null;
@@ -1560,7 +1567,12 @@ ${core.buildGlassFSBody()}
             glassUniformData[1] = vpH;
             glassUniformData[2] = frameScrollY;   // VS subtracts scrollY * scrollMul
             glassUniformData[3] = _litCount > 0 && fieldPipeline !== null ? 1 : 0;
-        glassUniformData[4] = _calm;
+            glassUniformData[4] = _calm;
+            glassUniformData[5] = touch.lift;
+            glassUniformData[8] = touch.x;
+            glassUniformData[9] = touch.y;
+            glassUniformData[10] = touch.on;
+            glassUniformData[11] = touch.reach;
             device.queue.writeBuffer(glassUniformBuf, 0, glassUniformData);
             if (_buffDirty) {
                 device.queue.writeBuffer(panelStorageBuf, 0,
@@ -1662,7 +1674,7 @@ ${core.buildGlassFSBody()}
         if (_lost) return false;
         if (_glassPaused) return _drift > 0;
         return _drift > 0 || _flowMix < 1 || _flowVel !== 0 || _layoutCooldown > 0 || _resizePending ||
-            _anyAnimating || _jsMoving.size > 0 || _forceFrames > 0 || lights.busy ||
+            _anyAnimating || _jsMoving.size > 0 || _forceFrames > 0 || lights.busy || touch.busy ||
             (window.lenis ? window.lenis.scroll : window.scrollY) !== _lastRenderScrollY;
     }
 
@@ -1740,7 +1752,8 @@ ${core.buildGlassFSBody()}
         // Done BEFORE cacheElements() so idle frames don't pay the layout-flush cost
         // of getComputedStyle on every cached panel — they aren't going to render anyway.
         if (_jsMoving.size) _jsMoving.forEach(function (el) { if (!el.isConnected) _jsMoving.delete(el); });
-        var jsMotion = _jsMoving.size > 0 || _forceFrames > 0 || lights.busy;
+        touch.step(_frameDt);
+        var jsMotion = _jsMoving.size > 0 || _forceFrames > 0 || lights.busy || touch.busy;
         if (!doAurora && !_anyAnimating && !jsMotion &&
             frameScrollY === _lastRenderScrollY) return;
 

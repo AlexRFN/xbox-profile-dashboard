@@ -535,7 +535,7 @@ def test_cover_light_costs_nothing_where_nothing_is_lit():
         "a glow that has arrived must let the page rest"
     )
     gpu = _read("static/js/glass-webgpu.js")
-    assert "|| lights.busy;" in gpu
+    assert "|| lights.busy || touch.busy;" in gpu
     assert "var lightOn = _litCount > 0" in gpu
     assert "if (lit > 0.0) {" in _read("static/js/glass-core.js")
 
