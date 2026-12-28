@@ -15,6 +15,7 @@ const Segmented = (() => {
     const GROUPS = '.view-toggle, .view-toggle-captures, .quick-nav-pills, .hm-seg';
     const _live = new WeakMap();      // group → its drop
     const _byKey = new Map();         // data-seg-key → {g, drop, touchedAt} (hand-over across re-renders)
+    onPageGone((gone) => { for (const [k, o] of _byKey) if (gone(o.g)) _byKey.delete(k); });
     const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
     function bind(g, o) {

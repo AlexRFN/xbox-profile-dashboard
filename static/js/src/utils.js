@@ -108,6 +108,19 @@ function syncScrollLock() {
     document.body.style.overflow = open ? 'hidden' : '';
 }
 
+// The page is being changed: whatever belongs to the old one is let go here. One element held in a
+// variable keeps its whole page in memory, thousands of nodes. (It may come back: dive.js keeps one.)
+function onPageLeave(fn) {
+    document.addEventListener('htmx:beforeSwap', (e) => { if (e.detail && e.detail.target && e.detail.target.id === 'main') fn(); });
+}
+
+// And for lists over all pages, once the new one is there: `gone(el)` says whether its page went for good.
+function onPageGone(fn) {
+    document.addEventListener('htmx:afterSwap', (e) => {
+        if (e.detail && e.detail.target && e.detail.target.id === 'main') queueMicrotask(() => fn((el) => !el.isConnected && !Dive.holds(el)));
+    });
+}
+
 // htmx fires afterSwap and afterSettle once PER INSERTED NODE: 48 cards arriving ran every
 // listener 98 times, each searching the whole page again. This runs `fn` once per batch,
 // with the events' targets, right after htmx is done and before anything is painted.

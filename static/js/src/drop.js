@@ -620,6 +620,10 @@ const Drop = (() => {
         if (st.lens) st.lens.destroy();
         _all.delete(st);
     }
+    // Controls come and go, with their page or drawn anew on it. Not those of the page that is kept (dive.js):
+    // they came back dead, and their thumb no longer moved.
+    const sweep = () => { for (const st of _all) if (!st.g.isConnected && !Dive.holds(st.g)) destroy(st); };
+    onPageGone(sweep);
     // The boxes changed (a late font, a zoom): measure again, and stay on the same segment.
     function forget(st) {
         st.segs = null;
@@ -631,7 +635,7 @@ const Drop = (() => {
 
     // o: { thumb, items(), active(), write(x, w), select(item), nav }
     function bind(g, o) {
-        for (const st of _all) if (!st.g.isConnected) destroy(st);      // pages come and go
+        sweep();
         const st = {
             g, o, thumb: o.thumb, segs: null, dpr: 1, onGrid: null, x0: 0, from: [0, 0], h: 0, bar: 0, grow: 0, tall: 1, lens: null, dead: false,
             c: 0, w: 0, vc: 0, vw: 0, tc: 0, tw: 0, travel: TAP,

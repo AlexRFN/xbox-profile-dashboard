@@ -1065,6 +1065,7 @@ ${core.buildGlassFSBody()}
         _rectFresh.fill(0);           // every panel must be re-read before first render
         _cachedEls = [];
         _cachedTierValues = [];
+        _cachedLight = [];
         _fullyOpaque.fill(0);
         _cachedAnimAncestor = [];
         if (_glassIO) _glassIO.disconnect();

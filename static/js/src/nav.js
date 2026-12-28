@@ -610,6 +610,7 @@ function _restoreMain(main, kept) {
             initCaptureGroupAnimations(main);
             initTrophyWall(main);
             initHeatmapTooltip();
+            initTimelineCalendar();
             initOffscreenAnimationPause(main);
             Rehearse.schedule();
         });

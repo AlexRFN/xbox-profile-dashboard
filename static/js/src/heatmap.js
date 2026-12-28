@@ -8,6 +8,11 @@ let _hmObsRef = null;
 let _hmFinishDrag = null;   // the current card's; the page's one mouseup listener below calls it
 document.addEventListener('mouseup', () => { if (_hmDrag) _hmFinishDrag(); });
 
+onPageLeave(() => {
+    if (_hmObsRef) _hmObsRef.disconnect();
+    _hmObsRef = _hmFinishDrag = _hmDrag = null;
+});
+
 function initHeatmapTooltip() {
     if (_hmObsRef) { _hmObsRef.disconnect(); _hmObsRef = null; }
     const card = document.querySelector('.heatmap-card');

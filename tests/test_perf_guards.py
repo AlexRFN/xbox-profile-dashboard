@@ -783,3 +783,27 @@ def test_a_picture_is_only_a_picture():
                     continue
                 # Grey says that it is not unlocked yet, and the wall's covers come in (trophywall.css).
                 assert not old.search(body) or "tw-land" in one, (f.name, one.strip(), old.search(body)[0])
+
+
+def test_no_page_is_held_once_it_is_gone():
+    # One element in a variable keeps its whole page: after two rounds through the app 35,000 nodes were in
+    # memory, for a page of 1,500. Each of these held one: the viewer two thirds, the renderer, the calendars.
+    js = Path(__file__).resolve().parent.parent / "static/js"
+    src = {
+        f: (js / f"src/{f}.js").read_text(encoding="utf-8") for f in ("lightbox", "heatmap", "timeline", "segmented")
+    }
+    assert "onPageLeave(() => { _lightboxItems = []; _lightboxDirty = true; });" in src["lightbox"]
+    assert "_hmObsRef = _hmFinishDrag = _hmDrag = null;" in src["heatmap"].split("onPageLeave(", 1)[1]
+    assert "el: null, dropdown: null, from: null" in src["timeline"].split("onPageLeave(", 1)[1]
+    assert "onPageGone((gone) =>" in src["segmented"]
+    gpu = (js / "glass-webgpu.js").read_text(encoding="utf-8")
+    fresh = gpu.split("function cacheElements() {", 1)[1].split("querySelectorAll(GLASS_SEL)", 1)[0]
+    for name in ("_cachedEls", "_cachedLight", "_cachedAnimAncestor"):
+        assert f"{name} = [];" in fresh, name
+    assert (
+        "initTimelineCalendar();"
+        in (js / "src/nav.js")
+        .read_text(encoding="utf-8")
+        .split("function _restoreMain", 1)[1]
+        .split("Rehearse.schedule();", 1)[0]
+    ), "a kept page's calendar is back at work"

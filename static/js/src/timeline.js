@@ -217,6 +217,8 @@ function initTimelineContinuationFix() {
 const _cal = { el: null, dropdown: null, visible: false, year: 0, month: 0, cache: {}, drag: null, rangeStart: null, hoverKey: null };
 const _calMonths = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
+onPageLeave(() => { Object.assign(_cal, { el: null, dropdown: null, from: null, visible: false, drag: null, rangeStart: null, hoverKey: null }); });
+
 let _calDocClickInit = false;
 let _calMouseupInit = false;
 function initTimelineCalendar() {
@@ -224,10 +226,10 @@ function initTimelineCalendar() {
     if (!container) return;
     // Once per calendar: the Date chip may set it up on a click before the idle
     // init gets here, and a second pass would double every listener below.
-    if (container._calInit) { _initTimelineDateChip(); return; }
-    container._calInit = true;
     _cal.el = container;
     _cal.dropdown = container.querySelector('.calendar-dropdown');
+    if (container._calInit) { _initTimelineDateChip(); return; }
+    container._calInit = true;
     const now = new Date();
     _cal.year = now.getFullYear();
     _cal.month = now.getMonth();

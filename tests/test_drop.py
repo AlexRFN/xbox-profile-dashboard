@@ -18,7 +18,7 @@ def _run(code: str):
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node")
-    head = "globalThis.window = { addEventListener() {} }; const LiquidMotion = { reduced: () => false };"
+    head = "globalThis.onPageGone = () => {}; globalThis.Dive = { holds: () => false }; globalThis.window = { addEventListener() {} }; const LiquidMotion = { reduced: () => false };"
     inside = DROP.replace(
         "    return { bind };",
         "    return { step, settled, pageBend, labelBend, FIELDS, spotAt, JITTER, TAP, MIN_LIFT };",
@@ -111,7 +111,7 @@ def test_the_drop_is_one_engine_and_cleans_up():
     # Glass only while lifted; at rest it is a flat pill that costs nothing.
     assert "const on = lift > 0.003 && lens.ready;" in DROP
     # Re-rendered controls (the heatmap's) left three filters behind each time.
-    assert "if (!st.g.isConnected) destroy(st);" in DROP
+    assert "if (!st.g.isConnected && !Dive.holds(st.g)) destroy(st);" in DROP and DROP.count("sweep") == 3
 
 
 def test_the_bar_never_moves_under_the_drop():

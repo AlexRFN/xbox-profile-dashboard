@@ -13,7 +13,7 @@
 // The page left behind is kept: its elements, not a copy (keep, back). One page, until another game
 // is opened, or a sync has new numbers (forget).
 // Tests run the real motion (tests/test_dive.py).
-// globals: Dive (open, back, leaving, pieces, arrived, entered, show, still, align, stop, forget, patch, renew, then, busy)
+// globals: Dive (open, back, leaving, pieces, arrived, entered, show, still, align, stop, forget, holds, patch, renew, then, busy)
 
 const Dive = (() => {
     // rad/s, damping. A capture opens on the same (zoom.js): it is the same movement.
@@ -568,6 +568,8 @@ const Dive = (() => {
             finish(st);
         },
         forget() { kept = left = null; },
+        // Part of the page that is kept: it comes back.
+        holds: (el) => !!kept && (kept.nodes.contains(el) || kept.over.contains(el)),
         // A game's status was changed on its page: the kept one shows it too.
         patch(titleId, status) {
             if (!kept) return;
