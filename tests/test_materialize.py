@@ -108,3 +108,31 @@ def test_everything_the_glass_does_goes_with_it():
     # Its filter stays on until it has dissolved, and no fade of its own starts after that: both flashed.
     assert "if (hd.formed < 1) hd._ht = setTimeout(off, 100);" in src
     assert re.search(r"\.back-to-top\.back-to-top\[data-liquid\] \{ transition: background-color", css)
+
+
+def test_the_blur_round_a_sheet_comes_and_goes_with_its_glass():
+    # The shortcuts sheet lies in a hole of the blurred page: seen without its glass, for one frame
+    # it was a sharp window.
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    code = f"""{PAGE.replace("WIDTH", "420").replace("REDUCED", "false")}{_read("static/js/src/materialize.js")}
+    const heard = [];
+    const run = (n) => {{ for (let f = 0; f < n; f++) {{ clock += 1000 / 60; const q = queue; queue = []; q.forEach((fn) => fn(clock)); }} }};
+    for (const act of ['show', 'hide']) {{
+        const said = [];
+        heard.push(said);
+        Materialize[act](el, 'is-open');
+        Materialize.along(el, (glass, scale) => said.push([glass, scale, lens.k]));
+        run(60);
+    }}
+    console.log(JSON.stringify(heard));"""
+    out = subprocess.run([node, "-"], input=code, capture_output=True, encoding="utf-8", check=True, timeout=20)
+    came, went = json.loads(out.stdout)
+    assert came[0][0] == 0 and came[0][1] > 1 and came[-1][:2] == [1, 1], (
+        "from nothing, a little too large, to its size"
+    )
+    assert went[0][0] == 1 and went[-1][0] == 0
+    assert all(b[0] >= a[0] for a, b in pairwise(came)) and all(b[0] <= a[0] for a, b in pairwise(went))
+    sheet = _read("static/js/src/cmd-palette.js").split("function _shortcutsForm(", 1)[1].split("\n}", 1)[0]
+    assert "scrim.style.opacity = glass" in sheet and "_cmdHoleAt(scrim, panel, scale)" in sheet

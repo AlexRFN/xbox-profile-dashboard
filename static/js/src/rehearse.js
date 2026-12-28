@@ -25,7 +25,7 @@ const Rehearse = (() => {
     const FLAG = 'rehearsed';
     // Side by side, but not too many: twelve at once took 85ms to draw a frame. In the order they
     // are likely to be needed.
-    const TURNS = [['press', 'lens'], ['panel', 'bar'], ['game', 'palette', 'lift'], ['viewer', 'select', 'top', 'toast', 'label', 'tap']];
+    const TURNS = [['press', 'lens'], ['panel', 'bar'], ['game', 'palette', 'lift'], ['viewer', 'select', 'top', 'toast', 'sheet', 'label', 'tap']];
     const done = new Set();
     let timer = 0, last = 0, run = null, ids = 0, wakes = 0;
 
@@ -201,6 +201,18 @@ const Rehearse = (() => {
             [document.getElementById('captures-select-bar')], ([b]) => inAndOut(b, 'is-open', 'bar')) },
         { name: 'top', here: '#back-to-top:not(.visible)', steps: 32, step: FINE, play: () => withCopies(
             [document.getElementById('back-to-top')], ([b]) => inAndOut(b, 'visible', 'capsule')) },
+        // The shortcuts sheet, and the blur of the page round it
+        { name: 'sheet', here: '#shortcuts-overlay', steps: 32, step: FINE, play: () => stage('<div></div>', (box) => {
+            const all = document.getElementById('shortcuts-overlay').cloneNode(true), panel = all.querySelector('.shortcuts-panel');
+            all.removeAttribute('id');
+            all.style.display = 'flex';
+            panel.removeAttribute('data-liquid-on');
+            box.append(all);
+            const g = glass(panel, 'sheet');
+            at(0, () => _shortcutsForm(all, 'show'));
+            at(16, () => _shortcutsForm(all, 'hide'));
+            return () => { Materialize.stop(panel, 'is-open'); g.off(); };
+        }) },
         // A button changing its text (morph.js)
         { name: 'label', here: 'body', steps: 18, step: FINE, play: () => stage(
             '<button type="button" style="position:absolute;left:30vw;top:30vh">Show all</button>',

@@ -85,3 +85,40 @@ def test_only_the_lit_buttons_are_green():
     css = _read("static/css/filterbar.css")
     assert ".glass-refract button.lamp {" in css and ".glass-refract .filters-inline .fchip.is-set," in css
     assert "'.lamp': 'button'" in _read("static/js/glass-core.js")
+
+
+def test_a_round_picture_has_a_light_that_fits_behind_it():
+    # The light is square: behind the round profile picture its corners showed.
+    square, circle = _run("""
+        const at = (left, size) => ({ left, right: left + size, top: 50, bottom: 50 + size, width: size, height: size });
+        globalThis.getComputedStyle = (e) => ({ borderTopLeftRadius: e.round });
+        const box = (round) => {
+            const cover = { className: round, round, tagName: 'DIV', getAttribute: () => '', querySelector: () => ({}), getBoundingClientRect: () => at(50, 100) };
+            const card = { ...panel(), querySelector: () => cover, getBoundingClientRect: () => ({ left: 0, right: 400, top: 0, bottom: 200, width: 400, height: 200 }) };
+            return lights.box(lights.of(card), 2);
+        };
+        console.log(JSON.stringify([box('16px'), box('50%')]));
+    """)
+    assert square[2:4] == [0.125, 0.25]
+    assert circle[:2] == square[:2] and circle[2] <= 0.125 * 0.7072 and circle[3] <= 0.25 * 0.7072
+
+
+def test_nothing_is_painted_over_the_large_cards():
+    # Green on the profile card and black on a game's lay over the glass and hid it.
+    assert ".profile-hero::" not in _read("static/css/profile-hero.css")
+    assert ".game-hero::" not in _read("static/css/game-detail.css")
+    assert '<div class="profile-hero-pic" data-light="green">' in _read("templates/_profile_hero.html")
+
+
+def test_the_profile_card_is_green_whatever_its_picture():
+    glow, layers, same = _run("""
+        const cover = { getAttribute: () => 'green', querySelector: () => null };   // no picture at all
+        const l = lights.of({ ...panel(), querySelector: () => cover });
+        lights.of(panel('lamp'));
+        for (let i = 0; i < 120; i++) { lights.begin(1 / 60); lights.step(l, 1 / 60); }
+        console.log(JSON.stringify([l.on, uploads.map(([, v]) => v[0].data.slice(0, 3)).map((d) => [...d]), l.layer === uploads[0][0] || l.layer === uploads[1][0]]));
+    """)
+    assert glow == 1 and same
+    assert len(layers) == 2 and all(g > 2 * r and g > 1.4 * b for r, g, b in layers), (
+        "its own and the buttons' brighter one"
+    )

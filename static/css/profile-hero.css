@@ -10,59 +10,6 @@
     margin-bottom: 1.25rem;
 }
 
-/* Diagonal green wash. Lives on ::before instead of the article's `background`
-   so it survives the `.glass-refract article:hover { background: transparent }`
-   rule in overhaul.css. Sits on top of the bright GPU glass material via screen
-   blend mode so the green light combines additively with the glass — same
-   "lit from within" feel as the mock, just pushed further:
-   1. Brighter start (0.75) with a lighter green hue near the corner
-   2. A tiny specular sparkle at the very corner for "incident light"
-   3. Reach extended to ~70% of the card so the diagonal dominates the surface
-   4. Multiple intermediate stops give a smoother, more obvious vector */
-.profile-hero::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background:
-        /* Specular sparkle exactly at the top-left corner */
-        radial-gradient(circle at 4% 4%,
-            rgba(170, 255, 200, 0.55) 0%,
-            rgba(120, 240, 180, 0.18) 10%,
-            transparent 22%
-        ),
-        /* Main diagonal — concentrated at the top-left corner so screen-blend
-           additive light doesn't bleed across the rest of the surface. */
-        linear-gradient(
-            135deg,
-            rgba(40, 230, 140, 0.75) 0%,
-            rgba(0, 220, 120, 0.40) 10%,
-            rgba(0, 210, 106, 0.15) 25%,
-            transparent 45%
-        );
-    pointer-events: none;
-    border-radius: inherit;
-    z-index: 0;
-    mix-blend-mode: screen;
-}
-
-/* Bold green corner glow — bigger radius, higher alpha so it actually reads. */
-.profile-hero::after {
-    content: "";
-    position: absolute;
-    inset: auto -60px -80px auto;
-    width: 460px;
-    height: 280px;
-    background: radial-gradient(ellipse at center, rgba(0, 210, 106, 0.45) 0%, rgba(0, 210, 106, 0.18) 35%, transparent 75%);
-    filter: blur(30px);
-    pointer-events: none;
-    z-index: 0;
-}
-
-.profile-hero > * {
-    position: relative;
-    z-index: 1;
-}
-
 .profile-hero-grid {
     display: grid;
     grid-template-columns: auto 1fr auto;

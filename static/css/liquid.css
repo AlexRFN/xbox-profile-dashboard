@@ -398,20 +398,9 @@
     box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, 0.28);
 }
 .liquid-glass .shortcuts-panel[data-liquid] {
-    background-color: rgba(255, 255, 255, 0.04);
-    box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, 0.24);
-}
-
-/* It appears by toggling display, which used to make it pop in. A keyframe
-   on the element itself restarts on every show: a short drop + scale-up on the
-   lift spring (opacity's overshoot clamps at 1; the transform keeps its settle). */
-@keyframes lg-materialize {
-    from { opacity: 0; transform: translateY(-6px) scale(0.94); }
-    to   { opacity: 1; transform: none; }
-}
-.liquid-glass .shortcuts-panel[data-liquid] {
-    transform-origin: 50% 40%;
-    animation: lg-materialize var(--dur-lg-lift) var(--ease-lg-lift) both;
+    background-color: rgba(255, 255, 255, calc(0.04 * var(--formed, 1)));
+    box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, calc(0.24 * var(--formed, 1)));
+    animation: none;    /* it forms (materialize.js) */
 }
 
 /* Text on the sheets (palette, shortcuts). The sheet refracts the page and
@@ -544,9 +533,6 @@
 @media (prefers-reduced-motion: reduce) {
     .liquid-glass [data-liquid="capsule"]:not(.nav-pill-glass) {
         transition: opacity var(--dur-normal) linear, background var(--dur-fast) linear;
-    }
-    .liquid-glass .shortcuts-panel[data-liquid] {
-        animation: none;
     }
 }
 

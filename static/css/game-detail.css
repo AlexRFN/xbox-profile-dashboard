@@ -23,19 +23,6 @@
     border-radius: var(--radius-lg);
 }
 
-/* Subtle bottom darkening to keep stat text readable on bright game art. */
-.game-hero::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 30%;
-    background: linear-gradient(to top, var(--surface-abyss) 0%, transparent);
-    z-index: 0;
-    pointer-events: none;
-}
-
 .game-hero-grid {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;

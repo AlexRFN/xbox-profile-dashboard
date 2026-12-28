@@ -182,17 +182,10 @@ function _cmdHole(backdrop, x, y, w, h, r) {
         `M${f(x + r)} ${f(y)}H${f(x + w - r)}${a(x + w, y + r)}V${f(y + h - r)}${a(x + w - r, y + h)}` +
         `H${f(x + r)}${a(x, y + h - r)}V${f(y + r)}${a(x + r, y)}Z')`;
 }
-// Hole at an element's layout box (not a transformed mid-entrance box).
-function _cmdHoleAt(backdrop, el) {
+// Hole at an element's layout box, whatever its transform; `scale`: as large as its glass is now.
+function _cmdHoleAt(backdrop, el, scale = 1) {
     if (!el) return _cmdHole(backdrop);
-    // Mid-entrance (the shortcuts sheet drops in from 6px up) the box is not where
-    // it will rest: measured then, the hole left a sharp strip above the sheet.
-    // It opens in this same frame, so restarting the entrance is invisible.
-    const entering = el.getAnimations().some((a) => a.animationName && a.playState === 'running');
-    if (entering) el.style.animation = 'none';
-    const r = el.getBoundingClientRect();
-    if (entering) el.style.animation = '';
-    const w = el.offsetWidth, h = el.offsetHeight;
+    const r = el.getBoundingClientRect(), w = el.offsetWidth * scale, h = el.offsetHeight * scale;
     _cmdHole(backdrop, r.left + r.width / 2 - w / 2, r.top + r.height / 2 - h / 2, w, h,
         parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0);
 }
@@ -716,14 +709,25 @@ function initCmdPalette() {
 // --- Keyboard Shortcuts Overlay ---
 let _shortcutsOpen = false;
 
+// The sheet forms out of nothing and dissolves (materialize.js), and the blur of the page round it
+// comes and goes with it.
+function _shortcutsForm(el, act, done) {
+    const panel = el.querySelector('.shortcuts-panel'), scrim = el.querySelector('.cmd-backdrop');
+    if (!document.documentElement.classList.contains('liquid-glass')) { if (done) done(); return; }
+    Materialize[act](panel, 'is-open', done);
+    Materialize.along(panel, (glass, scale) => {
+        scrim.style.opacity = glass.toFixed(3);
+        _cmdHoleAt(scrim, panel, scale);
+    });
+}
+
 function openShortcuts() {
     const el = document.getElementById('shortcuts-overlay');
     if (!el) return;
     _shortcutsOpen = true;
     el.style.display = 'flex';
-    if (document.documentElement.classList.contains('liquid-glass')) {
-        _cmdHoleAt(el.querySelector('.cmd-backdrop'), el.querySelector('.shortcuts-panel'));
-    }
+    el.style.pointerEvents = '';
+    _shortcutsForm(el, 'show');
     if (window.holdAurora) window.holdAurora(true);
     if (window.invalidateGlassRects) window.invalidateGlassRects();
     syncScrollLock();
@@ -733,7 +737,8 @@ function closeShortcuts() {
     const el = document.getElementById('shortcuts-overlay');
     if (!el) return;
     _shortcutsOpen = false;
-    el.style.display = 'none';
+    el.style.pointerEvents = 'none';    // the page is there again at once
+    _shortcutsForm(el, 'hide', () => { el.style.display = 'none'; });
     if (window.holdAurora) window.holdAurora(false);
     if (window.invalidateGlassRects) window.invalidateGlassRects();
     syncScrollLock();

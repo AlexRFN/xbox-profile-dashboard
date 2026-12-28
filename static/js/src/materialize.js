@@ -9,7 +9,7 @@
 // Nothing is faded: a see-through copy of glass over the page is a double image. The glass itself
 // lets go: bend, frost, colour, light and shadow all go to nothing together (liquid.js form).
 // Sizes and spring are from 120Hz recordings of iOS 27.0's navigation bar.
-// globals: Materialize (show, hide, stop, nudge)
+// globals: Materialize (show, hide, along, stop, nudge)
 
 const Materialize = (() => {
     const SPRING = { w: 2 * Math.PI / 0.4, z: 0.77 };   // response 0.40s, bounce 0.23
@@ -87,6 +87,7 @@ const Materialize = (() => {
         // (Without a filter text lies on other parts of a pixel: that hop goes under in the last blur.)
         el.style.setProperty('--soft', blur > 0.6 ? `blur(${blur.toFixed(2)}px)` : 'none');
         el.style.transform = `translateY(${st.y.toFixed(2)}px) scale(${s.toFixed(4)})`;
+        if (st.along) st.along(glass, s);
         if (!lens) return;
         lens.form(glass);
         if (!lens._still) { measure(st); el.style.transform = `translateY(${st.y.toFixed(2)}px) scale(${s.toFixed(4)})`; }     // a press let go of it
@@ -99,6 +100,7 @@ const Materialize = (() => {
         el.classList.remove('forming');
         for (const k of ['--formed', '--ink', '--soft', 'transform']) el.style.removeProperty(k);
         if (lens) { lens.follow(false); lens.form(1); }
+        if (st.along) st.along(st.p, 1);
         if (done) done();
     }
 
@@ -124,6 +126,11 @@ const Materialize = (() => {
             st.done = done || null;
             draw(st);
             go(st);
+        },
+        // Right after show or hide: `f` hears every frame how much glass there is, and how large (1 = its size).
+        along(el, f) {
+            const st = _live.get(el);
+            if (st) { st.along = f; draw(st); }
         },
         // Hidden at once.
         stop(el, cls) {

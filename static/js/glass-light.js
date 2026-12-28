@@ -1,7 +1,8 @@
 /*
  * Cover light — covers light the page around them, and the glass shows the lit page.
  *
- * Opt in from a template: put data-light on the element that holds the cover <img>,
+ * Opt in from a template: put data-light on the element that holds the cover <img>
+ * (data-light="green": Xbox green from there, whatever the picture),
  * anywhere inside a GPU glass panel (glass-core.js GLASS_SEL).
  *
  * Loaded before glass-core.js, whose shader includes it. This file owns the covers' colours
@@ -151,20 +152,20 @@
             });
         }
 
-        // One layer of one colour, for as long as the page lives.
-        var lampAt = -1;
-        function lampLayer() {
-            if (lampAt >= 0) return lampAt;
-            var c = LAMP_COLOUR.map(function (v) { return s2l(v / 255); }), k = LAMP_LUM / lum(c[0], c[1], c[2]), levels = [];
+        // One layer of green, as bright as asked, for as long as the page lives.
+        var greens = {};
+        function greenLayer(bright) {
+            if (greens[bright] >= 0) return greens[bright];
+            var c = LAMP_COLOUR.map(function (v) { return s2l(v / 255); }), k = bright / lum(c[0], c[1], c[2]), levels = [];
             c = c.map(function (v) { return Math.round(255 * l2s(Math.min(1, v * k))); });
             for (var size = SIZE; size >= 1; size >>= 1) {
                 var d = new Uint8Array(size * size * 4);
                 for (var i = 0; i < size * size; i++) d.set([c[0], c[1], c[2], 255], i * 4);
                 levels.push({ size: size, data: d });
             }
-            lampAt = free.shift();
-            hooks.upload(lampAt, levels.slice(0, MIPS));
-            return lampAt;
+            greens[bright] = free.shift();
+            hooks.upload(greens[bright], levels.slice(0, MIPS));
+            return greens[bright];
         }
         var switched = new MutationObserver(function () { hooks.wake(); });
 
@@ -205,14 +206,15 @@
                 var l = memo.get(panel);
                 if (l !== undefined) return l;
                 if (panel.matches(LAMP)) {
-                    l = { panel: panel, lamp: true, on: 0, ink: { up: 0 }, layer: lampLayer(), box: null };
+                    l = { panel: panel, lamp: true, on: 0, ink: { up: 0 }, layer: greenLayer(LAMP_LUM), box: null };
                     switched.observe(panel, { attributes: true, attributeFilter: ['class', 'disabled'] });
                     memo.set(panel, l);
                     return l;
                 }
                 var cover = panel.hasAttribute('data-light') ? panel : panel.querySelector('[data-light]');
                 var img = cover && (cover.tagName === 'IMG' ? cover : cover.querySelector('img'));
-                l = img ? { panel: panel, cover: cover, img: img, awaited: false, on: 0, ink: { up: 0 }, layer: -1, box: null } : null;
+                var green = cover && cover.getAttribute('data-light') === 'green';
+                l = img || green ? { panel: panel, cover: cover, img: img, green: green, awaited: false, on: 0, ink: { up: 0 }, layer: -1, box: null } : null;
                 memo.set(panel, l);
                 return l;
             },
@@ -224,7 +226,7 @@
                     return l.on;
                 }
                 var want = hot === l ? 1 : 0, ink = l.ink;
-                var key = l.img.currentSrc || l.img.src, e = layers.get(key);
+                var key = l.green ? '' : l.img.currentSrc || l.img.src, e = l.green ? { layer: greenLayer(LUM) } : layers.get(key);
                 if (!e && l.img.complete && l.img.naturalWidth > 8) {
                     e = { layer: -1, used: 0 };
                     layers.set(key, e);
@@ -255,8 +257,10 @@
                 if (boxes.has(kind)) return (l.box = boxes.get(kind));
                 var p = l.panel.getBoundingClientRect(), c = l.cover.getBoundingClientRect();
                 if (!(p.width > 0) || !(c.width > 0)) return null;
+                // Behind a round picture the light is the square that fits in it: its corners showed.
+                var fit = getComputedStyle(l.cover).borderTopLeftRadius === '50%' ? 0.7 : 1;
                 l.box = [((c.left + c.right) - (p.left + p.right)) / 2 / p.width, ((c.top + c.bottom) - (p.top + p.bottom)) / 2 / p.height,
-                    c.width / 2 / p.width, c.height / 2 / p.height, aspect];
+                    fit * c.width / 2 / p.width, fit * c.height / 2 / p.height, aspect];
                 if (boxes.size > 40) boxes.clear();
                 boxes.set(kind, l.box);
                 return l.box;
