@@ -29,6 +29,7 @@
          nav never flashes from acrylic bar to floating capsules. liquid.js re-checks. -->
     <script>try{var b=(navigator.userAgentData&&navigator.userAgentData.brands)||[];if(CSS.supports('backdrop-filter','url(#a)')&&(b.length?b.some(function(x){return /Chromium/i.test(x.brand)}):/\bChrom(e|ium)\//.test(navigator.userAgent))&&!matchMedia('(prefers-reduced-transparency: reduce)').matches)document.documentElement.classList.add('liquid-glass')}catch(e){}</script>
     <!-- "Calmer glass" (Ctrl+K): the saved choice, else on for people who ask for more contrast -->
+    <script>(function(){var r=document.documentElement;function px(){r.style.setProperty('--px',1/(devicePixelRatio||1)+'px')}px();addEventListener('resize',px)})()</script>{# one pixel of the screen (corners.css) #}
     <script>try{var c=localStorage.getItem('calm-glass');if(c?c==='1':matchMedia('(prefers-contrast: more)').matches)document.documentElement.classList.add('calm-glass')}catch(e){}</script>
     {{ head_html|safe }}
 </head>

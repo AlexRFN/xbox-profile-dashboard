@@ -3,6 +3,8 @@
    up to half a pixel fuller. Chrome draws such a curve (as a corner, a clip or an SVG) in 3 shades,
    which looks stepped. It is the same shape at every size, so what it cuts away is a small image,
    once for each corner, scaled to the radius (tests/test_corners.py checks it against the glass).
+   To whole pixels of the screen (--px, _shell_head.html): Chrome rounds the pieces' places and sizes
+   one by one, and on the right and at the bottom a pixel of the picture stood beside the curve.
    It goes on the picture, not on its frame: a mask cuts off a shadow outside, and next to a round
    clip of its own Chrome leaves a dotted line. The frame stays round and hides the faint line a
    mask gets while it is scaled. */
@@ -16,7 +18,8 @@
     .tw-cover .tw-img { --g2: 11px; }
 }
 :is(.tw-img, .pc-cover img, .profile-np-art, .capture-thumb, .hero-image-wrap, .showcase-icon img, .lib-grid-art img, .lightbox-crop) {
-    --g2-size: calc(var(--g2) * 1.296) calc(var(--g2) * 1.296);
+    --g2-edge: round(nearest, var(--g2) * 1.296, var(--px, 1px));
+    --g2-size: var(--g2-edge) var(--g2-edge);
     mask:
         linear-gradient(#000, #000),
         url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAQAAABpN6lAAAACrUlEQVR42u3cv0ocURTH8W8WixQpUqSwsEixj5AHSGlhMUUewMLSwtJS8AF8gYApA4uIEHBLhRSKyg5YZMUpVnZgFjKQLQQXVjFFlPzTItk7s/f4O8dGRHb5fTxn7p07ss+4xX71GDJkwIicG0ougR7A3ff3v/VAzZgLe02PjJwLcnJySspJXs4GwJAuKWd0ycjCvnTMACUHpJxwTF7dm8QI0GWPQz6H/lvHDzCgzT5tBnW+aRwAKTt84ngabz0z9ehbfKyn2R+r2yl99VmnGUP71R99TIv5eC499YYvWGc2rkWnvvDnLPE8vlW3nvAdklj3W9WHP403fPUAfRZjv9+oLvwVazHOfF0A27y2cX9dTeMnmKnw8Td5aemEJfRGZ8HaEVPI+Lu8snegGG6Hv2rzRDVU67+1eqQcIv4Rc6AL0OIF6AJsGHy2EBBgBfM1yXV/GXQBxrwDXYAnE/9/AZZBGWAFlAE2QBmgZX3dnwzgyPaub1KAwvKef3KAsd07vjAAq6AMsAvKAIXFw66QAAugDLAJygB9W+f84QESUAbYBmWAKyuPOKsCWANlgL6F5/tVAiyCMsDpU7vz/1eABJQBOqANkGgDnIM2wJI2QKGw/v+oxoM/fc9IuQPGsf1De90ALdAGmNcG6GvF//si+AG0O6CpDdBRi//nCGyBdgc0tQE6evF/H4Ed0O6AN9oAhWL8X0egrQ6wD9ojMKsN8EUz/s8R2FMHOATtEWhqA3xVjX8/AgfqAKk6wAloXwPmtAG+6cZv3H2AnThAqg5w5iMgDpCB8iowVo7f4JEPHFYCyNQBcnWAC+8AB3AAaYAStDdCaHdATx1g6ADiAAN1gJE6QK4OcKMOUKoDXKoDgO8EvQMcwFcBXwV8BBzAARzAy8vLy8vLy8vLy0umvgNe5DA9vkCfogAAAABJRU5ErkJggg==) 0 0 / var(--g2-size) no-repeat,

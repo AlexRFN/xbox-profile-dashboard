@@ -19,7 +19,7 @@ def test_pictures_have_the_corner_of_the_glass():
     reach, n = (
         re.findall(name + r":\s*\{ type: 'float', value: ([\d.]+)", core)[0] for name in ("CORNER_REACH", "CORNER_N")
     )
-    assert f"calc(var(--g2) * {reach})" in css
+    assert f"var(--g2) * {reach}" in css
     images = [
         Image.open(io.BytesIO(base64.b64decode(b))).getchannel("A") for b in re.findall(r"base64,([\w+/=]+)\)", css)
     ]
@@ -47,3 +47,13 @@ def test_nothing_shows_between_a_picture_and_its_edge():
     assert "border:" not in card and "background" not in card
     # The ring of select mode starts under the picture and ends outside it, where it can be seen.
     assert css.count("outline-offset: -1px;") == css.count("outline: 2.5px solid") == 2
+
+
+def test_the_corner_pieces_are_whole_pixels_of_the_screen():
+    # Chrome rounds their places and sizes one by one. 32.4px wide on a cover of 221.7px, the right
+    # and bottom ones ended a pixel early, and a strip of the picture stood beside the curve.
+    css, head = _read("static/css/corners.css"), _read("templates/_shell_head.html")
+    assert "--g2-edge: round(nearest, var(--g2) * 1.296, var(--px, 1px));" in css
+    assert "--g2-size: var(--g2-edge) var(--g2-edge);" in css
+    assert "setProperty('--px',1/(devicePixelRatio||1)+'px')" in head, "before the first paint"
+    assert "addEventListener('resize',px)" in head, "a page zoom changes it"
