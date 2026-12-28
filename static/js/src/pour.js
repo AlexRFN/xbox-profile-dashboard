@@ -122,7 +122,7 @@ const Pour = (() => {
         away(btn);
     }
     function end(st) {
-        if (st.raf) cancelAnimationFrame(st.raf);
+        if (st.raf) LiquidMotion.unframe(st.raf);
         if (st.own) st.own.destroy();
         st.glass.remove();
         if (st.look) { st.rim.remove(); st.look.destroy(); }
@@ -174,7 +174,7 @@ const Pour = (() => {
         }
         if (!st.up && st.t > HOME) { finish(st); return; }
         draw(st, W, H);
-        st.raf = requestAnimationFrame((t) => tick(st, t));
+        st.raf = LiquidMotion.frame(st.panel, (t) => tick(st, t));
     }
     function wear(st, W, H) {
         st.own = LiquidGlass.attach(st.glass, 'panel', true);
@@ -255,7 +255,7 @@ const Pour = (() => {
 
     function go(st) {
         st.last = 0;
-        if (!st.raf) st.raf = requestAnimationFrame((t) => tick(st, t));
+        if (!st.raf) st.raf = LiquidMotion.frame(st.panel, (t) => tick(st, t));
     }
     return {
         // `panel` is shown and in its place already.

@@ -25,7 +25,7 @@ const lens = { live: true, k: 1, _still: null, form(k) { this.k = k; }, follow(o
 const cls = new Set(), style = { setProperty(k, v) { this[k] = v; }, removeProperty(k) { delete this[k]; } };
 const el = { style, offsetWidth: WIDTH, isConnected: true, getAttribute: () => 'bar',
     classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) } };
-const LiquidGlass = { supported: true, get: () => lens }, LiquidMotion = { reduced: () => REDUCED };
+const LiquidGlass = { supported: true, get: () => lens }, LiquidMotion = { reduced: () => REDUCED, frame: (el, f) => requestAnimationFrame(f), unframe: (id) => cancelAnimationFrame(id) };
 globalThis.window = { LiquidGlass, LiquidMotion };
 """
 

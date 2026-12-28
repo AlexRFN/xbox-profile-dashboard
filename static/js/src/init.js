@@ -42,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Restore saved table/grid state before entrance classes are applied so the
     // first visible library view is the user's chosen view.
     restoreLibraryView();
+    Rehearse.open();
     whenSettled(() => {
         initScrollAnimations();
         initCaptureGroupAnimations();
@@ -52,7 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
         initRevealHighlight();
         fireCompletionConfetti();
 
-        Rehearse.schedule(1500);   // after the entrance
+        Rehearse.schedule();     // after the entrance
         animateCountUp();
         initHeatmapTooltip();
         initProfileCharts();

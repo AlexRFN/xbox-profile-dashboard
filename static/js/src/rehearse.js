@@ -1,42 +1,85 @@
 // === rehearse.js ===
-// The first time an effect is drawn after the browser starts, the GPU driver builds it
-// on the spot and holds that frame 60-150ms: the first click on any button, the first
-// filter menu, calendar, toast or screenshot viewer hitched, every later one did not.
-// So each is drawn once at an opacity nobody can see, one at a time, while nothing on
-// the page is moving. Ctrl+K has its own (cmd-palette.js _cmdRehearse).
-// globals: Rehearse (schedule, playing, moving, done)
+// The first time an effect is drawn after the browser starts, the graphics driver builds small
+// programs for it on the spot and holds that frame: 60ms to half a second. So everything a first
+// click can bring is drawn once before, at an opacity nobody can see.
+//
+//   When   - right after a page's content has come in, a few at a time (schedule). A held frame
+//            cannot be seen while nothing moves: from the moment the page opens (open) until it is
+//            done, the background rests and the finished bars wait with their shine (still). Not
+//            before the content: the page's own graphics start up then, and it came 0.5s later.
+//            Real input always wins.
+//   What   - copies of the real controls, where they are: for the driver the same thing at
+//            another place, or of another size, can be another job.
+//   How    - on a clock of its own, one STEP a frame. In real time a held frame skipped a part of
+//            the motion, and what was skipped was not built.
+// globals: Rehearse (open, schedule, playing, frame, unframe, adopt, done)
 
 const Rehearse = (() => {
-    const QUIET = 600;          // ms without input before one may start
-    const HOLD = 140;           // ms on screen: a few frames, also when they are long
+    const QUIET = 250;          // ms without input before one may start
+    const STEP = 50, FINE = 25; // ms of a motion per frame: the most its springs take in one go, and half
+    const PATIENCE = 9000;      // ms the background rests at most
+    const FRESH = 10 * 60000;   // ms after which a browser may have been started anew
+    const MAPS = 200;           // ms to wait for the lenses' maps, made in a worker
     const UNSEEN = '0.004';     // drawn, but below one 8-bit level; 0 is skipped
     const INPUT = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart'];
+    const FLAG = 'rehearsed';
+    // Side by side, but not too many: twelve at once took 85ms to draw a frame. In the order they
+    // are likely to be needed.
+    const TURNS = [['press', 'lens'], ['panel', 'bar'], ['game', 'palette'], ['viewer', 'select', 'top', 'toast', 'label', 'tap']];
     const done = new Set();
-    let timer = 0, last = 0, stop = null;
+    let timer = 0, last = 0, run = null, ids = 0, wakes = 0;
 
-    // A stage nobody can see, for a stand-in that plays the real thing's motion: glass
-    // being scaled is a different job for the GPU than glass at rest.
+    // ---- the stage ------------------------------------------------------------
+    // An element whose motions follow the rehearsal's clock (LiquidMotion.frame).
+    function adopt(el) {
+        el.setAttribute('data-rehearsal', '');
+        el.setAttribute('aria-hidden', 'true');
+        el.inert = true;
+        run.stages.push(el);
+        return el;
+    }
+    // A stage nobody can see. Returns what takes it away again.
     function stage(html, act) {
         const box = document.createElement('div');
-        box.setAttribute('aria-hidden', 'true');
-        box.inert = true;
         box.style.cssText = `position:fixed;inset:0;z-index:99;pointer-events:none;opacity:${UNSEEN}`;
         box.innerHTML = html;
-        document.body.appendChild(box);
-        const el = box.firstElementChild, undo = act(el);
+        document.body.appendChild(adopt(box));
+        const undo = act(box.firstElementChild);
         return () => { if (undo) undo(); box.remove(); };
     }
     function glass(el, preset) {
         const lens = LiquidGlass.attach(el, preset);
-        return lens && { lens, off: () => lens.destroy() };
+        run.wait.push(() => !lens || lens.live);
+        return { off: () => { if (lens) lens.destroy(); } };
     }
+    // `f` when the act has come to step `n`.
+    const at = (n, f) => run.cues.push([n, f]);
 
-    // Forming and dissolving. Both, because building the first frames holds the way in for so long
-    // that it skips some strengths of blur; the way out passes them all.
-    function inAndOut(el, cls) {
-        Materialize.show(el, cls);
-        const t = setTimeout(() => Materialize.hide(el, cls), 700);
-        return () => { clearTimeout(t); Materialize.stop(el, cls); };
+    const inSight = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.offsetWidth && !e.closest('[data-rehearsal]') && e.getBoundingClientRect().top < innerHeight);
+    function copyOf(real) {
+        const r = real.getBoundingClientRect(), c = real.cloneNode(true);
+        for (const n of [c, ...c.querySelectorAll('[id]')]) n.removeAttribute('id');
+        c.removeAttribute('data-liquid-on');
+        c.classList.add('animate-in');      // the real one may not have come in yet
+        Object.assign(c.style, { position: 'absolute', margin: 0, left: r.x + 'px', top: r.y + 'px', width: r.width + 'px', height: r.height + 'px', backdropFilter: '' });
+        return c;
+    }
+    // `act` gets the copies of `reals` on a stage of their own. `cls`: what their styles hang on.
+    function withCopies(reals, act, cls) {
+        return stage('<div></div>', (box) => {
+            box.style.cssText = 'position:absolute;inset:0;margin:0;padding:0;overflow:visible';
+            const all = reals.map(copyOf);
+            box.className = cls || '';
+            box.append(...all);
+            return act(all, box);
+        });
+    }
+    // Forming and dissolving. In FINE steps: the last wisp of glass is drawn in a way of its own.
+    function inAndOut(el, cls, preset) {
+        const g = glass(el, preset);
+        at(0, () => Materialize.show(el, cls));
+        at(16, () => Materialize.hide(el, cls));
+        return () => { Materialize.stop(el, cls); g.off(); };
     }
 
     // A picture that is on the page already, so a stand-in never loads anything.
@@ -45,17 +88,65 @@ const Rehearse = (() => {
         return img ? img.src : '';
     }
 
-    // `hold`: ms on stage when it has a motion to play.
+    // `n` copies of the page's first button to be pressed, or plain ones.
+    function buttons(n, act) {
+        const [real] = inSight('.fchip-facet, .fchip-date, .date-btn, #main button.outline');
+        const go = (all) => { act(all); return () => all.forEach(Press.cancel); };
+        return real ? withCopies(Array(n).fill(real), go, real.closest('.filters-inline') ? 'filters-inline' : '')
+            : stage(`<div style="position:absolute;left:30vw;top:30vh">${'<button type="button" class="outline">Select</button>'.repeat(n)}</div>`, (el) => go([...el.children]));
+    }
+
+    // ---- the acts --------------------------------------------------------------
+    // `here`: the page can bring it. `steps`: how long it plays. `step`: ms, if not STEP.
     const ACTS = [
-        // The touch light and sink of the first click anywhere
-        { name: 'press', here: 'body', hold: 480, play: () => stage(
-            '<button type="button" class="outline" style="position:absolute;left:30vw;top:30vh">Select</button>',
-            (el) => { Press.tap(el); return () => Press.cancel(el); }) },
+        // The first click anywhere: a button or chip sinks under the light, held and tapped
+        { name: 'press', here: 'body', steps: 22, play: () => buttons(2, ([held, tapped]) => {
+            at(0, () => Press.down(held, 0));
+            at(6, () => Press.up(held));
+            at(12, () => Press.tap(tapped));
+        }) },
+        // Once more at the end. This one runs in real time (step), and a held frame, which there
+        // are plenty of at first, swallows the light's short fade
+        { name: 'tap', here: 'body', steps: 32, step: FINE, play: () => buttons(2, (all) => all.forEach((b, i) => at(i * 14, () => Press.tap(b)))) },
+        // The topbar's buttons: glass that swells and, pulled, stretches (its map is enlarged). It
+        // leaves the layer they share for that and is taken back, which draws that one anew
+        { name: 'bar', here: '.nav-search-btn', steps: 20, play: () => withCopies(
+            inSight('.rate-limit-badge, .nav-search-btn, .nav-profile-chip'), (all, box) => {
+                const lenses = all.map((b) => glass(b, 'capsule')), shared = LiquidGlass.group(box, all, 'capsule');
+                at(1, () => all.forEach((b, i) => Press.down(b, i % 2 ? 110 : 0)));
+                at(7, () => all.forEach(Press.up));
+                return () => { all.forEach(Press.cancel); if (shared) shared.destroy(); lenses.forEach((g) => g.off()); };
+            }) },
+        // The selection drop of the tabs and other pick-one controls: lifted, lit, and flown over
+        { name: 'lens', here: '.xbox-nav', steps: 18, play() {
+            const fly = (g) => {
+                const drop = Segmented.dropOf(g), b = g.querySelectorAll('button')[1];
+                run.wait.push(drop.ready);
+                at(0, drop.pick);
+                at(2, () => { if (b) drop.to(b.offsetLeft, b.offsetWidth, true); });
+                at(9, drop.leave);
+                return drop.destroy;
+            };
+            const [real] = inSight('.view-toggle');
+            return real ? withCopies([real], ([g]) => fly(g)) : stage(
+                '<div class="view-toggle" style="position:absolute;left:30vw;top:30vh"><button type="button" class="view-btn active">Library</button><button type="button" class="view-btn">Achievements</button></div>', fly);
+        } },
+        // Filter menus, calendars
+        { name: 'panel', here: '.filters-inline, .date-field, .calendar-dropdown', steps: 14, play: () => stage(
+            '<div style="position:absolute;left:30vw;top:30vh"><button type="button" class="outline" style="width:90px;height:32px">Any</button>'
+            + '<div class="fmenu" data-liquid="panel" style="left:0;top:38px;width:240px;height:300px"><div class="fmenu-item">Any</div></div></div>',
+            (el) => {
+                const menu = el.lastElementChild, g = glass(menu, 'panel');
+                at(0, () => Pour.open(menu, el.firstElementChild));
+                return () => { Pour.stop(menu); g.off(); };
+            }) },
+        // Ctrl+K: the topbar's search button becomes the sheet
+        { name: 'palette', here: '#cmd-palette', steps: 22, play: () => _cmdRehearse() },
         // The first game opened: its rounded covers, the greyed-out icons of locked
         // achievements, the captures' cards and the 100% diamond each need a program, and
         // building them held four frames of the entrance for 90-170ms. The pieces wear the
         // page's own classes and really move, because a layer in motion is drawn differently.
-        { name: 'game', here: '[href^="/game/"], [data-href^="/game/"]', hold: 620, play() {
+        { name: 'game', here: '[href^="/game/"], [data-href^="/game/"]', steps: 13, play() {
             const src = someCover();
             const card = (cls, img, extra = 'common') => `<div class="${cls}" style="position:relative;width:240px;margin:8px"><div class="ach-grid-body"><div class="ach-grid-icon-wrap"><img class="${img}" src="${src}" width="85" height="48" alt=""><div class="ach-grid-icon-glow ach-grid-icon-glow-${extra}"></div></div></div></div>`;
             return stage('<div style="position:absolute;left:12vw;top:14vh;width:60vw">'
@@ -81,18 +172,9 @@ const Rehearse = (() => {
                 return () => { moves.forEach((m) => m.cancel()); grow.cancel(); };
             });
         } },
-        // Filter menus, calendars
-        { name: 'panel', here: '.filters-inline, .date-field, .calendar-dropdown', hold: 620, play: () => stage(
-            '<div style="position:absolute;left:30vw;top:30vh"><button type="button" class="outline" style="width:90px;height:32px">Any</button>'
-            + '<div class="fmenu" data-liquid="panel" style="left:0;top:38px;width:240px;height:300px"><div class="fmenu-item">Any</div></div></div>',
-            (el) => {
-                const menu = el.lastElementChild, g = glass(menu, 'panel');
-                Pour.open(menu, el.firstElementChild);
-                return () => { Pour.stop(menu); g?.off(); };
-            }) },
         // The screenshot viewer. Pages that only link to games play a stand-in: waiting for
         // the first page that has one put its 200-300ms right after the first game opened.
-        { name: 'viewer', here: '#lightbox, [href^="/game/"], [data-href^="/game/"]', play() {
+        { name: 'viewer', here: '#lightbox, [href^="/game/"], [data-href^="/game/"]', steps: 4, play() {
             const real = document.getElementById('lightbox'), lb = real || document.createElement('div');
             if (!real) {
                 lb.className = 'lightbox';
@@ -105,49 +187,100 @@ const Rehearse = (() => {
             lb.classList.add('is-rehearsing');
             return () => { if (real) lb.classList.remove('is-rehearsing'); else lb.remove(); };
         } },
-        // The captures selection bar itself
-        { name: 'select', here: '#captures-select-bar:not(.is-open)', hold: 1500, play() {
-            const bar = document.getElementById('captures-select-bar');
-            bar.style.setProperty('opacity', UNSEEN, 'important');
-            bar.style.setProperty('pointer-events', 'none', 'important');
-            const off = inAndOut(bar, 'is-open');
-            return () => {
-                off();
-                const show = () => { bar.style.removeProperty('opacity'); bar.style.removeProperty('pointer-events'); };
-                // Input ended it: the click may be opening the bar right now.
-                if (performance.now() - last < 50) show(); else setTimeout(show, 260);   // its exit
-            };
-        } },
-        // The selection drop of the tabs and other pick-one controls turning to glass
-        { name: 'lens', here: '.xbox-nav', hold: 460, play: () => stage(
-            '<div class="view-toggle" style="position:absolute;left:30vw;top:30vh"><button type="button" class="view-btn active">One</button><button type="button" class="view-btn">Two</button></div>',
-            (el) => { const drop = Segmented.lift(el, 200); return () => drop.destroy(); }) },
+        // The captures selection bar, and back to top, forming and dissolving where they are
+        { name: 'select', here: '#captures-select-bar:not(.is-open)', steps: 32, step: FINE, play: () => withCopies(
+            [document.getElementById('captures-select-bar')], ([b]) => inAndOut(b, 'is-open', 'bar')) },
+        { name: 'top', here: '#back-to-top:not(.visible)', steps: 32, step: FINE, play: () => withCopies(
+            [document.getElementById('back-to-top')], ([b]) => inAndOut(b, 'visible', 'capsule')) },
         // A button changing its text (morph.js)
-        { name: 'label', here: 'body', hold: 420, play: () => stage(
+        { name: 'label', here: 'body', steps: 18, step: FINE, play: () => stage(
             '<button type="button" style="position:absolute;left:30vw;top:30vh">Show all</button>',
-            (el) => { Morph.label(el, 'Show less'); }) },
+            (el) => { at(0, () => Morph.label(el, 'Show less')); }) },
         // A message, the real one: a simpler stand-in left the driver with work for the first.
-        { name: 'toast', here: 'body', hold: 1500, play: () => stage('<div class="toast-container"></div>', (box) => {
+        { name: 'toast', here: 'body', steps: 32, step: FINE, play: () => stage('<div class="toast-container"></div>', (box) => {
             const el = _makeToast('Downloaded your captures', 'info');
             el.removeAttribute('role');     // an alert is read aloud
-            box.append(el);
             el.setAttribute('data-liquid', 'bar');
-            const g = glass(el, 'bar'), off = inAndOut(el, 'show');
-            return () => { off(); g?.off(); };
+            box.append(el);
+            return inAndOut(el, 'show', 'bar');
         }) },
     ];
-    const next = () => ACTS.find((a) => !done.has(a.name) && document.querySelector(a.here));
-
-    function end() {
-        if (!stop) return;
-        const s = stop;
-        stop = null;
-        s();
+    const due = () => ACTS.filter((a) => !done.has(a.name) && document.querySelector(a.here));
+    function nextTurn() {
+        const all = due();
+        return TURNS.map((names) => all.filter((a) => names.includes(a.name))).find((t) => t.length) || [];
     }
+
+    // ---- playing ----------------------------------------------------------------
+    // The motions' own frames, on the stage's clock (LiquidMotion.frame). Ids are negative.
+    function frame(f) {
+        if (run) run.queue.set(--ids, f);
+        return ids;
+    }
+    function unframe(id) { if (run) run.queue.delete(id); }
+
+    // All of `acts` side by side, a step every frame.
+    function play(acts) {
+        const r = run = { queue: new Map(), stages: [], wait: [], cues: [], clock: 0, n: 0, raf: 0, step: Math.min(...acts.map((a) => a.step || STEP)) };
+        const t0 = performance.now(), length = Math.max(...acts.map((a) => a.steps));
+        const undo = new Map();
+        for (const a of acts) {
+            try { undo.set(a, a.play()); } catch (e) { console.warn('[rehearse]', a.name, e); }
+        }
+        const leave = (a) => { const u = undo.get(a); undo.delete(a); if (u) u(); };
+        return new Promise((res) => {
+            r.end = () => {
+                if (run !== r) return;
+                cancelAnimationFrame(r.raf);
+                for (const a of [...undo.keys()]) leave(a);
+                run = null;
+                res();
+            };
+            const turn = () => {
+                r.raf = requestAnimationFrame(turn);
+                if (!r.n && performance.now() - t0 < MAPS && r.wait.some((ok) => !ok())) return;
+                step(r);
+                for (const a of acts) if (a.steps === r.n) { leave(a); done.add(a.name); }
+                if (r.n > length) r.end();
+            };
+            r.raf = requestAnimationFrame(turn);
+        });
+    }
+    function step(r) {
+        for (const s of r.stages) for (const a of s.getAnimations({ subtree: true })) {
+            if (a.playState === 'finished') continue;
+            // A pressed button and the light on it are layers of their own only while they really run.
+            if (s.querySelector('.press-light')) { if (a.playbackRate === 1) a.updatePlaybackRate(2.5); continue; }
+            const t = (+a.currentTime || 0) + r.step;
+            a.pause();
+            if (t >= a.effect.getComputedTiming().endTime) a.finish(); else a.currentTime = t;
+        }
+        for (const [n, f] of r.cues) if (n === r.n) f();
+        const now = [...r.queue.values()];
+        r.queue.clear();
+        r.clock += r.step;
+        for (const f of now) f(r.clock);
+        r.n++;
+    }
+    const end = () => { if (run) run.end(); };
+
+    // Nothing on the page moves by itself while there is something to rehearse.
+    function still(on) {
+        clearTimeout(wakes);
+        document.documentElement.classList.toggle('rehearsing', on);
+        if (window.holdAurora) window.holdAurora(on);
+        if (on) wakes = setTimeout(still, PATIENCE, false);
+    }
+
     // Real input always wins: whatever is being rehearsed leaves before it is handled.
     function seen(e) {
+        // Just moving the pointer changes nothing that could stutter, and it comes right before the
+        // first click: waiting for it to rest, nothing was ready then.
+        if (e.type === 'pointermove') return;
         last = performance.now();
-        if (e.type !== 'pointermove' && e.type !== 'scroll') end();
+        if (e.type === 'scroll') return;
+        end();
+        if (document.documentElement.classList.contains('rehearsing')) still(false);
     }
 
     // Something on the page is still arriving or leaving. No input is not enough: the trophy
@@ -159,30 +292,43 @@ const Rehearse = (() => {
     }
 
     function look() {
-        const act = next();
-        if (!act) return;       // until a page brings something new (schedule)
+        const acts = nextTurn();
+        if (run) return;
+        if (!acts.length) { still(false); return; }       // until a page brings something new (schedule)
         const busy = performance.now() - last < QUIET || document.hidden
             || document.documentElement.classList.contains('lenis-scrolling')
-            || (typeof _cmdRehearsal !== 'undefined' && _cmdRehearsal)
             || document.querySelector('.lightbox.active') || moving();
-        if (busy) { timer = setTimeout(look, 250); return; }
-        done.add(act.name);
-        stop = act.play();
-        timer = setTimeout(() => { end(); timer = setTimeout(look, 200); }, act.hold || HOLD);
+        if (busy) { timer = setTimeout(look, 60); return; }
+        still(true);
+        play(acts).then(() => { timer = setTimeout(look, 30); });      // cut short: again
     }
+    const able = () => window.LiquidGlass && LiquidGlass.supported && due().length > 0;
 
     return {
-        // After a page's entrance: rehearse what it can open and hasn't been drawn yet.
-        schedule(delay) {
-            if (!window.LiquidGlass || !LiquidGlass.supported || !next()) return;
-            if (!last) INPUT.forEach((t) => window.addEventListener(t, seen, { capture: true, passive: true }));
-            last = performance.now();
+        // As the page opens.
+        open() {
+            if (!able()) return;
+            INPUT.forEach((t) => window.addEventListener(t, seen, { capture: true, passive: true }));
+            // A reload in the same browser: the driver has it all.
+            try {
+                const [when, names] = JSON.parse(sessionStorage.getItem(FLAG)) || [0, []];
+                if (Date.now() - when < FRESH) names.forEach((n) => done.add(n));
+            } catch (_) { /* storage blocked */ }
+            window.addEventListener('pagehide', () => {
+                try { sessionStorage.setItem(FLAG, JSON.stringify([Date.now(), [...done]])); } catch (_) { /* storage blocked */ }
+            });
+            if (due().length) still(true);
+        },
+        // The page's content is coming in: rehearse what it can open and hasn't been drawn yet.
+        schedule() {
             clearTimeout(timer);
             end();
-            timer = setTimeout(look, delay);
+            if (!able()) { still(false); return; }
+            last = performance.now();
+            timer = setTimeout(look, QUIET);
         },
-        playing: () => !!stop,
-        moving,
+        playing: () => !!run,
+        adopt, frame, unframe,
         done: () => [...done],
     };
 })();

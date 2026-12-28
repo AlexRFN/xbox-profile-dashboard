@@ -114,33 +114,74 @@ const Drop = (() => {
 
     // One map per field, height and corner: two end caps and a middle column that stretches, so
     // a new width is a few attributes and never a new map.
-    const _maps = new Map();
+    // Worked out once, in short turns while nothing else goes on, and kept in the browser: done for
+    // every bar as the page opened, it held the whole page back by 100-600ms, each time.
+    const _maps = new Map(), _jobs = [];
+    const SAVED = 'drop-maps:' + (() => {
+        const src = [curve, pageBend, labelBend, bent, parted, spotAt].join() + JSON.stringify([PAGE, LABEL, SPLIT, HOLD, EASE]);
+        let n = 5381;
+        for (let i = 0; i < src.length; i++) n = (Math.imul(n, 33) ^ src.charCodeAt(i)) >>> 0;
+        return n.toString(36);
+    })();
+    let _saved = null, _working = false;
+    function saved() {
+        if (_saved) return _saved;
+        _saved = {};
+        try {
+            _saved = JSON.parse(localStorage.getItem(SAVED)) || {};
+            for (const k of Object.keys(localStorage)) if (k.startsWith('drop-maps:') && k !== SAVED) localStorage.removeItem(k);
+        } catch (_) { /* storage blocked or broken: worked out again */ }
+        return _saved;
+    }
+    function work(until) {
+        while (_jobs.length && until()) _jobs.shift()();
+        if (_jobs.length || !_saved) return;
+        try { localStorage.setItem(SAVED, JSON.stringify(_saved)); } catch (_) { /* full */ }
+    }
+    function later() {
+        if (_working) return;
+        _working = true;
+        const turn = (d) => {
+            let first = true;
+            work(() => { const go = first || (d && d.timeRemaining() > 8); first = false; return go; });
+            if (_jobs.length) idle(turn); else _working = false;
+        };
+        const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 400 }) : setTimeout(f, 30));
+        idle(turn);
+    }
     function mapFor(kind, h, r) {
         const S = Math.max(2, (window.devicePixelRatio || 1) * 2), key = [kind, h, r, S].join('|');
         if (_maps.has(key)) return _maps.get(key);
         const mid = h / 2, nx = Math.round((mid + 1) * S), ny = Math.round(h * S), W = nx / S;
         const scale = PEAK[kind] * h * 4.08;      // only the middle half of the codes is used, see liquid.js tilePixels
-        const at = (u, y, side) => FIELDS[kind](spotAt(u, y, h, r), h, side);
-        const plane = (w, value) => {
+        // Both planes, across and down, of one part of the drop.
+        const planes = (w, spot, side) => {
             const cv = document.createElement('canvas');
             cv.width = w; cv.height = ny;
-            const c = cv.getContext('2d'), im = c.createImageData(w, ny);
+            const c = cv.getContext('2d'), both = [c.createImageData(w, ny), c.createImageData(w, ny)];
             for (let j = 0, p = 0; j < ny; j++) for (let i = 0; i < w; i++, p += 4) {
-                const v = clamp(Math.round(255 * (0.5 + value((i + 0.5) / S, (j + 0.5) / ny * h) / scale)), 0, 255);
-                im.data[p] = im.data[p + 1] = im.data[p + 2] = v;
-                im.data[p + 3] = 255;
+                const v = FIELDS[kind](spotAt(spot((i + 0.5) / S), (j + 0.5) / ny * h, h, r), h, side);
+                both.forEach(({ data }, a) => {
+                    data[p] = data[p + 1] = data[p + 2] = clamp(Math.round(255 * (0.5 + v[a] / scale)), 0, 255);
+                    data[p + 3] = 255;
+                });
             }
-            c.putImageData(im, 0, 0);
-            return cv.toDataURL();
+            return both.map((im) => { c.putImageData(im, 0, 0); return cv.toDataURL(); });
         };
-        const m = { scale, src: {} };
-        ['x', 'y'].forEach((k, i) => {
-            m.src[k + 'm'] = plane(1, (x, y) => at(mid, y, 1)[i]);
-            m.src[k + 'l'] = plane(nx, (x, y) => at(x, y, -1)[i]);
-            m.src[k + 'r'] = plane(nx, (x, y) => at(W - x, y, 1)[i]);
-        });
+        const m = { scale, src: saved()[key] || null };
         // Decoded before use: a map that is still loading bends nothing.
-        m.ready = Promise.all(Object.values(m.src).map((u) => { const i = new Image(); i.src = u; return i.decode().catch(() => {}); }));
+        const decoded = () => Promise.all(Object.values(m.src).map((u) => { const i = new Image(); i.src = u; return i.decode().catch(() => {}); }));
+        m.ready = m.src ? decoded() : new Promise((done) => {
+            const src = {}, part = (name, ...a) => () => { [src['x' + name], src['y' + name]] = planes(...a); };
+            _jobs.push(part('m', 1, () => mid, 1), part('l', nx, (x) => x, -1), part('r', nx, (x) => W - x, 1), () => {
+                m.src = src;
+                const all = saved();
+                if (Object.keys(all).length >= 24) for (const k in all) delete all[k];
+                all[key] = src;
+                done(decoded());
+            });
+            later();
+        });
         _maps.set(key, m);
         if (_maps.size > 24) _maps.delete(_maps.keys().next().value);
         return m;
@@ -423,12 +464,12 @@ const Drop = (() => {
         const still = settled(st);
         if (still) rest(st);
         render(st);
-        if (!still || (st.up && !st.pressed)) st.raf = requestAnimationFrame((now) => tick(st, now));
+        if (!still || (st.up && !st.pressed)) st.raf = LiquidMotion.frame(st.g, (now) => tick(st, now));
     }
     function wake(st) {
         if (st.raf || st.dead) return;
         st.last = 0;
-        st.raf = requestAnimationFrame((t) => tick(st, t));
+        st.raf = LiquidMotion.frame(st.g, (t) => tick(st, t));
     }
 
     function render(st) {
@@ -501,6 +542,7 @@ const Drop = (() => {
         if (e.button !== 0 || !e.isPrimary || e.ctrlKey || e.metaKey || e.shiftKey) return;
         const seg = e.target.closest('button, a'), g = st.g;
         if (!st.o.items().includes(seg) || (!st.segs && !measure(st))) return;
+        if (_jobs.length) work(() => true);      // picked up before its lens was worked out: now
         st.pressed = st.up = true;
         st.holdUntil = performance.now() + MIN_LIFT;
         moveLight(st, e);
@@ -515,6 +557,7 @@ const Drop = (() => {
         const move = (ev) => {
             const d = st.drag;
             if (!d || ev.pointerId !== e.pointerId || (!d.moved && Math.abs(ev.clientX - d.x0) <= DRAG_SLOP)) return;
+            if (!st.segs && !measure(st)) return;       // a late font or a resize, in the middle of the drag
             d.moved = true;
             const mid = (s) => s.l + s.w / 2, lo = mid(st.segs[0]), hi = mid(st.segs[st.segs.length - 1]);
             const x = barX(st, ev.clientX) - d.grab, inside = clamp(x, lo, hi), past = x - inside;
@@ -571,7 +614,7 @@ const Drop = (() => {
     const _all = new Set();
     function destroy(st) {
         st.dead = true;
-        if (st.raf) cancelAnimationFrame(st.raf);
+        if (st.raf) LiquidMotion.unframe(st.raf);
         if (st.lens) st.lens.destroy();
         _all.delete(st);
     }
@@ -614,8 +657,18 @@ const Drop = (() => {
         return {
             // While it is held it follows the pointer; letting go puts it right.
             to(x, w, animate) { if (!st.drag) to(st, x, w, animate); },
-            // Lift it without a pointer (rehearse.js).
-            tap(ms) { st.up = true; st.holdUntil = performance.now() + ms; wake(st); },
+            // Picked up and let go without a pointer, light and all (rehearse.js).
+            pick() {
+                if (_jobs.length) work(() => true);
+                const r = g.getBoundingClientRect();
+                moveLight(st, { clientX: r.left + r.width / 4, clientY: r.top + r.height / 2 });
+                shine(st, true);
+                st.up = true;
+                st.holdUntil = Infinity;
+                wake(st);
+            },
+            leave() { shine(st, false); st.holdUntil = 0; wake(st); },
+            ready: () => !st.lens || st.lens.ready,
             forget: () => forget(st),
             destroy: () => destroy(st),
             // A control re-rendered by an htmx swap goes on where its predecessor was.

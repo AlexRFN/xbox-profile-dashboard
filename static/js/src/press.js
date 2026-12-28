@@ -260,9 +260,9 @@ const Press = (() => {
                 const k = 1 + (rec.m.lens - 1) * clamp((rec.s.sx - 1) / (rec.m.depth - 1 || 1), 0, 1.2);
                 rec.lensH.setStrength(k);
             }
-            rec.raf = requestAnimationFrame(tick);
+            rec.raf = LiquidMotion.frame(rec.el, tick);
         };
-        rec.raf = requestAnimationFrame(tick);
+        rec.raf = LiquidMotion.frame(rec.el, tick);
     }
 
     function release(rec) {
@@ -282,7 +282,7 @@ const Press = (() => {
         // Glass goes on in the same loop: its map has to be corrected in the very frame its edges
         // move (liquid.js follow), and a compositor animation is always a frame ahead of that.
         if (rec.lensH && !rec.red) { run(rec); return; }
-        if (rec.raf) { cancelAnimationFrame(rec.raf); rec.raf = 0; }
+        if (rec.raf) { LiquidMotion.unframe(rec.raf); rec.raf = 0; }
         bakeRelease(rec);
     }
 
@@ -336,7 +336,7 @@ const Press = (() => {
         if (!rec) return;
         rec.held = false;
         if (_cur === rec) _cur = null;
-        if (rec.raf) cancelAnimationFrame(rec.raf);
+        if (rec.raf) LiquidMotion.unframe(rec.raf);
         if (rec.anim) rec.anim.cancel();
         rec.raf = 0; rec.anim = null;
         if (rec.light) { rec.light.clip.remove(); if (rec.light.restorePos !== null) el.style.position = rec.light.restorePos; }
@@ -403,8 +403,20 @@ const Press = (() => {
     }
     // One quick press in the middle of `el`.
     function tap(el) {
+        const rec = middle(el);
+        if (rec) release(rec);
+    }
+    function middle(el) {
         const r = el.getBoundingClientRect();
         begin(el, { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: -1 });
+        return _live.get(el);
+    }
+    // Held, pulled aside by `pull` px, and let go, by hand (rehearse.js).
+    function down(el, pull) {
+        const rec = middle(el);
+        if (rec) Object.assign(rec, { dx: pull, dy: pull, t0: -Infinity });
+    }
+    function up(el) {
         const rec = _live.get(el);
         if (rec) release(rec);
     }
@@ -420,6 +432,6 @@ const Press = (() => {
         window.addEventListener('blur', onUp);
     }
 
-    return { init, cancel, tap, _live };
+    return { init, cancel, tap, down, up, _live };
 })();
 window.Press = Press;

@@ -489,6 +489,8 @@ html:not(.glass-refract) #library-table-wrap {
     animation: bar-shine 3s ease-in-out 1;
     transform: translateX(-100%);
 }
+/* It waits until the first use of everything has been rehearsed (rehearse.js). */
+.rehearsing .progress-bar-complete::after { animation-play-state: paused; }
 .game-row:hover .progress-bar-complete::after,
 .lib-grid-card:hover .progress-bar-complete::after,
 .near-completion-row:hover .progress-bar-complete::after {

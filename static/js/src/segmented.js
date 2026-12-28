@@ -172,14 +172,12 @@ const Segmented = (() => {
         document.addEventListener('htmx:afterSettle', onSwap);
     }
 
-    // A stand-in control picked up without a pointer (rehearse.js).
-    function lift(g, ms) {
+    // A stand-in control's drop, to be picked up without a pointer (rehearse.js).
+    function dropOf(g) {
         setup(g);
-        const drop = _live.get(g);
-        drop.tap(ms);
-        return drop;
+        return _live.get(g);
     }
 
-    return { init, scan, bind, lift };
+    return { init, scan, bind, dropOf };
 })();
 window.Segmented = Segmented;

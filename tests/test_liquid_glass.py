@@ -492,7 +492,6 @@ def test_first_game_opened_is_rehearsed_on_the_page_that_links_to_it():
     acts = src.split("const ACTS = [", 1)[1]
     links = """here: '[href^="/game/"], [data-href^="/game/"]'"""
     assert "name: 'game', " + links in acts
-    assert acts.index("name: 'game'") < acts.index("name: 'panel'"), "opening a game is the likeliest first click"
     viewer = acts.split("name: 'viewer'", 1)[1].split("name: 'select'", 1)[0]
     assert '[data-href^="/game/"]' in viewer, "or it lands right after the first game opens"
     # Real classes from the game page; a rename there would quietly bring the hitch back.

@@ -263,7 +263,6 @@ def test_clicking_a_result_goes_the_way_enter_does():
         ["utils", "nav", "cmd-palette"],
         PALETTE
         + r"""
-        initCmdPalette = ((init) => () => { _cmdScheduleRehearsal = () => {}; init(); })(initCmdPalette);
         startFullNav = (href) => calls.push('full ' + href);
         startSpaNav = (href) => calls.push(href);
         initCmdPalette();

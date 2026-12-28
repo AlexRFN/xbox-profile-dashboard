@@ -76,7 +76,7 @@ const Materialize = (() => {
         draw(st);
         go(st);
     }
-    function go(st) { if (!st.raf) st.raf = requestAnimationFrame((t) => tick(st, t)); }
+    function go(st) { if (!st.raf) st.raf = LiquidMotion.frame(st.el, (t) => tick(st, t)); }
 
     function draw(st) {
         const { el, lens } = st, [glass, ink] = channels(st), blur = st.plain ? 0 : st.soft * (1 - ink);
@@ -94,7 +94,7 @@ const Materialize = (() => {
     }
     function end(st) {
         const { el, lens, done } = st;
-        if (st.raf) cancelAnimationFrame(st.raf);
+        if (st.raf) LiquidMotion.unframe(st.raf);
         _live.delete(el);
         el.classList.remove('forming');
         for (const k of ['--formed', '--ink', '--soft', 'transform']) el.style.removeProperty(k);

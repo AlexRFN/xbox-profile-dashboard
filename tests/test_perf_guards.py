@@ -400,13 +400,35 @@ def test_opening_a_game_with_hundreds_of_captures_stays_smooth():
 
 
 def test_first_use_effects_are_rehearsed():
+    # Measured with an empty graphics cache, the programs still built at a first use: a topbar
+    # button 6 (half a second), a menu 1 (0.1s), a tab 7. After these, none.
     root = Path(__file__).resolve().parent.parent
+    src = (root / "static/js/src/rehearse.js").read_text(encoding="utf-8")
+    # Copies of the real controls, in their place; the topbar's pressed, pulled and as the group they are.
+    assert "real.cloneNode(true)" in src and "left: r.x + 'px', top: r.y + 'px'" in src
+    assert "LiquidGlass.group(box, all, 'capsule')" in src and "shared.destroy()" in src
+    assert "Press.down(b, i % 2 ? 110 : 0)" in src
+    # Every act has a turn, or it would never be played.
+    acts = re.findall(r"\{ name: '(\w+)', here:", src)
+    turns = re.search(r"const TURNS = (\[\[.*?\]\]);", src).group(1)
+    assert sorted(acts) == sorted(re.findall(r"\w+", turns)) and len(acts) >= 11
+    # Once a page's content is coming in; nothing moves until it is done, so a held frame cannot be seen.
     for f in ("init.js", "nav.js"):
-        assert "Rehearse.schedule(" in (root / "static/js/src" / f).read_text(encoding="utf-8"), f
-    # Never while something is still landing: each holds a frame for 60-380ms.
-    src = root / "static/js/src"
-    assert "|| moving();" in (src / "rehearse.js").read_text(encoding="utf-8")
-    assert "Rehearse.moving()" in (src / "cmd-palette.js").read_text(encoding="utf-8")
+        assert "Rehearse.schedule();" in (root / "static/js/src" / f).read_text(encoding="utf-8"), f
+    assert "Rehearse.open();" in (root / "static/js/src/init.js").read_text(encoding="utf-8")
+    assert "|| moving();" in src and "holdAurora(on)" in src
+    gpu = (root / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    assert "var _auroraHeld = document.documentElement.classList.contains('rehearsing');" in gpu
+    assert ".rehearsing .progress-bar-complete::after" in (root / "static/css/library.css").read_text(encoding="utf-8")
+
+
+def test_the_drop_does_not_hold_the_page_back():
+    # Its lens was worked out for every bar as a page opened: 100-600ms, each time.
+    src = (Path(__file__).resolve().parent.parent / "static/js/src/drop.js").read_text(encoding="utf-8")
+    assert "localStorage.setItem(SAVED" in src and "requestIdleCallback(f, { timeout: 400 })" in src
+    assert "if (_jobs.length) work(() => true);      // picked up before" in src
+    # A late font or a resize forgets the segments; a drag going on then ran into nothing.
+    assert "if (!st.segs && !measure(st)) return;       // a late font" in src
 
 
 def test_trophy_wall_glint_is_one_light_a_row():
@@ -540,11 +562,10 @@ def test_background_fades_in_instead_of_flashing():
 def test_palette_rehearsal_is_invisible_and_yields_to_a_real_open():
     # The first Ctrl+K after a Chrome start lost ~300ms to shader compilation.
     src = (Path(__file__).resolve().parent.parent / "static/js/src/cmd-palette.js").read_text(encoding="utf-8")
-    rehearse = src.split("function _cmdRehearse() {", 1)[1].split("function _cmdScheduleRehearsal", 1)[0]
-    assert "real.cloneNode(true)" in rehearse and "stage.inert = true" in rehearse
+    rehearse = src.split("function _cmdRehearse() {", 1)[1].split("function openCmdPalette() {", 1)[0]
+    # Rehearse.adopt makes it inert and hides it from readers; any key or click ends it first (rehearse.js seen).
+    assert "real.cloneNode(true)" in rehearse and "Rehearse.adopt(stage);" in rehearse and "return stop;" in rehearse
     assert ".focus(" not in rehearse and "body.style.overflow" not in rehearse
-    opening = src.split("function openCmdPalette() {", 1)[1].split("_cmdOpen = true;", 1)[0]
-    assert "_cmdRehearsal.stop()" in opening
 
 
 def test_card_glass_shares_the_liquid_rim_and_needs_no_normal_prepass():

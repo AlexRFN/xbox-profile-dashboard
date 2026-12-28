@@ -30,7 +30,7 @@ const el = (box) => {
 };
 globalThis.document = { createElement: () => el(), body: { getBoundingClientRect: () => ({ left: 0, top: 0 }), clientLeft: 0, clientTop: 0, scrollLeft: 0, scrollTop: 0 } };
 globalThis.getComputedStyle = () => ({ borderTopLeftRadius: '28px', marginLeft: '0', marginTop: '0', opacity: '1' });
-globalThis.LiquidMotion = { reduced: () => false };
+globalThis.LiquidMotion = { reduced: () => false, frame: (el, f) => requestAnimationFrame(f), unframe: (id) => cancelAnimationFrame(id) };
 globalThis.window = { devicePixelRatio: 1.25, scrollY: 0, LiquidMotion };
 """
 

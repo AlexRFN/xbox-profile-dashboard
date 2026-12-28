@@ -1642,10 +1642,11 @@ ${core.buildGlassFSBody()}
     // the page behind sits under a blurred scrim, and typing in the palette
     // would otherwise keep the aurora drifting — every drifting frame re-runs
     // the scrim's blur and the sheet's lens. Set via window.holdAurora(on).
-    var _auroraHeld = false;
+    // Also while the first use of everything is rehearsed (rehearse.js), from the first frame.
+    var _auroraHeld = document.documentElement.classList.contains('rehearsing');
     window.holdAurora = function (on) { _auroraHeld = !!on; if (!on) wakeAurora(); };
     var _lastActive = performance.now();
-    var _drift = 1;                       // 0..1 multiplier on the drift clock
+    var _drift = _auroraHeld ? 0 : 1;     // 0..1 multiplier on the drift clock
     function wakeAurora() { _lastActive = performance.now(); wakeFrames(); }
     ['wheel', 'keydown', 'pointerdown', 'touchstart'].forEach(function (ev) {
         window.addEventListener(ev, wakeAurora, { passive: true, capture: true });

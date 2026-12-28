@@ -1439,8 +1439,19 @@ const LiquidGlass = (() => {
         const mo = new MutationObserver(() => g.refresh());
         for (const el of els) { ro.observe(el); mo.observe(el, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); }
         for (const el of els) el.addEventListener('transitionend', () => g.refresh());
-        window.addEventListener('resize', () => g.refresh(), { passive: true });
+        const again = () => g.refresh();
+        window.addEventListener('resize', again, { passive: true });
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => g.refresh());
+        // For a stand-in (rehearse.js); the topbar's stays.
+        g.destroy = () => {
+            g.build = () => {};
+            window.removeEventListener('resize', again);
+            ro.disconnect();
+            mo.disconnect();
+            for (const el of els) _groupOf.delete(el);
+            if (fx) for (const st of fx.f) st.remove();
+            layer.remove();
+        };
         g.refresh();
         return g;
     }
@@ -1588,7 +1599,7 @@ const LiquidGlass = (() => {
             if (!moving) { for (const k in tgt) st[k] = tgt[k]; settled = true; }
             apply();
             if (settled) { raf = 0; ghost.remove(); if (handle) handle.destroy(); resolve(true); return; }
-            raf = requestAnimationFrame(tick);
+            raf = LiquidMotion.frame(ghost, tick);
         }
 
         // Insert *before* `opts.before` (the real element) so the ghost paints
@@ -1600,7 +1611,7 @@ const LiquidGlass = (() => {
             if (handle) handle.w = 0;
         }
         apply();
-        raf = requestAnimationFrame(tick);
+        raf = LiquidMotion.frame(ghost, tick);
         return {
             done,
             ghost,
@@ -1608,7 +1619,7 @@ const LiquidGlass = (() => {
             cancel() {
                 if (settled) return;
                 settled = true;
-                if (raf) cancelAnimationFrame(raf);
+                if (raf) LiquidMotion.unframe(raf);
                 ghost.remove();
                 if (handle) handle.destroy();
                 resolve(false);
@@ -1621,6 +1632,9 @@ const LiquidGlass = (() => {
 window.LiquidGlass = LiquidGlass;
 
 const LiquidMotion = {
+    // The next frame of a motion on `el`. A rehearsal has a clock of its own (rehearse.js).
+    frame(el, f) { const s = el.closest('[data-rehearsal]'); return s ? Rehearse.frame(f) : requestAnimationFrame(f); },
+    unframe(id) { if (id < 0) Rehearse.unframe(id); else cancelAnimationFrame(id); },
     reduced: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
 };
 window.LiquidMotion = LiquidMotion;
