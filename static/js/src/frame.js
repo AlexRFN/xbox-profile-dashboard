@@ -31,6 +31,7 @@ const Frame = (() => {
             if (!job || (job.rank > 1 && wait)) break;
             const step = job.steps.shift();
             if (!job.steps.length) jobs.shift();
+            Watch.note('step ' + (step.name || step.toString().replace(/\s+/g, ' ').slice(0, 60)));
             try { step(); } catch (e) { console.error(e); }
         } while (!flying && performance.now() < Math.min(t0 + WORK, t + UNTIL));
         if (jobs.length && !raf) raf = requestAnimationFrame(run);

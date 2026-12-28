@@ -18,6 +18,7 @@ globalThis.LiquidGlass = { supported: true };
 globalThis.Dive = { busy: false };
 globalThis.glassMovers = new Set();
 globalThis.Frame = { busy: false };
+globalThis.Watch = { note() {} };
 globalThis.location = { pathname: '/library' };
 globalThis.requestAnimationFrame = (f) => { frames.set(++ids, f); return ids; };
 globalThis.cancelAnimationFrame = (id) => frames.delete(id);

@@ -313,6 +313,7 @@ const Rehearse = (() => {
     // All of `acts` side by side, a step every frame.
     function play(acts) {
         const r = run = { queue: new Map(), stages: [], wait: [], cues: [], clock: 0, n: 0, raf: 0, step: Math.min(...acts.map((a) => a.step || STEP)) };
+        Watch.note('warm-up ' + acts.map((a) => a.name).join(' '));
         const t0 = performance.now(), length = Math.max(...acts.map((a) => a.steps));
         const undo = new Map();
         for (const a of acts) {

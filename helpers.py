@@ -126,6 +126,7 @@ def get_bundle_url() -> str | None:
 
 
 _JS_SRC_FILES = [
+    "js/src/watch.js",
     "js/src/utils.js",
     "js/src/frame.js",
     "js/src/gamut.js",

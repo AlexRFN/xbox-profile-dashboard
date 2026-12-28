@@ -15,6 +15,7 @@ const log = [];
 Object.defineProperty(globalThis, 'performance', { value: { now: () => now } });
 globalThis.requestAnimationFrame = (f) => { frame = f; return 1; };
 globalThis.glassMovers = new Set();
+globalThis.Watch = { note() {} };
 globalThis.document = { documentElement: { classList: { contains: () => scrolling } } };
 console.error = () => {};
 // A step that takes `ms`.

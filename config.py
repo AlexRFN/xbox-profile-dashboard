@@ -32,6 +32,12 @@ CAPTURE_WARM_WIDTHS = (320, 480, 1508)
 # Captures with no copy on disk that one warming run may download (~0.5 MB each).
 CAPTURE_WARM_DOWNLOADS = 50
 
+# ── Log file ───────────────────────────────────────────────────────────────────
+LOG_FILE_BYTES = 1_000_000  # data/logs/app.log starts anew at this size
+LOG_FILE_KEEP = 3  # older ones kept beside it
+DIAG_MAX_BYTES = 64_000  # one report from the page (routers/diag.py)
+SLOW_REQUEST_MS = 1000  # a request that took longer is written down
+
 # ── Pagination ─────────────────────────────────────────────────────────────────
 LIBRARY_PAGE_SIZE = 50
 ACHIEVEMENTS_PAGE_SIZE = 60

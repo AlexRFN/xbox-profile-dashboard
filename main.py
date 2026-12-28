@@ -13,15 +13,16 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sentry_sdk.integrations.fastapi import FastApiIntegration
-from sentry_sdk.integrations.logging import LoggingIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration, ignore_logger
 from starlette.datastructures import Headers
 from starlette.responses import Response
 from starlette.staticfiles import NotModifiedResponse
 
 import database as db
 import xbox_api
+from config import SLOW_REQUEST_MS
 from helpers import build_css_bundle, build_js_bundle, register_filters, templates
-from logging_config import configure_logging
+from logging_config import configure_logging, log_to_file
 from models import ApiError
 from xbox_api import API_KEY, close_client, init_client
 
@@ -39,6 +40,7 @@ if _SENTRY_DSN:
         traces_sample_rate=0.05,
         send_default_pii=False,
     )
+    ignore_logger("page")  # what the page notes (routers/diag.py) stays on this computer
     log.info("Sentry enabled")
 BASE_DIR = Path(__file__).parent
 
@@ -128,6 +130,7 @@ async def _warm_pages(app: FastAPI) -> None:
 async def lifespan(app: FastAPI):
     from scheduler import register_jobs, scheduler
 
+    log_to_file(BASE_DIR / "data" / "logs")
     log.info("Starting Xbox Profile Dashboard")
     _startup_check()
     build_css_bundle()
@@ -225,7 +228,11 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 @app.middleware("http")
 async def security_and_cache_headers(request: Request, call_next):
+    start = time.perf_counter()
     response: Response = await call_next(request)
+    took = (time.perf_counter() - start) * 1000
+    if took > SLOW_REQUEST_MS:
+        log.warning("%s %s took %.0f ms", request.method, request.url.path, took)
     # Security headers
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -236,6 +243,9 @@ async def security_and_cache_headers(request: Request, call_next):
     # no-store prevents the browser HTTP cache from serving stale HTML on htmx hx-get
     # cross-page nav after a sync — pages re-render from DB on every request.
     if "text/html" in response.headers.get("content-type", ""):
+        # A page that hangs and is closed with "Exit page": Chrome says in which function it was.
+        response.headers["Reporting-Endpoints"] = f'crash-reporting="{request.base_url}api/diag"'
+        response.headers["Document-Policy"] = "include-js-call-stacks-in-crash-reports"
         response.headers.setdefault("Vary", "HX-Request, HX-Target, HX-History-Restore-Request")
         response.headers.setdefault("Cache-Control", "no-store")
     # Static files with ?v=<hash> are immutable (1 year); without it, revalidate every request.
@@ -261,13 +271,14 @@ async def service_worker():
 
 
 # Routers imported after app creation to avoid circular import (routers → helpers → app)
-from routers import captures, friends, game, img, library, pages, stats, sync_routes  # noqa: E402
+from routers import captures, diag, friends, game, img, library, pages, stats, sync_routes  # noqa: E402
 
 app.include_router(pages.router)
 app.include_router(library.router)
 app.include_router(game.router)
 app.include_router(sync_routes.router)
 app.include_router(stats.router)
+app.include_router(diag.router)
 app.include_router(captures.router)
 app.include_router(friends.router)
 app.include_router(img.router)

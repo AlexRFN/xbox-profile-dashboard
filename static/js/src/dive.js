@@ -212,6 +212,7 @@ const Dive = (() => {
         return s;
     }
     function begin(hero, c, to, space, at) {
+        Watch.note(`flight ${at ? 'back' : 'in'}`);
         const s = st = dress(hero, c, to, space, at);
         document.body.append(s.layer);
         draw(s);
@@ -305,6 +306,7 @@ const Dive = (() => {
 
     // It lies still: part of the page now, or of its card again.
     function finish(s) {
+        Watch.note('landed');
         glassMovers.delete(s.move);
         if (st === s) st = null;
         const { hero } = s;

@@ -18,6 +18,7 @@ data/*.db-wal
 data/*.db-journal
 data/jinja_cache/
 data/img_cache/
+data/logs/
 static/css/bundle.css
 static/css/bundle.css.br
 static/js/app.js

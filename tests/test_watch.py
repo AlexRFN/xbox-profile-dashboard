@@ -1,0 +1,117 @@
+"""The flight recorder: what the page's worker writes down (watch.js, run in Node), and where it goes."""
+
+import json
+import logging
+import shutil
+import subprocess
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+import pytest
+
+from logging_config import log_to_file
+
+SRC = (Path(__file__).resolve().parent.parent / "static/js/src/watch.js").read_text(encoding="utf-8")
+
+# The worker by itself: a clock turned by hand, and a server that notes what it gets.
+WORKER = """
+let now = 0, tick, up = true; const got = [];
+Object.defineProperty(globalThis, 'performance', { value: { now: () => now } });
+globalThis.self = globalThis;
+globalThis.setInterval = (f) => { tick = f; };
+globalThis.fetch = async (u, o) => { if (!up) throw new Error('away'); got.push(...JSON.parse(o.body)); return { ok: true }; };
+const say = (...m) => self.onmessage({ data: m });
+const wait = async (s, alive) => { for (let i = 0; i < s; i++) { now += 1000; if (alive) say('beat', { page: '/' }); tick(); await null; await null; await null; } };
+"""
+
+
+def _worker(code: str):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    page = f"{SRC}\n(async () => {{ {WORKER} const keeper = {_keeper()}; keeper(1000, 5000); say('url', '/api/diag'); {code} }})();"
+    out = subprocess.run([node, "-"], input=page, capture_output=True, encoding="utf-8", check=True, timeout=20)
+    return json.loads(out.stdout)
+
+
+def _keeper() -> str:
+    start = SRC.index("function keeper(")
+    return SRC[start : SRC.index("\n    }\n", start) + 6]
+
+
+def test_a_page_that_hangs_is_written_down_with_its_last_steps():
+    got = _worker("""
+        await wait(3, true);
+        say('note', 3100, 'pointerdown on a.pc-cover'); say('note', 3200, 'flight in');
+        await wait(9, false);
+        const during = got.length;
+        await wait(2, true);
+        console.log(JSON.stringify([during, got]));
+    """)
+    during, (stuck, back) = got
+    assert during == 1, "once, while it still hangs: the worker is a thread of its own"
+    assert stuck["kind"] == "stuck" and stuck["page"] == "/" and stuck["for"] > 5000
+    assert stuck["notes"] == [[3100, "pointerdown on a.pc-cover"], [3200, "flight in"]]
+    assert back["kind"] == "back" and back["after"] >= 9000
+
+
+def test_a_page_nobody_looks_at_or_a_sleeping_computer_is_not_stuck():
+    assert (
+        _worker("""
+        await wait(2, true);
+        say('asleep', true); await wait(60, false); say('asleep', false);
+        await wait(2, true);
+        now += 3600000; tick(); await wait(3, true);
+        console.log(JSON.stringify(got));
+    """)
+        == []
+    )
+
+
+def test_what_could_not_be_sent_is_sent_later():
+    got = _worker("""
+        up = false;
+        await wait(2, true); say('say', 'error', { text: 'x' }); await wait(3, true);
+        const before = got.length;
+        up = true; await wait(1, true);
+        console.log(JSON.stringify([before, got.map((e) => [e.kind, e.text])]));
+    """)
+    assert got == [0, [["error", "x"]]]
+
+
+def test_it_ends_up_in_the_log_one_line_each(client, caplog):
+    with caplog.at_level(logging.INFO, logger="page"):
+        r = client.post(
+            "/api/diag",
+            json=[
+                {"kind": "stuck", "notes": [[1, "a\nb"]]},
+                {"type": "crash", "body": {"reason": "unresponsive", "stack": "at f"}},
+                "x",
+            ],
+        )
+        assert r.status_code == 204
+        assert (client.post("/api/diag", content="{")).status_code == 400
+        assert (client.post("/api/diag", content="x" * 70_000)).status_code == 413
+    lines = [(m.levelname, m.getMessage()) for m in caplog.records if m.name == "page"]
+    assert [m[0] for m in lines] == ["ERROR", "ERROR"] and all("\n" not in m[1] for m in lines)
+    assert "unresponsive" in lines[1][1]
+
+
+def test_chrome_is_asked_where_a_page_hung(client):
+    r = client.get("/")
+    assert r.headers["Document-Policy"] == "include-js-call-stacks-in-crash-reports"
+    assert r.headers["Reporting-Endpoints"].endswith('/api/diag"')
+
+
+def test_the_log_file_does_not_grow_for_ever(tmp_path):
+    root = logging.getLogger()
+    had = root.handlers[:]
+    root.handlers = []
+    try:
+        log_to_file(tmp_path / "logs")
+        log_to_file(tmp_path / "logs")
+        (handler,) = root.handlers
+        assert isinstance(handler, RotatingFileHandler) and handler.maxBytes > 0 and handler.backupCount > 0
+        handler.close()
+    finally:
+        root.handlers = had

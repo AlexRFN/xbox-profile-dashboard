@@ -1,7 +1,28 @@
 import logging
 import os
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 import structlog
+
+from config import LOG_FILE_BYTES, LOG_FILE_KEEP
+
+
+def log_to_file(folder: Path) -> None:
+    """Also write everything to app.log in `folder`: the console is gone once its window is closed."""
+    root = logging.getLogger()
+    if any(isinstance(h, RotatingFileHandler) for h in root.handlers):
+        return
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(
+            folder / "app.log", maxBytes=LOG_FILE_BYTES, backupCount=LOG_FILE_KEEP, encoding="utf-8"
+        )
+    except OSError as e:
+        root.warning("No log file: %s", e)
+        return
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    root.addHandler(handler)
 
 
 def configure_logging(level: str = "INFO") -> None:
