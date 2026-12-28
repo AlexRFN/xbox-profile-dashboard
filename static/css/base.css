@@ -238,34 +238,8 @@ button.outline.secondary:hover, [role="button"].outline.secondary:hover {
     background: var(--surface-elevated);
 }
 
-/* aria-busy spinner */
-[aria-busy="true"] {
-    position: relative;
-    pointer-events: none;
-    opacity: 0.7;
-}
-
-[aria-busy="true"]::after {
-    content: '';
-    display: inline-block;
-    width: 1em;
-    height: 1em;
-    border: 2px solid currentColor;
-    border-right-color: transparent;
-    border-radius: 50%;
-    animation: spin 0.6s linear infinite;
-    margin-left: 0.5em;
-    vertical-align: middle;
-}
-
-button[aria-busy="true"]::after {
-    width: 0.9em;
-    height: 0.9em;
-}
-
 /* ---------- Morphing buttons (morph.js) ----------
-   Busy state is a fill + sheen inside the capsule, not the spinner above
-   popping in beside the label and dimming the whole button. */
+   Busy state is a fill and a passing light (waiting.css) inside the capsule. */
 .bm {
     position: relative;
     overflow: clip;
@@ -273,8 +247,6 @@ button[aria-busy="true"]::after {
     --bm-fill: var(--xbox-green);
 }
 button.bm:not(.outline):not(.secondary) { --bm-fill: #fff; }
-.bm[aria-busy="true"] { opacity: 1; }
-.bm[aria-busy="true"]::after { content: none; }
 .bm[aria-disabled="true"] { pointer-events: none; }
 
 .bm-label {
@@ -288,8 +260,7 @@ button.bm:not(.outline):not(.secondary) { --bm-fill: #fff; }
 /* Leaving label: out of the flow, centred by the flex box (no insets). */
 .bm-label.bm-out { position: absolute; pointer-events: none; }
 
-.bm-fill,
-.bm-sheen {
+.bm-fill {
     position: absolute;
     inset: 0;
     z-index: 0;
@@ -306,28 +277,12 @@ button.bm:not(.outline):not(.secondary) { --bm-fill: #fff; }
     transition: transform var(--dur-normal) var(--ease-out),
                 opacity var(--dur-fast) var(--ease-effect);
 }
-.bm-sheen {
-    background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.13) 50%, transparent 70%);
-    transform: translateX(-100%);
-    transition: opacity var(--dur-fast) var(--ease-effect);
-}
 .bm-busy .bm-fill,
 .bm-ok .bm-fill { opacity: 1; }
-.bm-busy .bm-sheen {
-    opacity: 1;
-    animation: bm-sheen 1.7s cubic-bezier(0.45, 0, 0.25, 1) infinite;
-}
-@keyframes bm-sheen {
-    to { transform: translateX(100%); }
-}
 .bm.bm-ok { color: var(--xbox-green); }
 .bm.bm-err { color: var(--status-dropped); }
 .bm-err .bm-fill { opacity: 0; }
 .bm-label .icon { flex-shrink: 0; }
-
-@media (prefers-reduced-motion: reduce) {
-    .bm-busy .bm-sheen { animation: none; opacity: 0; }
-}
 
 /* Detail line beside a morphing button (Morph.caption adds .bm-caption):
    fades and slides with its text. */
@@ -350,10 +305,6 @@ button.bm:not(.outline):not(.secondary) { --bm-fill: #fff; }
 }
 @media (prefers-reduced-motion: reduce) {
     .bm-caption { transition: none; translate: none; }
-}
-
-@keyframes spin {
-    to { transform: rotate(360deg); }
 }
 
 /* ========== Form Elements ========== */

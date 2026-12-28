@@ -242,9 +242,6 @@
     .completion-diamond:hover { animation: none; }
     .xbox-nav::before { animation: none; }
     .nav-link.active { animation: none; }
-    button[aria-busy="true"]::after { animation: none; }
-    .lightbox-spinner { animation: none; }
-    .htmx-request > tbody::after { animation: none; }
     .timeline-celebration-confetti span { animation: none; }
 }
 

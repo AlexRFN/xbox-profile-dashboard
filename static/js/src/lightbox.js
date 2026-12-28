@@ -12,6 +12,16 @@ let _lightboxDirty = true;
 let _lightboxPreload = null;
 let _lightboxAhead = null;   // the next shot in the direction of travel, loading early
 
+// A light passes over the thumb (waiting.css) while the sharp picture takes longer than a moment.
+let _shotWait = 0;
+function _shotWaiting(on) {
+    clearTimeout(_shotWait);
+    const crop = document.querySelector('#lightbox .lightbox-crop');
+    if (!crop) return;
+    if (on) _shotWait = setTimeout(() => crop.classList.add('is-waiting'), 600);
+    else crop.classList.remove('is-waiting');
+}
+
 function _cancelLightboxPreload() {
     if (!_lightboxPreload) return;
     _lightboxPreload.onload = _lightboxPreload.onerror = null;
@@ -107,7 +117,6 @@ function openLightboxAt(index) {
     const lb = document.getElementById('lightbox');
     const frame = document.getElementById('lightbox-frame'), shot = document.getElementById('lightbox-shot');
     const img = document.getElementById('lightbox-img');
-    const loading = document.getElementById('lightbox-loading');
     const gameEl = document.getElementById('lightbox-game');
     const dateEl = document.getElementById('lightbox-date');
     const resEl = document.getElementById('lightbox-res');
@@ -119,7 +128,7 @@ function openLightboxAt(index) {
 
     const fullUrl = item.full || item.thumb || '';
     const thumbUrl = item.thumb || '';
-    if (!fullUrl && !thumbUrl) { img.style.opacity = '0'; if (loading) loading.style.display = 'none'; return; }
+    if (!fullUrl && !thumbUrl) { img.style.opacity = '0'; _shotWaiting(false); return; }
 
     // The card's own thumb fills the shot's place at once; the full image fades in over
     // it. Stepping on, the last shot fades out over the new thumb.
@@ -141,7 +150,7 @@ function openLightboxAt(index) {
     if (opening) img.removeAttribute('src');
     img.style.opacity = '0';
     img.style.display = '';
-    if (loading) loading.style.display = 'flex';
+    _shotWaiting(true);
 
     // Image preload: try full-res first, fall back to thumbnail.
     // onload fires when the bytes are ready, NOT when pixels are decoded —
@@ -161,7 +170,7 @@ function openLightboxAt(index) {
         if (_lightboxPreload !== preload) return; // stale
         img.src = preload.src;
         img.style.opacity = '1';
-        if (loading) loading.style.display = 'none';
+        _shotWaiting(false);
         setTimeout(() => { if (_lightboxPreload === preload) _lightboxLoadAhead(step); }, 400);   // after the fade
     };
     preload.onload = () => {
@@ -180,7 +189,7 @@ function openLightboxAt(index) {
         } else {
             img.src = fullUrl;
             img.style.opacity = '1';
-            if (loading) loading.style.display = 'none';
+            _shotWaiting(false);
         }
     };
     if (!ahead) preload.src = shotUrl;
@@ -219,6 +228,7 @@ function closeLightbox(atOnce) {
     if (!lb) return;
     clearTimeout(_fsHideTimer);
     _cancelLightboxPreload();
+    _shotWaiting(false);
     _lightboxAhead = null;
     const full = document.fullscreenElement && document.exitFullscreen().catch(() => {});
     lb.classList.remove('active');

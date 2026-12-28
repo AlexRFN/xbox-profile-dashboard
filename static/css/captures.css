@@ -392,7 +392,7 @@ body.select-mode main {
     -webkit-backdrop-filter: blur(24px) var(--satf-1_4, saturate(1.4));
     opacity: var(--scrim, 1);
 }
-.lightbox :is(button, .lightbox-info, .lightbox-loading, .blur-layer, .blur-gradient) { opacity: var(--ui, 1); }
+.lightbox :is(button, .lightbox-info, .blur-layer, .blur-gradient) { opacity: var(--ui, 1); }
 .lightbox.is-flying :is(button, .lightbox-info, .blur-layer, .blur-gradient) { transition: none !important; }   /* the glass has transitions of its own */
 /* Its picture is in the viewer. The card can still be pointed at and clicked: that catches the
    picture on its way back. Its caption fades in once it is there. */
@@ -549,38 +549,6 @@ html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the r
 
 .lightbox-close:hover {
     background: rgba(255, 255, 255, 0.18);
-}
-
-/* Loading spinner */
-.lightbox-loading {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
-    /* Only for a slow one: the thumb is already showing. */
-    animation: lb-wait 0.2s 0.6s both;
-}
-@keyframes lb-wait { from { opacity: 0; } }
-
-.lightbox-spinner {
-    width: 36px;
-    height: 36px;
-    border: 3px solid rgba(255, 255, 255, 0.15);
-    border-top-color: var(--xbox-green);
-    border-radius: 50%;
-    animation: lb-spin 0.8s linear infinite;
-}
-
-@keyframes lb-spin {
-    to { transform: rotate(360deg); }
-}
-
-/* The overlay lives in the DOM for the whole captures session; don't keep the
-   compositor spinning a hidden spinner. */
-.lightbox:not(.active) .lightbox-spinner {
-    animation-play-state: paused;
 }
 
 .lightbox-prev,

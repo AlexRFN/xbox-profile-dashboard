@@ -109,6 +109,7 @@ _CSS_FILES = [
     "css/drop.css",
     "css/filterbar.css",
     "css/corners.css",
+    "css/waiting.css",
     "css/vendor/lenis.css",
 ]
 _bundle_url: str | None = None
@@ -143,6 +144,7 @@ _JS_SRC_FILES = [
     "js/src/infinite.js",
     "js/src/nav.js",
     "js/src/preload.js",
+    "js/src/waiting.js",
     "js/src/charts.js",
     "js/src/profilecharts.js",
     "js/src/blurhash.js",

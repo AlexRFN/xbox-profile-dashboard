@@ -235,34 +235,8 @@ main.tab-exit-back    { --exit-x: var(--slide-distance); }
 }
 
 /* ========== Loading States ========== */
-@keyframes skeleton-pulse {
-    0%   { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
-}
-
-/* On the element that asks, while it waits; not on small chrome buttons, where a
-   full-cover shimmer looks wrong. Not on settling content: that is every arriving card,
-   for ~20ms, and each started an endless animation nobody could see.
-   The .htmx-request > tbody branch was dropped — no <table>/<tr>/<tbody>
-   carries htmx attributes anywhere in templates, so it could never fire. */
+/* What was clicked waits for its answer: not twice. (That it waits shows in the topbar, waiting.css.) */
 [hx-target].htmx-request:not(.hm-tab, .hm-year-btn, .cal-nav, .calendar-toggle-btn, .nav-link, .nav-brand, .nav-profile-chip) {
-    position: relative;
-    pointer-events: none;
-}
-
-[hx-target].htmx-request:not(.hm-tab, .hm-year-btn, .cal-nav, .calendar-toggle-btn, .nav-link, .nav-brand, .nav-profile-chip)::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-        90deg,
-        transparent 25%,
-        rgba(0, 210, 106, 0.03) 50%,
-        transparent 75%
-    );
-    background-size: 200% 100%;
-    animation: skeleton-pulse 1.5s ease-in-out infinite;
-    z-index: 10;
     pointer-events: none;
 }
 

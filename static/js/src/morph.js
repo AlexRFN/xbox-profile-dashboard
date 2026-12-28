@@ -10,7 +10,7 @@
 //             "4/40") swaps in place: tabular figures keep the width, and a
 //             crossfade per game would just flicker.
 //   busy      the capsule fills with progress from the left (determinate) and a
-//             sheen sweeps through it (activity); no spinner popping in beside
+//             light sweeps through it (waiting.css); no spinner popping in beside
 //             the label. While busy the width only grows, so a long phase
 //             message followed by a short one doesn't make the row breathe.
 //   finish    progress completes, the result label morphs in with a tone
@@ -59,7 +59,7 @@ const Morph = (() => {
         fill.className = 'bm-fill';
         fill.setAttribute('aria-hidden', 'true');
         const sheen = document.createElement('span');
-        sheen.className = 'bm-sheen';
+        sheen.className = 'sweep';
         sheen.setAttribute('aria-hidden', 'true');
         btn.append(fill, sheen, label);
         btn.classList.add('bm');
@@ -189,6 +189,7 @@ const Morph = (() => {
         clearTimeout(s.timer);
         s.gen++;
         btn.classList.toggle('bm-busy', on);
+        btn.classList.toggle('is-waiting', on);
         btn.classList.remove('bm-ok', 'bm-err');
         btn.setAttribute('aria-busy', on ? 'true' : 'false');
         if (on) {
@@ -234,7 +235,7 @@ const Morph = (() => {
         const s = st(btn);
         progress(btn, 1);
         const gen = ++s.gen;
-        btn.classList.remove('bm-busy');
+        btn.classList.remove('bm-busy', 'is-waiting');
         btn.classList.toggle('bm-ok', tone === 'ok');
         btn.classList.toggle('bm-err', tone === 'err');
         btn.setAttribute('aria-busy', 'false');
