@@ -385,29 +385,33 @@ body.select-mode main {
     position: fixed;
     inset: 0;
     z-index: 9998;   /* under Ctrl+K and the shortcuts, which open over it */
-    background: rgba(0, 0, 0, 0.75);
-    backdrop-filter: blur(24px) var(--satf-1_4, saturate(1.4));
-    -webkit-backdrop-filter: blur(24px) var(--satf-1_4, saturate(1.4));
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     visibility: hidden;
-    opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-enter), visibility var(--dur-fast) var(--ease-enter);
 }
+.lightbox.active, .lightbox.is-flying { visibility: visible; }
 
-.lightbox.active {
-    visibility: visible;
-    opacity: 1;
+/* What comes and goes with the picture's flight (zoom.js): the page darkens (--scrim), then the
+   controls (--ui). Each on its own: the viewer itself fading would make the picture see-through,
+   and a fading bar blinds the glass of the buttons in it. */
+.lightbox-scrim {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(24px) var(--satf-1_4, saturate(1.4));
+    -webkit-backdrop-filter: blur(24px) var(--satf-1_4, saturate(1.4));
+    opacity: var(--scrim, 1);
 }
-/* Drawn once, unseen, so its first real opening doesn't wait on the GPU (rehearse.js). */
-.lightbox.is-rehearsing {
-    visibility: visible;
-    opacity: 0.004;
-    transition: none;
-}
-/* It covers the whole page and fades for a moment after it closes (or was rehearsed):
+.lightbox :is(button, .lightbox-info, .lightbox-loading, .blur-layer, .blur-gradient) { opacity: var(--ui, 1); }
+.lightbox.is-flying :is(button, .lightbox-info, .blur-layer, .blur-gradient) { transition: none !important; }   /* the glass has transitions of its own */
+/* Its picture is in the viewer. The card can still be pointed at and clicked: that catches the
+   picture on its way back. Its caption fades in once it is there. */
+.capture-card.is-away .capture-thumb { visibility: hidden; }
+.capture-card.is-away .capture-overlay { display: none; }
+
+/* It covers the whole page for a moment after it closes, until the picture is back (or was rehearsed):
    only the open viewer may take the pointer, or that click is lost. */
 .lightbox:not(.active),
 .lightbox:not(.active) * { pointer-events: none; }
@@ -433,10 +437,14 @@ body.select-mode main {
     max-width: 100%;
     aspect-ratio: var(--w) / var(--h);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-16);
-    background: center / contain no-repeat;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, calc(0.5 * var(--scrim, 1))), 0 4px 12px rgba(0, 0, 0, calc(0.4 * var(--scrim, 1)));   /* --shadow-16 */
+    flex-shrink: 0;
     overflow: hidden;
 }
+/* What of the shot is seen (all of it, once it has arrived), and the shot. */
+.lightbox-crop { position: relative; width: 100%; height: 100%; }
+.lightbox-shot { position: absolute; inset: 0; background: center / contain no-repeat; }
+.lightbox-caption { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; }
 
 .lightbox-frame img {
     display: block;
@@ -446,11 +454,14 @@ body.select-mode main {
     transition: opacity var(--dur-fast) var(--ease-enter);
 }
 
-/* Fullscreen: image fills the entire screen, controls overlay on top */
-.lightbox:fullscreen {
-    background: #000;
-    padding: 0;
-}
+/* Fullscreen: image fills the entire screen, controls overlay on top. The page stays behind it while
+   it flies there; then all is black (--full). */
+.lightbox { background: rgba(0, 0, 0, var(--full, 0)); }
+.lightbox:fullscreen { --full: 1; padding: 0; }
+.lightbox:fullscreen.is-flying::backdrop { background: none; }
+.lightbox:fullscreen:not(.is-flying) .lightbox-scrim { display: none; }
+html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the right stayed empty */
+.lightbox.is-turning :is(button, .lightbox-info, .blur-layer, .blur-gradient) { opacity: 0 !important; transition: opacity 90ms linear !important; }
 
 .lightbox:fullscreen .lightbox-content {
     padding: 0;
@@ -466,50 +477,17 @@ body.select-mode main {
     box-shadow: none;
 }
 
-/* Auto-hide controls in fullscreen — enter: fast decelerate, exit: slow accelerate */
-.lightbox:fullscreen .lightbox-toolbar,
-.lightbox:fullscreen .lightbox-prev,
-.lightbox:fullscreen .lightbox-next {
-    transition: opacity var(--dur-micro) var(--ease-enter);
-}
-
-.lightbox:fullscreen .lightbox-info {
+/* Auto-hide controls in fullscreen: enter fast, exit slow. Each fades on its own, blur and all: easing
+   the blur's strength instead held the first time for 2 x 230ms. */
+.lightbox:fullscreen :is(button, .lightbox-info, .blur-layer, .blur-gradient) {
     transition: opacity var(--dur-fast) var(--ease-enter), transform var(--dur-fast) var(--ease-enter);
 }
-
-.lightbox:fullscreen .lightbox-blur-bar > .blur-gradient {
-    transition: opacity var(--dur-fast) var(--ease-enter);
-}
-
-.lightbox:fullscreen .lightbox-blur-bar > .blur-layer {
-    transition: backdrop-filter var(--dur-fast) var(--ease-enter), -webkit-backdrop-filter var(--dur-fast) var(--ease-enter);
-}
-
-.lightbox:fullscreen.controls-hidden .lightbox-toolbar,
-.lightbox:fullscreen.controls-hidden .lightbox-prev,
-.lightbox:fullscreen.controls-hidden .lightbox-next {
+.lightbox:fullscreen.controls-hidden :is(button, .lightbox-info, .blur-layer, .blur-gradient) {
     opacity: 0;
     pointer-events: none;
-    transition: opacity var(--dur-normal) var(--ease-exit);
-}
-
-.lightbox:fullscreen.controls-hidden .lightbox-info {
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(100%);
     transition: opacity var(--dur-normal) var(--ease-exit), transform var(--dur-normal) var(--ease-exit);
 }
-
-.lightbox:fullscreen.controls-hidden .lightbox-blur-bar > .blur-gradient {
-    opacity: 0;
-    transition: opacity var(--dur-normal) var(--ease-exit);
-}
-
-.lightbox:fullscreen.controls-hidden .lightbox-blur-bar > .blur-layer {
-    backdrop-filter: blur(0px) !important;
-    -webkit-backdrop-filter: blur(0px) !important;
-    transition: backdrop-filter var(--dur-normal) var(--ease-exit), -webkit-backdrop-filter var(--dur-normal) var(--ease-exit);
-}
+.lightbox:fullscreen.controls-hidden .lightbox-info { transform: translateY(100%); }
 
 .lightbox:fullscreen .lightbox-blur-bar {
     height: 100px;

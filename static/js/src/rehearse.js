@@ -181,21 +181,33 @@ const Rehearse = (() => {
                 return () => { moves.forEach((m) => m.cancel()); grow.cancel(); };
             });
         } },
-        // The screenshot viewer. Pages that only link to games play a stand-in: waiting for
-        // the first page that has one put its 200-300ms right after the first game opened.
-        { name: 'viewer', here: '#lightbox, [href^="/game/"], [data-href^="/game/"]', steps: 4, play() {
-            const real = document.getElementById('lightbox'), lb = real || document.createElement('div');
-            if (!real) {
-                lb.className = 'lightbox';
-                lb.inert = true;
-                lb.setAttribute('aria-hidden', 'true');
-                lb.innerHTML = `<div class="lightbox-content"><div class="lightbox-frame"><img src="${someCover()}" alt=""></div></div>`
-                    + `<div class="lightbox-blur-bar">${'<div class="blur-layer"></div>'.repeat(4)}<div class="blur-gradient"></div></div>`;
-                document.body.appendChild(lb);
-            }
-            lb.classList.add('is-rehearsing');
-            return () => { if (real) lb.classList.remove('is-rehearsing'); else lb.remove(); };
-        } },
+        // The screenshot viewer: a capture grows out of its card and goes back. Pages that only link to
+        // games play a stand-in: waiting for the first page that has one put its 200-300ms right after
+        // the first game opened. Then as if it came out of fullscreen.
+        { name: 'viewer', here: '#lightbox, [href^="/game/"], [data-href^="/game/"]', steps: 32, play: () => stage('<div></div>', (box) => {
+            const real = document.getElementById('lightbox'), [near] = inSight('.capture-card'), shot = near && near.querySelector('img');
+            const src = (shot && shot.naturalWidth > 20 && shot.currentSrc) || someCover();
+            const make = (cls, html) => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; return e; };
+            const lb = real ? real.cloneNode(true) : make('lightbox', '<div class="lightbox-scrim"></div><div class="lightbox-content"><div class="lightbox-frame"><div class="lightbox-crop"><div class="lightbox-shot"><img alt=""></div></div></div></div>'
+                + `<div class="lightbox-blur-bar">${'<div class="blur-layer"></div>'.repeat(4)}<div class="blur-gradient"></div></div>`);
+            const card = near ? copyOf(near) : make('capture-card', `<div class="capture-thumb"><img src="${src}" alt=""></div>`);
+            if (!near) card.style.cssText = 'position:absolute;left:20vw;top:30vh;width:240px';
+            for (const n of [lb, ...lb.querySelectorAll('[id]')]) n.removeAttribute('id');
+            lb.className = 'lightbox active';
+            // As large as a real one: without a size of its own it flew as a dot, and nothing was built.
+            lb.querySelector('.lightbox-frame').style.cssText = '--w:3840;--h:2160';
+            lb.querySelector('.lightbox-shot').style.backgroundImage = `url("${src}")`;
+            const img = lb.querySelector('.lightbox-shot img');
+            img.src = src;
+            img.style.opacity = '0';
+            box.append(card, lb);
+            const lenses = [...lb.querySelectorAll('[data-liquid]')].map((b) => { b.removeAttribute('data-liquid-on'); return glass(b, b.dataset.liquid); });
+            at(0, () => Zoom.open(lb, card));
+            at(6, () => { img.style.opacity = '1'; });
+            at(13, () => Zoom.full(lb, { x: innerWidth / 2, y: innerHeight / 2, w: innerWidth, h: innerHeight, round: 0 }, false));
+            at(22, () => Zoom.close(lb, card));
+            return () => { Zoom.stop(); lenses.forEach((g) => g.off()); };
+        }) },
         // The captures selection bar, and back to top, forming and dissolving where they are
         { name: 'select', here: '#captures-select-bar:not(.is-open)', steps: 32, step: FINE, play: () => withCopies(
             [document.getElementById('captures-select-bar')], ([b]) => inAndOut(b, 'is-open', 'bar')) },
@@ -270,8 +282,9 @@ const Rehearse = (() => {
     function step(r) {
         for (const s of r.stages) for (const a of s.getAnimations({ subtree: true })) {
             if (a.playState === 'finished') continue;
-            // A pressed button and the light on it are layers of their own only while they really run.
-            if (s.querySelector('.press-light')) { if (a.playbackRate === 1) a.updatePlaybackRate(2.5); continue; }
+            // A pressed button and the light on it, or a picture fading in, are layers of their own only
+            // while they really run.
+            if (s.querySelector('.press-light, .lightbox')) { if (a.playbackRate === 1) a.updatePlaybackRate(2.5); continue; }
             const t = (+a.currentTime || 0) + r.step;
             a.pause();
             if (t >= a.effect.getComputedTiming().endTime) a.finish(); else a.currentTime = t;
@@ -318,7 +331,7 @@ const Rehearse = (() => {
         if (!acts.length) { still(false); return; }       // until a page brings something new (schedule)
         const busy = performance.now() - last < QUIET || document.hidden
             || document.documentElement.classList.contains('lenis-scrolling')
-            || document.querySelector('.lightbox.active') || moving();
+            || document.querySelector('.lightbox.active:not([data-rehearsal] *), .lightbox.is-flying:not([data-rehearsal] *)') || moving();
         if (busy) { timer = setTimeout(look, 60); return; }
         still(true);
         play(acts).then(() => { timer = setTimeout(look, 30); });      // cut short: again

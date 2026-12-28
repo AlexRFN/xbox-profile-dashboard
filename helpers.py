@@ -152,6 +152,7 @@ _JS_SRC_FILES = [
     "js/src/datepicker.js",
     "js/src/heatmap.js",
     "js/src/captures.js",
+    "js/src/zoom.js",
     "js/src/lightbox.js",
     "js/src/cmd-palette.js",
     "js/src/rehearse.js",

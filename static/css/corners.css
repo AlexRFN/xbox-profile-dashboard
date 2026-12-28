@@ -10,12 +10,12 @@
 :is(.capture-thumb, .hero-image-wrap, .showcase-icon img) { --g2: var(--radius-md); }
 .pc-cover:first-child img { --g2: 18px; }
 .lib-grid-art img { --g2: calc(var(--corner) - var(--inset)); }
-.lightbox-frame img { --g2: var(--radius-lg); }
-.lightbox:fullscreen .lightbox-frame img { --g2: 0px; }
+.lightbox-crop { --g2: var(--radius-lg); }
+.lightbox:fullscreen .lightbox-crop { --g2: 0px; }
 @media (max-width: 720px) {
     .tw-cover .tw-img { --g2: 11px; }
 }
-:is(.tw-img, .pc-cover img, .profile-np-art, .capture-thumb, .hero-image-wrap, .showcase-icon img, .lib-grid-art img, .lightbox-frame img) {
+:is(.tw-img, .pc-cover img, .profile-np-art, .capture-thumb, .hero-image-wrap, .showcase-icon img, .lib-grid-art img, .lightbox-crop) {
     --g2-size: calc(var(--g2) * 1.296) calc(var(--g2) * 1.296);
     mask:
         linear-gradient(#000, #000),

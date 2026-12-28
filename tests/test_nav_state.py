@@ -136,6 +136,7 @@ VIEWER = r"""
 els['#lightbox'] = { classList: classes('active') };
 let _selectMode = false;
 const moves = [];
+globalThis.Zoom = { open() {}, close() {}, step() {}, stop() {} };
 lightboxPrev = () => moves.push('prev');
 lightboxNext = () => moves.push('next');
 lightboxFullscreen = () => moves.push('fullscreen');

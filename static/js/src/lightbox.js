@@ -105,7 +105,7 @@ function openLightboxAt(index) {
     if (!item) return;
 
     const lb = document.getElementById('lightbox');
-    const frame = document.getElementById('lightbox-frame');
+    const frame = document.getElementById('lightbox-frame'), shot = document.getElementById('lightbox-shot');
     const img = document.getElementById('lightbox-img');
     const loading = document.getElementById('lightbox-loading');
     const gameEl = document.getElementById('lightbox-game');
@@ -127,15 +127,18 @@ function openLightboxAt(index) {
     frame.style.setProperty('--w', rw > 0 && rh > 0 ? rw : 1920);
     frame.style.setProperty('--h', rw > 0 && rh > 0 ? rh : 1080);
     const small = item.img ? item.img.currentSrc || item.img.src : thumbUrl;
-    frame.style.backgroundImage = small ? `url("${small}")` : '';
+    shot.style.backgroundImage = small ? `url("${small}")` : '';
     // The full image can take seconds the first time: meanwhile the 754px thumb, soon.
     const mid = item.img && item.img.getAttribute('src');
     if (mid && !small.endsWith(mid)) {
         const m = new Image();
         m.src = mid;
-        m.decode().then(() => { if (_lightboxItems[_lightboxIndex] === item && m.naturalWidth > 8) frame.style.backgroundImage = `url("${m.src}")`; }, () => {});
+        m.decode().then(() => { if (_lightboxItems[_lightboxIndex] === item && m.naturalWidth > 8) shot.style.backgroundImage = `url("${m.src}")`; }, () => {});
     }
-    if (!lb.classList.contains('active')) img.removeAttribute('src');
+    const opening = !lb.classList.contains('active');
+    let land;
+    const landed = opening ? new Promise((res) => { land = res; }) : null;
+    if (opening) img.removeAttribute('src');
     img.style.opacity = '0';
     img.style.display = '';
     if (loading) loading.style.display = 'flex';
@@ -153,7 +156,8 @@ function openLightboxAt(index) {
     const preload = ahead || new Image();
     preload.decoding = 'async';
     _lightboxPreload = preload;
-    const show = () => {
+    const show = async () => {
+        if (landed) await landed;     // in flight it is the thumb: a new picture there cost a frame
         if (_lightboxPreload !== preload) return; // stale
         img.src = preload.src;
         img.style.opacity = '1';
@@ -201,26 +205,40 @@ function openLightboxAt(index) {
     lb.classList.add('active');
     syncScrollLock();
     updateLightboxArrows();
+    const card = item.img && item.img.closest('.capture-card');
+    if (opening) Zoom.open(lb, card, (up) => { if (up) land(); });
+    else {
+        Zoom.step(card);
+        if (_shotOnScreen && document.fullscreenElement) _noteShot(Zoom.place(lb));
+    }
 }
 
-function closeLightbox() {
+// `atOnce`: its page is leaving, there is nothing to go back into.
+function closeLightbox(atOnce) {
     const lb = document.getElementById('lightbox');
     if (!lb) return;
     clearTimeout(_fsHideTimer);
     _cancelLightboxPreload();
     _lightboxAhead = null;
-    // Exit fullscreen if active
-    if (document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
-    }
+    const full = document.fullscreenElement && document.exitFullscreen().catch(() => {});
     lb.classList.remove('active');
     syncScrollLock();
+    if (atOnce === true) { Zoom.stop(); if (full) _restBackground(false); return; }
+    // Out of fullscreen the page is laid out anew first: it flies from there (fullscreenchange).
+    if (full) lb.classList.add('is-flying');
+    else _lightboxBack(lb);
+}
+
+// It goes back into the card of the shot it shows.
+function _lightboxBack(lb, from, done) {
+    const item = _lightboxItems[_lightboxIndex];
+    Zoom.close(lb, item && item.img && item.img.closest('.capture-card'), done, from);
 }
 
 // Another page takes the viewer away with it (Back, a sync's refresh): the scroll lock
 // and fullscreen would stay behind.
 document.body.addEventListener('htmx:beforeSwap', (evt) => {
-    if (evt.detail?.target?.id === 'main' && document.querySelector('.lightbox.active')) closeLightbox();
+    if (evt.detail?.target?.id === 'main' && (document.querySelector('.lightbox.active') || document.querySelector('.lightbox.is-flying'))) closeLightbox(true);
 });
 
 function closeLightboxOutside(event) {
@@ -255,13 +273,34 @@ function downloadLightboxCapture() {
 
 let _fsHideTimer = null;
 
+// Nobody sees the page's moving background in fullscreen: it rests there, and on the way.
+function _restBackground(on) { if (window.holdAurora) window.holdAurora(on); }
+
+// Where the picture was before the browser changed its size, on the screen.
+let _shotOnScreen = null;
+function _pageOnScreen() {
+    const side = (outerWidth - innerWidth) / 2;
+    return [screenX + side, screenY + outerHeight - innerHeight - side];
+}
+function _noteShot(at) {
+    const [x, y] = _pageOnScreen();
+    _shotOnScreen = { ...at, x: at.x + x, y: at.y + y };
+}
+function _shotFrom() {
+    const [x, y] = _pageOnScreen(), at = _shotOnScreen;
+    return at && { ...at, x: at.x - x, y: at.y - y };
+}
+
 function lightboxFullscreen() {
     const lb = document.getElementById('lightbox');
     if (!lb) return;
+    lb.classList.add('is-turning');     // the controls make room before the size changes
     if (document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
+        document.exitFullscreen().catch(() => lb.classList.remove('is-turning'));
     } else {
-        lb.requestFullscreen().catch(() => {});
+        _noteShot(Zoom.place(lb));
+        _restBackground(true);
+        lb.requestFullscreen().catch(() => { lb.classList.remove('is-turning'); _restBackground(false); });
     }
 }
 
@@ -282,10 +321,21 @@ function _fsShowControls() {
 
 function _fsMouseMove() { _fsShowControls(); }
 
+// The new size and this event come in the same frame, before it is drawn.
 document.addEventListener('fullscreenchange', () => {
+    const viewer = document.getElementById('lightbox'), from = viewer && _shotOnScreen && _shotFrom();
+    if (viewer) viewer.classList.remove('is-turning');
+    if (from && document.fullscreenElement === viewer) {
+        _noteShot(Zoom.full(viewer, from, true, _lightboxSharpen));
+    } else if (viewer && !document.fullscreenElement) {
+        const wake = () => _restBackground(false);
+        if (viewer.classList.contains('active') && from) Zoom.full(viewer, from, false, wake);
+        else if (viewer.classList.contains('is-flying')) _lightboxBack(viewer, from, wake);
+        else wake();
+        _shotOnScreen = null;
+    }
     if (document.fullscreenElement) {
         document.addEventListener('mousemove', _fsMouseMove, { passive: true });
-        _lightboxSharpen();
         _fsShowControls();
     } else {
         document.removeEventListener('mousemove', _fsMouseMove);

@@ -457,7 +457,7 @@ def test_viewer_shows_a_screen_sized_copy():
     # Every 3840x2160 original cost the GPU a run of late frames as it arrived.
     src = (Path(__file__).resolve().parent.parent / "static/js/src/lightbox.js").read_text(encoding="utf-8")
     assert "preload.src = shotUrl" in src
-    assert "_lightboxSharpen();" in src, "fullscreen must still get the original"
+    assert "Zoom.full(viewer, from, true, _lightboxSharpen)" in src, "fullscreen must still get the original"
 
 
 def test_one_rule_decides_what_animates():
