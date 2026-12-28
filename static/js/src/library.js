@@ -422,6 +422,7 @@ function _handleLibraryGridSwap(target) {
     _fbLoadingEnd(target);
     if (!_viewToggleSwap) _revealFilterRowIfNeeded(target);
     _gridDirty = false;
+    _syncLibraryResultCount(target);
     if (!_viewToggleSwap) _tableDirty = true; // filter change → table is now stale
     updateExportLinks();
     // updateGlassPanelsNow() skips the 3-frame cooldown — the htmx swap is complete so
