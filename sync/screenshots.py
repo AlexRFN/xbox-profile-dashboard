@@ -241,8 +241,7 @@ async def _screenshot_steps(sync_id: int, max_api_calls: int):
     await update_sync_log(sync_id, "success" if complete else "partial", games_updated=count, api_calls_used=api_calls)
     log.info("Screenshot sync complete: %d new screenshots, %d API calls", count, api_calls)
 
-    if count > 0:
-        fire_and_forget(warm_capture_thumbs())
+    fire_and_forget(warm_capture_thumbs())  # without new ones too: the last run may have been cut short
 
     rate_used = get_api_calls_last_hour()
     yield _json(

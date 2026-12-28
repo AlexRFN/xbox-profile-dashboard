@@ -48,14 +48,17 @@ main.tab-exit-back .leaving    { --exit-x: var(--slide-distance); }
 .scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-pop.leaving {
     transform: translateX(var(--exit-x)) scale(var(--scale-rise));
     opacity: 0;
-    /* Over in the time nav.js waits; beats the inline durations of the row reveals. */
+    /* Over in the time nav.js waits; beats the inline durations of the row reveals. All at once: a card
+       whose own 0ms is gone (a capture that was opened) waited its turn as on the way in, and never left. */
     transition-duration: var(--dur-exit) !important;
+    transition-delay: 0s !important;
 }
 .scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-grow.leaving {
     transform: translateX(var(--exit-x)) scale(var(--scale-rise));
     clip-path: none;
     opacity: 0;
     transition-duration: var(--dur-exit) !important;
+    transition-delay: 0s !important;
 }
 
 /* ========== Hover highlight ========== */

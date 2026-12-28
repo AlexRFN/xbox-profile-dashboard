@@ -342,10 +342,35 @@ const Dive = (() => {
     // It fades, and comes nearer around `at` as you go in, or goes back as you come out. By hand as well,
     // before the glass is drawn: a CSS transition ran ahead of it, and covers stood beside their cards.
     let scene = null;
+    // A header's glass (a table's, a month's) bends the page behind it, and in a page that fades it sees none of
+    // the glass and light under the page: the bar went out and left blots of text, and snapped back at the end.
+    // So a copy above the page takes its place meanwhile, with the same filter, and goes the page's way.
+    const LOOK = ['display', 'backgroundColor', 'backgroundImage', 'gridTemplateColumns', 'alignItems', 'justifyContent', 'gap', 'padding', 'margin', 'color', 'font', 'textAlign', 'textShadow', 'whiteSpace', 'border', 'borderRadius', 'boxShadow'];
+    function headers(main, at) {
+        const all = [];
+        if (!LiquidGlass.supported) return all;
+        for (const el of main.querySelectorAll('[data-liquid="header"]')) {
+            const r = el.getBoundingClientRect();
+            if (!seen(r)) continue;
+            LiquidGlass.attach(el, 'header');       // the page may have come back a moment ago
+            const copy = el.cloneNode(true), its = [copy, ...copy.querySelectorAll('*')];
+            [el, ...el.querySelectorAll('*')].forEach((from, i) => { const v = getComputedStyle(from); for (const k of LOOK) its[i].style[k] = v[k]; });
+            copy.removeAttribute('data-liquid');
+            copy.setAttribute('aria-hidden', 'true');
+            Object.assign(copy.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', boxSizing: 'border-box', margin: 0, zIndex: 1, pointerEvents: 'none',
+                transition: 'none', transformOrigin: `${(at.x - r.left).toFixed(1)}px ${(at.y - r.top).toFixed(1)}px` });
+            main.after(copy);
+            el.style.visibility = 'hidden';
+            all.push([el, copy]);
+        }
+        return all;
+    }
+    function drop(old) { if (old) for (const [el, copy] of old.heads.splice(0)) { el.style.visibility = ''; copy.remove(); } }
     function behind(main, at, [o0, o1], [z0, z1], ms, done) {
         main.classList.add('is-behind');
         main.style.transform = '';
-        const m = main.getBoundingClientRect(), mine = {}, o = [at.x - m.left, at.y - m.top];
+        drop(scene);
+        const m = main.getBoundingClientRect(), mine = { heads: headers(main, at) }, o = [at.x - m.left, at.y - m.top];
         if (scene) glassMovers.delete(scene.move);
         main.style.transition = 'none';
         main.style.transformOrigin = `${o[0].toFixed(1)}px ${o[1].toFixed(1)}px`;
@@ -355,6 +380,8 @@ const Dive = (() => {
             main.style.opacity = lerp(o0, o1, o1 ? soft(t) : Math.min(1, e * 1.05)).toFixed(3);
             const z = lerp(z0, z1, e);
             main.style.transform = `scale(${z.toFixed(5)})`;
+            // The header is whole until the page is nearly gone: half there, the sharp text showed through its frost.
+            for (const [, copy] of mine.heads) { copy.style.opacity = Math.min(1, 3 * main.style.opacity).toFixed(3); copy.style.transform = main.style.transform; }
         };
         let from = 0;
         mine.move = (now) => {
@@ -365,6 +392,7 @@ const Dive = (() => {
             glassMovers.delete(mine.move);
             scene = null;
             if (done) done();
+            drop(mine);
         };
         scene = mine;
         set(0);
@@ -373,7 +401,7 @@ const Dive = (() => {
         wakeFrames();
     }
     // The page has been changed: whatever was going on with the old one is over.
-    function still() { if (scene) glassMovers.delete(scene.move); scene = null; }
+    function still() { if (scene) glassMovers.delete(scene.move); drop(scene); scene = null; }
     // The page that was kept is laid out and comes in around its card.
     function show(main, k) {
         const plain = LiquidMotion.reduced();

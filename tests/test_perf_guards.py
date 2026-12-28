@@ -807,3 +807,16 @@ def test_no_page_is_held_once_it_is_gone():
         .split("function _restoreMain", 1)[1]
         .split("Rehearse.schedule();", 1)[0]
     ), "a kept page's calendar is back at work"
+
+
+def test_what_leaves_leaves_together_and_a_header_keeps_its_glass():
+    root = Path(__file__).resolve().parent.parent / "static"
+    css = (root / "css/animations.css").read_text(encoding="utf-8")
+    # A capture that was opened had lost its own 0ms: it waited 60ms times its place, and never left.
+    exits = [body for body in re.findall(r"\.leaving \{([^}]*)\}", css) if "opacity: 0" in body]
+    assert len(exits) == 2 and all("transition-delay: 0s !important;" in body for body in exits)
+    # In a page that fades, or is told that it will, a backdrop filter sees nothing of what is under the page.
+    base = (root / "css/base.css").read_text(encoding="utf-8")
+    assert "main.is-behind { will-change: transform; }" in base
+    dive = (root / "js/src/dive.js").read_text(encoding="utf-8")
+    assert "heads: headers(main, at)" in dive and dive.count("drop(scene);") == 2 and dive.count("drop(mine);") == 1

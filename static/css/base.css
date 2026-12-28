@@ -529,4 +529,5 @@ th {
 ::placeholder { color: var(--text-tertiary); opacity: 1; }
 
 /* The page behind a game on its way in or out (dive.js). */
-main.is-behind { will-change: transform, opacity; }
+/* Not `opacity` too: at the press already, the glass of the page's header went blind. */
+main.is-behind { will-change: transform; }
