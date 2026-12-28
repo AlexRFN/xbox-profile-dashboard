@@ -103,6 +103,22 @@ def test_the_page_left_for_a_game_is_kept_and_no_other():
     assert refreshed, "Refresh on the game's own page lost the way back"
 
 
+def test_refreshed_numbers_reach_the_table_and_the_grid():
+    # Both are on the page once the grid has been opened; only the hidden table's row got them.
+    got = _run("""
+        const part = (html) => ({ innerHTML: html }), row = part('old'), card = part('old');
+        const holder = (el) => ({ querySelectorAll: () => [el] });
+        main.querySelector = (s) => (s.startsWith('.game-row') ? holder(row) : holder(card));
+        document.createDocumentFragment = () => Object.assign(new El(), { querySelector: main.querySelector });
+        document.createElement = () => ({ content: { querySelector: () => holder(part('new')) } });
+        const asked = [];
+        globalThis.fetch = async (u) => { asked.push(u); return { ok: true, text: async () => '' }; };
+        Dive.leaving('/game/1'); swap('/game/1');
+        Dive.renew('1', 'A & B').then(() => { console.log(JSON.stringify([row.innerHTML, card.innerHTML, asked])); process.exit(0); });
+    """)
+    assert got == ["new", "new", ["/api/library/table?q=A%20%26%20B", "/api/library/grid?q=A%20%26%20B"]]
+
+
 def test_a_game_belongs_to_the_tab_it_was_opened_from():
     nav = _read("static/js/src/nav.js")
     pick = nav[nav.index("function _navPathname") : nav.index("// Page entrance")]

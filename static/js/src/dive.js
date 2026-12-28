@@ -553,19 +553,22 @@ const Dive = (() => {
             kept.nodes.querySelectorAll(`[data-href="/game/${titleId}"] .status-pill`).forEach((pill) => showStatus(pill, titleId, status));
             kept.nodes.querySelectorAll(`.lib-grid-card[href="/game/${titleId}"]`).forEach((card) => { card.dataset.status = status; });
         },
-        // Its numbers were fetched anew: its row or card in the kept library gets them too.
-        async renew(titleId, name) {
-            const path = `/game/${titleId}`, find = (root) => root.querySelector(`.game-row[data-href="${path}"], .lib-grid-card[href="${path}"]`);
-            const old = kept && find(kept.nodes);
-            if (!old) return;
-            const row = old.matches('.game-row'), box = document.createElement('template');
-            const res = await fetch(`/api/library/${row ? 'table' : 'grid'}?q=${encodeURIComponent(name)}`).catch(() => null);
-            if (!res || !res.ok) return;
-            box.innerHTML = await res.text();
-            const now = find(box.content), parts = row ? 'td:nth-child(n + 3)' : '.lib-grid-info';
-            if (!now) return;
-            const fresh = now.querySelectorAll(parts);
-            old.querySelectorAll(parts).forEach((el, i) => { el.innerHTML = fresh[i].innerHTML; });
+        // Its numbers were fetched anew: in the kept library they are too, in the table and in the
+        // grid. Both can be there, one of them hidden.
+        renew(titleId, name) {
+            const path = `/game/${titleId}`;
+            return Promise.all([['table', `.game-row[data-href="${path}"]`, 'td:nth-child(n + 3)'], ['grid', `.lib-grid-card[href="${path}"]`, '.lib-grid-info']].map(async ([view, sel, parts]) => {
+                const old = kept && kept.nodes.querySelector(sel);
+                if (!old) return;
+                const res = await fetch(`/api/library/${view}?q=${encodeURIComponent(name)}`).catch(() => null);
+                if (!res || !res.ok) return;
+                const box = document.createElement('template');
+                box.innerHTML = await res.text();
+                const now = box.content.querySelector(sel);
+                if (!now) return;
+                const fresh = now.querySelectorAll(parts);
+                old.querySelectorAll(parts).forEach((el, n) => { el.innerHTML = fresh[n].innerHTML; });
+            }));
         },
     };
 })();
