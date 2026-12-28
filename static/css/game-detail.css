@@ -144,8 +144,7 @@ article.track-card { overflow: visible; contain: layout style; }
     border: none;
     box-shadow: none;
     color: var(--text-secondary);
-    font-size: 1.1rem;
-    line-height: 1;
+    line-height: 0;
 }
 .date-field.is-set .date-clear { display: block; }
 .date-field .date-clear:hover { color: var(--status-dropped); }
@@ -219,11 +218,10 @@ article.track-card { overflow: visible; contain: layout style; }
     background: none !important;
     border: none !important;
     color: var(--text-tertiary);
-    font-size: 1.1rem;
     cursor: pointer;
-    padding: 0.1rem 0.3rem;
+    padding: 0.3rem;
     margin-left: 0.25rem;
-    line-height: 1;
+    line-height: 0;
     box-shadow: none !important;
     min-width: auto;
 }

@@ -37,7 +37,7 @@
         </svg>
         <span class="date-label">{{ value | shortdate if value else empty }}</span>
     </button>
-    <button type="button" class="date-clear" onclick="DatePicker.clear(this)" title="Clear date" aria-label="Clear date">&times;</button>
+    <button type="button" class="date-clear" onclick="DatePicker.clear(this)" title="Clear date" aria-label="Clear date">{{ icon('x', 14) }}</button>
     <div class="calendar-dropdown" data-liquid="panel" role="dialog" aria-label="{{ label }}"></div>
 </div>
 {% endmacro %}

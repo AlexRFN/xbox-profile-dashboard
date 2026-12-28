@@ -71,7 +71,7 @@ function setRating(value, save) {
         clearBtn = document.createElement('button');
         clearBtn.type = 'button';
         clearBtn.className = 'star-clear';
-        clearBtn.textContent = '\u00d7';
+        clearBtn.innerHTML = '<svg class="icon" width="14" height="14" aria-hidden="true"><use href="/static/img/icons.svg#icon-x"/></svg>';
         clearBtn.title = 'Clear rating';
         clearBtn.onclick = () => setRating(0, true);
         clearBtn.style.display = 'none';

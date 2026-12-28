@@ -214,8 +214,8 @@ const Rehearse = (() => {
         }) })),
         // Into a game: the panel of its page grows out of a card or a row that is there, and the page
         // behind, with a hole where it is, fades and comes nearer (dive.js)
-        { name: 'dive', here: '.lib-grid-card, .game-row[data-href], .near-completion-row, .tw-cover, .pc-cover', steps: 15, play: () => stage('<div></div>', (box) => {
-            const src = someCover(), all = inSight('.lib-grid-card, .game-row[data-href], .near-completion-row, .tw-cover, .pc-cover')
+        { name: 'dive', here: '.lib-grid-card, .game-row[data-href], .near-completion-row, .tw-cover, .pc-cover, .tl-card', steps: 15, play: () => stage('<div></div>', (box) => {
+            const src = someCover(), all = inSight('.lib-grid-card, .game-row[data-href], .near-completion-row, .tw-cover, .pc-cover, .tl-card')
                 .filter((e) => e.querySelector('img')?.complete)
                 .sort((a, b) => !!b.querySelector('[class*="diamond"]') - !!a.querySelector('[class*="diamond"]'));     // a finished game's has more to draw
             box.innerHTML = '<div style="position:absolute;inset:0"></div><div style="position:absolute;left:7vw;top:12vh;width:80vw">'

@@ -89,7 +89,7 @@
             </button>
             {% endfor %}
             {% if game.rating %}
-            <button type="button" class="star-clear" onclick="setRating(0, true)" title="Clear rating">&times;</button>
+            <button type="button" class="star-clear" onclick="setRating(0, true)" title="Clear rating">{{ icon('x', 14) }}</button>
             {% endif %}
         </div>
     </div>

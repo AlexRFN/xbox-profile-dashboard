@@ -497,6 +497,9 @@ def test_first_game_opened_is_rehearsed_on_the_page_that_links_to_it():
     page = _read("templates/game_detail_content.html")
     for cls in ("game-hero", "hero-image-wrap", "completion-diamond-lg", "track-status"):
         assert cls in acts and cls in page, cls
+    # The timeline's new cards were not on the list: the first game opened from there held a frame for 185ms.
+    zoom = re.findall(r"'(\.lib-grid-card, [^']*\.tw-cover, \.pc-cover[^']*)'", src)
+    assert len(zoom) == 2 and all(".tl-card" in z and ".game-row[data-href]" in z for z in zoom)
 
 
 def test_background_never_snaps_or_stops_with_the_page():
