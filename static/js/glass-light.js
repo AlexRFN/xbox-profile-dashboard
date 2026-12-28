@@ -22,6 +22,12 @@
     var GLOW_MAX = 0.98;                // the glow travels as the fraction behind a layer number
     var LUM = 0.17;                     // luminance of a glow, whatever its hue: white text on it keeps ~4.5:1
 
+    // Lamps: a panel lit from inside in green, no cover needed. A filter that is set, the one button
+    // a page is about (.lamp). LAMP: what can be lit; LIT: when it is. Soft enough to see the page
+    // through it: from a glow of 0.36 on, a panel is all colour (washOf).
+    var LAMP = '.fchip, .lamp', LIT = '.fchip.is-set, .lamp', LAMP_COLOUR = [0, 205, 122];
+    var LAMP_LUM = 0.25, LAMP_REST = 0.29, LAMP_HOT = 0.44, LAMP_OFF = 0.1;   // its luminance; its glow, pointed at, disabled
+
     function s2l(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
     function l2s(c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }
     function lum(r, g, b) { return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
@@ -145,6 +151,23 @@
             });
         }
 
+        // One layer of one colour, for as long as the page lives.
+        var lampAt = -1;
+        function lampLayer() {
+            if (lampAt >= 0) return lampAt;
+            var c = LAMP_COLOUR.map(function (v) { return s2l(v / 255); }), k = LAMP_LUM / lum(c[0], c[1], c[2]), levels = [];
+            c = c.map(function (v) { return Math.round(255 * l2s(Math.min(1, v * k))); });
+            for (var size = SIZE; size >= 1; size >>= 1) {
+                var d = new Uint8Array(size * size * 4);
+                for (var i = 0; i < size * size; i++) d.set([c[0], c[1], c[2], 255], i * 4);
+                levels.push({ size: size, data: d });
+            }
+            lampAt = free.shift();
+            hooks.upload(lampAt, levels.slice(0, MIPS));
+            return lampAt;
+        }
+        var switched = new MutationObserver(function () { hooks.wake(); });
+
         var api = {
             busy: false,                // some glow is still on its way
             // Covers whose colour is in the background now (drawn by glass-flow.js). They live
@@ -162,7 +185,7 @@
             // pointer left, the last two of them for changes too small to see.
             begin: function (dt) {
                 api.busy = false;
-                var want = hot && hot.panel.isConnected && hot.on > 0 ? DIMMED : REST;
+                var want = hot && !hot.lamp && hot.panel.isConnected && hot.on > 0 ? DIMMED : REST;
                 rest = ease(rest, want, dt, DOWN_S, 0.05);
                 if (rest !== want) api.busy = true;
             },
@@ -181,6 +204,12 @@
             of: function (panel) {
                 var l = memo.get(panel);
                 if (l !== undefined) return l;
+                if (panel.matches(LAMP)) {
+                    l = { panel: panel, lamp: true, on: 0, ink: { up: 0 }, layer: lampLayer(), box: null };
+                    switched.observe(panel, { attributes: true, attributeFilter: ['class', 'disabled'] });
+                    memo.set(panel, l);
+                    return l;
+                }
                 var cover = panel.hasAttribute('data-light') ? panel : panel.querySelector('[data-light]');
                 var img = cover && (cover.tagName === 'IMG' ? cover : cover.querySelector('img'));
                 l = img ? { panel: panel, cover: cover, img: img, awaited: false, on: 0, ink: { up: 0 }, layer: -1, box: null } : null;
@@ -189,6 +218,11 @@
             },
             // Once a frame for each lit panel that is drawn. The glow, eased; 0 = unlit.
             step: function (l, dt) {
+                if (l.lamp) {
+                    var to = !l.panel.matches(LIT) ? 0 : l.panel.disabled ? LAMP_OFF : hot === l ? LAMP_HOT : LAMP_REST;
+                    if (l.on !== to) { l.on = ease(l.on, to, dt, to > l.on ? 0.09 : 0.16, 0.4); api.busy = true; }
+                    return l.on;
+                }
                 var want = hot === l ? 1 : 0, ink = l.ink;
                 var key = l.img.currentSrc || l.img.src, e = layers.get(key);
                 if (!e && l.img.complete && l.img.naturalWidth > 8) {
@@ -214,6 +248,8 @@
             // that scales the card needs no second look. [centre x, centre y, half w, half h]
             box: function (l, aspect) {
                 if (l.box && Math.abs(l.box[4] - aspect) < 0.01) return l.box;
+                // A tube along the middle: what spreads from it is round like the pill, not square.
+                if (l.lamp) return (l.box = [0, 0, Math.max(0.02, 0.5 - 0.5 / Math.max(aspect, 1)), 0.03, aspect]);
                 // Cards of one kind and shape hold their cover in the same place.
                 var kind = l.cover.className + '|' + aspect.toFixed(2);
                 if (boxes.has(kind)) return (l.box = boxes.get(kind));

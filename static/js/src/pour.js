@@ -41,6 +41,7 @@ const Pour = (() => {
     const LABEL = 0.08;                     // s for the button's label to go
     const CATCH = 10;                       // px it runs past the button's place, coming home
     const HOME = 0.56;                      // s until that has settled
+    const LATE = 0.022;                     // s the GPU's glass lags behind the page
     const SWAP = 0.1;                       // s: the button's own glass is back, before HOME
 
     const _live = new WeakMap();
@@ -217,10 +218,13 @@ const Pour = (() => {
         });
         // One comes as much as the other goes: both at full strength was glass on glass, a flash.
         const own = st.up ? 0 : smooth((st.t - HOME + SWAP) / SWAP);
-        st.btn._glassFade = own;
         st.btn.style.setProperty('--back', own.toFixed(3));
         glass.style.opacity = (1 - own).toFixed(3);
         const tint = st.btn.classList.contains('is-set') ? st.label : 0;
+        // Lit, the stand-in covers more than clear glass does, and the GPU's glass is on the screen two
+        // frames after it: the green went dark for a moment. So it is there sooner.
+        const lead = st.up ? 0 : smooth((st.t - HOME + SWAP + LATE * tint) / SWAP);
+        st.btn._glassFade = Math.min(1, lead * (1 + 0.35 * tint));
         glass.style.setProperty('--tint', tint.toFixed(3));
         glass.style.setProperty('--pour', smooth(r / 0.25).toFixed(3));      // its shadow
         if (st.look) {

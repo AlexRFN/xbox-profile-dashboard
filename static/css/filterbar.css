@@ -332,3 +332,30 @@
 .lift-ico { display: inline-flex; width: 16px; justify-content: center; opacity: 0.85; }
 .lift-on { margin-left: auto; color: var(--xbox-green); opacity: 1; }
 .lift-dot { width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--dot); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); }
+
+/* ========== Lit from inside (glass-light.js LAMP) ==========
+   Where the GPU draws the glass, green is its own light and not paint on it. Without it the paint
+   stays: the green button (base.css) and the tinted chip above. */
+.glass-refract .filters-inline .fchip.is-set,
+.glass-refract button.lamp {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+    color: color-mix(in srgb, var(--xbox-green) 16%, white);
+}
+.glass-refract button.lamp:disabled { color: var(--text-tertiary); opacity: 1; }
+.glass-refract .fchip .fchip-x:hover { background-color: rgba(255, 255, 255, 0.2); }
+/* On floating glass, which the GPU's light does not reach, the same look by hand. */
+.glass-refract [data-liquid] button.lamp {
+    background: rgba(14, 122, 62, 0.72);
+    border-color: transparent;
+    box-shadow: inset 0 0.8px 0 rgba(150, 255, 196, 0.38), inset 0 -0.8px 0 rgba(150, 255, 196, 0.26);
+}
+.glass-refract [data-liquid] button.lamp:hover { background: rgba(20, 142, 74, 0.8); }
+.glass-refract [data-liquid] button.lamp:disabled { background: rgba(14, 122, 62, 0.26); box-shadow: none; }
+/* On its way to its menu a chip's glass is a stand-in (pour.js), and the chip only its label. */
+.glass-refract .pours.pours.is-set { background: none !important; border-color: transparent !important; }
+.glass-refract.liquid-glass .pour:not([data-liquid-on]) {
+    background: color-mix(in srgb, rgb(0, 130, 38) calc(50% * var(--tint, 0)), transparent);
+    box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, calc(0.28 * var(--pour)));
+}

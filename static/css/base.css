@@ -168,9 +168,9 @@ button, [role="button"] {
     font-family: var(--font-body);
     font-size: var(--text-base);
     font-weight: 500;
-    border: 1px solid var(--xbox-green);
+    border: 1px solid transparent;
     border-radius: var(--radius-btn);
-    background: var(--xbox-green);
+    background: none;
     color: #fff;
     cursor: pointer;
     text-decoration: none;
@@ -180,7 +180,13 @@ button, [role="button"] {
     line-height: 1.4;
 }
 
-button:hover, [role="button"]:hover {
+/* The one button a page is about. Green used to be every button's, and each other kind had to undo
+   it. Where the GPU draws the glass it is lit from inside instead (filterbar.css). */
+button.lamp {
+    background: var(--xbox-green);
+    border-color: var(--xbox-green);
+}
+button.lamp:hover {
     background: var(--xbox-green-hover);
     border-color: var(--xbox-green-hover);
 }

@@ -43,22 +43,10 @@
     font-family: inherit;
 }
 
-.hm-tab:hover {
-    color: var(--xbox-green);
-    background: var(--xbox-green-subtle);
-    border-color: var(--xbox-green);
-}
-
 .hm-rolling-btn {
     display: flex;
     align-items: center;
     padding: 0.25rem 0.4rem;
-}
-
-.hm-tab.active {
-    background: var(--xbox-green-subtle);
-    border-color: var(--xbox-green);
-    color: var(--xbox-green);
 }
 
 .hm-year-group {
@@ -85,11 +73,7 @@
     contain: layout style paint;
 }
 
-.hm-year-btn:hover:not(:disabled) {
-    color: var(--xbox-green);
-    background: var(--xbox-green-subtle);
-    border-color: var(--xbox-green);
-}
+.hm-year-btn:hover:not(:disabled) { color: var(--text-primary); }
 
 .hm-year-btn:disabled {
     opacity: 0.25;

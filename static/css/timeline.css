@@ -60,18 +60,6 @@
     font-family: inherit;
 }
 
-.quick-nav-pill:hover {
-    color: var(--xbox-green);
-    background: var(--xbox-green-subtle);
-    border-color: var(--xbox-green);
-}
-
-.quick-nav-pill.active {
-    background: var(--xbox-green);
-    border-color: var(--xbox-green);
-    color: #fff;
-}
-
 /* ========== Month Headers (enhanced) ========== */
 .timeline-month {
     margin-bottom: 1.5rem;

@@ -1,0 +1,87 @@
+"""Green as the glass's own light (static/js/glass-light.js, LAMP): the real code, run in Node."""
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+PAGE = """
+globalThis.window = globalThis;
+globalThis.document = { addEventListener(t, f) { (this.on ||= {})[t] = f; }, documentElement: { addEventListener() {} } };
+let woken = 0;
+const watched = [], uploads = [];
+globalThis.MutationObserver = class { constructor(f) { this.f = f; } observe(e, o) { watched.push([e, o, this.f]); } };
+const panel = (...names) => { const cls = new Set(names); return { nodeType: 1, cls, disabled: false, isConnected: true, parentElement: null, hasAttribute: () => false, querySelector: () => null,
+    matches: (s) => s.split(', ').some((x) => x.slice(1).split('.').every((c) => cls.has(c))) }; };
+"""
+
+
+def _run(code: str):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    make = "const lights = __glassLight.create({ upload: (layer, levels) => uploads.push([layer, levels]), wake: () => woken++ });"
+    page = f"{PAGE}{_read('static/js/glass-light.js')}\n{make}\n{code}"
+    out = subprocess.run([node, "-"], input=page, capture_output=True, encoding="utf-8", check=True, timeout=20)
+    return json.loads(out.stdout)
+
+
+def test_a_filter_lights_up_when_it_is_set_and_goes_out_again():
+    glows, woken, same = _run("""
+        const chip = panel('fchip'), l = lights.of(chip), glows = [];
+        const run = (n) => { for (let i = 0; i < n; i++) { lights.begin(1 / 60); lights.step(l, 1 / 60); } glows.push(+l.on.toFixed(3)); };
+        run(5); chip.cls.add('is-set'); watched[0][2](); run(4); run(40);
+        document.on.pointerover({ target: chip }); run(40);
+        document.on.pointerover({ target: null }); chip.cls.delete('is-set'); run(60);
+        console.log(JSON.stringify([glows, woken, lights.of(chip) === l && !lights.busy]));
+    """)
+    off, coming, lit, pointed, gone = glows
+    assert off == 0 and 0 < coming < lit < pointed and gone == 0
+    # Soft: from 0.36 on a panel is all colour (washOf), and the page no longer shows through.
+    assert lit < 0.36
+    assert woken >= 2 and same, "the glass wakes when it changes, and rests when it has arrived"
+
+
+def test_the_lamp_is_green_and_shaped_like_the_pill():
+    levels, box, disabled = _run("""
+        const b = panel('lamp'), l = lights.of(b);
+        const box = lights.box(l, 3);
+        b.disabled = true;
+        for (let i = 0; i < 60; i++) lights.step(l, 1 / 60);
+        console.log(JSON.stringify([uploads.map(([, v]) => v.map((x) => [x.size, x.data[0], x.data[1], x.data[2]])), box, l.on]));
+    """)
+    assert len(levels) == 1 and [s for s, *_ in levels[0]] == [16, 8, 4, 2, 1]
+    assert all(g > 2 * r and g > 1.4 * b for _, r, g, b in levels[0])
+    # A tube along the middle, a radius short of each end: a box as large as the button threw a square glow.
+    assert box[2] == pytest.approx(0.5 - 0.5 / 3) and box[3] < 0.05
+    assert 0 < disabled < 0.2
+
+
+def test_only_the_lit_buttons_are_green():
+    # Every button was green, and each other kind had to undo it: the x of a message and the arrow
+    # of a Timeline batch did not, and turned solid green under the pointer.
+    base = _read("static/css/base.css")
+    plain = re.findall(r"\nbutton, \[role=\"button\"\] \{(.*?)\n\}", base, re.S)[0]
+    assert "green" not in plain and "background: none;" in plain
+    assert "button.lamp {\n    background: var(--xbox-green);" in base.replace("\r\n", "\n")
+    for page, name in (
+        ("captures_content", "download-selected-top"),
+        ("captures_content", "download-selected-btn"),
+        ("index_content", "sync-btn"),
+    ):
+        tag = re.findall(rf"<button id=\"{name}\"[^>]*>", _read(f"templates/{page}.html"))[0]
+        assert re.search(r'class="[^"]*\blamp\b', tag), name
+    # Without the GPU's glass the paint stays.
+    css = _read("static/css/filterbar.css")
+    assert ".glass-refract button.lamp {" in css and ".glass-refract .filters-inline .fchip.is-set," in css
+    assert "'.lamp': 'button'" in _read("static/js/glass-core.js")
