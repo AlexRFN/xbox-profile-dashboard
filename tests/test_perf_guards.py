@@ -769,7 +769,7 @@ def test_a_picture_is_only_a_picture():
     root = Path(__file__).resolve().parent.parent
     pictures = (
         "hero-image|hero-image-wrap|showcase-icon|ach-grid-icon|game-thumb|lib-grid-art|pc-cover|tw-cover|tw-img|"
-        "capture-thumb|profile-hero-pic|profile-np-art|nav-avatar|friend-avatar|near-completion-img|sidebar-near-img|"
+        "capture-thumb|profile-hero-pic|profile-np-art|nav-avatar|friend-avatar|near-completion-img|ms-pic|"
         "timeline-event-img|tl-pic|playing-game-img|captures-game-icon|ach-group-img"
     )
     old = re.compile(r"(?<![\w-])(box-shadow|filter|animation|border)\s*:")

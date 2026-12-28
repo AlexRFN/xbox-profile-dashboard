@@ -62,6 +62,7 @@ class CacheKey:
     FRIENDS = "friends"
     GAMES_WITH_ACHIEVEMENTS = "games_with_achievements"
     TIMELINE_STATS = "timeline_stats"
+    TIMELINE_MONTHS = "timeline_months"
 
     # Prefixes covering the dynamically-keyed entries below (heatmap_year/activity),
     # for use with _cache_invalidate_prefix. HEATMAP_PREFIX also matches

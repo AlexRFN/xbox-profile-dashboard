@@ -246,9 +246,11 @@ async def get_timeline_events(
     game_search: str = "",
     date_from: str = "",
     date_to: str = "",
+    until: str = "",
 ) -> tuple[list[dict], bool]:
+    """One page of events, newest first. `until`: the list starts at that day instead of at the newest."""
     cache_key = None
-    if page == 1 and not (event_type or game_search or date_from or date_to):
+    if page == 1 and not (event_type or game_search or date_from or date_to or until):
         cache_key = CacheKey.timeline_events(per_page)
         cached = _cache_get(cache_key, ttl=_TIMELINE_TTL)
         if cached is not None:
@@ -258,6 +260,9 @@ async def get_timeline_events(
     version = await _ensure_materialized()
     conn = await get_read_connection()
     where_sql, params = _build_timeline_where(event_type, game_search, date_from, date_to)
+    if until:
+        where_sql += f"{' AND' if where_sql else 'WHERE'} event_day <= ?"
+        params.append(until)
     # A page is whole days, or a day's card would be cut in two: each day goes to the page its first event
     # falls on. `prev` is the day the page before ended with, `last` the one this page ends with.
     nth = f"(SELECT event_day FROM timeline_events {where_sql} {_ORDER} LIMIT 1 OFFSET ?)"
@@ -367,3 +372,44 @@ async def get_timeline_stats_and_months(
         _cache_set(cache_key, (stats, months))
         return dict(stats), dict(months)
     return stats, months
+
+
+async def get_month_summaries() -> dict[str, dict]:
+    """What each month was about, for the card beside the timeline: {"2026-11": {gamerscore, before, top,
+    rarest}}. `before` is the calendar month before's gamerscore (None: nothing was played earlier), `top`
+    the game with the most achievements, `rarest` the achievement fewest players have (or None)."""
+    cached = _cache_get(CacheKey.TIMELINE_MONTHS, ttl=_TIMELINE_TTL)
+    if cached is not None:
+        return cached
+    version = await _ensure_materialized()
+    conn = await get_read_connection()
+    month = "substr(event_day, 1, 7)"
+    tops = await conn.execute(f"""
+        SELECT * FROM (
+            SELECT {month} AS month, title_id, game_name, game_image, game_blurhash,
+                   COUNT(*) AS achievements, COUNT(DISTINCT event_day) AS days,
+                   SUM(SUM(COALESCE(event_value, 0))) OVER (PARTITION BY {month}) AS gamerscore,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY {month} ORDER BY COUNT(*) DESC, SUM(event_value) DESC, title_id
+                   ) AS place
+            FROM timeline_events WHERE event_type = 'achievement' GROUP BY month, title_id
+        ) WHERE place = 1 ORDER BY month
+    """)
+    months: dict[str, dict] = {}
+    for r in await tops.fetchall():
+        year, mon = int(r["month"][:4]), int(r["month"][5:])
+        prev = months.get(f"{year - (mon == 1)}-{(mon - 2) % 12 + 1:02}")
+        before = prev["gamerscore"] if prev else 0 if months else None
+        months[r["month"]] = {"gamerscore": r["gamerscore"], "before": before, "top": dict(r), "rarest": None}
+    rare = await conn.execute(f"""
+        SELECT * FROM (
+            SELECT {month} AS month, {_EVENT_COLUMNS},
+                   ROW_NUMBER() OVER (PARTITION BY {month} ORDER BY rarity_pct, event_date) AS place
+            FROM timeline_events WHERE event_type = 'achievement' AND rarity_pct > 0
+        ) WHERE place = 1
+    """)
+    for r in await rare.fetchall():
+        months[r["month"]]["rarest"] = dict(r)
+    if version == _version:
+        _cache_set(CacheKey.TIMELINE_MONTHS, months)
+    return months

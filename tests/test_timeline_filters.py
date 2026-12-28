@@ -59,3 +59,27 @@ async def test_no_empty_state_beside_events_or_on_an_append(client):
     assert html.count("timeline-event-card") == 1 and 'datetime="2024-06-15"' in html, (
         "started and one unlock: one card"
     )
+
+
+@pytest.mark.asyncio
+async def test_a_picture_that_has_to_be_downloaded_waits_its_turn(client, tmp_path, monkeypatch):
+    """Xbox sends icons of up to 4 MB: a screenful of them held every connection, and the list waited behind."""
+    from routers import img
+
+    monkeypatch.setattr(img, "CACHE_DIR", tmp_path)
+    await db.upsert_games_bulk([{"title_id": "TF1", "name": "Filter Game", "last_played": "2024-06-01T12:00:00Z"}])
+    url = "https://images-eds-ssl.xboxlive.com/image?url=abc"
+    ach = {"achievement_id": "1", "name": "Ach", "gamerscore": 10, "progress_state": "Achieved"}
+    ach |= {"time_unlocked": "2024-06-15T10:00:00Z", "media_assets": [{"url": url}]}
+    await db.upsert_achievements("TF1", [ach])
+    await db.get_timeline_events()
+    assert '<img data-late="/img?u=' in client.get("/api/timeline/events?page=1").text
+    (tmp_path / f"{img._cache_key(url, 96)}.webp").write_bytes(b"x")
+    assert "data-late" not in client.get("/api/timeline/events?page=1").text
+
+
+@pytest.mark.asyncio
+async def test_the_months_card_comes_with_the_page(client):
+    await _seed()
+    page = client.get("/timeline").text
+    assert 'id="month-summary" data-month="2024-06"' in page and page.count("Top game") == 2, "shown, and in its month"

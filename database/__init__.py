@@ -49,7 +49,13 @@ from .sync import (
     fail_running_syncs,
     update_sync_log,
 )
-from .timeline import get_timeline_events, get_timeline_stats_and_months, invalidate_timeline, mark_timeline_dirty
+from .timeline import (
+    get_month_summaries,
+    get_timeline_events,
+    get_timeline_stats_and_months,
+    invalidate_timeline,
+    mark_timeline_dirty,
+)
 
 __all__ = [
     # cache
@@ -86,6 +92,8 @@ __all__ = [
     # heatmap
     "get_heatmap_data",
     "get_heatmap_year_range",
+    # timeline
+    "get_month_summaries",
     "get_monthly_activity",
     "get_near_completion_games",
     "get_page_context_data",
@@ -98,7 +106,6 @@ __all__ = [
     # settings
     "get_setting",
     "get_status_counts",
-    # timeline
     "get_timeline_events",
     "get_timeline_stats_and_months",
     # setup

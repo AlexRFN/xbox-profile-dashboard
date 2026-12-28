@@ -248,3 +248,40 @@ async def test_materialized_table_refreshes_after_writes():
     events_after, _ = await db.get_timeline_events(game_search="Timeline")
     assert len(events_after) > count_before
     assert any(e["event_title"] == "Materialized" for e in events_after)
+
+
+@pytest.mark.asyncio
+async def test_a_month_is_summed_up_against_the_month_before():
+    await db.upsert_games_bulk([_GAME, dict(_GAME, title_id="TL002", name="Other")])
+    ach = lambda i, day, gs, pct: dict(  # noqa: E731
+        _ACH, achievement_id=i, name=i, gamerscore=gs, rarity_percentage=pct, time_unlocked=f"{day}T12:00:00Z"
+    )
+    await db.upsert_achievements("TL001", [ach("a", "2023-12-05", 50, 30.0), ach("b", "2024-01-05", 10, 9.0)])
+    await db.upsert_achievements("TL002", [ach("c", "2024-01-06", 5, 0.4), ach("d", "2024-01-09", 5, 60.0)])
+    await db.upsert_achievements("TL002", [ach("e", "2024-03-01", 7, 0)])
+    got = await db.get_month_summaries()
+    assert [(k, m["gamerscore"], m["before"]) for k, m in got.items()] == [
+        ("2023-12", 50, None),
+        ("2024-01", 20, 50),
+        ("2024-03", 7, 0),
+    ]
+    top = got["2024-01"]["top"]
+    assert (top["game_name"], top["achievements"], top["days"]) == ("Other", 2, 2)
+    assert got["2024-01"]["rarest"]["event_title"] == "c" and got["2024-03"]["rarest"] is None
+
+
+@pytest.mark.asyncio
+async def test_the_list_can_start_at_a_day():
+    await _seed_until()
+    events, _ = await db.get_timeline_events(until="2024-06-02", event_type="achievement")
+    assert [e["event_day"] for e in events] == ["2024-06-02", "2024-06-01"]
+    stats, _ = await db.get_timeline_stats_and_months(event_type="achievement")
+    assert stats["achievement_count"] == 3, "the totals are still all of it"
+
+
+async def _seed_until():
+    await db.upsert_games_bulk([_GAME])
+    achs = [
+        dict(_ACH, achievement_id=f"U{d}", name=f"U{d}", time_unlocked=f"2024-06-0{d}T12:00:00Z") for d in (1, 2, 3)
+    ]
+    await db.upsert_achievements("TL001", achs)

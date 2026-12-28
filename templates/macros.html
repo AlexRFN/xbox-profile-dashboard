@@ -81,13 +81,19 @@
 
 {# ---- Timeline (timeline.html, timeline_events.html, and "Recently" on the profile) ---- #}
 
-{# An achievement: its picture, and what is written beside it. Pictures here come in the sizes the rest of
-   the app has on disk already (config.py IMG_WARM_WIDTHS): a new one is a download each. #}
+{# Pictures here come in the sizes the rest of the app has on disk already (config.py IMG_WARM_WIDTHS):
+   a new one is a download each. #}
+{% macro ach_picture(a, cls, px) %}
+{% set media = a.achievement_media | fromjson if a.achievement_media is string else a.achievement_media %}
+{% set art = media[0].url if media and media[0] is mapping else '' %}
+{# Xbox sends an icon as a 1920x1080 picture of up to 4 MB: one that is not here yet waits its turn (timeline.js). #}
+{% if art %}<img {{ 'src' if art|on_disk(48) else 'data-late' }}="{{ art|thumb(48) }}" alt="" class="{{ cls }}" loading="lazy" decoding="async" width="{{ px }}" height="{{ px }}">{% else %}<span class="{{ cls }}">{{ icon('trophy', 16) }}</span>{% endif %}
+{% endmacro %}
+
+{# An achievement: its picture, and what is written beside it. #}
 {% macro timeline_ach(a, tag='div') %}
 <{{ tag }} class="tl-ach">
-    {% set media = a.achievement_media | fromjson if a.achievement_media is string else a.achievement_media %}
-    {% set art = media[0].url if media and media[0] is mapping else '' %}
-    {% if art %}<img src="{{ art|thumb(48) }}" alt="" class="tl-pic" loading="lazy" decoding="async" width="32" height="32">{% else %}<span class="tl-pic">{{ icon('trophy', 16) }}</span>{% endif %}
+    {{ ach_picture(a, 'tl-pic', 32) }}
     <span class="tl-ach-text">
         <span class="tl-ach-name">{{ a.event_title }}</span>
         {% if a.event_detail %}<span class="tl-ach-desc">{{ a.event_detail }}</span>{% endif %}
@@ -142,10 +148,36 @@
 </div>
 {% endmacro %}
 
+{# What a month was about, for the card beside the list. #}
+{% macro month_summary(m) %}
+<h4 class="sidebar-widget-title">{{ m.label }}</h4>
+{% if m.top %}
+<p class="ms-score"><span class="ms-gs">{{ "{:,}".format(m.gamerscore) }}G</span>
+    {% if m.before is not none %}{% set more = m.gamerscore - m.before %}
+    <span class="ms-than">{% if more %}{{ "{:,}".format(more|abs) }}G {{ 'more' if more > 0 else 'less' }} than in {{ m.before_label }}{% else %}as much as in {{ m.before_label }}{% endif %}</span>
+    {% endif %}</p>
+<a class="ms-row" href="/game/{{ m.top.title_id }}"
+   hx-get="/game/{{ m.top.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
+   hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
+    <img src="{{ m.top.game_image|thumb(48) }}" alt="" class="ms-pic" width="44" height="44" {% if m.top.game_blurhash %}data-blurhash="{{ m.top.game_blurhash }}"{% endif %}>
+    <span class="ms-text"><span class="ms-what">Top game</span><b>{{ m.top.game_name }}</b>{{ m.top.achievements }} achievement{{ 's' if m.top.achievements != 1 }} on {{ m.top.days }} day{{ 's' if m.top.days != 1 }}</span>
+</a>
+{% if m.rarest %}
+<a class="ms-row" href="/game/{{ m.rarest.title_id }}"
+   hx-get="/game/{{ m.rarest.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
+   hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
+    {{ ach_picture(m.rarest, 'ms-pic', 44) }}
+    <span class="ms-text"><span class="ms-what">Rarest achievement</span><b>{{ m.rarest.event_title }}</b>{{ "%.1f"|format(m.rarest.rarity_pct) }}% of players have it</span>
+</a>
+{% endif %}
+{% endif %}
+{% endmacro %}
+
 {# The months of a page, each day with its date beside it. #}
 {% macro timeline_months(months) %}
 {% for month in months %}
 <section class="timeline-month" data-month="{{ month.month_key }}">
+    <template>{{ month_summary(month.summary) }}</template>
     <div class="timeline-month-header anim-drop" data-liquid="header">
         <h3 class="timeline-month-label">{{ month.label }}</h3>
         <span class="timeline-month-summary">

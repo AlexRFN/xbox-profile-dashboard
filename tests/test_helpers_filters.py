@@ -216,9 +216,12 @@ def test_only_what_hardly_anybody_has_is_a_star():
 
 
 def test_months_carry_their_own_totals():
-    months = group_events_by_month([_event(), _event("2024-04-30")], {"2024-05": {"achievement_count": 99}})
+    months = group_events_by_month(
+        [_event(), _event("2024-04-30")], {"2024-05": {"achievement_count": 99}}, {"2024-05": {"before": 5}}
+    )
     assert [m["label"] for m in months] == ["May 2024", "April 2024"]
     assert months[0]["achievement_count"] == 99 and len(months[0]["days"]) == 1
+    assert months[0]["summary"] == {"label": "May 2024", "before_label": "April", "before": 5}
 
 
 def test_playtime_has_a_thousands_comma():

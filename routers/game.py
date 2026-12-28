@@ -16,11 +16,18 @@ router = APIRouter()
 
 @router.get("/api/timeline/events", response_class=HTMLResponse)
 async def timeline_events(
-    request: Request, page: int = 2, event_type: str = "", game_search: str = "", date_from: str = "", date_to: str = ""
+    request: Request,
+    page: int = 2,
+    event_type: str = "",
+    game_search: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    until: str = "",
 ):
-    (events, has_more), (timeline_stats, month_counts) = await asyncio.gather(
-        db.get_timeline_events(page, TIMELINE_PAGE_SIZE, event_type, game_search, date_from, date_to),
+    (events, has_more), (timeline_stats, month_counts), summaries = await asyncio.gather(
+        db.get_timeline_events(page, TIMELINE_PAGE_SIZE, event_type, game_search, date_from, date_to, until),
         db.get_timeline_stats_and_months(event_type, game_search, date_from, date_to),
+        db.get_month_summaries(),
     )
     # The subtitle's totals change with the filters only, not with the next page (None: not sent).
     timeline_stats = {**timeline_stats, "active_months": len(month_counts)} if page == 1 else None
@@ -28,7 +35,7 @@ async def timeline_events(
         request,
         "timeline_events.html",
         {
-            "grouped_events": group_events_by_month(events, month_counts),
+            "grouped_events": group_events_by_month(events, month_counts, summaries),
             "has_more": has_more,
             "page": page,
             "event_type": event_type,

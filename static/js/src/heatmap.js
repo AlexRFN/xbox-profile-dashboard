@@ -88,6 +88,8 @@ function initHeatmapTooltip() {
         _hmDrag = null;
         card.classList.remove('hm-dragging');
         clearHighlight();
+        // On the timeline a day is a place in the list (timeline.js); a stretch of days filters it.
+        if (start === end && card.closest('.timeline-sidebar')) { timelineGoTo(start); return; }
         const [from, to] = start <= end ? [start, end] : [end, start];
         const hasAct = Array.from(card.querySelectorAll('.hm-cell[data-count]')).some(c =>
             c.dataset.date >= from && c.dataset.date <= to && parseInt(c.dataset.count) > 0);
@@ -98,7 +100,8 @@ function initHeatmapTooltip() {
 
     // --- Desktop: mousedown → drag → mouseup ---
     card.addEventListener('mousedown', (e) => {
-        const cell = getCell(e.target);
+        // Between two days is the one before.
+        const cell = getCell(e.target) || (e.target.closest('.heatmap-grid') && getCell(document.elementFromPoint(e.clientX - 2, e.clientY - 2)));
         if (!cell) return;
         e.preventDefault();
         const tooltip = card.querySelector('.heatmap-tooltip');

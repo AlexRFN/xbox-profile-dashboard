@@ -180,20 +180,18 @@ async def timeline_page(
             (timeline_stats, month_counts),
             heatmap_rows,
             year_range,
-            ach_stats,
-            near_completion,
+            summaries,
         ) = await asyncio.gather(
             db.get_timeline_events(1, TIMELINE_PAGE_SIZE, event_type, game_search, date_from, date_to),
             db.get_timeline_stats_and_months(event_type, game_search, date_from, date_to),
             db.get_heatmap_data(),
             db.get_heatmap_year_range(),
-            db.get_achievement_stats(),
-            db.get_near_completion_games(50, 20),
+            db.get_month_summaries(),
         )
         ctx = await ctx_task
         ctx.update(
             {
-                "grouped_events": group_events_by_month(events, month_counts),
+                "grouped_events": group_events_by_month(events, month_counts, summaries),
                 "has_more": has_more,
                 "page": 1,
                 "event_type": event_type,
@@ -201,8 +199,6 @@ async def timeline_page(
                 "date_from": date_from,
                 "date_to": date_to,
                 "timeline_stats": {**timeline_stats, "active_months": len(month_counts)},
-                "ach_stats": ach_stats,
-                "near_completion": near_completion,
                 "active_range": timeline_active_preset(date_from, date_to),
             }
         )

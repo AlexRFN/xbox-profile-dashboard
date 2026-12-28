@@ -328,6 +328,13 @@ def thumb(url, size=240):
     return url
 
 
+def on_disk(url: str, size: int) -> bool:
+    """Whether `thumb(url, size)` is served at once, or has to be downloaded from Xbox first."""
+    from routers.img import missing_warm_widths  # it imports nothing of ours, but routers/ imports this file
+
+    return not missing_warm_widths(url, (size * 2,))
+
+
 _BETWEEN_TAGS = re.compile(r">\s*\n\s*<")
 
 
@@ -340,6 +347,7 @@ def register_filters() -> None:
     """Attach Jinja2 filters and globals to the templates environment."""
     templates.env.filters["playtime"] = format_playtime
     templates.env.filters["shortdate"] = format_date
+    templates.env.filters["on_disk"] = on_disk
     templates.env.filters["fromjson"] = from_json
     templates.env.filters["timeago"] = format_timeago
     templates.env.filters["lastseen"] = last_seen
@@ -571,15 +579,19 @@ def group_events_by_day(events: list[dict]) -> list[dict]:
     return days
 
 
-def group_events_by_month(events: list[dict], month_counts: dict) -> list[dict]:
-    """[{label, month_key, days, + that month's totals}], from `db.get_timeline_stats_and_months()`:
-    a page may hold only a part of a month."""
+def group_events_by_month(events: list[dict], month_counts: dict, summaries: dict) -> list[dict]:
+    """[{label, month_key, days, summary, + that month's totals}], from `db.get_timeline_stats_and_months()`
+    and `db.get_month_summaries()`: a page may hold only a part of a month."""
     months: list[dict] = []
     for day in group_events_by_day(events):
         key = day["day"][:7]
         if not months or months[-1]["month_key"] != key:
             label = day["date"].strftime("%B %Y")
-            months.append({"label": label, "month_key": key, "days": [], **month_counts.get(key, {})})
+            before = (day["date"].replace(day=1) - timedelta(days=1)).strftime("%B")
+            summary = {"label": label, "before_label": before, **summaries.get(key, {})}
+            months.append(
+                {"label": label, "month_key": key, "days": [], "summary": summary, **month_counts.get(key, {})}
+            )
         months[-1]["days"].append(day)
     return months
 
@@ -697,7 +709,7 @@ def build_heatmap_grid(heatmap_rows: list[dict], year: int | None = None) -> dic
                     # name, "Dec" and "Jan" were printed on top of each other.
                     if months and week_idx - months[-1]["col"] < 3:
                         months.pop()
-                    months.append({"label": d.strftime("%b"), "col": week_idx})
+                    months.append({"label": d.strftime("%b"), "col": week_idx, "key": d.strftime("%Y-%m")})
         grid.append(week)
 
     streak_current, streak_longest = _compute_streaks(all_counts)

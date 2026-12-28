@@ -220,6 +220,11 @@
     color: var(--text-secondary);
 }
 
+/* On its way from Xbox (timeline.js). */
+img[data-late] {
+    background: rgba(255, 255, 255, 0.07);
+}
+
 /* ========== Achievements: a row of pictures, or a list ========== */
 .tl-ach {
     position: relative;
@@ -425,153 +430,78 @@
     gap: 0.4rem;
 }
 
-/* ---- Rarity Breakdown Widget ---- */
-.sidebar-rarity-bars {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
+/* ---- The month the list is at ---- */
+.month-card {
+    padding: 0.8rem 0.9rem;
 }
 
-.sidebar-rarity-row {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
+.month-card:has(> #month-summary:empty) {
+    display: none;
 }
 
-.sidebar-rarity-label {
+#month-summary {
+    position: relative;
+}
+
+/* The month before this one, on its way out. */
+.ms-old {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.ms-score {
     display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    font-size: 0.7rem;
-    font-weight: 600;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 0.6rem;
+    margin: 0 0 0.6rem;
+    font-size: 0.78rem;
     color: var(--text-secondary);
-    white-space: nowrap;
-    flex-shrink: 0;
-    width: 4.8rem;
 }
 
-.sidebar-rarity-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex-shrink: 0;
-}
-
-.rarity-dot-common { background: var(--rarity-common); }
-.rarity-dot-rare { background: var(--rarity-rare); }
-.rarity-dot-epic { background: var(--rarity-epic); }
-.rarity-dot-legendary { background: var(--rarity-legendary); }
-
-.sidebar-rarity-track {
-    flex: 1;
-    min-width: 0;
-    height: 6px;
-    background: var(--surface-card);
-    border-radius: 3px;
-    overflow: hidden;
-}
-
-.sidebar-rarity-fill {
-    height: 100%;
-    border-radius: 3px;
-    transition: width var(--dur-normal) var(--ease-spatial);
-}
-
-.rarity-fill-common { background: var(--rarity-common); }
-.rarity-fill-rare { background: var(--rarity-rare); }
-.rarity-fill-epic { background: var(--rarity-epic); }
-.rarity-fill-legendary { background: var(--rarity-legendary); }
-
-.sidebar-rarity-meta {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    line-height: 1.2;
-    flex-shrink: 0;
-    white-space: nowrap;
-}
-
-.sidebar-rarity-count {
-    font-size: 0.7rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-}
-
-.sidebar-rarity-gs {
-    font-size: var(--text-2xs);
+.ms-gs {
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     color: var(--gold);
     font-variant-numeric: tabular-nums;
 }
 
-/* ---- Near Completions Widget ---- */
-.sidebar-near-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    max-height: 300px;
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-subtle) transparent;
-}
-
-.sidebar-near-item {
+.ms-row {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.3rem;
-    border-radius: var(--radius-sm);
+    gap: 0.7rem;
+    padding: 0.35rem 0;
+    color: inherit;
     text-decoration: none;
-    color: inherit;
-    transition: background var(--dur-fast) var(--ease-effect);
 }
 
-.sidebar-near-item:hover {
-    background: var(--surface-card-hover);
-    color: inherit;
-}
-
-.sidebar-near-img {
-    width: 36px;
-    height: 36px;
+.ms-pic {
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
     border-radius: var(--radius-pic);
     object-fit: cover;
-    flex-shrink: 0;
 }
 
-.sidebar-near-info {
-    flex: 1;
+.ms-text {
+    display: grid;
     min-width: 0;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    color: var(--text-secondary);
 }
 
-.sidebar-near-name {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    display: block;
-    white-space: nowrap;
+.ms-text b {
     overflow: hidden;
     text-overflow: ellipsis;
-    margin-bottom: 0.2rem;
-}
-
-.sidebar-near-progress {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-}
-
-.sidebar-near-progress .progress-bar-track {
-    flex: 1;
-    height: 5px;
-}
-
-.sidebar-near-pct {
-    font-size: 0.7rem;
-    font-weight: 600;
-    color: var(--text-secondary);
     white-space: nowrap;
-    font-variant-numeric: tabular-nums;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-primary);
 }
 
 /* Compact heatmap in sidebar */
@@ -602,22 +532,47 @@
     font-size: 0.66rem;
 }
 
+/* Half a year above the other: in one row a day was 5px wide. Weeks 0-26, then 27 on. */
 .timeline-sidebar .heatmap-grid {
-    gap: 1.5px;
-    grid-template-columns: 0 repeat(var(--hm-weeks, 53), minmax(0, 1fr));
-    grid-template-rows: auto repeat(7, 4px);
+    gap: 2px;
+    grid-template-columns: repeat(27, minmax(0, 1fr));
 }
 
-.timeline-sidebar .hm-day {
+.timeline-sidebar .hm-cell,
+.timeline-sidebar .hm-month {
+    grid-column: calc(var(--w) + 1);
+}
+
+.timeline-sidebar .hm-late {
+    grid-column: calc(max(var(--w) - 27, 0) + 1);
+    grid-row: calc(var(--d) + 10);
+}
+
+.timeline-sidebar .hm-month.hm-late {
+    grid-row: 9;
+    margin-top: 0.4rem;
+}
+
+.timeline-sidebar :is(.hm-day, .hm-label) {
     display: none;
 }
 
-.timeline-sidebar .hm-cell {
-    border-radius: 1.5px;
+.timeline-sidebar .hm-month {
+    font-size: 0.68rem;
+    cursor: pointer;
 }
 
-.timeline-sidebar .hm-month {
-    font-size: 0.62rem;
+.timeline-sidebar .hm-month:hover {
+    color: var(--text-primary);
+}
+
+/* The days the list shows. */
+.timeline-sidebar .hm-cell.hm-here {
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+}
+
+.timeline-sidebar .hm-cell.hm-here[data-level="0"] {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
 
 /* ========== Responsive: sidebar collapse ========== */
@@ -630,8 +585,15 @@
         position: static;
         max-height: none;
         overflow-y: visible;
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        order: -1;              /* after a list without an end nobody would see it */
+    }
+
+    .month-card {
+        display: none;
+    }
+
+    .timeline-sidebar .heatmap-card {
+        max-width: 480px;
     }
 }
 

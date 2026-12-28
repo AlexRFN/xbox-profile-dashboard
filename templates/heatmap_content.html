@@ -55,7 +55,9 @@
         <!-- Month labels row -->
         <div class="hm-label"></div>
         {% for month in heatmap.months %}
-        <div class="hm-month" style="grid-column: {{ month.col + 2 }}">{{ month.label }}</div>
+        {# Beside the timeline the year is in two halves, one above the other (timeline.css): `hm-late` is the second.
+           A name on the last weeks of the first has no room there. #}
+        <div class="hm-month{{ ' hm-late' if month.col >= 25 }}" data-month="{{ month.key }}" style="--w: {{ month.col }}">{{ month.label }}</div>
         {% endfor %}
 
         <!-- Day labels + cells -->
@@ -68,11 +70,12 @@
         {% endif %}
         {% for week_idx in range(heatmap.grid | length) %}
         {% set cell = heatmap.grid[week_idx][dow] %}
+        {% set late = ' hm-late' if week_idx >= 27 else '' %}
         {% if cell.hidden %}
-        <div class="hm-cell hm-hidden" style="grid-column: {{ week_idx + 2 }}; grid-row: {{ dow + 2 }}"></div>
+        <div class="hm-cell hm-hidden{{ late }}" style="--w: {{ week_idx }}; --d: {{ dow }}"></div>
         {% else %}
-        <div class="hm-cell" data-level="{{ cell.level }}" data-date="{{ cell.date }}" data-count="{{ cell.count }}"
-             style="grid-column: {{ week_idx + 2 }}; grid-row: {{ dow + 2 }}"></div>
+        <div class="hm-cell{{ late }}" data-level="{{ cell.level }}" data-date="{{ cell.date }}" data-count="{{ cell.count }}"
+             style="--w: {{ week_idx }}; --d: {{ dow }}"></div>
         {% endif %}
         {% endfor %}
         {% endfor %}

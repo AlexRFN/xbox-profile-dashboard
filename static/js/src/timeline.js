@@ -1,8 +1,8 @@
 // === timeline.js ===
 // Timeline: quick nav pills, date filters, calendar picker (cross-month range),
-// continuation fix (adopts loose events after Load More).
+// a card's opening, where the list is (calendar, month card) and going to a day.
 // globals: setTimelineRange, clearTimelineFilters, clearDateFilter,
-//          initTimelineCalendar,
+//          initTimelineCalendar, timelineGoTo,
 //          calGo, calNav, openCal, closeCal, calCancelRange, updateCalStatus, highlightCalRange
 
 // --- Timeline quick nav pills ---
@@ -35,6 +35,7 @@ function setTimelineRange(btn) {
 
     fromEl.value = dateFrom;
     toEl.value = dateTo;
+    document.getElementById('timeline-until').value = '';
 
     // Update active pill
     btn.closest('.quick-nav-pills').querySelectorAll('.quick-nav-pill').forEach(p => p.classList.remove('active'));
@@ -79,7 +80,8 @@ function _refreshTimelineChips() {
 }
 function _calendarRangeLabel() {
     const from = document.getElementById('timeline-date-from')?.value;
-    const to = document.getElementById('timeline-date-to')?.value || from;
+    const to = document.getElementById('timeline-date-to')?.value || from, until = document.getElementById('timeline-until')?.value;
+    if (until) return 'From ' + _fmtShortDate(until) + ' back';
     if (!from) return '';
     return from === to ? _fmtShortDate(from) : _fmtShortDate(from) + ' \u2013 ' + _fmtShortDate(to);
 }
@@ -119,7 +121,7 @@ function _initTimelineDateChip() {
     row._fbDate = FilterBar.addChip(row, {
         label: 'Date',
         className: 'fchip-date',
-        isSet: () => !!document.getElementById('timeline-date-from')?.value && _activeRange() === 'all',
+        isSet: () => !!(document.getElementById('timeline-date-from')?.value || document.getElementById('timeline-until')?.value) && _activeRange() === 'all',
         value: _calendarRangeLabel,
         onOpen: (btn) => {
             // The calendar is set up in idle time; a click before that sets it up now.
@@ -154,22 +156,135 @@ function clearTimelineFilters() {
     if (typeSelect) htmx.trigger(typeSelect, 'change');
 }
 
-function clearDateFilter() {
-    const from = document.getElementById('timeline-date-from');
-    const to = document.getElementById('timeline-date-to');
-    if (from) from.value = '';
-    if (to) to.value = '';
+function clearDateFilter() { _setUntil(''); }
+
+// The dates go, and the list starts at `day`, or at the newest.
+function _setUntil(day) {
+    for (const [id, v] of [['timeline-date-from', ''], ['timeline-date-to', ''], ['timeline-until', day]]) document.getElementById(id).value = v;
     _resetQuickNavPills();
     _refreshTimelineChips();
-    // Also clear URL params
     const url = new URL(window.location);
-    url.searchParams.delete('date');
-    url.searchParams.delete('date_from');
-    url.searchParams.delete('date_to');
-    history.replaceState(null, '', url);
-    const typeSelect = document.querySelector('#timeline-filters [name="event_type"]');
-    if (typeSelect) htmx.trigger(typeSelect, 'change');
+    ['date', 'date_from', 'date_to'].forEach((k) => url.searchParams.delete(k));
+    history.replaceState(history.state, '', url);
+    htmx.trigger(document.querySelector('#timeline-filters [name="event_type"]'), 'change');
 }
+
+// --- Where the list is, and going to a day ---
+// The calendar beside the list marks the days in sight, and the card under it tells about their month.
+// No observers: the days are in order, so a few looks find the first and the last one in sight.
+const _tlPin = () => (document.querySelector('.timeline-month-header')?.offsetHeight || 42) + 80;     // px the header takes at the top
+const _tlDays = () => document.getElementById('timeline')?.getElementsByClassName('tl-day') || [];
+const _tlDate = (day) => day.firstElementChild.dateTime;
+// The first of `list` for which `is` holds; it holds for all after it too.
+function _firstOf(list, is) {
+    let lo = 0, hi = list.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (is(list[mid])) hi = mid; else lo = mid + 1; }
+    return lo;
+}
+
+const _here = { cells: null, grid: null, from: '', to: '', raf: 0, timer: 0 };
+onPageLeave(() => { clearTimeout(_here.timer); Object.assign(_here, { cells: null, grid: null, from: '', to: '' }); });
+
+function _followTimeline(scrolled) {
+    _here.raf = 0;
+    const days = _tlDays(), pin = _tlPin();
+    if (!days.length) return;
+    const a = Math.min(_firstOf(days, (d) => d.getBoundingClientRect().bottom > pin), days.length - 1);
+    const b = Math.max(_firstOf(days, (d) => d.getBoundingClientRect().top > innerHeight - 40) - 1, a);
+    const to = _tlDate(days[a]), from = _tlDate(days[b]), grid = document.getElementById('heatmap-grid');
+    if (grid && (grid !== _here.grid || from !== _here.from || to !== _here.to)) {
+        if (grid !== _here.grid) Object.assign(_here, { grid, cells: [...grid.querySelectorAll('.hm-cell[data-date]')] });
+        Object.assign(_here, { from, to });
+        for (const c of _here.cells) c.classList.toggle('hm-here', c.dataset.date >= from && c.dataset.date <= to);
+    }
+    // The month's card and another year wait until the list is not flying by.
+    clearTimeout(_here.timer);
+    _here.timer = setTimeout(() => {
+        _showMonth(days[a]?.closest('.timeline-month'));
+        if (scrolled && grid && grid.isConnected && !_here.cells?.some((c) => c.dataset.date === to))
+            htmx.ajax('GET', '/api/heatmap?year=' + to.slice(0, 4), { target: '#heatmap-content', swap: 'innerHTML' });
+    }, 140);
+}
+const _askWhere = (scrolled) => { if (!_here.raf && document.getElementById('timeline')) _here.raf = requestAnimationFrame(() => _followTimeline(scrolled)); };
+window.addEventListener('scroll', () => _askWhere(true), { passive: true });
+onSwapBatch(() => _askWhere(false));
+document.addEventListener('DOMContentLoaded', () => _askWhere(false));
+
+// --- Pictures that have to come from Xbox first ---
+// The browser has six connections to the server, and a screenful of these held all of them for seconds: the
+// list and the calendar waited behind. Four at a time, the nearest first, and none while the list flies by.
+const _late = { busy: 0, timer: 0 };
+function _fetchLate() {
+    const mid = innerHeight / 2, far = (el) => { const r = el.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - mid); };
+    const next = [...document.querySelectorAll('#main img[data-late]')].filter((el) => el.offsetWidth && far(el) < innerHeight * 1.5).sort((a, b) => far(a) - far(b));
+    for (const img of next.slice(0, 4 - _late.busy)) {
+        _late.busy++;
+        const done = (e) => {
+            _late.busy--;
+            if (e.type === 'load') img.animate([{ opacity: 0 }, { opacity: 1 }], 220);
+            _askLate();
+        };
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', done, { once: true });
+        img.loading = 'eager';                  // or it could wait again, and hold its place here
+        img.src = img.dataset.late;
+        img.removeAttribute('data-late');
+    }
+}
+const _askLate = () => { clearTimeout(_late.timer); _late.timer = setTimeout(_fetchLate, 120); };
+window.addEventListener('scroll', _askLate, { passive: true });
+onSwapBatch(_askLate);
+document.addEventListener('DOMContentLoaded', _askLate);
+
+// Its words go and the next month's come, the way the list goes; its points turn to theirs.
+function _showMonth(month) {
+    const box = document.getElementById('month-summary');
+    if (!box || !month || box.dataset.month === month.dataset.month) return;
+    const next = month.querySelector(':scope > template'), older = month.dataset.month < box.dataset.month;
+    box.dataset.month = month.dataset.month;
+    const was = box.querySelector('.ms-gs'), before = was ? Roll.read(was) : [];
+    box.querySelector('.ms-old')?.remove();
+    const old = document.createElement('div');
+    old.className = 'ms-old';
+    old.setAttribute('aria-hidden', 'true');
+    Unfold.slide(box, () => {
+        old.append(...box.childNodes);
+        box.append(next.content.cloneNode(true));
+    }, { whole: false, overflow: 'clip' });
+    htmx.process(box);
+    initBlurhash(box);
+    _askLate();
+    const score = box.querySelector('.ms-gs');
+    if (LiquidMotion.reduced()) return;
+    old.querySelector('.ms-gs')?.remove();
+    const fresh = [...box.children].flatMap((el) => (el.className === 'ms-score' ? [...el.children].filter((k) => k !== score) : [el]));
+    box.append(old);
+    old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, fill: 'forwards' }).onfinish = () => old.remove();
+    const y = older ? 10 : -10;
+    fresh.forEach((el, i) => el.animate([{ opacity: 0, translate: `0 ${y}px` }, { opacity: 1, translate: 'none' }],
+        { duration: 420, delay: 60 + i * 35, fill: 'backwards', easing: getComputedStyle(document.documentElement).getPropertyValue('--ease-spring-soft') || 'ease-out' }));
+    if (score) Roll.play(score, before);
+}
+
+// A click on a day of the calendar. A day without anything is the one before it.
+function timelineGoTo(day) {
+    const days = _tlDays(), dates = [document.getElementById('timeline-date-from').value, document.getElementById('timeline-date-to').value];
+    const until = document.getElementById('timeline-until').value, i = _firstOf(days, (d) => _tlDate(d) <= day);
+    const inside = !dates[0] || (day >= dates[0] && day <= dates[1]);
+    // It is in the list that is there, or newer than anything.
+    if (inside && i < days.length && (i > 0 || !until || day <= until)) {
+        lenis.scrollTo(Math.max(0, scrollY + days[i].getBoundingClientRect().top - _tlPin() - 8), { duration: 0.9 });
+        return;
+    }
+    _setUntil(day);
+    // Under the calendar, in a narrow window, the list's own top.
+    const top = matchMedia('(max-width: 1200px)').matches ? scrollY + document.getElementById('timeline').getBoundingClientRect().top - 72 : 0;
+    lenis.scrollTo(Math.max(0, top), { duration: 0.6 });
+}
+document.addEventListener('click', (e) => {
+    const key = e.target.closest?.('.timeline-sidebar .hm-month')?.dataset.month;
+    if (key) timelineGoTo(_localDateStr(new Date(+key.slice(0, 4), +key.slice(5), 0)));       // the last of the month: the list goes backwards
+});
 
 // --- One game's card ---
 // More than one achievement is a row of pictures; a click on the card sends each to its line in the list,
@@ -187,6 +302,7 @@ function _toggleTimelineCard(card) {
     list.style.setProperty('--w', list.clientWidth + 'px');
     card.querySelector('.tl-toggle').setAttribute('aria-expanded', String(open));
     Unfold.slide(list, () => card.classList.toggle('open', open));
+    _askLate();                 // the pictures behind "+26"
     if (LiquidMotion.reduced()) return;
     items.forEach((el, i) => {
         if (el._flight) el._flight.cancel();

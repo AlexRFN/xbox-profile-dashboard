@@ -1,4 +1,4 @@
-{% from "macros.html" import icon, timeline_months, inf_sentinel %}
+{% from "macros.html" import icon, timeline_months, month_summary, inf_sentinel %}
 {% set ts = timeline_stats %}
 <div class="page-header-actions">
     <hgroup class="anim-drop">
@@ -26,6 +26,7 @@
 <div class="filters-inline anim-stagger" id="timeline-filters" data-filterbar>
     <input type="hidden" name="date_from" id="timeline-date-from" value="{{ date_from }}">
     <input type="hidden" name="date_to" id="timeline-date-to" value="{{ date_to }}">
+    <input type="hidden" name="until" id="timeline-until">{# the day a jump went to (timeline.js) #}
     <input type="search" name="game_search" placeholder="Search by game name..."
            value="{{ game_search }}"
            class="library-filter-input anim-drop" style="--i: 0"
@@ -80,60 +81,10 @@
     </article>
     {% endif %}
 
-    <!-- Rarity Breakdown Widget -->
-    {% if ach_stats and ach_stats.rarity_breakdown %}
-    <article class="sidebar-widget sidebar-rarity anim-blur-rise" style="--i: 1">
-        <h4 class="sidebar-widget-title">
-            Rarity breakdown
-        </h4>
-        <div class="sidebar-rarity-bars">
-            {% for r in ach_stats.rarity_breakdown %}
-            <div class="sidebar-rarity-row">
-                <div class="sidebar-rarity-label">
-                    <span class="sidebar-rarity-dot rarity-dot-{{ r.category | lower }}"></span>
-                    <span>{{ r.category }}</span>
-                </div>
-                <div class="sidebar-rarity-track">
-                    <div class="sidebar-rarity-fill rarity-fill-{{ r.category | lower }}" style="width: {{ r.percentage }}%"></div>
-                </div>
-                <div class="sidebar-rarity-meta">
-                    <span class="sidebar-rarity-count">{{ "{:,}".format(r.count) }}</span>
-                    <span class="sidebar-rarity-gs">{{ "{:,}".format(r.gamerscore or 0) }}G</span>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
+    <!-- The month the list is at (timeline.js changes it as you scroll) -->
+    <article class="sidebar-widget month-card anim-blur-rise" style="--i: 1">
+        <div id="month-summary"{% if grouped_events %} data-month="{{ grouped_events[0].month_key }}"{% endif %}>{% if grouped_events %}{{ month_summary(grouped_events[0].summary) }}{% endif %}</div>
     </article>
-    {% endif %}
-
-    <!-- Near Completions Widget -->
-    {% if near_completion %}
-    <article class="sidebar-widget sidebar-near anim-blur-rise" style="--i: 2">
-        <h4 class="sidebar-widget-title">
-            Almost there
-        </h4>
-        <div class="sidebar-near-list">
-            {% for g in near_completion %}
-            <a href="/game/{{ g.title_id }}" class="sidebar-near-item"
-               hx-get="/game/{{ g.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
-               hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-                <img src="{{ g.display_image|thumb(48) }}" alt="" class="sidebar-near-img"
-                     {% if g.blurhash %}data-blurhash="{{ g.blurhash }}"{% endif %}
-                     loading="lazy" decoding="async" onerror="this.style.display='none'">
-                <div class="sidebar-near-info">
-                    <span class="sidebar-near-name">{{ g.name }}</span>
-                    <div class="sidebar-near-progress">
-                        <div class="progress-bar-track">
-                            <div class="progress-bar-fill progress-bar-high" style="width: {{ g.progress_percentage }}%"></div>
-                        </div>
-                        <span class="sidebar-near-pct">{{ g.progress_percentage }}%</span>
-                    </div>
-                </div>
-            </a>
-            {% endfor %}
-        </div>
-    </article>
-    {% endif %}
 
 </aside>
 
