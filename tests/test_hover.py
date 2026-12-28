@@ -47,7 +47,7 @@ def _run(code: str):
 
 
 def test_a_press_lets_go_on_the_spring_things_rise_on():
-    k, bounce = re.search(r"const K = (\d+), IN = ([\d.]+)", _read("static/js/src/hover.js")).groups()
+    [(k, bounce)] = re.findall(r"const K = (\d+), IN = ([\d.]+)", _read("static/js/src/hover.js"))
     assert f"relK: {k}, relZ: {bounce}, light: lightOn(el)" in _read("static/js/src/press.js")
 
 
