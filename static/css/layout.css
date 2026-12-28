@@ -121,11 +121,10 @@
     align-items: center;
     text-decoration: none;
     flex-shrink: 0;
-    transition: transform var(--dur-fast) var(--ease-spring), filter var(--dur-fast) var(--ease-spatial);
+    transition: filter var(--dur-fast) var(--ease-spatial);
 }
 
 .nav-brand:hover {
-    transform: scale(1.08);
     filter: drop-shadow(0 0 8px var(--xbox-green-glow));
 }
 

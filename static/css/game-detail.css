@@ -57,13 +57,12 @@
     object-fit: cover;
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-16);
-    transition: transform var(--dur-normal) var(--ease-spatial), box-shadow var(--dur-normal) var(--ease-spatial);
+    transition: box-shadow var(--dur-normal) var(--ease-spatial);
     position: relative;
     z-index: 1;
 }
 
 .hero-image:hover {
-    transform: scale(1.03) rotate(0.5deg);
     box-shadow: 0 12px 40px rgba(0,0,0,0.5);
 }
 
@@ -210,7 +209,7 @@ article.track-card { overflow: visible; contain: layout style; }
     padding: 0.1rem;
     cursor: pointer;
     color: var(--text-tertiary);
-    transition: color var(--dur-micro) var(--ease-effect), transform var(--dur-micro) var(--ease-spatial);
+    transition: color var(--dur-micro) var(--ease-effect);
     line-height: 1;
     margin: 0;
     box-shadow: none;
@@ -223,7 +222,6 @@ article.track-card { overflow: visible; contain: layout style; }
     border: none;
     box-shadow: none;
     color: var(--gold);
-    transform: scale(1.2);
 }
 
 .star-rating .star.active {

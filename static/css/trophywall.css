@@ -57,13 +57,13 @@
     display: block;
     overflow: hidden;
     border-radius: 14px;
-    transition: transform 280ms var(--ease-spatial), box-shadow 280ms var(--ease-effect);
+    transition: box-shadow 280ms var(--ease-effect);
 }
 .tw-img { display: block; width: 100%; height: 100%; object-fit: cover; }
 @media (hover: hover) {
-    .tw-cover:hover { z-index: 1; transform: scale(1.09); box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.65); }
+    .tw-cover:hover { z-index: 1; box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.65); }
 }
-.tw-cover:focus-visible { z-index: 1; transform: scale(1.09); outline: 2px solid var(--xbox-green); outline-offset: 2px; }
+.tw-cover:focus-visible { z-index: 1; outline: 2px solid var(--xbox-green); outline-offset: 2px; }
 
 /* ---------- Landing ----------
    Each cover tips up from lying back and settles in its slot, the way you would set it on a

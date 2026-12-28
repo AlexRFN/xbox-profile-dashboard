@@ -44,7 +44,7 @@
     /* Select mode's ring fades in from clear, not from currentColor (white). */
     outline-color: transparent;
     cursor: pointer;
-    transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+    transition: box-shadow var(--transition-fast);
     /* The card sizes itself, not its contents, so nothing in it can re-lay out the
        grid. With content-visibility: auto every card went from a guessed 130px to
        its real height as it came into view: 681ms of layout in 3s of scrolling
@@ -55,7 +55,6 @@
 }
 
 .capture-card:hover {
-    transform: scale(1.03);
     z-index: 2;
 }
 
@@ -70,11 +69,6 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform var(--dur-fast) var(--ease-spatial);
-}
-
-.capture-card:hover .capture-thumb img {
-    transform: scale(1.05);
 }
 
 .capture-overlay {
@@ -162,8 +156,7 @@ body.select-mode .capture-card {
     outline-offset: -1px;
     transition: outline-color var(--dur-fast) var(--ease-effect),
                 box-shadow var(--dur-fast) var(--ease-effect),
-                opacity var(--dur-fast) var(--ease-effect),
-                transform var(--transition-fast);
+                opacity var(--dur-fast) var(--ease-effect);
 }
 
 /* Off the screen as select mode turns on or off (toggleSelectMode): changed, not
@@ -178,18 +171,13 @@ body.select-exiting .capture-card {
     outline-offset: -1px;
     transition: outline-color var(--dur-fast) var(--ease-effect),
                 box-shadow var(--dur-fast) var(--ease-effect),
-                opacity var(--dur-fast) var(--ease-effect),
-                transform var(--transition-fast);
+                opacity var(--dur-fast) var(--ease-effect);
 }
 
 body.select-mode .capture-card.selected {
     outline-color: var(--xbox-green);
     box-shadow: 0 0 0 3px var(--xbox-green-subtle),
                 0 6px 24px -10px rgba(0, 210, 106, 0.5);
-}
-
-body.select-mode .capture-card:hover {
-    transform: none;
 }
 
 body.select-mode main {

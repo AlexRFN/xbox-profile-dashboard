@@ -53,12 +53,10 @@
     display: flex;
     flex-direction: column;
     min-height: 160px;
-    transition: transform var(--dur-fast) var(--ease-spatial),
-                box-shadow var(--dur-fast) var(--ease-effect);
+    transition: box-shadow var(--dur-fast) var(--ease-effect);
 }
 
 .showcase-card:hover {
-    transform: translateY(-3px);
     box-shadow: var(--shadow-8);
 }
 
@@ -214,8 +212,7 @@
     text-decoration: none;
     color: inherit;
     display: block;
-    transition: transform var(--dur-fast) var(--ease-spatial),
-                box-shadow var(--dur-fast) var(--ease-effect),
+    transition: box-shadow var(--dur-fast) var(--ease-effect),
                 background var(--dur-fast) var(--ease-effect);
     content-visibility: auto;
     contain-intrinsic-block-size: auto 107px;
@@ -223,7 +220,6 @@
 }
 
 .ach-grid-card:hover {
-    transform: translateY(-2px);
     box-shadow: var(--shadow-4);
     background: var(--surface-card);
 }

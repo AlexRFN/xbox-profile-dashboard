@@ -25,7 +25,7 @@ const Rehearse = (() => {
     const FLAG = 'rehearsed';
     // Side by side, but not too many: twelve at once took 85ms to draw a frame. In the order they
     // are likely to be needed.
-    const TURNS = [['press', 'lens'], ['panel', 'bar'], ['game', 'palette', 'lift'], ['viewer', 'select', 'top', 'toast', 'sheet', 'label', 'tap']];
+    const TURNS = [['press', 'lens'], ['panel', 'bar'], ['game', 'palette', 'lift'], ['viewer', 'select', 'top', 'toast', 'sheet', 'label', 'tap', 'hover']];
     const done = new Set();
     let timer = 0, last = 0, run = null, ids = 0, wakes = 0;
 
@@ -105,6 +105,13 @@ const Rehearse = (() => {
             at(6, () => Press.up(held));
             at(12, () => Press.tap(tapped));
         }) },
+        // A small card or cover rising under the pointer
+        { name: 'hover', here: '.lib-grid-card, .capture-card, .friend-card, .showcase-card, .tw-cover', steps: 24, step: FINE, play: () => withCopies(
+            inSight('.lib-grid-card, .capture-card, .friend-card, .showcase-card, .tw-cover').slice(0, 2), (all) => {
+                let up = [];
+                at(0, () => { up = all.map(Hover.rise); });
+                at(14, () => up.forEach(Hover.fall));
+            }, 'hovering') },
         // Once more at the end. This one runs in real time (step), and a held frame, which there
         // are plenty of at first, swallows the light's short fade
         { name: 'tap', here: 'body', steps: 32, step: FINE, play: () => buttons(2, (all) => all.forEach((b, i) => at(i * 14, () => Press.tap(b)))) },
@@ -284,7 +291,7 @@ const Rehearse = (() => {
             if (a.playState === 'finished') continue;
             // A pressed button and the light on it, or a picture fading in, are layers of their own only
             // while they really run.
-            if (s.querySelector('.press-light, .lightbox')) { if (a.playbackRate === 1) a.updatePlaybackRate(2.5); continue; }
+            if (s.querySelector('.press-light, .lightbox, .hovering')) { if (a.playbackRate === 1) a.updatePlaybackRate(2.5); continue; }
             const t = (+a.currentTime || 0) + r.step;
             a.pause();
             if (t >= a.effect.getComputedTiming().endTime) a.finish(); else a.currentTime = t;

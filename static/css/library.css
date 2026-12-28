@@ -369,11 +369,10 @@ html:not(.glass-refract) #library-table-wrap {
     border-radius: var(--radius-md);
     display: block;
     border: 1px solid rgba(255, 255, 255, 0.06);
-    transition: transform var(--dur-fast) var(--ease-spatial), box-shadow var(--dur-fast) var(--ease-spatial);
+    transition: box-shadow var(--dur-fast) var(--ease-spatial);
 }
 
 .game-row:hover .game-thumb {
-    transform: scale(1.1) perspective(200px) rotateY(-5deg);
     box-shadow: var(--shadow-8);
 }
 
@@ -614,11 +613,6 @@ html:not(.glass-refract) #library-table-wrap {
     contain: layout style paint;
 }
 
-.grid-rows .game-row:hover {
-    transform: translateY(-1px);
-    transition-delay: 0ms;
-}
-
 /* Header row — glass material matching timeline month headers */
 .grid-rows thead tr {
     padding: 0.65rem 0.75rem 0.65rem 0.5rem;   /* its columns line up with the rows' */
@@ -729,17 +723,12 @@ html:not(.glass-refract) #library-table-wrap {
     border-radius: var(--corner);
     text-decoration: none;
     color: inherit;
-    transition: transform var(--dur-fast) var(--ease-spatial), box-shadow var(--dur-fast) var(--ease-spatial),
+    transition: box-shadow var(--dur-fast) var(--ease-spatial),
                 border-color var(--dur-fast) var(--ease-effect);
     contain: layout style paint;
     content-visibility: auto;
     contain-intrinsic-block-size: auto 260px;
 }
-
-.lib-grid-card:hover {
-    transform: translateY(-6px);
-}
-
 
 .lib-grid-art {
     position: relative;
@@ -755,11 +744,6 @@ html:not(.glass-refract) #library-table-wrap {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform var(--dur-normal) var(--ease-spatial);
-}
-
-.lib-grid-card:hover .lib-grid-art img {
-    transform: scale(1.08);
 }
 
 .lib-grid-art.no-img {

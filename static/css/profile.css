@@ -23,12 +23,11 @@
     object-fit: cover;
     border-radius: 14px;
     flex-shrink: 0;
-    transition: transform 280ms var(--ease-spatial), box-shadow 280ms var(--ease-effect);
+    transition: box-shadow 280ms var(--ease-effect);
 }
 
 .playing-game-card:hover { text-decoration: none; }
 .playing-game-card:hover .playing-game-img {
-    transform: scale(1.06);
     box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.65);
 }
 

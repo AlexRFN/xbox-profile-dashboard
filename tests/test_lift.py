@@ -27,6 +27,7 @@ const made = [];
 globalThis.document = { body: el(), activeElement: null, addEventListener: (t, f) => { heard[t] = f; }, createElement: (t) => { const e = el({ left: 0, top: 0, width: 0, height: 0 }, t); made.push(e); return e; } };
 globalThis.getComputedStyle = () => ({ transform: 'none', borderTopLeftRadius: '28px' });
 globalThis.LiquidGlass = { supported: false };
+globalThis.Hover = { settle() {} };
 globalThis.LiquidMotion = { reduced: () => REDUCED, frame: (e, f) => queue.push(f), unframe: () => { queue = []; } };
 globalThis.window = { addEventListener() {} };
 """

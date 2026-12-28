@@ -234,10 +234,9 @@
 }
 
 .profile-np {
-    transition: transform 220ms var(--ease-spatial, ease), border-color 220ms ease;
+    transition: border-color 220ms ease;
 }
 .profile-np:hover {
-    transform: translateY(-1px);
     border-color: rgba(0, 210, 106, 0.25);
 }
 
@@ -506,11 +505,10 @@
     display: flex;
     align-items: center;
     gap: 0.7rem;
-    transition: border-color 200ms ease, transform 200ms ease;
+    transition: border-color 200ms ease;
 }
 
 .profile-kpi:hover {
-    transform: translateY(-1px);
     border-color: rgba(0, 210, 106, 0.18);
 }
 

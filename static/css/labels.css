@@ -55,12 +55,11 @@
     border: 0;
     box-shadow: none;
     cursor: pointer;
-    transition: transform var(--dur-fast) var(--ease-spatial), background-color var(--dur-fast) var(--ease-effect),
+    transition: background-color var(--dur-fast) var(--ease-effect),
                 color var(--dur-fast) var(--ease-effect), opacity var(--dur-fast) var(--ease-effect);
 }
 .status-pill.status-pill:is(:hover, :focus-visible) {
     background: color-mix(in srgb, var(--hue) 22%, rgba(62, 65, 84, 0.72));
-    transform: scale(1.05);
 }
 .status-pill.status-pill-backlog { --hue: #60a5fa; }
 .status-pill.status-pill-playing { --hue: #34d399; }

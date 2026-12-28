@@ -1,0 +1,114 @@
+// === hover.js ===
+// What the pointer is on rises towards you: small cards and covers, stars, labels. One spring for all
+// of it, the topbar buttons' (press.js) with more bounce, and moving on half way keeps its speed.
+// Wide rows and large panels keep still; the picture in them grows.
+//
+// Not in the stylesheet: an entrance leaves `transform: none` on every card, and that beat the :hover
+// rules, so no card had moved for a long time. This is added on top of whatever the element's
+// transform is doing (coming in, leaving with its page). A press has properties of its own.
+// Tests run the real motion (tests/test_hover.py).
+// globals: Hover (settle, stop, rise, fall)
+
+const Hover = (() => {
+    // Under the pointer: how far it rises (px) and grows; and a part of it that grows as well. Never
+    // a picture inside its frame: with the frame moving that is two motions for one thing.
+    const RISE = [
+        ['.lib-grid-card', { y: 5, grow: 0.02 }],
+        ['.friend-card', { y: 4, grow: 0.015 }, '.friend-avatar', 0.08],
+        ['.showcase-card', { y: 4, grow: 0.012 }, '.showcase-icon', 0.05],
+        ['.ach-grid-card', { y: 3, grow: 0.01 }],
+        ['.capture-card', { y: 0, grow: 0.05 }],
+        ['.tw-cover', { y: 0, grow: 0.09 }],
+        ['.pc-cover:first-child', { y: 0, grow: 0.03 }],
+        ['.pc-cover', { y: 0, grow: 0.06 }],
+        ['.hero-image', { y: 0, grow: 0.03 }],
+        ['.status-pill', { y: 0, grow: 0.06 }],
+        ['.star-rating .star', { y: 0, grow: 0.2 }],
+        ['.nav-brand', { y: 0, grow: 0.08 }],
+        ['.game-row', null, '.game-thumb', 0.1],
+        ['.playing-game-card', null, '.playing-game-img', 0.06],
+    ];
+    const ALL = RISE.map(([s]) => s).join(',');
+    const K = 300, IN = 0.5, OUT = 0.62;    // stiffness, damping there and back
+    const STEP = 1 / 60, FINE = 4;          // s between keyframes, steps in each
+    const moving = new WeakMap();           // element → its motion
+    let on = [];                            // what is up now, the innermost first
+
+    // From `x` at speed `v` to `to`, as it will be at every keyframe.
+    function curve(x, v, to, z) {
+        const c = 2 * Math.sqrt(K) * z, h = STEP / FINE, xs = [x], vs = [v];
+        while (xs.length < 90 && (Math.abs(x - to) > 0.004 || Math.abs(v) > 0.06)) {
+            for (let i = 0; i < FINE; i++) { v += (K * (to - x) - c * v) * h; x += v * h; }
+            xs.push(x);
+            vs.push(v);
+        }
+        xs[xs.length - 1] = to;
+        return { xs, vs };
+    }
+    function now(m) {
+        const at = Math.min((m.anim.currentTime || 0) / 1000 / STEP, m.xs.length - 1), i = Math.floor(at), t = at - i;
+        const mix = (a) => a[i] + ((a[i + 1] ?? a[i]) - a[i]) * t;
+        return at >= m.xs.length - 1 ? [m.to, 0] : [mix(m.xs), mix(m.vs)];
+    }
+
+    function send(el, to, how) {
+        const m = moving.get(el);
+        if (m ? m.to === to : !to) return;
+        const { y, grow } = how || m, [x, v] = m ? now(m) : [0, 0], { xs, vs } = curve(x, v, to, to ? IN : OUT);
+        const anim = el.animate(xs.map((h) => ({ transform: `translateY(${(-y * h).toFixed(3)}px) scale(${(1 + grow * h).toFixed(5)})` })),
+            { duration: Math.max(1, (xs.length - 1) * STEP * 1000), fill: 'forwards', composite: 'add' });
+        if (m) m.anim.cancel();
+        const next = { to, y, grow, xs, vs, anim };
+        moving.set(el, next);
+        if (window.trackGlassMotion) trackGlassMotion(el, true);
+        anim.onfinish = () => {
+            if (moving.get(el) !== next) return;
+            if (window.trackGlassMotion) trackGlassMotion(el, false);
+            if (!to) { moving.delete(el); anim.cancel(); }
+        };
+    }
+
+    function rise(el) {
+        const [, how, inner, grow] = RISE.find(([s]) => el.matches(s)), part = inner && el.querySelector(inner);
+        const r = el.getBoundingClientRect();
+        if (how) send(el, 1, how);
+        if (part) send(part, 1, { y: 0, grow });
+        return { el, part, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
+    }
+    function fall({ el, part }) {
+        if (el.classList.contains('is-lifted')) return;     // its menu is open (lift.js)
+        send(el, 0);
+        if (part) send(part, 0);
+    }
+    // Still over the place it has at rest: a card that rises away from the pointer at its lower edge
+    // fell back under it, and rose, and fell.
+    const inPlace = (o, x, y) => x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h;
+
+    function point(target, x, y) {
+        const next = [];
+        for (let el = target && target.closest && target.closest(ALL); el; el = el.parentElement && el.parentElement.closest(ALL)) {
+            if (!(document.body.classList.contains('select-mode') && el.matches('.capture-card'))) next.push(el);
+        }
+        const shield = target && target.classList && target.classList.contains('hover-shield');    // the page flies past
+        const kept = on.filter((o) => o.el.isConnected && (next.includes(o.el) || (!next.length && target && !shield && inPlace(o, x, y))));
+        on.filter((o) => !kept.includes(o)).forEach(fall);
+        on = [...kept, ...next.filter((el) => !kept.some((o) => o.el === el)).map(rise)];
+    }
+
+    function moved(e) {
+        if (e.pointerType !== 'mouse' || LiquidMotion.reduced()) return;
+        // With nothing up, only another element under the pointer can change that.
+        if (e.type === 'pointermove' && !on.length) return;
+        point(e.target, e.pageX, e.pageY);
+    }
+    document.addEventListener('pointerover', moved, { passive: true });
+    document.addEventListener('pointermove', moved, { passive: true });
+    document.documentElement.addEventListener('pointerleave', () => point(null));
+
+    return {
+        // Its menu has closed: down again, unless the pointer is on it.
+        settle(el) { if (!on.some((o) => o.el === el)) { const o = RISE.find(([s]) => el.matches(s)); fall({ el, part: o && o[2] && el.querySelector(o[2]) }); } },
+        stop() { point(null); },
+        rise, fall,     // for the rehearsal's copies (rehearse.js)
+    };
+})();

@@ -48,12 +48,9 @@
     align-items: center;
     border: 1px solid transparent;
     background: transparent;
-    transition: border-color var(--dur-normal) var(--ease-effect),
-                transform var(--dur-normal) var(--ease-spatial);
+    transition: border-color var(--dur-normal) var(--ease-effect);
     contain: layout style paint;
 }
-
-.friend-card:hover { transform: translateY(-3px); }
 
 .friend-avatar-wrap { position: relative; flex-shrink: 0; }
 
@@ -62,10 +59,7 @@
     height: 48px;
     border-radius: 50%;
     flex-shrink: 0;
-    transition: transform var(--dur-fast) var(--ease-spatial);
 }
-
-.friend-card:hover .friend-avatar { transform: scale(1.08); }
 
 .friend-status-ring {
     position: absolute;

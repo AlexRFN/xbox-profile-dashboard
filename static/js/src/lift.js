@@ -88,10 +88,9 @@ const Lift = (() => {
 
         let lens = null;
         if (LiquidGlass.supported) { menu.setAttribute('data-liquid', 'panel'); lens = LiquidGlass.attach(menu, 'panel'); lens.follow(true); }
-        // As it is under the pointer, whatever the pointer does next.
         const was = el.getAttribute('style');
-        Object.assign(el.style, { transform: getComputedStyle(el).transform, transition: 'none' });
-        el.classList.add('is-lifted');
+        el.style.transition = 'none';
+        el.classList.add('is-lifted');      // it stays as it is under the pointer, wherever that goes (hover.js)
         dim.style.borderRadius = getComputedStyle(el).borderTopLeftRadius;
         if (window.trackGlassMotion) trackGlassMotion(el, true);
         if (window.lenis && !on) lenis.stop();
@@ -174,12 +173,11 @@ const Lift = (() => {
     function end(s) {
         if (s.raf) LiquidMotion.unframe(s.raf);
         st = null;
-        const { el } = s, moved = el.style.transform;
+        const { el } = s;
         el.classList.remove('is-lifted');
         if (s.was === null) el.removeAttribute('style'); else el.setAttribute('style', s.was);
-        // Back from where the pointer had it, on its own transition.
-        if (moved && moved !== 'none' && !el.matches(':hover')) el.animate([{ transform: moved }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
         if (window.trackGlassMotion) trackGlassMotion(el, false);
+        Hover.settle(el);
         if (s.lens) s.lens.destroy();
         s.wrap.remove();
         if (s.on) return;
