@@ -1,4 +1,5 @@
 {% from "macros.html" import timeline_event_card, inf_sentinel %}
+{% filter tight %}
 {# Re-emit the vertical timeline line only on filter swaps (page == 1, innerHTML mode).
    Load More (page >= 2) uses beforeend, where this would create a duplicate line. #}
 {% if page == 1 %}
@@ -57,3 +58,4 @@
     {% endif %}
 </p>
 {% endif %}
+{% endfilter %}

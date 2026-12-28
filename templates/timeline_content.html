@@ -63,7 +63,7 @@
 <div class="timeline-main">
     <div class="timeline" id="timeline">
         {% if grouped_events %}<div class="timeline-line anim-blur-rise"></div>{% else %}{% include "timeline_empty.html" %}{% endif %}
-        {% for group in grouped_events %}
+        {% filter tight %}{% for group in grouped_events %}
         <div class="timeline-month">
             <div class="timeline-month-header anim-drop" data-liquid="header">
                 <div class="timeline-month-header-top">
@@ -89,7 +89,7 @@
             {{ timeline_event_card(event, loop.index0) }}
             {% endfor %}
         </div>
-        {% endfor %}
+        {% endfor %}{% endfilter %}
         {{ inf_sentinel('/api/timeline/events', page, has_more, 'timeline-sentinel', include='#timeline-filters') }}
     </div>
 </div>

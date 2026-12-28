@@ -709,3 +709,23 @@ def test_starting_to_scroll_does_not_pay_for_loading():
     # Nor for building the top blur: its layers are there before the first pixel.
     css = (root / "static/css/liquid.css").read_text(encoding="utf-8")
     assert ":not(.over-page) .nav-blur-down" not in css
+
+
+def test_long_lists_have_no_blank_nodes():
+    # The line breaks between tags were half of a list's nodes: 7200 of 12088 on Captures.
+    from helpers import templates, tight
+
+    assert tight("<b>a</b>\n  <i>b </i> <u>c\nd</u>") == "<b>a</b><i>b </i> <u>c\nd</u>", "a space in a line stays"
+    shot = {"content_id": "x", "game_name": "A <b>", "thumbnail_url": "", "full_image_url": ""}
+    page = templates.env.get_template("captures_grid.html").render(screenshots=[shot, shot], page=1, has_more=False)
+    assert not re.search(r">\s*\n\s*<", page) and "<b>" not in page, "and names are still escaped"
+    root = Path(__file__).resolve().parent.parent / "templates"
+    for name in ("library_table", "library_grid", "achievements_grid", "captures_by_game", "captures_game_expand"):
+        assert "{% filter tight %}" in (root / f"{name}.html").read_text(encoding="utf-8"), name
+
+
+def test_the_library_lets_go_of_its_list():
+    # The whole table stayed in memory for as long as the app was open.
+    js = (Path(__file__).resolve().parent.parent / "static/js/src/animations.js").read_text(encoding="utf-8")
+    cleanup = js.split("_edgeScaleCleanup = () => {", 1)[1].split("};", 1)[0]
+    assert "_lookAtRows = _noRows;" in cleanup, "a function made there holds the list as well"

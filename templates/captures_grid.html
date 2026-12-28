@@ -1,7 +1,9 @@
 {% from "macros.html" import capture_card, inf_sentinel %}
+{% filter tight %}
 {% for s in screenshots %}
     {{ capture_card(s, eager_count=0) }}
 {% endfor %}
 
 {# Sentinel self-replace (outerHTML) / end cap. #}
 {{ inf_sentinel('/api/captures/grid', page, has_more, 'captures-sentinel') }}
+{% endfilter %}

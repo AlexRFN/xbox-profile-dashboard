@@ -1,4 +1,5 @@
 {% from "macros.html" import icon, inf_sentinel %}
+{% filter tight %}
 {# htmx partial — achievement browse grid cards + OOB result count + infinite-scroll sentinel #}
 
 {% if group == "game" %}
@@ -71,3 +72,4 @@
 {# Infinite-scroll sentinel / end cap — last child of #ach-grid-wrap. Rendered in
    both the initial include and htmx partials. #}
 {{ inf_sentinel('/api/achievements/grid', ach_page, ach_page * ach_per_page < ach_total, 'ach-sentinel', include='#ach-filters') }}
+{% endfilter %}

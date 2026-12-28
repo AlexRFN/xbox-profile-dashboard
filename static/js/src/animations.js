@@ -368,7 +368,8 @@ function _cascadeAboveFold(aboveFold, unit, isFirstPaint, gen) {
 let _rowEntryObs = null;
 let _rowExitObs = null;
 const _watchedRows = new Set();   // only the rows near the window (initEdgeScale picks them)
-let _lookAtRows = () => {};       // has initEdgeScale look again next frame
+const _noRows = () => {};
+let _lookAtRows = _noRows;        // has initEdgeScale look again next frame
 let _cachedNavH = 56;
 let _cachedTheadH = 35;
 let _scrollRevealTopExit = _cachedNavH + _cachedTheadH + 60;
@@ -637,6 +638,8 @@ function initEdgeScale() {
         window.removeEventListener('scroll', onScroll);
         window.removeEventListener('resize', onScroll);
         _edgeScaleCleanup = null;
+        // Or it keeps its list in memory long after the page is gone. So would any function made in here.
+        _lookAtRows = _noRows;
     };
 }
 

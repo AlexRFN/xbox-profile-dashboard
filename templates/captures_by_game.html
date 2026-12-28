@@ -1,4 +1,5 @@
 {% from "macros.html" import capture_card %}
+{% filter tight %}
 {% if by_game %}
 {% for group in by_game %}
 <div class="captures-game-group">
@@ -33,3 +34,4 @@
     <p>No captures yet. Click "Sync Captures" to fetch your Xbox screenshots.</p>
 </div>
 {% endif %}
+{% endfilter %}

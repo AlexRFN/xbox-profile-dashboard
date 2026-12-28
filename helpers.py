@@ -14,6 +14,7 @@ from fastapi import Request
 from fastapi.responses import StreamingResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import FileSystemBytecodeCache
+from markupsafe import Markup
 
 import database as db
 import xbox_api
@@ -325,6 +326,14 @@ def thumb(url, size=240):
     return url
 
 
+_BETWEEN_TAGS = re.compile(r">\s*\n\s*<")
+
+
+def tight(html):
+    """Drop the line breaks between tags: in a long list they were half of the page's nodes."""
+    return Markup(_BETWEEN_TAGS.sub("><", str(html)))
+
+
 def register_filters() -> None:
     """Attach Jinja2 filters and globals to the templates environment."""
     templates.env.filters["playtime"] = format_playtime
@@ -334,6 +343,7 @@ def register_filters() -> None:
     templates.env.filters["lastseen"] = last_seen
     templates.env.filters["thumb"] = thumb
     templates.env.filters["platform"] = platform_name
+    templates.env.filters["tight"] = tight
     templates.env.globals["static_url"] = static_url
     templates.env.globals["css_bundle_url"] = get_bundle_url
 

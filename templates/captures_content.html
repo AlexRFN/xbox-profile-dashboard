@@ -38,9 +38,9 @@
 <div id="captures-all-wrap" {% if view != 'all' %}style="display:none"{% endif %}>
     {% if screenshots %}
     <div class="captures-grid anim-stagger" id="captures-grid">
-        {% for s in screenshots %}
+        {% filter tight %}{% for s in screenshots %}
             {{ capture_card(s, i=loop.index0) }}
-        {% endfor %}
+        {% endfor %}{% endfilter %}
         {{ inf_sentinel('/api/captures/grid', 1, has_more, 'captures-sentinel') }}
     </div>
     {% else %}

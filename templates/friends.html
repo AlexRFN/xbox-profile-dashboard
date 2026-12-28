@@ -81,7 +81,7 @@
     <span class="friends-section-count">{{ playing_friends | length }}</span>
 </div>
 <div class="friends-grid friends-grid-playing anim-stagger">
-    {% for friend in playing_sorted %}{{ friend_card(friend, 'playing', loop.index0) }}{% endfor %}
+    {% for friend in playing_sorted %}{{ friend_card(friend, 'playing', loop.index0)|tight }}{% endfor %}
 </div>
 {% endif %}
 
@@ -95,7 +95,7 @@
     <span class="friends-section-count">{{ idle_friends | length }}</span>
 </div>
 <div class="friends-grid friends-grid-idle anim-stagger">
-    {% for friend in idle_friends %}{{ friend_card(friend, 'idle', loop.index0) }}{% endfor %}
+    {% for friend in idle_friends %}{{ friend_card(friend, 'idle', loop.index0)|tight }}{% endfor %}
 </div>
 {% endif %}
 
@@ -109,7 +109,7 @@
     <span class="friends-section-count">{{ offline_friends | length }}</span>
 </div>
 <div class="friends-grid friends-grid-away anim-stagger">
-    {% for friend in offline_friends %}{{ friend_card(friend, 'away', loop.index0) }}{% endfor %}
+    {% for friend in offline_friends %}{{ friend_card(friend, 'away', loop.index0)|tight }}{% endfor %}
 </div>
 {% endif %}
 
