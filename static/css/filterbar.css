@@ -312,3 +312,23 @@
     pointer-events: none;
     transition: opacity var(--dur-micro) var(--ease-effect);
 }
+
+/* ========== Right-click: a card or row lifted off the page, and its menu (lift.js) ========== */
+.lift { position: fixed; inset: 0; z-index: 900; }
+/* The dim is the shadow of a hole in the card's shape, and the card's own shadow lies in it. */
+.lift-dim {
+    position: absolute;
+    --dim: 0;
+    --lifted: 0;
+    box-shadow:
+        0 10px 40px rgba(0, 0, 0, calc(0.45 * var(--lifted))),
+        0 2px 8px rgba(0, 0, 0, calc(0.25 * var(--lifted))),
+        0 0 0 200vmax rgba(0, 0, 0, calc(0.38 * var(--dim)));
+}
+.is-lifted { z-index: 3; }
+.fmenu.lift-menu { width: 208px; min-width: 0; z-index: 1; }
+.lift-menu .fmenu-item { min-height: 2.15rem; }
+.lift-menu .fmenu-item { outline: none; }
+.lift-ico { display: inline-flex; width: 16px; justify-content: center; opacity: 0.85; }
+.lift-on { margin-left: auto; color: var(--xbox-green); opacity: 1; }
+.lift-dot { width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--dot); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); }

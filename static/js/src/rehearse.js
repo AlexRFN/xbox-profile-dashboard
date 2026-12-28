@@ -25,7 +25,7 @@ const Rehearse = (() => {
     const FLAG = 'rehearsed';
     // Side by side, but not too many: twelve at once took 85ms to draw a frame. In the order they
     // are likely to be needed.
-    const TURNS = [['press', 'lens'], ['panel', 'bar'], ['game', 'palette'], ['viewer', 'select', 'top', 'toast', 'label', 'tap']];
+    const TURNS = [['press', 'lens'], ['panel', 'bar'], ['game', 'palette', 'lift'], ['viewer', 'select', 'top', 'toast', 'label', 'tap']];
     const done = new Set();
     let timer = 0, last = 0, run = null, ids = 0, wakes = 0;
 
@@ -140,6 +140,15 @@ const Rehearse = (() => {
                 at(0, () => Pour.open(menu, el.firstElementChild));
                 return () => { Pour.stop(menu); g.off(); };
             }) },
+        // A right-click: a game or capture lifts off the page, which dims, and its menu grows out of it
+        { name: 'lift', here: '.lib-grid-card, .game-row[data-href], .capture-card', steps: 26, play() {
+            const [real] = inSight('.lib-grid-card, .capture-card, .game-row[data-href] .game-thumb');
+            return real ? withCopies([real], ([el], box) => {
+                at(0, () => Lift.open({ el, items: [{ icon: '', text: 'Open' }, null, { hue: '#34d399', text: 'Playing', on: true }] }, { x: 0, y: 0 }, box));
+                at(15, Lift.close);
+                return Lift.stop;
+            }) : null;
+        } },
         // Ctrl+K: the topbar's search button becomes the sheet
         { name: 'palette', here: '#cmd-palette', steps: 22, play: () => _cmdRehearse() },
         // The first game opened: its rounded covers, the greyed-out icons of locked
