@@ -218,7 +218,7 @@
 .timeline-event-img {
     width: 48px;
     height: 48px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pic);
     object-fit: cover;
     flex-shrink: 0;
 }
@@ -403,7 +403,7 @@
 .timeline-batch-icon {
     width: 28px;
     height: 28px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pic);
     object-fit: cover;
     flex-shrink: 0;
 }
@@ -411,7 +411,7 @@
 .timeline-batch-icon-placeholder {
     width: 28px;
     height: 28px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pic);
     background: var(--surface-card);
     flex-shrink: 0;
 }
@@ -584,7 +584,7 @@
 .sidebar-near-img {
     width: 36px;
     height: 36px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pic);
     object-fit: cover;
     flex-shrink: 0;
 }

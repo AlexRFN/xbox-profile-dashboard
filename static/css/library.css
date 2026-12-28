@@ -368,12 +368,6 @@ html:not(.glass-refract) #library-table-wrap {
     object-fit: cover;
     border-radius: var(--radius-md);
     display: block;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    transition: box-shadow var(--dur-fast) var(--ease-spatial);
-}
-
-.game-row:hover .game-thumb {
-    box-shadow: var(--shadow-8);
 }
 
 .game-cell {

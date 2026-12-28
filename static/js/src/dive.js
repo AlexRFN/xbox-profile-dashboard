@@ -16,9 +16,9 @@
 // globals: Dive (open, back, leaving, pieces, arrived, entered, show, still, align, stop, forget, patch, renew, then, busy)
 
 const Dive = (() => {
-    // rad/s, damping
-    const OPEN = { size: { w: 16, z: 0.76 }, x: { w: 18, z: 0.74 }, y: { w: 15, z: 0.74 } };
-    const CLOSE = { size: { w: 17, z: 0.8 }, x: { w: 17, z: 0.66 }, y: { w: 14.5, z: 0.66 } };
+    // rad/s, damping. A capture opens on the same (zoom.js): it is the same movement.
+    const OPEN = { size: { w: 16.5, z: 0.74 }, x: { w: 18.5, z: 0.72 }, y: { w: 15.5, z: 0.72 } };
+    const CLOSE = { size: { w: 17, z: 0.78 }, x: { w: 17, z: 0.65 }, y: { w: 14.5, z: 0.65 } };
     const PAST = 14;                // px it runs past its place or its size at most
     const SWAP = 110;               // ms until the page behind it is changed: the old one is all but gone
     const LEAVE = 120;              // ms it takes to go: before the panel's text comes, which would lie over it

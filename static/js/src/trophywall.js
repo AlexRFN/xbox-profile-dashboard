@@ -7,7 +7,6 @@
 // screenful shares WALL_CAP, or its last cover would keep you waiting.
 const WALL_COL = 34, WALL_ROW = 95, WALL_CAP = 700;
 const WALL_PICTURE_WAIT = 400;   // a cover lands with its picture in it, but not at any price
-const WALL_SWEEP_LAG = 440;      // the light reaches a cover just after it is down: any earlier, it lit the slot's edge
 const WALL_TIDY_MS = 80;
 
 let _wallObs = null;
@@ -34,7 +33,6 @@ function initTrophyWall(root) {
             tidying = setTimeout(tidy, WALL_TIDY_MS);
         };
         wall.addEventListener('animationend', (e) => {
-            if (e.animationName === 'tw-sweep') { e.target.parentElement.remove(); return; }
             e.target.dataset.twDown = '1';
             if (!tidying) tidying = setTimeout(tidy, WALL_TIDY_MS);
         });
@@ -46,7 +44,7 @@ function initTrophyWall(root) {
     // (animations.js): only what is in sight moves, and nothing does while the page flies past.
     let nextRow = 0;   // when the next row of the wave is due
     // A flick puts the covers it passes straight in place, and goes on doing so until the page
-    // has nearly stopped. The rows it ends on land without the glint.
+    // has nearly stopped.
     let flungAt = -Infinity;
     const justFlung = () => performance.now() - flungAt < 700;
     const passing = () => {
@@ -70,11 +68,6 @@ function initTrophyWall(root) {
             el.style.setProperty('--d', Math.round(wait + wave[i] * squeeze) + 'ms');
             el.classList.add('tw-land');
         });
-        if (justFlung()) return;
-        rows.forEach((top, r) => {
-            const covers = at.filter(([el, y]) => y === top && el.classList.contains('tw-cover'));
-            if (covers.length) _wallSweep(wall, covers, Math.round(wait + r * WALL_ROW * squeeze));
-        });
     };
     _wallObs = new IntersectionObserver((entries, obs) => {
         const els = entries.filter((e) => e.isIntersecting).map((e) => e.target);
@@ -97,22 +90,6 @@ function initTrophyWall(root) {
         if (!_scrollingFast()) head.querySelectorAll('[data-tw-count]').forEach(Roll.arrive);
     });
     if (tiles.length) countObs.observe(head);
-}
-
-// The glint: one band of light for a whole row, following its covers as they land. A glint in
-// each cover looked the same and drew at 12 frames a second: moving something inside a rounded
-// clip makes the GPU draw that cover aside, cut its corners and put it back, 40 times a frame.
-// Here that happens once a row. The mask is the covers' own outlines, so the gaps stay dark.
-function _wallSweep(wall, covers, delay) {
-    const size = covers[0][0].offsetWidth, width = wall.offsetWidth, radius = parseFloat(getComputedStyle(covers[0][0]).borderTopLeftRadius) || 0;
-    const shapes = covers.map(([, , x]) => `<rect x='${x + 0.5}' y='.5' width='${size - 1}' height='${size - 1}' rx='${radius}'/>`).join('');
-    const sweep = document.createElement('div'), band = document.createElement('i');
-    sweep.className = 'tw-sweep';
-    sweep.setAttribute('aria-hidden', 'true');
-    sweep.style.cssText = `top:${covers[0][1]}px;height:${size}px;--d:${delay + WALL_SWEEP_LAG}ms;--w:${width}px`;
-    sweep.style.maskImage = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${size}'>${shapes}</svg>`)}")`;
-    sweep.appendChild(band);
-    wall.appendChild(sweep);
 }
 
 // The cover under the pointer, or with keyboard focus, is described in the header.

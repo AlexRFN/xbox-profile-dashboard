@@ -202,7 +202,7 @@ def test_trophy_wall_lands_by_the_one_rule():
     # In sight only, nothing while the page flies past, settled at once with reduced motion.
     js = _read("static/js/src/trophywall.js")
     assert js.count("if (passing()) { els.forEach(settle); return; }") == 2
-    assert "if (_scrollingFast()) flungAt = performance.now();" in js and "if (justFlung()) return;" in js
+    assert "if (_scrollingFast()) flungAt = performance.now();" in js
     assert "if (_reducedMotion) { tiles.forEach(settle); return; }" in js
     # A row that comes into view later goes on with the same wave, never ahead of the one above.
     assert "nextRow = now + wait + rows.length * WALL_ROW * squeeze;" in js
@@ -490,10 +490,9 @@ def test_first_game_opened_is_rehearsed_on_the_page_that_links_to_it():
     # the first game opened: up to 317ms for one frame. They are drawn once, unseen, before.
     src = _read("static/js/src/rehearse.js")
     acts = src.split("const ACTS = [", 1)[1]
-    links = """here: '[href^="/game/"], [data-href^="/game/"]'"""
-    assert "name: 'game', " + links in acts
-    viewer = acts.split("name: 'viewer'", 1)[1].split("name: 'select'", 1)[0]
-    assert '[data-href^="/game/"]' in viewer, "or it lands right after the first game opens"
+    # On every page, also on one without games or captures: or it lands in the first one opened.
+    for name in ("game", "viewer"):
+        assert f"name: '{name}', here: 'body'," in acts
     # Real classes from the game page; a rename there would quietly bring the hitch back.
     page = _read("templates/game_detail_content.html")
     for cls in ("game-hero", "hero-image-wrap", "completion-diamond-lg", "track-status"):

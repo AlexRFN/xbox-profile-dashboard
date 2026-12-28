@@ -437,15 +437,20 @@ def test_the_drop_does_not_hold_the_page_back():
     assert "if (!st.segs && !measure(st)) return;       // a late font" in src
 
 
-def test_trophy_wall_glint_is_one_light_a_row():
-    # A glint moving inside every rounded cover made the GPU draw each one aside and cut its
-    # corners, 40 a frame: the landing showed 12 frames a second (frames on screen; the page's
-    # own frame count looked perfect).
+def test_the_trophy_wall_comes_in_as_every_other_card_does():
+    # It used to tip up in 3D with a glint over each row, in a motion nothing else had.
     root = Path(__file__).resolve().parent.parent
     css = (root / "static/css/trophywall.css").read_text(encoding="utf-8")
     js = (root / "static/js/src/trophywall.js").read_text(encoding="utf-8")
-    assert not re.search(r"tw-(cover|tile)[^{]*::(before|after)", css)
-    assert js.count("_wallSweep(wall, covers") == 2 and "rows.forEach((top, r) => {" in js
+    assert not re.search(r"tw-(cover|tile)[^{]*::(before|after)|perspective|tw-sweep", css) and "weep" not in js
+    pop = (
+        (root / "static/css/animations.css")
+        .read_text(encoding="utf-8")
+        .split(".scroll-ready .anim-pop {", 1)[1]
+        .split("}", 1)[0]
+    )
+    for part in ("scale(var(--scale-pop))", "var(--dur-normal) var(--ease-spring)"):
+        assert part in pop and part in css, part
     # And they are put away a row at a time, once all are down.
     assert "down.every((el) => el.dataset.twDown)" in js and "WALL_TIDY_MS" in js
 
@@ -748,3 +753,25 @@ def test_no_digit_is_left_showing_beside_a_number_at_rest():
     assert f"top: -{apart}em" in re.search(r"\.roll-strip \{([^}]*)\}", css)[1], "or the digit stands off its line"
     # A digit is 0.73em high; the tightest line it stands on is 1em.
     assert 1 + 2 * apart - 0.73 / 2 > 0.5 + fade
+
+
+def test_a_picture_is_only_a_picture():
+    # Glows, rings, blurred copies and a shadow of its own under the pointer, each in another way: the light
+    # on a card is the renderer's (glass-light.js), and a picture has its corners and nothing else.
+    root = Path(__file__).resolve().parent.parent
+    pictures = (
+        "hero-image|hero-image-wrap|showcase-icon|ach-grid-icon|game-thumb|lib-grid-art|pc-cover|tw-cover|tw-img|"
+        "capture-thumb|profile-hero-pic|profile-np-art|nav-avatar|friend-avatar|near-completion-img|sidebar-near-img|"
+        "timeline-event-img|timeline-batch-icon|timeline-celebration-cover|playing-game-img|captures-game-icon|ach-group-img"
+    )
+    old = re.compile(r"(?<![\w-])(box-shadow|filter|animation|border)\s*:")
+    for f in sorted((root / "static/css").glob("*.css")):
+        if f.name == "bundle.css":
+            continue
+        css = re.sub(r"/\*.*?\*/", "", f.read_text(encoding="utf-8"), flags=re.S)
+        for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+            for one in sel.split(","):
+                if not re.search(rf"\.({pictures})(?![\w-])[^\s>]*( img)?$", one.strip()):
+                    continue
+                # Grey says that it is not unlocked yet, and the wall's covers come in (trophywall.css).
+                assert not old.search(body) or "tw-land" in one, (f.name, one.strip(), old.search(body)[0])

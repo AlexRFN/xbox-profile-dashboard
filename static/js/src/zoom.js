@@ -13,8 +13,8 @@
 
 const Zoom = (() => {
     // rad/s, damping
-    const OPEN = { size: { w: 17, z: 0.72 }, x: { w: 19, z: 0.7 }, y: { w: 16, z: 0.7 } };
-    const CLOSE = { size: { w: 17, z: 0.76 }, x: { w: 17, z: 0.62 }, y: { w: 14.5, z: 0.62 } };
+    const OPEN = { size: { w: 16.5, z: 0.74 }, x: { w: 18.5, z: 0.72 }, y: { w: 15.5, z: 0.72 } };
+    const CLOSE = { size: { w: 17, z: 0.78 }, x: { w: 17, z: 0.65 }, y: { w: 14.5, z: 0.65 } };
     const PAST = 22, CATCH = 16;    // px it runs past its place at most: in the viewer, in the grid
     const SQUEEZE = 0.045;          // of its size, in its slot
     const UI = 0.6;                 // of the way: the controls start to come

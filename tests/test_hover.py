@@ -29,8 +29,8 @@ const el = (cls, box) => ({ cls, box, isConnected: true, anims: [], marks: new S
     closest(s) { return this.matches(s) ? this : null; }, querySelector() { return this.part || null; },
     getBoundingClientRect() { return { left: box[0], top: box[1], width: box[2], height: box[3] }; },
     animate(frames, o) { const at = clock, a = { frames, o, off: false, get currentTime() { return Math.min(clock - at, o.duration); }, cancel() { this.off = true; } }; this.anims.push(a); return a; } });
-const card = el('friend-card', [100, 100, 300, 120]);
-card.part = el('friend-avatar', [110, 110, 48, 48]);
+const card = el('showcase-card', [100, 100, 300, 120]);
+card.part = el('showcase-icon', [110, 110, 48, 48]);
 const point = (target, x, y, type = 'pointerover') => heard[type]({ type, pointerType: 'mouse', target, pageX: x, pageY: y });
 // How far it has risen now, 0 to 1.
 const height = (e) => { const a = e.anims.at(-1); if (!a) return 0; const i = Math.min(a.currentTime / 1000 * 60, a.frames.length - 1); return -parseFloat(/translateY\\((-?[\\d.]+)/.exec(a.frames[Math.round(i)].transform)[1]) / 4; };
@@ -47,7 +47,7 @@ def _run(code: str):
 
 
 def test_a_press_lets_go_on_the_spring_things_rise_on():
-    [(k, bounce)] = re.findall(r"const K = (\d+), IN = ([\d.]+)", _read("static/js/src/hover.js"))
+    [(k, bounce)] = re.findall(r"const K = (\d+), Z = ([\d.]+)", _read("static/js/src/hover.js"))
     assert f"relK: {k}, relZ: {bounce}, light: lightOn(el)" in _read("static/js/src/press.js")
 
 
@@ -95,7 +95,7 @@ def test_it_springs_up_and_down_and_nothing_is_left():
         const down = card.anims[1]; down.onfinish();
         console.log(JSON.stringify([ys(up), ys(down), card.part.anims.length, down.off, [up.o.composite, up.o.fill]]));
     """)
-    assert up[0] == 0 and up[-1] == 4 and 4.4 < max(up) < 4.9, "past its height, then to it"
+    assert up[0] == 0 and up[-1] == 4 and 4.2 < max(up) < 4.9, "past its height, then to it"
     assert down[0] == 4 and down[-1] == 0 and min(down) > -0.6
     assert 20 < len(up) < 50 and part == 2, "a third of a second to 0.8s, and the picture in it goes along"
     # Added to the element's own transform: an entrance leaves `none` there, which beat a :hover rule.
@@ -139,11 +139,11 @@ def test_the_glass_is_redrawn_only_for_what_is_glass():
     told = _run("""
         const told = [];
         globalThis.trackGlassMotion = (e, on) => told.push([e.cls, on]);
-        globalThis.__glassCore = { GLASS_SEL: '.friend-card, .chip' };
+        globalThis.__glassCore = { GLASS_SEL: '.showcase-card, .chip' };
         point(card, 200, 150); card.anims[0].onfinish(); card.part.anims[0].onfinish();
         console.log(JSON.stringify(told));
     """)
-    assert told == [["friend-card", True], ["friend-card", False]], "its picture is none"
+    assert told == [["showcase-card", True], ["showcase-card", False]], "its picture is none"
 
 
 def test_what_comes_to_lie_under_the_pointer_waits_until_it_is_moved():

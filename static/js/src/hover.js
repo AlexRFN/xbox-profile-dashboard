@@ -10,11 +10,12 @@
 // globals: Hover (settle, stop, hush, rise, fall, curve, now)
 
 const Hover = (() => {
-    // Under the pointer: how far it rises (px) and grows; and a part of it that grows as well. Never
+    // Under the pointer: how far it rises (px) and grows; and a part of it that grows as well, if it
+    // leads somewhere: a picture that does nothing keeps still. Never
     // a picture inside its frame: with the frame moving that is two motions for one thing.
     const RISE = [
         ['.lib-grid-card', { y: 5, grow: 0.02 }],
-        ['.friend-card', { y: 4, grow: 0.015 }, '.friend-avatar', 0.08],
+        ['.friend-card', { y: 4, grow: 0.015 }],
         ['.showcase-card', { y: 4, grow: 0.012 }, '.showcase-icon', 0.05],
         ['.ach-grid-card', { y: 3, grow: 0.01 }],
         ['.profile-kpi', { y: 3, grow: 0.012 }],
@@ -22,7 +23,6 @@ const Hover = (() => {
         ['.tw-cover', { y: 0, grow: 0.09 }],
         ['.pc-cover:first-child', { y: 0, grow: 0.03 }],
         ['.pc-cover', { y: 0, grow: 0.06 }],
-        ['.hero-image', { y: 0, grow: 0.03 }],
         ['.status-pill', { y: 0, grow: 0.06 }],
         ['.star-rating .star', { y: 0, grow: 0.2 }],
         ['.nav-brand', { y: 0, grow: 0.08 }],
@@ -33,7 +33,9 @@ const Hover = (() => {
         ['.playing-game-card', null, '.playing-game-img', 0.06],
     ];
     const ALL = RISE.map(([s]) => s).join(',');
-    const K = 300, IN = 0.5, OUT = 0.62;    // stiffness, damping there and back; a press lets go on the same (press.js)
+    // Stiffness and damping: 0.34s and a bounce of 0.35, as an iPhone lets go of what was pressed. A press
+    // here lets go on the same (press.js). Over 0.4 Apple finds a bounce too much; it was 0.5.
+    const K = 341, Z = 0.65;
     const STEP = 1 / 60, FINE = 4;          // s between keyframes, steps in each
     const moving = new WeakMap();           // element → its motion
     let on = [];                            // what is up now, the innermost first
@@ -65,7 +67,7 @@ const Hover = (() => {
     function send(el, to, how) {
         const m = moving.get(el);
         if (m ? m.to === to : !to) return;
-        const { y, grow } = how || m, [x, v] = m ? now(m) : [0, 0], { xs, vs } = curve(x, v, to, to ? IN : OUT);
+        const { y, grow } = how || m, [x, v] = m ? now(m) : [0, 0], { xs, vs } = curve(x, v, to, Z);
         const anim = el.animate(xs.map((h) => ({ transform: `translateY(${(-y * h).toFixed(3)}px) scale(${(1 + grow * h).toFixed(5)})` })),
             { duration: Math.max(1, (xs.length - 1) * STEP * 1000), fill: 'forwards', composite: 'add' });
         if (m) m.anim.cancel();

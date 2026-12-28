@@ -84,7 +84,6 @@
     aspect-ratio: 16 / 9;
     border-radius: var(--radius-md);
     flex-shrink: 0;
-    box-shadow: var(--shadow-4);
     overflow: hidden;
 }
 .showcase-icon img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -125,16 +124,8 @@
     border-color: rgba(245, 158, 11, 0.2);
 }
 
-.showcase-card-legendary .showcase-icon {
-    box-shadow: 0 0 16px rgba(245, 158, 11, 0.3);
-}
-
 .showcase-card-epic {
     border-color: rgba(139, 92, 246, 0.2);
-}
-
-.showcase-card-epic .showcase-icon {
-    box-shadow: 0 0 12px rgba(139, 92, 246, 0.25);
 }
 
 .showcase-card-rare {
@@ -263,22 +254,6 @@
     background: var(--surface-elevated);
 }
 
-.ach-grid-icon-glow {
-    position: absolute;
-    inset: -4px;
-    border-radius: var(--radius-md);
-    z-index: -1;
-    pointer-events: none;
-}
-
-.ach-grid-icon-glow-legendary {
-    box-shadow: 0 0 14px rgba(245, 158, 11, 0.35);
-}
-
-.ach-grid-icon-glow-epic {
-    box-shadow: 0 0 12px rgba(139, 92, 246, 0.25);
-}
-
 /* Info */
 .ach-grid-info {
     flex: 1;
@@ -376,7 +351,7 @@
 .ach-group-img {
     width: 32px;
     height: 32px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pic);
     flex-shrink: 0;
 }
 

@@ -76,8 +76,7 @@
     bottom: 0;
     left: 0;
     right: 0;
-    padding: 0.4rem 0.5rem;
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
+    padding: 7px;
     /* Not there at all until hovered: at opacity 0 the caption and the tick below
        were still painted, layered and animated for every card on the page, and
        cost two thirds of a fling through a big game. */
@@ -280,24 +279,19 @@ body.select-mode main {
     pointer-events: none;
 }
 
-.capture-date {
-    font-size: 0.72rem;
-    color: rgba(255, 255, 255, 0.85);
-    font-weight: 500;
-}
-
+/* Written on a picture as the hours are on the profile's covers (.pc-cover b): readable on any of
+   them, without a shade over the picture. */
+.capture-date,
 .capture-4k-badge {
-    font-size: 0.65rem;
-    font-weight: 700;
-    color: #fff;
-    background: var(--xbox-green);
-    display: inline-flex;
-    align-items: center;
-    padding: 0.15rem 0.35rem;
-    border-radius: var(--radius-sm);
-    letter-spacing: 0.5px;
+    padding: 0.26rem 0.5rem;
+    border-radius: var(--radius-pill);
+    background: rgba(9, 9, 15, 0.68);
+    font-size: 0.74rem;
+    font-weight: 600;
     line-height: 1;
+    color: #fff;
 }
+.capture-4k-badge { margin-left: auto; }
 
 /* By Game groups */
 .captures-game-group {

@@ -145,6 +145,7 @@
     background: none;
     overflow: hidden;
     padding: 0;
+    border-radius: var(--radius-pic);
 }
 
 .cmd-item-thumb img {

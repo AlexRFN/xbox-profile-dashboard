@@ -27,8 +27,8 @@ const Rehearse = (() => {
     // 100-280MB of graphics memory, which the browser gives back 2s later. One after another they
     // took 950MB, and graphics without memory of their own spilled over into the computer's.
     const PAGES = ['/', '/timeline', '/library', '/achievements', '/captures', '/friends'];
-    const TURNS = [['press', 'lens'], ['dive'], ['game'], ['/'], ['/timeline'], ['panel', 'bar'], ['/library', '/achievements'], ['/captures', '/friends'], ['palette'], ['lift'], ['viewer'], ['sheet'], ['toast', 'select', 'top'], ['label', 'tap', 'hover', 'light']];
-    const HEAVY = ['palette', 'lift', 'viewer', 'sheet', 'toast'], GIVEN = 2200;    // ms
+    const TURNS = [['press', 'lens'], ['dive'], ['game'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['/library', '/achievements'], ['/captures', '/friends'], ['palette'], ['lift'], ['sheet'], ['toast', 'select', 'top'], ['label', 'tap', 'hover', 'light']];
+    const HEAVY = ['palette', 'lift', 'sheet', 'toast'], GIVEN = 2200;    // ms. The viewer comes early enough to have room
     const done = new Set();
     let timer = 0, last = 0, run = null, ids = 0, wakes = 0, free = 0;
 
@@ -171,11 +171,11 @@ const Rehearse = (() => {
         // achievements, the captures' cards and the 100% diamond each need a program, and
         // building them held four frames of the entrance for 90-170ms. The pieces wear the
         // page's own classes and really move, because a layer in motion is drawn differently.
-        { name: 'game', here: '[href^="/game/"], [data-href^="/game/"]', steps: 13, play() {
+        { name: 'game', here: 'body', steps: 13, play() {
             const src = someCover();
-            const card = (cls, img, extra = 'common') => `<div class="${cls}" style="position:relative;width:240px;margin:8px"><div class="ach-grid-body"><div class="ach-grid-icon-wrap"><img class="${img}" src="${src}" width="85" height="48" alt=""><div class="ach-grid-icon-glow ach-grid-icon-glow-${extra}"></div></div></div></div>`;
+            const card = (cls, img) => `<div class="${cls}" style="position:relative;width:240px;margin:8px"><div class="ach-grid-body"><div class="ach-grid-icon-wrap"><img class="${img}" src="${src}" width="85" height="48" alt=""></div></div></div>`;
             return stage('<div style="position:absolute;left:12vw;top:14vh;width:60vw">'
-                // The hero: the glow behind the cover, the 100% diamond
+                // The hero: its cover, the 100% diamond
                 + `<article class="game-hero"><div class="game-hero-grid">`
                 + `<div class="hero-image-wrap" style="background:url('${src}') center/cover"><img class="hero-image" src="${src}" alt=""></div><div class="game-hero-info"><h1>Game <span class="completion-diamond completion-diamond-lg">`
                 + '<svg viewBox="0 0 24 24" width="28" height="28"><defs><linearGradient id="rh-dg" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#67e8f9"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs><path d="M12 2L2 9l10 13L22 9z" fill="url(#rh-dg)"/></svg></span></h1>'
@@ -183,8 +183,8 @@ const Rehearse = (() => {
                 // A finished game's bar and its rare achievements, and a row's cover growing under the pointer
                 + '<div class="progress-bar-track" style="width:200px"><div class="progress-bar-fill progress-bar-complete" style="width:100%"></div></div>'
                 + `<div style="width:60px"><img class="game-thumb" src="${src}" width="40" height="40" alt=""></div>`
-                + card('ach-grid-card ach-grid-locked', 'ach-grid-icon ach-grid-icon-locked') + card('ach-grid-card ach-grid-unlocked ach-grid-rarity-legendary', 'ach-grid-icon', 'legendary')
-                + card('ach-grid-card ach-grid-unlocked ach-grid-rarity-epic', 'ach-grid-icon', 'epic')
+                + card('ach-grid-card ach-grid-locked', 'ach-grid-icon ach-grid-icon-locked') + card('ach-grid-card ach-grid-unlocked ach-grid-rarity-legendary', 'ach-grid-icon')
+                + card('ach-grid-card ach-grid-unlocked ach-grid-rarity-epic', 'ach-grid-icon')
                 + `<div class="capture-card" style="width:240px"><div class="capture-thumb"><img src="${src}" alt=""></div></div>`
                 // The status switch: its label is cut away under the sliding glass
                 + '<div class="view-toggle track-status" data-seg-instant><button type="button" class="view-btn active">None</button><button type="button" class="view-btn">Backlog</button></div>'
@@ -235,10 +235,10 @@ const Rehearse = (() => {
             });
             return undefined;
         }) },
-        // The screenshot viewer: a capture grows out of its card and goes back. Pages that only link to
-        // games play a stand-in: waiting for the first page that has one put its 200-300ms right after
-        // the first game opened. Then as if it came out of fullscreen.
-        { name: 'viewer', here: '#lightbox, [href^="/game/"], [data-href^="/game/"]', steps: 32, play: () => stage('<div></div>', (box) => {
+        // The screenshot viewer: a capture grows out of its card and goes back. Pages without any
+        // play a stand-in: waiting for the first page that has one put its 200-300ms into the first
+        // capture or game opened. Then as if it came out of fullscreen.
+        { name: 'viewer', here: 'body', steps: 32, play: () => stage('<div></div>', (box) => {
             const real = document.getElementById('lightbox'), [near] = inSight('.capture-card'), shot = near && near.querySelector('img');
             const src = (shot && shot.naturalWidth > 20 && shot.currentSrc) || someCover();
             const make = (cls, html) => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; return e; };
@@ -296,9 +296,9 @@ const Rehearse = (() => {
     function nextTurn() {
         const all = due();
         const turns = TURNS.map((names) => all.filter((a) => names.includes(a.name)));
-        // Among captures the next click opens one. On a quick way there through the other pages its
-        // turn, the last, had not come yet.
-        const viewer = !turns[0].length && all.find((a) => a.name === 'viewer');
+        // Among captures the next click opens one, and the first held a frame for 120ms. On a quick
+        // way there its turn had not come yet.
+        const viewer = all.find((a) => a.name === 'viewer');
         return viewer && inSight('.capture-card').length ? [viewer] : turns.find((t) => t.length) || [];
     }
 

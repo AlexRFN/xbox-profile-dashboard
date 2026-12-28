@@ -88,7 +88,7 @@
     height: 56px;
     margin-left: 0.85rem;
     object-fit: cover;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pic);
 }
 .timeline-celebration-body {
     flex: 1;

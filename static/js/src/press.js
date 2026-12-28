@@ -54,7 +54,7 @@ const Press = (() => {
     // ---- Material, per element ------------------------------------------------
     // Tuned for restraint: the press-in never overshoots (ζ ≥ 0.86 — a press
     // that bounces on the way *in* reads as a toy), the release settles with
-    // one soft overshoot on glass (ζ 0.68), a livelier one on content (ζ 0.5).
+    // one soft overshoot on glass (ζ 0.68), a livelier one on content (ζ 0.65, as in hover.js).
     // Glass swells ≤10%, content sinks ≤5%.
     // Cards and rows give way under the finger, and spring back past where they were: at 9px over a
     // whole row, and hardly a bounce, nobody saw that a row answered at all.
@@ -65,7 +65,7 @@ const Press = (() => {
             ? { glass: true, depth: 1 + clamp(12 / sum, 0.03, 0.10), lean: 0.22, stretch: 0.45,
                 pressK: 520, pressZ: 0.86, relK: 300, relZ: 0.68, light: 0.17, lens: 1.22 }
             : { glass: false, depth: 1 - clamp(22 / sum, 0.012, 0.05), lean: 0.05, stretch: 0,
-                pressK: 560, pressZ: 0.86, relK: 300, relZ: 0.5, light: lightOn(el), lens: 1 };
+                pressK: 560, pressZ: 0.86, relK: 341, relZ: 0.65, light: lightOn(el), lens: 1 };
     }
 
     // GPU glass is lit from inside (glass-touch.js). Pictures and plain links have the light laid on them.

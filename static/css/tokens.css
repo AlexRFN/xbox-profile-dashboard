@@ -153,6 +153,7 @@ table { border-collapse: collapse; width: 100%; }
     /* Radius — sm < md < lg in ascending size */
     --radius-sm: 4px;
     --radius-md: 16px;
+    --radius-pic: 7.5px;         /* small pictures, 28 to 56px */
     --radius-lg: 32px;
     --radius-btn: 20px;
     --radius-pill: 999px;
@@ -168,8 +169,10 @@ table { border-collapse: collapse; width: 100%; }
     /* Motion — easing curves (MD3 Expressive + Fluent-inspired) */
     --ease-effect: cubic-bezier(0.28, 0.84, 0.30, 1.00);     /* Color/opacity/bg changes         */
     --ease-spatial: cubic-bezier(0.18, 1.20, 0.14, 1.00);    /* Transforms — 20% overshoot      */
-    --ease-spring: cubic-bezier(0.22, 1.72, 0.48, 1);        /* Punchy entrance — 72% overshoot */
-    --ease-spring-soft: cubic-bezier(0.24, 1.52, 0.20, 1.00);/* Expressive spring — 52% oversh  */
+    /* Real springs, damping 0.65 (hover.js) and 0.75, at rest as the duration ends (tests/test_springs.py).
+       A bezier can only go beyond once: these went 15% and 9% too far and came back in one slow slide. */
+    --ease-spring: linear(0, 0.0472, 0.1619, 0.3103, 0.4677, 0.6169, 0.7478, 0.8551, 0.9377, 0.9969, 1.0357, 1.0578, 1.0671, 1.0672, 1.0614, 1.0522, 1.0416, 1.031, 1.0214, 1.0133, 1.0068, 1.002, 0.9987, 0.9967, 0.9957, 0.9954, 1);
+    --ease-spring-soft: linear(0, 0.0544, 0.1804, 0.3355, 0.4919, 0.6336, 0.7526, 0.8464, 0.9163, 0.9653, 0.9972, 1.0161, 1.0254, 1.0283, 1.0272, 1.0238, 1.0195, 1.015, 1.0109, 1.0074, 1.0047, 1.0026, 1.0011, 1.0002, 0.9996, 0.9993, 1);
     --ease-enter: cubic-bezier(0.03, 0.8, 0.08, 1);          /* Emphasized decelerate — appear   */
     --ease-exit: cubic-bezier(0.40, 0, 0.82, 0.10);          /* Emphasized accelerate — leave    */
     --ease-out: cubic-bezier(0.08, 1.18, 0.18, 1);           /* Scroll reveals — 18% bounce      */
