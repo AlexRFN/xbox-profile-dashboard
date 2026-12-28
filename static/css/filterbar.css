@@ -134,9 +134,9 @@
 .fmenu {
     position: absolute;
     z-index: 60;
-    min-width: 200px;
-    max-width: 300px;
-    padding: 6px;
+    min-width: 208px;
+    max-width: 308px;
+    padding: 10px;             /* 28 less a row's own 17: they run parallel */
     border-radius: 28px;       /* as our other sheets (liquid.css) */
     border: 1px solid var(--glass-border);
     background: rgba(12, 13, 18, 0.82);

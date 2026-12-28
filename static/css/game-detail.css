@@ -149,7 +149,8 @@ article.track-card { overflow: visible; contain: layout style; }
 .date-field.is-set .date-clear { display: block; }
 .date-field .date-clear:hover { color: var(--status-dropped); }
 .date-field .calendar-dropdown { top: 0; left: 0; right: auto; }
-.date-field .cal-navs { display: flex; gap: 0.2rem; }
+.date-field .cal-navs { display: flex; gap: 0.15rem; }
+.date-field .cal-nav { justify-content: center; width: 30px; height: 30px; padding: 0; }      /* it fits the corner; at 33px "September 2026" broke in two */
 .date-field .cal-nav:disabled { opacity: 0.25; pointer-events: none; }
 .date-field button.cal-day {
     margin: 0;
@@ -165,7 +166,7 @@ article.track-card { overflow: visible; contain: layout style; }
 .date-field button.cal-day:focus-visible { outline: 2px solid var(--xbox-green); outline-offset: -2px; }
 .track-card .star-rating { min-height: 2.4rem; }
 .track-notes { flex: 1 1 100%; }
-.track-notes textarea { field-sizing: content; min-height: 2.75rem; max-height: 16rem; resize: none; }
+.track-notes textarea { display: block; border-radius: var(--radius-in); field-sizing: content; min-height: 2.75rem; max-height: 16rem; resize: none; }
 .track-state {
     position: absolute;
     top: 1rem;

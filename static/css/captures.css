@@ -96,8 +96,8 @@
 /* Capture selection checkbox */
 .capture-select-check {
     position: absolute;
-    top: 0.5rem;
-    left: 0.5rem;
+    top: calc(var(--radius-md) - 12px);      /* its middle is the corner's */
+    left: calc(var(--radius-md) - 12px);
     width: 24px;
     height: 24px;
     border-radius: 50%;
@@ -214,7 +214,7 @@ body.select-mode main {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    padding: 0.75rem 1.25rem;
+    padding: 0.75rem 0.75rem 0.75rem 1.25rem;      /* the last button shares its middle with the round end */
     background: var(--glass-bg);
     backdrop-filter: blur(var(--glass-blur-substrate))
                      var(--satf-substrate, saturate(var(--glass-sat-substrate)))

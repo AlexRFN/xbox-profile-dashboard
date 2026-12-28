@@ -111,13 +111,13 @@
 /* ========== One game, one day ========== */
 .timeline-event-card {
     --cover: 60px;
-    --inset: 0.75rem;
+    --inset: 0.5rem;
     position: relative;
     display: grid;
     grid-template-columns: var(--cover) minmax(0, 1fr);
     column-gap: 0.85rem;
     align-items: center;
-    padding: var(--inset);
+    padding: var(--inset) 0.85rem var(--inset) var(--inset);
     border: 1px solid transparent;
     border-radius: var(--radius-md);
     transition: border-color var(--dur-fast) var(--ease-effect);
@@ -147,7 +147,7 @@
     display: block;
     width: var(--cover);
     height: var(--cover);
-    border-radius: var(--radius-pic);
+    border-radius: calc(var(--radius-md) - 1px - var(--inset));
     object-fit: cover;
 }
 
@@ -342,6 +342,10 @@ img[data-late] {
     width: 100%;
 }
 
+.tl-card.open {
+    padding-bottom: 0.8rem;
+}
+
 .open .tl-ach-text {
     opacity: 1;
     visibility: visible;
@@ -362,6 +366,10 @@ img[data-late] {
     --inset: 1rem;
     column-gap: 1.1rem;
     contain-intrinsic-block-size: auto 112px;
+}
+
+.tl-big .timeline-event-img {
+    border-radius: var(--radius-pic);       /* further in than the card's curve */
 }
 
 .tl-big .tl-game {
@@ -613,7 +621,6 @@ img[data-late] {
 
     .timeline-event-card {
         --cover: 44px;
-        --inset: 0.6rem;
         column-gap: 0.65rem;
     }
 

@@ -420,7 +420,7 @@
     text-decoration: none;
     color: inherit;
     padding: 0.4rem 0.5rem;
-    border-radius: 8px;
+    border-radius: 15px;        /* the last one lies in the panel's corner */
     transition: background-color 200ms ease;
 }
 
@@ -560,6 +560,8 @@
 .profile-tl-preview .timeline-events {
     display: grid;
     gap: 0.5rem;
+    /* A little out of the panel's padding: as far in as their corners ask for. */
+    margin: 0 calc(var(--radius-in) - var(--radius-md)) calc(var(--radius-in) - var(--radius-md));
 }
 
 /* The GPU glass renderer sorts panels with painter's algorithm, reading

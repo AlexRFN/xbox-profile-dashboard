@@ -854,6 +854,22 @@ def test_corners_inside_cards_run_parallel_to_the_card():
     assert "calc(var(--radius-md) - var(--inset))" in rule(_read("static/css/achievements.css"), ".near-completion-img")
 
 
+def test_what_lies_in_a_corner_shares_its_middle():
+    # Inner radius = outer radius less the gap (tokens.css). Ten places had a radius or a gap of their own.
+    css = {f: _read(f"static/css/{f}.css") for f in ("base", "tokens", "timeline", "filterbar", "captures", "library")}
+    assert "--radius-in: calc(var(--radius-lg) - 1px - 1.25rem);" in css["tokens"]
+    article = css["base"].split("\narticle {", 1)[1].split("}", 1)[0]
+    assert "border-radius: var(--radius-lg);" in article and "padding: 1.25rem;" in article
+    for f, n in (("profilecharts", 1), ("corners", 1), ("game-detail", 1), ("profile-hero", 2)):
+        assert _read(f"static/css/{f}.css").count("var(--radius-in)") == n, f
+    assert "border-radius: calc(var(--radius-md) - 1px - var(--inset));" in css["timeline"]
+    # Round ones: the gap is the outer radius less their own. A menu's row is 34px high, a calendar's day 32.
+    menu = css["filterbar"].split("\n.fmenu {", 1)[1].split("}", 1)[0]
+    assert "padding: 10px;" in menu and "border-radius: 28px;" in menu
+    assert "padding: 0.72rem;" in css["library"].split("\n.calendar-dropdown {", 1)[1].split("}", 1)[0]
+    assert css["captures"].count("calc(var(--radius-md) - 12px)") == 2
+
+
 def test_glint_is_steady_on_panels_and_stronger_on_controls():
     # On an iPhone a folder's glint adds about the same light at any brightness, and the search
     # bar's is stronger. Ours flared over medium tones, so a card's edge pulsed with the page.

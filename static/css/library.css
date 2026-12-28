@@ -134,8 +134,8 @@
     background: transparent;
     border: 1px solid var(--glass-border);
     border-radius: 28px;       /* as our other sheets (liquid.css) */
-    padding: 0.9rem;
-    width: 268px;
+    padding: 0.72rem;          /* the corner days and arrows are round: their middle is the corner's */
+    width: 263px;
 }
 
 .calendar-dropdown.open {

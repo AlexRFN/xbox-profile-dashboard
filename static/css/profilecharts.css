@@ -39,16 +39,17 @@
 .pc-parts span { text-align: right; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 
 /* ---------- Most played ---------- */
-.pc-covers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.pc:has(.pc-covers) { display: flex; flex-direction: column; }     /* the panel beside it may be taller: they lie at its foot */
+.pc-covers { margin-top: auto; display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
 .pc-cover {
     position: relative;
     aspect-ratio: 1;
     overflow: hidden;
-    border-radius: 14px;
+    border-radius: var(--radius-in);
     color: #fff;
     text-decoration: none;
 }
-.pc-cover:first-child { grid-column: span 2; grid-row: span 2; border-radius: 18px; }
+.pc-cover:first-child { grid-column: span 2; grid-row: span 2; }
 .pc-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* The hours, on the dark spot labels use over a picture (labels.css, .lib-grid-gp): it reads
    on any cover, where a shade over the lower half ran into the games' own titles. */
