@@ -343,6 +343,7 @@ body.select-mode main {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
     gap: 0.75rem;
+    overflow-clip-margin: 24px;     /* it is clipped as it opens (unfold.js): not the card that rises */
 }
 
 .captures-more-end {   /* where the next cards of an open game go (captures.js) */

@@ -90,6 +90,7 @@ const DatePicker = (() => {
         if (p.input.value === iso) return;
         p.input.value = iso;
         Morph.label(p.btn.querySelector('.date-label'), iso ? _fmtShortDate(iso) : p.btn.dataset.empty);
+        Morph.show(root.querySelector('.date-clear'), !!iso, { display: 'block' });
         root.classList.toggle('is-set', !!iso);
         p.input.dispatchEvent(new Event('change', { bubbles: true }));
     }

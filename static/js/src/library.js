@@ -290,9 +290,22 @@ function _syncLibraryResultCount(target) {
     const hidden = target.querySelector('[data-total]');
     const countEl = document.getElementById('result-count');
     if (hidden && countEl) {
-        countEl.textContent = hidden.dataset.total;
+        Roll.to(countEl, hidden.dataset.total);
     }
 }
+// The achievements' and the Timeline's totals come with their lists, as elements that would take
+// the old ones' place.
+document.addEventListener('htmx:oobBeforeSwap', (evt) => {
+    const { target, fragment } = evt.detail;
+    if (target.id !== 'ach-result-count' && target.id !== 'timeline-subtitle') return;
+    evt.detail.shouldSwap = false;
+    Roll.to(target, fragment.textContent.replace(/\s+/g, ' ').trim());
+});
+// The calendar's come with the calendar.
+document.addEventListener('htmx:beforeSwap', (evt) => {
+    const box = evt.detail.target;
+    if (box.id === 'heatmap-content') box._totals = Array.from(box.querySelectorAll('.heatmap-stat-value'), Roll.read);
+});
 
 function _resumeLibraryGlassAfterTableSwap() {
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -613,6 +626,7 @@ document.body.addEventListener('htmx:afterSwap', (evt) => {
     // fallback paints, which reads visually as the buttons "dropping behind" the
     // article's GPU glass.
     if (evt.detail.target.id === 'heatmap-content') {
+        evt.detail.target.querySelectorAll('.heatmap-stat-value').forEach((el, i) => Roll.play(el, evt.detail.target._totals?.[i] || []));
         requestGlassPanelsUpdate();
     }
     // Timeline filter swap — fresh h3 nodes arrive via OOB; re-run countup

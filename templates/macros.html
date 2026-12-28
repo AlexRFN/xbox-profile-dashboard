@@ -102,7 +102,7 @@
                     <span class="timeline-gs">{{ event.batch_gamerscore }}G</span>
                 </div>
             </div>
-            <button type="button" class="timeline-batch-toggle" onclick="event.preventDefault();event.stopPropagation();this.closest('.timeline-batch').classList.toggle('open')" aria-label="Expand achievements">
+            <button type="button" class="timeline-batch-toggle" onclick="event.preventDefault();event.stopPropagation();Unfold.toggle(this)" aria-expanded="false" aria-label="Show these achievements">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
         </a>

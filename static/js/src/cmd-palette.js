@@ -519,7 +519,7 @@ function openCmdPalette() {
     _cmdActive = -1;
     el.style.display = 'flex';
     el.style.pointerEvents = '';
-    const bd = el.querySelector('.cmd-backdrop');
+    const bd = el && el.querySelector('.cmd-backdrop');
     if (bd) bd.getAnimations().forEach((a) => { if (a.effect && !a.animationName) a.cancel(); });
     // Render results before measuring: the morph targets the panel's final rect.
     input.value = '';
@@ -638,7 +638,13 @@ function renderCmdResults(query) {
     }
 
     _cmdItems = items;
-    container.innerHTML = html || '<div class="cmd-empty">No results</div>';
+    const fill = () => { container.innerHTML = html || '<div class="cmd-empty">No results</div>'; };
+    const el = document.getElementById('cmd-palette'), bd = el && el.querySelector('.cmd-backdrop');
+    // Open and at rest, it goes to its new height, and the hole in the blur around it goes along.
+    if (!bd || !bd.style.clipPath || el.classList.contains('lg-morphing')) { fill(); return; }
+    Unfold.slide(container, fill, { whole: false, each: () => {
+        if (_cmdOpen && !el.classList.contains('lg-morphing')) _cmdHoleAt(bd, el.querySelector('.cmd-panel'));
+    } });
 }
 
 function _cmdNavigate() {

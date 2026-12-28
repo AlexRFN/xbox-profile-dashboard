@@ -44,24 +44,12 @@ function prewarmCapturesOffView() {
     else setTimeout(run, 1200);
 }
 
-// FLIP helper: makes a button travel from fromTop (old viewport Y) to its natural position.
-// Record fromTop BEFORE the layout change, call this AFTER the button is in the DOM.
-function _flipButton(btn, fromTop) {
-    if (!btn || fromTop == null) return;
-    const toTop = btn.getBoundingClientRect().top;
-    const deltaY = fromTop - toTop;
-    if (Math.abs(deltaY) < 2) return; // no meaningful movement
-    const dur = _cssDur('--dur-normal');
-    const easeSoft = getComputedStyle(document.documentElement).getPropertyValue('--ease-spring-soft').trim();
-    // Place button at its old position (fully visible: it's the same button,
-    // it moves rather than reappearing)
-    btn.style.transition = 'none';
-    btn.style.transform = `translateY(${deltaY}px)`;
-    btn.offsetWidth; // commit initial state
-    // Glide to the natural position
-    btn.style.transition = `transform ${dur}ms ${easeSoft}`;
-    btn.style.transform = '';
-    btn.addEventListener('transitionend', () => { btn.style.transition = ''; }, { once: true });
+// How tall `grid` will be with `n` cards; no further than the bottom of the window, below which
+// nobody sees it go.
+function _shotsHeight(grid, n) {
+    const cs = getComputedStyle(grid), cols = cs.gridTemplateColumns.split(' ').length, rows = Math.ceil(n / cols);
+    const gap = parseFloat(cs.rowGap) || 0, r = grid.getBoundingClientRect();
+    return Math.min(rows * (grid.firstElementChild.offsetHeight + gap) - gap, Math.max(window.innerHeight - r.top, 0));
 }
 
 function _pressBtn(btn) {
@@ -171,6 +159,7 @@ async function expandCaptureGame(titleId, btn) {
     const grid = document.getElementById(`game-captures-${titleId}`);
     if (!grid || grid._more || grid.dataset.collapsing) return;
     _pressBtn(btn);
+    const from = grid.offsetHeight;
     const more = _openShots(grid, titleId);
     try {
         await more.start;
@@ -179,15 +168,14 @@ async function expandCaptureGame(titleId, btn) {
         showToast('Could not load captures', true);
         return;
     }
-    // Same button, new label: it morphs to "Show less" while it glides from where it
-    // was to below the growing grid (no replacement button fading in from nothing).
-    const fromTop = btn ? btn.getBoundingClientRect().top : null;
     await _nextFrame();     // the first cards are in
     const sab = grid.closest('.captures-game-group')?.querySelector('.captures-show-all');
     if (!sab || !grid.isConnected) return;
     sab.onclick = () => collapseCaptureGame(titleId, sab);
     Morph.label(sab, 'Show less');
-    _flipButton(sab, fromTop);
+    // The button and the games below ride down on it.
+    const to = _shotsHeight(grid, Number(sab.dataset.total));
+    if (to > from) Unfold.slide(grid, () => {}, { from, to, overflow: 'clip' });
     requestGlassPanelsUpdate();
 }
 
@@ -241,7 +229,9 @@ function _finishCollapse(titleId, grid, fromTop) {
             window.lenis.scrollTo(window.scrollY + moved, { immediate: true });
         } else window.scrollBy(0, moved);
     }
-    _flipButton(sab, fromTop);   // what the page was too short to scroll
+    // What the page was too short to scroll, the button and all below it glide up.
+    const left = fromTop == null ? 0 : fromTop - sab.getBoundingClientRect().top;
+    if (left > 1) Unfold.slide(grid, () => {}, { from: grid.offsetHeight + left, overflow: 'clip' });
     requestGlassPanelsUpdate();
 }
 

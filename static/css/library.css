@@ -848,3 +848,20 @@ html:not(.glass-refract) #library-table-wrap {
     }
 }
 
+/* A number whose digits turn to a new one (roll.js). */
+#result-count, #ach-result-count, #timeline-subtitle, [data-countup], .heatmap-stat-value, .rate-limit-badge, .tw-totals { font-variant-numeric: tabular-nums; }
+.roll {
+    display: inline-block;
+    white-space: pre;
+    /* It fades outside the digit that stands there: some lines are no taller than their digits. */
+    padding-block: 0.24em;
+    margin-block: -0.24em;
+    -webkit-mask-image: linear-gradient(transparent, #000 0.24em, #000 calc(100% - 0.24em), transparent);
+    mask-image: linear-gradient(transparent, #000 0.24em, #000 calc(100% - 0.24em), transparent);
+}
+.roll-col { position: relative; display: inline-block; -webkit-text-fill-color: transparent; }
+/* clip, not hidden: that would move the line it stands on. */
+.roll-comma { display: inline-block; }
+.roll-opens { overflow-x: clip; }
+.roll-strip { position: absolute; left: 0; right: 0; top: 0; text-align: center; }
+.roll-strip > span { display: block; -webkit-text-fill-color: currentcolor; }

@@ -9,7 +9,6 @@ const WALL_COL = 34, WALL_ROW = 95, WALL_CAP = 700;
 const WALL_PICTURE_WAIT = 400;   // a cover lands with its picture in it, but not at any price
 const WALL_SWEEP_LAG = 440;      // the light reaches a cover just after it is down: any earlier, it lit the slot's edge
 const WALL_TIDY_MS = 80;
-const WALL_COUNT_MS = 1100;
 
 let _wallObs = null;
 
@@ -95,7 +94,7 @@ function initTrophyWall(root) {
     const countObs = new IntersectionObserver((entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         countObs.disconnect();
-        if (!_scrollingFast()) head.querySelectorAll('[data-tw-count]').forEach(_wallCount);
+        if (!_scrollingFast()) head.querySelectorAll('[data-tw-count]').forEach(Roll.arrive);
     });
     if (tiles.length) countObs.observe(head);
 }
@@ -114,17 +113,6 @@ function _wallSweep(wall, covers, delay) {
     sweep.style.maskImage = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${size}'>${shapes}</svg>`)}")`;
     sweep.appendChild(band);
     wall.appendChild(sweep);
-}
-
-// The totals count up while the wall fills.
-function _wallCount(el) {
-    const total = +el.dataset.twCount, start = performance.now();
-    const tick = (now) => {
-        const t = Math.min(1, Math.max(0, now - start) / WALL_COUNT_MS);
-        el.textContent = Math.round(total * (1 - Math.pow(1 - t, 3))).toLocaleString('en-US');
-        if (t < 1 && el.isConnected) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
 }
 
 // The cover under the pointer, or with keyboard focus, is described in the header.

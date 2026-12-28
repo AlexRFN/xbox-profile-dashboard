@@ -7,8 +7,7 @@
 //             rises in, and the capsule's width springs from the old size to
 //             the new one with one soft overshoot, the same material as a
 //             glass press release. A change that only touches digits ("3/40" →
-//             "4/40") swaps in place: tabular figures keep the width, and a
-//             crossfade per game would just flicker.
+//             "4/40") turns just those (roll.js).
 //   busy      the capsule fills with progress from the left (determinate) and a
 //             light sweeps through it (waiting.css); no spinner popping in beside
 //             the label. While busy the width only grows, so a long phase
@@ -69,6 +68,7 @@ const Morph = (() => {
     }
 
     const shape = (text) => text.replace(/\d+/g, '#');
+    const saying = (label) => ({ html: label.innerHTML, text: label.textContent, plain: label.children.length === 0 });
 
     // A width change slides its row-mates. Those may be WebGPU glass panels, and
     // the renderer only notices a panel that resizes itself (ResizeObserver),
@@ -144,21 +144,24 @@ const Morph = (() => {
         const text = isHtml ? null : String(content);
         const cur = s.cur;
 
-        if (isHtml ? cur.innerHTML === html : cur.textContent === text) return;
+        // What it says; not what is in it, which is drums while a number turns (roll.js).
+        const said = cur._said || saying(cur);
+        if (isHtml ? said.html === html : said.text === text) return;
 
         // Digits-only change: swap in place, no crossfade (markup labels too:
         // "Download (3)" → "(4)" must not crossfade its icon into itself).
         const digitsOnly = isHtml
-            ? shape(cur.innerHTML) === shape(html)
-            : cur.children.length === 0 && shape(cur.textContent) === shape(text);
+            ? shape(said.html) === shape(html)
+            : said.plain && shape(said.text) === shape(text);
         if (digitsOnly) {
-            const before = cur.textContent.length;
-            const w0 = btn.offsetWidth;
+            const w0 = btn.offsetWidth, numbers = Roll.read(cur);
             if (isHtml) cur.innerHTML = html; else cur.textContent = text;
-            if (cur.textContent.length !== before) {
+            cur._said = saying(cur);
+            if (cur._said.text.length !== said.text.length) {
                 if (s.widthAnim) { s.widthAnim.cancel(); s.widthAnim = null; }
                 springWidth(btn, s, w0);
             }
+            Roll.play(cur, numbers, { still: true });
             return;
         }
 

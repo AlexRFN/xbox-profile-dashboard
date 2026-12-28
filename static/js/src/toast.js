@@ -8,6 +8,7 @@ function updateRateBadge(rateUsed) {
     if (!badge) return;
     const val = parseInt(rateUsed, 10);
     if (isNaN(val)) return;
+    const numbers = Roll.read(badge);
     // Build safely: SVG via innerHTML (static), text via textContent
     const svg = document.createElement('span');
     svg.innerHTML = '<svg class="icon" width="12" height="12"><use href="/static/img/icons.svg#icon-clock"></use></svg>';
@@ -15,6 +16,7 @@ function updateRateBadge(rateUsed) {
     badge.textContent = '';
     badge.appendChild(svg);
     badge.appendChild(text);
+    Roll.play(badge, numbers);
 }
 
 function showToast(message, isError = false) {

@@ -309,7 +309,7 @@ const FilterBar = (() => {
             '</div>';
         m.setAttribute('aria-label', c.kind === 'sort' ? 'Sort by' : c.kind === 'fold' ? 'Filters' : c.label);
         const find = m.querySelector('.fmenu-search');
-        if (find) find.addEventListener('input', () => filterItems(st, find.value));
+        if (find) find.addEventListener('input', () => Unfold.slide(m.querySelector('.fmenu-list'), () => filterItems(st, find.value), { whole: false }));
 
         // In the chip's place: the chip becomes the menu (pour.js). Left-aligned with it,
         // right-aligned when it would overflow the row.

@@ -130,6 +130,8 @@ _JS_SRC_FILES = [
     "js/src/liquid.js",
     "js/src/press.js",
     "js/src/hover.js",
+    "js/src/unfold.js",
+    "js/src/roll.js",
     "js/src/drop.js",
     "js/src/segmented.js",
     "js/src/morph.js",

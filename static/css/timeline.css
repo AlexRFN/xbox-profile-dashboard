@@ -353,28 +353,27 @@
     cursor: pointer;
     padding: 0.25rem;
     border-radius: var(--radius-sm);
-    transition: transform var(--dur-fast) var(--ease-spatial), color var(--dur-fast) var(--ease-effect);
+    transition: color var(--dur-fast) var(--ease-effect);
 }
 
 .timeline-batch-toggle:hover {
     color: var(--text-primary);
 }
 
-.timeline-batch.open .timeline-batch-toggle {
-    transform: rotate(180deg);
+.timeline-batch.open .timeline-batch-toggle svg {
+    rotate: 180deg;
 }
 
 .timeline-batch-list {
-    max-height: 0;
+    /* The way between the two ends is unfold.js. */
+    height: 0;
     overflow: hidden;
-    transition: max-height var(--dur-normal) var(--ease-enter),
-                border-top-color var(--dur-fast) var(--ease-effect);
-    border-top: 1px solid transparent;
+    visibility: hidden;     /* nothing in a shut group can be tabbed to */
 }
 
 .timeline-batch.open .timeline-batch-list {
-    max-height: 2000px;
-    border-top-color: var(--border-subtle);
+    height: auto;
+    visibility: visible;
 }
 
 .timeline-batch-item {
@@ -386,6 +385,10 @@
     color: inherit;
     border-bottom: 1px solid var(--border-subtle);
     transition: background var(--dur-fast) var(--ease-effect);
+}
+
+.timeline-batch-item:first-child {
+    border-top: 1px solid var(--border-subtle);
 }
 
 .timeline-batch-item:last-child {

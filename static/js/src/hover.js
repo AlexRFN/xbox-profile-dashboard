@@ -7,7 +7,7 @@
 // rules, so no card had moved for a long time. This is added on top of whatever the element's
 // transform is doing (coming in, leaving with its page). A press has properties of its own.
 // Tests run the real motion (tests/test_hover.py).
-// globals: Hover (settle, stop, rise, fall)
+// globals: Hover (settle, stop, rise, fall, curve, now)
 
 const Hover = (() => {
     // Under the pointer: how far it rises (px) and grows; and a part of it that grows as well. Never
@@ -38,11 +38,11 @@ const Hover = (() => {
     const moving = new WeakMap();           // element → its motion
     let on = [];                            // what is up now, the innermost first
 
-    // From `x` at speed `v` to `to`, as it will be at every keyframe.
-    function curve(x, v, to, z) {
-        const c = 2 * Math.sqrt(K) * z, h = STEP / FINE, xs = [x], vs = [v];
-        while (xs.length < 90 && (Math.abs(x - to) > 0.004 || Math.abs(v) > 0.06)) {
-            for (let i = 0; i < FINE; i++) { v += (K * (to - x) - c * v) * h; x += v * h; }
+    // From `x` at speed `v` to `to`, as it will be at every keyframe; `near`: close enough to be there.
+    function curve(x, v, to, z, near = 0.004, k = K) {
+        const c = 2 * Math.sqrt(k) * z, h = STEP / FINE, xs = [x], vs = [v];
+        while (xs.length < 90 && (Math.abs(x - to) > near || Math.abs(v) > near * 15)) {
+            for (let i = 0; i < FINE; i++) { v += (k * (to - x) - c * v) * h; x += v * h; }
             xs.push(x);
             vs.push(v);
         }
@@ -120,5 +120,6 @@ const Hover = (() => {
         settle(el) { if (!on.some((o) => o.el === el)) { const o = RISE.find(([s]) => el.matches(s)); fall({ el, part: o && o[2] && el.querySelector(o[2]) }); } },
         stop() { point(null); },
         rise, fall,     // for the rehearsal's copies (rehearse.js)
+        curve, now,     // the spring itself (unfold.js, roll.js)
     };
 })();
