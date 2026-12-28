@@ -1715,7 +1715,9 @@ ${core.buildGlassFSBody()}
         // hardly move, and every frame makes the browser redo the topbar's glass as well. No
         // lower: a few steps a second read as ticks, however small each one is.
         var pace = _flowMix < 1 || _flowVel !== 0 ? 1 : Math.max(_drift, 0.5);
-        var doAurora = auroraLive && t - _lastFlowAt >= FLOW_INTERVAL_MS / pace - 4;
+        // At rest as well after a new size (resizeTargets): the textures are empty then, and the page
+        // stayed black until something moved.
+        var doAurora = _lastFlowAt < 0 || (auroraLive && t - _lastFlowAt >= FLOW_INTERVAL_MS / pace - 4);
         if (doAurora) _lastFlowAt = t;
 
         // Cooldown: skip heavy layout work for a few frames after DOM changes

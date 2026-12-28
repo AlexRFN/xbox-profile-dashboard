@@ -911,3 +911,11 @@ def test_a_pressed_button_does_not_jump_when_it_comes_to_rest():
     # At rest its box, icon and text start on whole screen pixels.
     assert "onGrid(el, dpr);" in liquid
     assert "LiquidGlass.edgeOffset(" in _read("static/js/src/drop.js"), "the held pill is scaled too"
+
+
+def test_a_new_size_draws_the_background_even_at_rest():
+    # It rests in fullscreen and under Ctrl+K. Resized then, its textures were empty: after leaving
+    # fullscreen the page stayed black for 0.8s and popped in once the picture lay still.
+    gpu = _read("static/js/glass-webgpu.js")
+    assert "_lastFlowAt = -1e9;" in gpu.split("function resizeTargets() {", 1)[1].split("texAurora.destroy()", 1)[0]
+    assert "var doAurora = _lastFlowAt < 0 || (auroraLive &&" in gpu
