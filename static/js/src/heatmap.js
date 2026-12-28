@@ -12,6 +12,7 @@ function initHeatmapTooltip() {
     if (_hmObsRef) { _hmObsRef.disconnect(); _hmObsRef = null; }
     const card = document.querySelector('.heatmap-card');
     if (!card) return;
+    if (card._hmWatch) { card._hmWatch(); return; }     // this very card, back on the page (dive.js)
     function getCell(el) {
         return el?.closest?.('.hm-cell:not(.hm-hidden):not(.hm-legend-cell)') || null;
     }
@@ -54,10 +55,14 @@ function initHeatmapTooltip() {
     // --- Drag selection helpers ---
     // Cache heatmap cells — re-query only when content swaps (MutationObserver)
     let _hmCells = Array.from(card.querySelectorAll('.hm-cell[data-date]'));
-    _hmObsRef = new MutationObserver(() => {
-        _hmCells = Array.from(card.querySelectorAll('.hm-cell[data-date]'));
-    });
-    _hmObsRef.observe(card, { childList: true, subtree: true });
+    card._hmWatch = () => {
+        _hmObsRef = new MutationObserver(() => {
+            _hmCells = Array.from(card.querySelectorAll('.hm-cell[data-date]'));
+        });
+        _hmObsRef.observe(card, { childList: true, subtree: true });
+        _hmFinishDrag = finishDrag;
+    };
+    card._hmWatch();
 
     function highlightRange(from, to) {
         const [lo, hi] = from <= to ? [from, to] : [to, from];
@@ -85,8 +90,6 @@ function initHeatmapTooltip() {
             startSpaNav('/timeline?date_from=' + from + '&date_to=' + to);
         }
     }
-
-    _hmFinishDrag = finishDrag;
 
     // --- Desktop: mousedown → drag → mouseup ---
     card.addEventListener('mousedown', (e) => {

@@ -93,9 +93,9 @@ document.addEventListener('error', (e) => {
 // --- Soft page refresh (after sync operations) ---
 // Swaps fresh content into <main> with the SPA exit/entrance (preload.js
 // refreshMain) instead of a full reload, which blanked the whole window.
-function softRefresh(delayMs = 0) {
+function softRefresh(delayMs = 0, own = false) {
     setTimeout(() => {
-        if (typeof window.refreshMain === 'function') window.refreshMain();
+        if (typeof window.refreshMain === 'function') window.refreshMain(own);
         else location.reload();
     }, delayMs);
 }

@@ -66,10 +66,12 @@
     // A driver reset or a sleeping laptop can take the device away for good. Hand the page
     // to the CSS glass (the canvas would otherwise sit there frozen) until the next load.
     var _lost = false;
+    var _under = document.querySelector('.aurora');
     device.lost.then(function (info) {
         if (info && info.reason === 'destroyed') return;
         _lost = true;
         canvas.style.opacity = '0';
+        if (_under) _under.style.visibility = '';
         document.documentElement.classList.remove('glass-refract');
         useCssFallback('device lost: ' + ((info && info.message) || 'unknown'));
     });
@@ -1165,6 +1167,8 @@ ${core.buildGlassFSBody()}
                 }
             } catch (e) { /* ignore */ }
         }
+        // What script moves goes on moving: it stood still from here on, while its element went on.
+        _jsMoving.forEach(function (el) { _markAnim(el, 1); });
     }
 
     // Temp arrays for z-sorted panel collection
@@ -1203,7 +1207,8 @@ ${core.buildGlassFSBody()}
             _mainEl.classList.contains('tab-exit-back') ||
             _mainEl.classList.contains('tab-switch-forward') ||
             _mainEl.classList.contains('tab-switch-back'));
-        var mainFadeExiting = _mainEl && !mainSlideAnimating && _mainEl.style.opacity === '0';
+        // Going, or coming back as it was left (nav.js _restoreMain).
+        var mainFadeExiting = _mainEl && !mainSlideAnimating && _mainEl.style.opacity !== '';
         // "Exiting" here means any main-level animation where child panel rects need
         // fresh per-frame reads (main is transforming, so children's visual position moves).
         var mainExiting = mainSlideAnimating || mainFadeExiting;
@@ -1292,7 +1297,7 @@ ${core.buildGlassFSBody()}
             // only). Don't "fix" this by having the renderer re-implement CSS motion
             // in JS — there's <0.5ms/frame to win and a lot of correctness to lose.
             if (!stickyArith && (freshRead || isExiting || _animActive[i] || _cachedStickyAnc[i] || !_rectFresh[i])) {
-                var rect = _cachedEls[i].getBoundingClientRect();
+                var rect = _cachedEls[i]._glassRect || _cachedEls[i].getBoundingClientRect();
                 rLeft = rect.left; rTop = rect.top; rWidth = rect.width; rHeight = rect.height;
                 // Normal flow + sticky panels cache doc-relative top so scroll-only frames
                 // can derive viewport top cheaply. Fixed panels cache viewport top directly.
@@ -1345,8 +1350,8 @@ ${core.buildGlassFSBody()}
             _sortRects[idx4 + 3] = rHeight;
             _sortMul[visCount]   = stable ? 1.0 : 0.0;
 
-            var tv = _cachedTierValues[i];
-            _sortExtra[idx4]     = Math.min(_cachedRadius[i], rWidth * 0.5, rHeight * 0.5);
+            var tv = _cachedEls[i]._glassTier || _cachedTierValues[i];
+            _sortExtra[idx4]     = Math.min(_cachedEls[i]._glassRadius !== undefined ? _cachedEls[i]._glassRadius : _cachedRadius[i], rWidth * 0.5, rHeight * 0.5);
             _sortExtra[idx4 + 1] = tv.sat;
             _sortExtra[idx4 + 2] = tv.bright;
             _sortExtra[idx4 + 3] = tv.tint;
@@ -1733,7 +1738,11 @@ ${core.buildGlassFSBody()}
         if (doAurora) _lastFlowAt = t;
 
         // Cooldown: skip heavy layout work for a few frames after DOM changes
-        if (_layoutCooldown > 0) { _layoutCooldown--; render(doAurora, _cachedScrollY); return; }
+        // But what flies while the page behind it is changed goes on (dive.js): then only the new
+        // list of panels waits.
+        var waits = _layoutCooldown > 0;
+        if (waits) _layoutCooldown--;
+        if (waits && !(window.glassMovers && window.glassMovers.size)) { render(doAurora, _cachedScrollY); return; }
 
         // Read scroll from Lenis's tracked value. Reading window.scrollY here forces
         // a synchronous layout because lenis.raf above has dirtied style state with
@@ -1765,7 +1774,7 @@ ${core.buildGlassFSBody()}
         // Scroll frames never take the idle early-return above, so this check
         // runs on every frame where it could possibly flip.
         if (core.cacheWindowStale(frameScrollY, window.innerHeight)) _layoutDirty = true;
-        if (_layoutDirty) cacheElements();
+        if (_layoutDirty && !waits) cacheElements();
 
         collectPanels(frameScrollY);
         // A cover's colour spreading, fading or scrolling along: the background can't wait its turn.
@@ -1882,6 +1891,8 @@ ${core.buildGlassFSBody()}
             canvas.style.opacity = '1';
             var _hideStyle = document.getElementById('aurora-canvas-hide');
             if (_hideStyle) _hideStyle.remove();
+            // Under an opaque canvas it is two whole-window layers nobody sees.
+            setTimeout(function () { if (_under && !_lost) _under.style.visibility = 'hidden'; }, 900);
 
             window.__glassFrame = function (t) {
                 frame(t);
@@ -1980,6 +1991,7 @@ ${core.buildGlassFSBody()}
         collectPanels();
     };
     window.pauseGlass = function () { _glassPaused = true; };
+    window.handGlassLight = function (from, to) { lights.hand(from, to); };
     window.resumeGlass = function () {
         _glassPaused = false;
         _layoutDirty = true;

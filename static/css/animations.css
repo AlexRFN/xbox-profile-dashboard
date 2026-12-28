@@ -10,6 +10,10 @@
 /* Tab switch direction: per-element class applied by JS to above-fold leaders only.
    Scroll-revealed elements never receive this, so they always animate vertically.
    .scroll-ready prefix needed to beat the hidden-state rules (0,3,0 > 0,2,0). */
+/* On the moving elements themselves and not inherited: set on <main>, every element of the
+   page was restyled at every tab click, 13-25ms. */
+@property --dir-x  { syntax: '*'; inherits: false; }
+@property --exit-x { syntax: '*'; inherits: false; }
 .tab-enter-forward { --dir-x: var(--slide-distance); }
 .tab-enter-back    { --dir-x: calc(var(--slide-distance) * -1); }
 
@@ -27,8 +31,8 @@
 
 /* Exit direction: opposite to entrance — elements slide OUT.
    Going forward → exit left; going back → exit right. */
-main.tab-exit-forward { --exit-x: calc(var(--slide-distance) * -1); }
-main.tab-exit-back    { --exit-x: var(--slide-distance); }
+main.tab-exit-forward .leaving { --exit-x: calc(var(--slide-distance) * -1); }
+main.tab-exit-back .leaving    { --exit-x: var(--slide-distance); }
 
 /* Override animate-in state — forces elements to exit position. Only the ones in sight
    (.leaving, animations.js _markLeaving): every card of a long page used to slide out,

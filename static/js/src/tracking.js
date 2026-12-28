@@ -20,32 +20,31 @@ async function _putTracking(titleId, fields) {
     if (window.dropPrefetched) window.dropPrefetched();
 }
 
+function showStatus(pill, titleId, status) {
+    statusCycle.forEach(s => pill.classList.remove(`status-pill-${s}`));
+    pill.classList.add(`status-pill-${status}`);
+    pill.dataset.status = status;
+    Morph.label(pill, statusLabels[status]);
+    pill.setAttribute('onclick', `cycleStatus(event, '${titleId}', '${status}')`);
+}
+
 // --- Cycle status via pill click ---
 function cycleStatus(event, titleId, currentStatus) {
     event.stopPropagation();
     const idx = statusCycle.indexOf(currentStatus);
     const next = statusCycle[(idx + 1) % statusCycle.length];
     const btn = event.currentTarget;
-    const prevOnclick = btn.getAttribute('onclick');
 
     // Optimistic update. The pill morphs: its colour transitions, the label
     // crossfades while the width springs, and it swells once like a released
     // glass press. (It used to re-spawn from 60% scale — pill-pop — and a toast
     // confirmed every click.)
-    const setPill = (status) => {
-        statusCycle.forEach(s => btn.classList.remove(`status-pill-${s}`));
-        btn.classList.add(`status-pill-${status}`);
-        btn.dataset.status = status;
-        Morph.label(btn, statusLabels[status]);
-    };
-    setPill(next);
+    showStatus(btn, titleId, next);
     Morph.swell(btn);
-    btn.setAttribute('onclick', `cycleStatus(event, '${titleId}', '${next}')`);
 
     _putTracking(titleId, { status: next }).catch(() => {
         showToast('Failed to update status', true);
-        setPill(currentStatus);
-        btn.setAttribute('onclick', prevOnclick);
+        showStatus(btn, titleId, currentStatus);
     });
 }
 
@@ -101,6 +100,7 @@ async function trackSave(fields, titleId = document.getElementById('track-card')
     };
     try {
         await _putTracking(titleId, fields);
+        if ('status' in fields) Dive.patch(titleId, fields.status);
         say('Saved');
     } catch (e) {
         say('Not saved: ' + e.message, 'is-err');
@@ -151,7 +151,8 @@ async function fetchGameDetails(titleId) {
             updateRateBadge(data.rate_used);
             Morph.caption(statusEl, data.message);
             if (btn) Morph.finish(btn, { html: _CHECK_ICON + '<span>Updated</span>' }, 'ok', -1);
-            softRefresh(1200);
+            Dive.renew(titleId, document.querySelector('.hero-image')?.alt || '');
+            softRefresh(1200, true);
         } else {
             fail(data.message);
         }

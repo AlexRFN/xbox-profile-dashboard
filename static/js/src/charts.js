@@ -26,7 +26,7 @@ function fireCompletionConfetti() {
     if (typeof confetti === 'undefined') return;
     if (!document.body.classList.contains('page-game-detail')) return;
     const diamond = document.querySelector('.completion-diamond-lg');
-    if (!diamond) return;
+    if (!diamond || Dive.busy) return;      // it is still on its way there
 
     const titleId = location.pathname.split('/game/')[1];
     if (!titleId || _confettiFired.has(titleId)) return;

@@ -15,6 +15,10 @@ PAGE = """
 let now = 0, frames = new Map(), ids = 0, timers = [], heard = {}, log = [], ran = [];
 Object.defineProperty(globalThis, 'performance', { value: { now: () => now } });
 globalThis.LiquidGlass = { supported: true };
+globalThis.Dive = { busy: false };
+globalThis.glassMovers = new Set();
+globalThis.Frame = { busy: false };
+globalThis.location = { pathname: '/library' };
 globalThis.requestAnimationFrame = (f) => { frames.set(++ids, f); return ids; };
 globalThis.cancelAnimationFrame = (id) => frames.delete(id);
 globalThis.setTimeout = (f, ms, ...a) => { timers.push([now + (ms || 0), f, a]); return timers.length; };
@@ -80,7 +84,7 @@ def test_nothing_moves_until_it_is_done_and_then_everything_does():
     """)
     assert log[0] == "aurora rests" and log[-1] == "aurora flows"
     assert log.index("content") < log.index("press on") < log.index("press off") < log.index("panel on")
-    assert awake and done == ["press", "panel"]
+    assert awake and done == ["/library", "press", "panel"], "the page itself needs none"
 
 
 def test_real_input_wins_and_what_it_cut_short_is_played_again():
@@ -96,8 +100,8 @@ def test_real_input_wins_and_what_it_cut_short_is_played_again():
         console.log(JSON.stringify([during, log.filter((l) => l === 'press on').length, Rehearse.done()]));
     """)
     # Moving the pointer is no reason to stop; a click ends it before it is handled, and wakes the page.
-    assert during == [True, False, False, 0, "press off"]
-    assert after == 2 and done == ["press", "panel"]
+    assert during == [True, False, False, 1, "press off"]
+    assert after == 2 and done == ["/library", "press", "panel"]
 
 
 def test_a_reload_need_not_rehearse_again():

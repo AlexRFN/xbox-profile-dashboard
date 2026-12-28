@@ -22,7 +22,11 @@ function _navPathname(urlish) {
 
 function _navActivePath(urlish) {
     const path = _navPathname(urlish);
-    if (path.startsWith('/game/')) return '/library';
+    // A game belongs to the tab it was opened from (preload.js entryFor), and to Library by its address alone.
+    if (path.startsWith('/game/')) {
+        if (!location.pathname.startsWith('/game/')) return _navActivePath(location.pathname);
+        return (history.state && history.state.tab) || '/library';
+    }
     if (path.startsWith('/timeline')) return '/timeline';
     return path;
 }
@@ -254,11 +258,15 @@ document.body.addEventListener('htmx:confirm', (evt) => {
 
     evt.preventDefault();
 
+    const toPath = el.getAttribute('hx-get');
+    // From a game back to where it was opened: that page as it was (dive.js). Its tab does the same.
+    const from = history.state && history.state.from;
+    if (from && (el.matches('.back-link') || (el.matches('.nav-link') && from.split('?')[0] === toPath))) { history.back(); return; }
+
     if (_pendingSpaNavTimer) { clearTimeout(_pendingSpaNavTimer); _pendingSpaNavTimer = null; }
     _spaNavGen++;
 
     const main = _getMain();
-    const toPath = el.getAttribute('hx-get');
 
     if (el.closest('.nav-pill')) _positionPill(el, true);
 
@@ -283,6 +291,13 @@ document.body.addEventListener('htmx:confirm', (evt) => {
     if (dir) sessionStorage.setItem('nav-dir', dir);
     else sessionStorage.removeItem('nav-dir');
 
+    // The card that was clicked grows into the game's page.
+    if (isToGameDetail) {
+        Dive.leaving(toPath);
+        if (Dive.open(el, toPath)) return;
+    }
+    Dive.stop();
+
     // Pause glass before the exit animation starts — removes GPU glass work from
     // the INP presentation-delay critical path on nav interactions.
     if (window.pauseGlass) window.pauseGlass();
@@ -290,6 +305,7 @@ document.body.addEventListener('htmx:confirm', (evt) => {
     // Resume in the next rAF so glass still tracks panels during the slide/fade out.
     requestAnimationFrame(() => { if (window.resumeGlass) window.resumeGlass(); });
 
+    if (scrollY < 1) _restTopBlur(true);
     _spaNavInFlight = true;
     // The new page waits for this, and it is usually preloaded already: at 340ms the
     // exit was most of the time between a tab click and the page. Both stay under
@@ -322,7 +338,7 @@ function _applyBodyClasses(classes) {
 function _processSPAMeta(main) {
     const meta = main.querySelector('#spa-meta');
     if (!meta) return;
-    document.title = meta.dataset.title || 'Xbox Profile';
+    Dive.then(() => { document.title = meta.dataset.title || 'Xbox Profile'; });
     _applyBodyClasses((meta.dataset.bodyClass || '').split(' ').filter(Boolean));
     updateRateBadge(meta.dataset.rateUsed || '0');
     // Update classes + reposition pill. For nav-pill clicks the pill was already
@@ -377,31 +393,79 @@ function _clearExitState(main) {
     main.querySelectorAll('.leaving').forEach((el) => el.classList.remove('leaving'));
     main.style.opacity = '';
     main.style.transition = '';
+    main.classList.remove('is-behind');
+    if (main.style.transformOrigin) {       // it came nearer, or went (dive.js)
+        main.style.transform = main.style.transformOrigin = '';
+        if (window.trackGlassMotion) trackGlassMotion(main, false);
+    }
 }
 
 // Run the full re-init pipeline on a freshly-swapped <main>: glass, entrance, reveal
 // and idle-deferred modules. Back and forward come through here too (preload.js).
 //
-// Over three frames, <main> hidden until the last. Done in one, it held a 40-65ms frame at
+// In steps, as many a frame as there is time for (frame.js), <main> hidden until the last. Done in one, it held a 40-65ms frame at
 // every tab switch: the page showed no sooner, and the tab highlight and the background
 // stood still meanwhile.
-//   1. the swap itself (the caller) and this: the page is laid out, unseen
-//   2. measuring and glass: the layout is there already
-//   3. shown, with its entrance
+//   1. the swap itself (the caller) and this: nothing is laid out yet
+//   2. the page's parts (_parts), and its links get to work (`process`)
+//   3. its controls take their shape, then glass and measuring
+//   4. shown, with its entrance
+const PARTS = 6, PART_MIN = 120;    // elements
+// Laying out a whole page took 20-50ms. All of it is put out of the way; each step returned
+// brings one part back. A game's page has parts of its own (dive.js).
+function _parts(main) {
+    const list = [], size = (el) => el.getElementsByTagName('*').length + 1;
+    const shown = (el) => [...el.children].filter((c) => c.style.display !== 'none' && !/^(SCRIPT|TEMPLATE)$/.test(c.tagName));
+    const all = shown(main).reduce((n, c) => n + size(c), 0), share = Math.max(all / PARTS, PART_MIN);
+    (function walk(el) {
+        for (const c of shown(el)) {
+            const n = size(c);
+            if (n > share && c.children.length > 1 && c instanceof HTMLElement) walk(c); else list.push([c, n]);
+        }
+    })(main);
+    const parts = [];
+    let sum = 0;
+    for (const [el, n] of list) {
+        const i = Math.min(Math.floor(sum / share), PARTS - 1);
+        sum += n;
+        (parts[i] ||= []).push([el, el.style.display]);
+        el.style.display = 'none';
+    }
+    return parts.filter(Boolean).map((part) => () => part.forEach(([el, was]) => { el.style.display = was; }));
+}
+
+// The blur under the topbar costs two passes a frame, and at the top of a page there is
+// nothing under it. It rests while pages change; it is back before anyone scrolls (or with
+// the first pixel), because building it in a scroll's first frames was felt.
+let _blurBack = 0;
+function _restTopBlur(on) {
+    const nav = document.getElementById('xbox-nav');
+    clearTimeout(_blurBack);
+    nav.classList.toggle('is-changing', on);
+    if (on) _blurBack = setTimeout(_restTopBlur, 1100, false);
+}
 let _mainSwap = 0;      // newest swap; an older one's frames stop
-function _reinitMain(main) {
+function _reinitMain(main, process) {
     const swap = ++_mainSwap;
-    const inFrame = (fn) => requestAnimationFrame(() => { if (swap === _mainSwap) fn(); });
 
     main.classList.remove(...ALL_EXIT_CLASSES);
     main.classList.add('swapped');      // headers enter like everything else from here on (animations.css)
     main.style.transition = 'none';
     main.style.opacity = '0';
+    main.style.transform = '';          // the old page's: this one is measured
+    Dive.still();
 
     _gridDirty = true;
     _tableDirty = false;
 
+    // The saved /library view, before it is laid out: the table showed first and turned into
+    // the grid ~680ms later. Mirrors the SSR-time inline script.
+    if (typeof applyEarlyLibraryView === 'function') applyEarlyLibraryView();
+    const parts = Dive.pieces();
+    if (!parts.length) parts.push(..._parts(main));
+
     window.scrollTo(0, 0);
+    _restTopBlur(true);
     // Skip .anim-persist — bottom-of-page elements whose
     // anim-blur-rise hidden state translates them off the document, so the IO can
     // never see them cross into view to re-add animate-in. Keeping animate-in
@@ -410,30 +474,41 @@ function _reinitMain(main) {
     main.querySelectorAll('.animate-in:not(.anim-persist)').forEach(el => el.classList.remove('animate-in'));
     _lightboxDirty = true;
 
-    inFrame(() => {
-        _measureMain(main);
-        inFrame(() => _enterMain(main));
-    });
+    // Under a card in flight (dive.js) a frame has no room for more than one, and its controls
+    // are few: they go with the measuring.
+    const flying = Dive.busy;
+    let steps = [...parts, ..._shapeSteps(main), () => _measureMain(main), () => _enterMain(main)];
+    if (flying) steps = [...parts, () => { _shapeSteps(main).forEach((f) => f()); _measureMain(main); }, () => _enterMain(main)];
+    if (process) {
+        const first = steps[0];
+        steps[0] = () => { process(); first(); };
+    }
+    const laidOut = () => { if (!flying) main.getBoundingClientRect(); };      // now, so the clock sees it
+    Frame.add(steps.map((step, i) => (i < steps.length - 1 ? () => { step(); laidOut(); } : step)), { rank: 0, alive: () => swap === _mainSwap });
 }
 
+// Its controls take their shape, a step each: chips, the date chip in that row, and the
+// segmented controls, which turn their plain button row into a fit-width rounded track.
+// Before the GPU prewarm measures the page and before anything is shown, the same order as
+// a full load (init.js). Waiting for htmx:afterSettle was wrong twice over: on a real htmx
+// request the full-width row was visible (and measured as GPU glass) for ~140ms, and
+// preload.js's cache-hit / back-forward swaps dispatch only a synthetic afterSwap, so the
+// control was never set up and stayed a full-width slab.
+const _shapeSteps = (main) => [
+    () => { if (typeof FilterBar !== 'undefined') FilterBar.enter(main); },
+    () => { if (typeof _initTimelineDateChip === 'function') _initTimelineDateChip(); },
+    () => { if (window.Segmented) Segmented.scan(main); },
+];
+
 function _measureMain(main) {
-    if (typeof FilterBar !== 'undefined') FilterBar.enter(main);
-    if (typeof _initTimelineDateChip === 'function') _initTimelineDateChip();   // a chip in that row
     if (window.lenis) {
         window.lenis.scrollTo(0, { immediate: true });
         // New page = new height; don't leave the scroll limit stale for the
         // ~250ms Lenis ResizeObserver debounce.
         window.lenis.resize();
     }
-
-    // Segmented controls turn their plain button row into a fit-width rounded
-    // track. Do it here, before the GPU prewarm measures the page and before
-    // anything is shown, the same order as a full load (init.js).
-    // Waiting for htmx:afterSettle was wrong twice over: on a real htmx request
-    // the full-width row was visible (and measured as GPU glass) for ~140ms,
-    // and preload.js's cache-hit / back-forward swaps dispatch only a synthetic
-    // afterSwap, so the control was never set up and stayed a full-width slab.
-    if (window.Segmented) Segmented.scan(main);
+    // Its own glass controls, if they came in a later part than the swap's own scan saw.
+    if (window.LiquidGlass) LiquidGlass.scan(main);
 
     // Re-initialize page modules in priority order:
     //   This frame: glass resume + prewarm
@@ -446,62 +521,93 @@ function _measureMain(main) {
     // left glass 1 frame behind CSS on tab switches.
     if (window.resumeGlass) window.resumeGlass();
     if (window.prewarmGlassPanels) window.prewarmGlassPanels();
-
-    // Synchronously restore saved /library view BEFORE entrance animations.
-    // Without this, the table view paints first and restoreLibraryView() in
-    // the idle-deferred bucket switches to grid ~680ms later, producing a
-    // visible table-flash on SPA nav. Mirrors the SSR-time inline script.
-    if (typeof applyEarlyLibraryView === 'function') applyEarlyLibraryView();
+    Dive.arrived();
 }
 
 function _enterMain(main) {
     // Another tab was clicked in between: this page stays hidden for that swap to replace.
     // (_recoverSpaNav shows it again if the request fails.)
     if (!_spaNavInFlight) _clearExitState(main);
+    Dive.entered();
 
     initPageEntrance();
     initScrollAnimations(main, true);
     initCaptureGroupAnimations(main);
     initTrophyWall(main);
 
-    const gen = _spaNavGen;
-    requestAnimationFrame(() => {
-        if (gen !== _spaNavGen) return;
-        // Scope to new content only — nav elements are already initialized from DOMContentLoaded
-        initRevealHighlight(main);
-        fireCompletionConfetti();
-
-        Rehearse.schedule();     // after the entrance
-
-        // Run immediately in this rAF — lightweight, starts as cards become visible.
-        animateCountUp();
-        initHeatmapTooltip();
-        initProfileCharts(main);
-        initClickableRows();
+    const gen = _spaNavGen, alive = () => gen === _spaNavGen;
+    Frame.add([
         // Blurhash: O(1) dominant-color fast path per image + async Worker dispatch.
-        // Safe to call here — nothing blocks; full decode happens off-thread.
-        initBlurhash(main);
+        () => initBlurhash(main),
+        // Scope to new content only — nav elements are already initialized from DOMContentLoaded
+        () => initRevealHighlight(main),
+        initClickableRows,
+        animateCountUp,
+        fireCompletionConfetti,
+        initHeatmapTooltip,
+        () => initProfileCharts(main),
         // Pause infinite decorative animations when off-screen (idempotent, scoped).
-        initOffscreenAnimationPause(main);
+        () => initOffscreenAnimationPause(main),
+        Rehearse.schedule,      // after the entrance
+    ], { rank: 1, alive });
 
-        // Delay truly CPU-heavy idle tasks until AFTER the entrance cascade completes.
-        // Worst case: ≤8 above-fold leaders × 80ms/step = ~640ms. Without this guard,
-        // requestIdleCallback fires between the first few steps (browser idle between
-        // 80ms gaps) and heavy tasks (scroll reveal) cause a visible
-        // mid-cascade pause — "1-3 tiles appear, freeze, then the rest animate".
-        const CASCADE_WAIT = 680;
-        const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 16));
-        setTimeout(() => idle(() => {
-            if (gen !== _spaNavGen) return;
-            initRowScrollReveal();
-            initEdgeScale();
-            initTimelineCalendar();
-            initTimelineContinuationFix();
-            restoreLibraryView();
-            if (typeof prewarmCapturesOffView === 'function') prewarmCapturesOffView();
-            if (typeof updateExportLinks === 'function') updateExportLinks();
-            if (document.body.classList.contains('auto-fetch-friends')) fetchFriends();
-        }), CASCADE_WAIT);
+    // Delay truly CPU-heavy idle tasks until AFTER the entrance cascade completes.
+    // Worst case: ≤8 above-fold leaders × 80ms/step = ~640ms. Without this guard,
+    // requestIdleCallback fires between the first few steps (browser idle between
+    // 80ms gaps) and heavy tasks (scroll reveal) cause a visible
+    // mid-cascade pause — "1-3 tiles appear, freeze, then the rest animate".
+    const CASCADE_WAIT = 680;
+    setTimeout(() => Frame.add([
+        initRowScrollReveal,
+        initEdgeScale,
+        initTimelineCalendar,
+        initTimelineContinuationFix,
+        restoreLibraryView,
+        () => { if (typeof prewarmCapturesOffView === 'function') prewarmCapturesOffView(); },
+        () => { if (typeof updateExportLinks === 'function') updateExportLinks(); },
+        () => { if (document.body.classList.contains('auto-fetch-friends')) fetchFriends(); },
+    ], { alive }), CASCADE_WAIT);
+}
+
+// Back on the page a game was opened from: its own elements, as they were left (dive.js). Nothing
+// is set up twice and nothing makes an entrance; what watched them watches them again.
+function _restoreMain(main, kept) {
+    const swap = ++_mainSwap;
+    const inFrame = (fn) => requestAnimationFrame(() => { if (swap === _mainSwap) fn(); });
+
+    Dive.still();
+    _restTopBlur(false);        // it comes back scrolled
+    main.classList.remove(...ALL_EXIT_CLASSES);
+    Object.assign(main.style, { transition: 'none', opacity: '0', transform: '', transformOrigin: '' });
+    Dive.then(() => { document.title = kept.title; });
+    _applyBodyClasses(kept.body);
+    _updateNavActive(location.pathname, true);
+    document.getElementById('spa-overlay-container')?.replaceChildren(...kept.over.childNodes);
+    _lightboxDirty = true;
+
+    if (window.lenis) window.lenis.resize();
+    window.scrollTo(0, kept.y);
+    Dive.align(kept);
+    initRowScrollReveal();
+    initEdgeScale();
+
+    // Parts of a long page have a guessed height in their first frame (content-visibility): aligned again.
+    inFrame(() => {
+        Dive.align(kept);
+        if (window.resumeGlass) window.resumeGlass();
+        if (window.prewarmGlassPanels) window.prewarmGlassPanels();
+        inFrame(() => {
+            if (_spaNavInFlight) return;
+            Dive.align(kept);
+            Dive.arrived();
+            Dive.show(main, kept);
+            initScrollAnimations(main);
+            initCaptureGroupAnimations(main);
+            initTrophyWall(main);
+            initHeatmapTooltip();
+            initOffscreenAnimationPause(main);
+            Rehearse.schedule();
+        });
     });
 }
 
@@ -517,12 +623,13 @@ document.body.addEventListener('htmx:afterSwap', (evt) => {
 
     const main = evt.detail.target;
     _spaNavInFlight = false;
+    if (evt.detail.kept) { _restoreMain(main, evt.detail.kept); return; }
 
     _processSPAMeta(main);
     _processSPAOverlay(main);
     _executeSPAScripts(main);
 
-    _reinitMain(main);
+    _reinitMain(main, evt.detail.process);
 });
 
 document.body.addEventListener('htmx:afterSettle', (evt) => {
@@ -641,6 +748,7 @@ function initScrollNav() {
         if ((scrollY > 0.5) !== overPage) {
             overPage = !overPage;
             nav.classList.toggle('over-page', overPage);
+            if (overPage) _restTopBlur(false);
         }
         const isScrolled = scrollY > THRESHOLD;
         if (isScrolled !== scrolled) {

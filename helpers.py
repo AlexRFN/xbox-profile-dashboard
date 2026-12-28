@@ -126,6 +126,7 @@ def get_bundle_url() -> str | None:
 
 _JS_SRC_FILES = [
     "js/src/utils.js",
+    "js/src/frame.js",
     "js/src/gamut.js",
     "js/src/liquid.js",
     "js/src/press.js",
@@ -146,6 +147,7 @@ _JS_SRC_FILES = [
     "js/src/infinite.js",
     "js/src/nav.js",
     "js/src/preload.js",
+    "js/src/dive.js",
     "js/src/waiting.js",
     "js/src/charts.js",
     "js/src/profilecharts.js",

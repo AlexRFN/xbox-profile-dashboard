@@ -92,6 +92,9 @@
         window.lenis.on('scroll', wake);    // jumps, keys, the scrollbar
         var queue = window.__rowMutationQueue = [];
         queue.push = function(change) { wake(); return Array.prototype.push.call(queue, change); };
+        // What moves with GPU glass on it moves here, just before the glass is drawn: in a frame of
+        // its own it came after, and the glass trailed 25px behind it (dive.js).
+        var movers = window.glassMovers = new Set();
         function tick(t) {
             raf = requestAnimationFrame(tick);
             woken = false;
@@ -100,8 +103,9 @@
             window.lenis.raf(t);
             for (var i = 0; i < queue.length; i++) { try { queue[i](); } catch (_) {} }
             queue.length = 0;
+            movers.forEach(function(move) { try { move(t); } catch (e) { movers.delete(move); console.error(e); } });
             var glassBusy = window.__glassFrame && window.__glassFrame(t);
-            if (glassBusy || woken || window.lenis.isAnimating) return;
+            if (glassBusy || woken || movers.size || window.lenis.isAnimating) return;
             cancelAnimationFrame(raf);
             raf = 0;
             slept = true;

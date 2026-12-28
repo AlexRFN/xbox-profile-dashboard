@@ -144,12 +144,33 @@
                 if (layer >= 0) {
                     hooks.upload(layer, levels);
                     job.entry.layer = layer;
+                    job.entry.levels = levels;      // to blend it with another's
                     job.entry.used = performance.now();
                     hooks.wake();
                 } else if (levels) layers.delete(job.key);
                 busyLoads--;
                 pump();
             });
+        }
+
+        // A cover's colours by their address; asked for if they are not there yet.
+        function coloursOf(key) {
+            var e = layers.get(key);
+            if (!e) { e = { layer: -1, used: 0 }; layers.set(key, e); queue.push({ key: key, entry: e }); pump(); }
+            return e;
+        }
+        // Two covers in one layer, `t` of the second: what a card turns into on its way to another
+        // picture's light. One went out before the other came on, and the page flared through.
+        var mixed = -1;
+        function blend(a, b, t) {
+            if (mixed < 0) mixed = free.length ? free.shift() : -1;
+            if (mixed < 0) return t < 0.5 ? a.layer : b.layer;
+            hooks.upload(mixed, a.levels.map(function (l, i) {
+                var d = new Uint8Array(l.data.length), o = b.levels[i].data;
+                for (var n = 0; n < d.length; n++) d[n] = Math.round(l.data[n] + (o[n] - l.data[n]) * t);
+                return { size: l.size, data: d };
+            }));
+            return mixed;
         }
 
         // One layer of green, as bright as asked, for as long as the page lives.
@@ -226,7 +247,8 @@
                     return l.on;
                 }
                 var want = hot === l ? 1 : 0, ink = l.ink;
-                var key = l.green ? '' : l.img.currentSrc || l.img.src, e = l.green ? { layer: greenLayer(LUM) } : layers.get(key);
+                // A game's panel on its way in has the light of the card it grows out of (dive.js).
+                var key = l.green ? '' : l.panel._lightKey || l.img.currentSrc || l.img.src, e = l.green ? { layer: greenLayer(LUM) } : layers.get(key);
                 if (!e && l.img.complete && l.img.naturalWidth > 8) {
                     e = { layer: -1, used: 0 };
                     layers.set(key, e);
@@ -237,18 +259,33 @@
                     l.img.addEventListener('load', hooks.wake, { once: true });
                 }
                 if (e && e.layer >= 0) { e.used = performance.now(); l.layer = e.layer; } else l.layer = -1;
+                var mix = l.panel._lightMix, other = mix && coloursOf(mix[0]);      // [the other cover, how much of it]
+                if (other && other.layer >= 0) {
+                    other.used = performance.now();
+                    l.layer = l.layer < 0 ? other.layer : e.levels && other.levels ? blend(e, other, mix[1]) : l.layer;
+                }
                 if (l.layer < 0) { l.on = 0; return 0; }
+                if (l.panel._lightOn) { l.on = 1; l.panel._lightOn = false; }
                 if (l.on < 1) { l.on += (1 - l.on) * (1 - Math.exp(-dt / EASE_S)); if (l.on > 0.996) l.on = 1; else api.busy = true; }
                 if (ink.up !== want) {
                     ink.up = ease(ink.up, want, dt, want ? UP_S : DOWN_S, 0.15);
                     if (ink.up !== want) api.busy = true;
                     ink.moved = true;
                 }
-                return l.on * (rest + (1 - rest) * ink.up);
+                // On its way into a game or back, a panel's light comes and goes with it (dive.js).
+                return l.on * (rest + (1 - rest) * ink.up) * (l.panel._lightShare === undefined ? 1 : l.panel._lightShare);
+            },
+            // One panel takes another's place, with the glow it had from being pointed at.
+            hand: function (from, to) {
+                var a = api.of(from), b = api.of(to);
+                if (!a || !b || a.lamp || b.lamp) return;
+                b.ink = a.ink;
+                a.ink = { up: 0 };
             },
             // Where the cover sits in its panel, as shares of the panel's size, so an entrance
             // that scales the card needs no second look. [centre x, centre y, half w, half h]
             box: function (l, aspect) {
+                if (l.panel._lightBox) return l.panel._lightBox;
                 if (l.box && Math.abs(l.box[4] - aspect) < 0.01) return l.box;
                 // A tube along the middle: what spreads from it is round like the pill, not square.
                 if (l.lamp) return (l.box = [0, 0, Math.max(0.02, 0.5 - 0.5 / Math.max(aspect, 1)), 0.03, aspect]);

@@ -2,8 +2,9 @@
 // While the page, or a part of it, is on its way, a light passes through the topbar (waiting.css).
 // Opening a game from a slow server showed an empty page and nothing else.
 // Only for what takes longer than a moment, and not for what comes by itself further down a list.
+// globals: Waiting (show, MOMENT), for what is not asked for through htmx (dive.js)
 
-(() => {
+const Waiting = (() => {
     const MOMENT = 300;         // ms
     const open = new Set();     // requests on their way
     let timer = 0;
@@ -27,4 +28,5 @@
         xhr.addEventListener('loadend', () => done(xhr), { once: true });
         if (!timer) timer = setTimeout(show, MOMENT, true);
     });
+    return { show, MOMENT };
 })();

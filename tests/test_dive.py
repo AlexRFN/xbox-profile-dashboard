@@ -1,0 +1,141 @@
+"""Into a game and back (static/js/src/dive.js): the real code, run in Node on stand-ins for the page."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
+PAGE = """
+const heard = {}, glass = [];
+globalThis.window = globalThis;
+Object.assign(globalThis, { innerWidth: 1500, innerHeight: 800, scrollY: 0, devicePixelRatio: 1.25, glassMovers: new Set(), wakeFrames() {}, stopRowReveal() {}, fireCompletionConfetti() {},
+    location: { pathname: '/library', search: '?q=halo', href: 'http://x/library' }, PAGE_BODY_CLASSES: [], _pendingSpaNavTimer: 0, _spaNavGen: 0,
+    LiquidMotion: { reduced: () => false }, addEventListener: (t, f) => { (heard[t] ||= []).push(f); },
+    trackGlassMotion: (el, on) => glass.push(on), __glassCore: { GLASS_SEL: '.card', getTierName: () => 'x', getTierValues: () => ({ sat: 1 }) } });
+class El {
+    constructor(cls = '', box = [0, 0, 0, 0], parts = {}) { this.cls = cls; this.box = box; this.parts = parts; this.kids = []; this.props = {}; this.listeners = 0; this.isConnected = true; this.complete = true;
+        this.style = { setProperty: (k, v) => { this.props[k] = v; }, removeProperty() {} }; this.dataset = {}; this.attributes = []; this.childNodes = this.kids;
+        const c = new Set(cls.split(' ')); this.classList = { add: (...n) => n.forEach((x) => c.add(x)), remove: (...n) => n.forEach((x) => c.delete(x)), contains: (n) => c.has(n), [Symbol.iterator]: () => c[Symbol.iterator]() }; }
+    get offsetWidth() { return this.box[2]; } get offsetHeight() { return this.box[3]; } get offsetTop() { return this.box[1]; }
+    get lastChild() { return this.kids.at(-1); }
+    getBoundingClientRect() { const [left, top, width, height] = this.box; return { left, top, width, height, right: left + width, bottom: top + height }; }
+    getAttribute(k) { return this[k] ?? null; } setAttribute() {} removeAttribute() {} addEventListener() {} insertAdjacentHTML() {}
+    matches(s) { return s.split(',').some((x) => x.trim().startsWith('.') && this.classList.contains(x.trim().slice(1))); }
+    querySelector(s) { return this.parts[s] || null; } querySelectorAll(s) { return s === 'img' && this.parts.img ? [this.parts.img] : []; }
+    cloneNode() { return new El(this.cls, this.box, this.parts); } append(...k) { this.kids.push(...k); } appendChild(k) { this.kids.push(k); return k; } remove() {} replaceWith() {}
+}
+const main = new El('', [0, 0, 1500, 800]);
+main.id = 'main';
+globalThis._getMain = () => main;
+globalThis.document = { title: 'Library', body: new El(), documentElement: new El('glass-refract'), addEventListener() {}, getElementById: () => null, createElement: () => new El(), createDocumentFragment: () => new El() };
+globalThis.getComputedStyle = (el) => Object.assign(Object.create({ getPropertyValue: () => '', [Symbol.iterator]: function* () {} }), { borderTopLeftRadius: (el.round || 0) + 'px', color: '', textShadow: '', opacity: '1', width: el.box[2] + 'px', height: el.box[3] + 'px', borderWidth: '0px' });
+const swap = (path, extra) => heard['htmx:beforeSwap'].forEach((f) => f({ detail: { target: main, requestConfig: { path }, ...extra } }));
+"""
+
+
+def _run(code: str):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    page = f"{PAGE}{_read('static/js/src/dive.js')}\n{code}"
+    out = subprocess.run([node, "-"], input=page, capture_output=True, encoding="utf-8", check=True, timeout=20)
+    return json.loads(out.stdout)
+
+
+def test_the_panel_starts_as_the_card_and_ends_as_the_page_has_it():
+    poses = _run("""
+        const img = new El('', [608, 208, 177, 177]); img.src = '/img?u=cover&w=480'; img.parentElement = new El();
+        const card = new El('card', [600, 200, 193, 260], { img }); card.round = 28;
+        const cover = new El('', [145, 144, 200, 200]), grid = new El('', [145, 144, 1171, 200]), wrap = new El();
+        cover.parentElement = wrap;
+        const hero = new El('game-hero', [113, 112, 1235, 262], { '.game-hero-grid': grid, '.hero-image-wrap': wrap, '.hero-image': cover }); hero.round = 32;
+        const pose = Dive.model(new El(), card, hero), at = [];
+        for (const p of [0, 0.5, 1, 1.05]) { pose(p); const g = hero._glassRect; at.push([g.left, g.top, g.width, g.height, hero._glassRadius, +grid.style.transform.match(/scale\\((.*)\\)/)[1], parseFloat(hero.style.left) * 1.25]); }
+        console.log(JSON.stringify(at));
+    """)
+    start, half, end, past = poses
+    assert start[:5] == pytest.approx([600, 200, 193, 260, 28]), "the glass is where the card's was"
+    assert start[5] == pytest.approx(177 / 200, abs=0.001), "and so is the cover"
+    assert end[:6] == pytest.approx([113, 112, 1235, 262, 32, 1])
+    assert 193 < half[2] < 1235 and past[2] < 1235 + 15, "it runs past its size, but not out of the page"
+    for pose in poses:
+        assert pose[6] == pytest.approx(round(pose[6]), abs=0.01), "its box lies on whole pixels: text jumped otherwise"
+
+
+def test_the_light_grows_with_a_card_that_has_none():
+    """What is seen of a glow (glass-light.js washOf: smoothstep) must follow the panel, not jump."""
+    shares = _run("""
+        const img = new El('', [608, 208, 56, 56]); img.src = '/img?u=cover&w=96'; img.parentElement = new El();
+        const row = new El('card', [130, 300, 1235, 69], { img }), cover = new El('', [145, 144, 200, 200]), grid = new El('', [145, 144, 1171, 200]), wrap = new El();
+        cover.parentElement = wrap;
+        const hero = new El('game-hero', [113, 112, 1235, 262], { '.game-hero-grid': grid, '.hero-image-wrap': wrap, '.hero-image': cover });
+        const pose = Dive.model(new El(), row, hero), out = [];
+        for (let n = 0; n <= 10; n++) { pose(n / 10); out.push(hero._lightShare); }
+        console.log(JSON.stringify(out));
+    """)
+    seen = [s * s * (3 - 2 * s) for s in shares]
+    assert seen == pytest.approx([n / 10 for n in range(11)], abs=0.01)
+
+
+def test_the_page_left_for_a_game_is_kept_and_no_other():
+    got = _run("""
+        const out = [], row = new El();
+        const leave = (to) => { main.kids.length = 0; main.kids.push(row); location.pathname = '/library'; Dive.leaving(to); swap(to); location.pathname = to; };
+        leave('/game/1'); out.push(Dive.back('/library'), Dive.back('/library?q=halo'), Dive.back('/library?q=halo'));
+        leave('/game/2'); Dive.forget(); out.push(Dive.back('/library?q=halo'));
+        leave('/game/3'); swap('/friends'); out.push(Dive.back('/library?q=halo'));
+        leave('/game/4'); swap('/game/4'); out.push(Dive.back('/library?q=halo'));
+        console.log(JSON.stringify(out));
+        process.exit(0);
+    """)
+    bare, back, again, forgotten, elsewhere, refreshed = got
+    assert not bare and back and not again, "that very address, once"
+    assert not forgotten and not elsewhere
+    assert refreshed, "Refresh on the game's own page lost the way back"
+
+
+def test_a_game_belongs_to_the_tab_it_was_opened_from():
+    nav = _read("static/js/src/nav.js")
+    pick = nav[nav.index("function _navPathname") : nav.index("// Page entrance")]
+    out = _run(
+        pick
+        + """
+        const at = (path, state) => { Object.assign(location, { pathname: path, origin: 'http://x' }); globalThis.history = { state }; };
+        const out = [];
+        at('/achievements', null); out.push(_navActivePath('/game/1'));
+        at('/game/1', { tab: '/achievements' }); out.push(_navActivePath('/game/1'), _navActivePath('/game/2'), _navActivePath('/library'));
+        at('/game/1', null); out.push(_navActivePath('/game/1'));
+        console.log(JSON.stringify(out));
+    """
+    )
+    assert out == ["/achievements", "/achievements", "/achievements", "/library", "/library"]
+
+
+def test_what_flies_moves_before_the_glass_is_drawn():
+    shell = _read("templates/_shell_main_close.html")
+    assert shell.index("movers.forEach(") < shell.index("window.__glassFrame(t)"), "the glass trailed 25px behind"
+    assert "movers.size ||" in shell, "and the loop must not go to sleep under it"
+    gpu = _read("static/js/glass-webgpu.js")
+    assert "_jsMoving.forEach(function (el) { _markAnim(el, 1); });" in gpu, "a new list of panels stopped it"
+
+
+def test_every_hidden_guess_is_a_real_one():
+    """What holdHeights keeps the height of must be all that has a guessed one (content-visibility: auto)."""
+    import re
+
+    held = set(re.findall(r"\.[a-z-]+", re.search(r"GUESSED = '([^']+)'", _read("static/js/src/dive.js"))[1]))  # type: ignore[index]
+    guessed = set()
+    for name in ("library", "timeline", "achievements", "friends", "captures"):
+        css = re.sub(r"/\*.*?\*/", "", _read(f"static/css/{name}.css"), flags=re.S)
+        for rule in re.finditer(r"([^{}]+)\{[^{}]*content-visibility:\s*auto", css):
+            guessed.update(re.findall(r"\.[a-z-]+", rule[1].strip().splitlines()[-1]))
+    assert guessed == held

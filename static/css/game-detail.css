@@ -287,3 +287,10 @@ article.track-card { overflow: visible; contain: layout style; }
     gap: 0.5rem;
 }
 
+/* ========== Into a game: its panel grows out of the card (dive.js) ========== */
+.dive { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+.game-hero.is-diving { position: absolute; margin: 0; padding: 0; border: 0 !important; transition: none; overflow: hidden !important; contain: layout style paint; }
+.game-hero.is-diving .game-hero-grid { position: absolute; transform-origin: 0 0; will-change: transform; }
+.dive-face { position: absolute; left: 0; top: 0; z-index: 2; transform-origin: 0 0; will-change: transform, opacity; }
+.dive-face, .dive-face * { visibility: inherit; }
+.dive-face .progress-bar-complete::after { display: none; }     /* its shine would start again */

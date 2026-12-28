@@ -221,7 +221,7 @@ def test_segmented_controls_set_up_in_the_spa_swap():
     # never ran: the timeline range bar stayed a full-width GPU glass slab. It
     # must run in _reinitMain, before the GPU prewarm measures the new page.
     src = _read("static/js/src/nav.js")
-    body = src.split("function _reinitMain(main)", 1)[1]
+    body = src.split("function _reinitMain(main, process)", 1)[1]
     scan = body.find("Segmented.scan(main)")
     assert scan != -1, "_reinitMain must set up segmented controls"
     assert scan < body.find("prewarmGlassPanels()"), "segmented setup must precede the GPU prewarm"
@@ -675,8 +675,8 @@ def test_page_headers_do_not_zigzag_on_a_tab_switch():
     css = _read("static/css/animations.css")
     assert ".scroll-ready main:not(.swapped) hgroup.anim-drop {" in css
     assert "\n.scroll-ready hgroup.anim-drop {" not in css
-    reinit = _read("static/js/src/nav.js").split("function _reinitMain(main) {", 1)[1].split("\n}", 1)[0]
-    assert reinit.index("classList.add('swapped')") < reinit.index("inFrame(() => {"), "before anything is shown"
+    reinit = _read("static/js/src/nav.js").split("function _reinitMain(main, process) {", 1)[1].split("\n}", 1)[0]
+    assert reinit.index("classList.add('swapped')") < reinit.index("Frame.add("), "before anything is shown"
 
 
 def test_panes_split_no_colours_and_stay_solid_at_the_edge():
@@ -772,7 +772,8 @@ def test_a_cards_glass_is_evenly_lit_by_its_own_cover():
     # Lit only by what spilled off the cover, a panel was bright under the picture and faded
     # downwards: "like the light is hiding underneath the picture".
     core = _read("static/js/glass-core.js")
-    assert "blurred = mix(blurred, wash.rgb * (0.86 + 0.4 * page), wash.a);" in core
+    assert "let plain = mix(blurred, wash.rgb * (0.86 + 0.4 * page), wash.a);" in core
+    assert "blurred = mix(plain, " in core and "washB.a);" in core, "a growing panel jumped from narrow to wide light"
     gpu = _read("static/js/glass-webgpu.js")
     assert "out.wash = washOf(panel.opac.y);" in gpu, "one lookup per panel, not per pixel"
 

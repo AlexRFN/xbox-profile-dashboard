@@ -469,16 +469,18 @@
     if (lit > 0.0) { blurred = lightPage(blurred, textureSampleLevel(lightField, blurSampler, at, 0.0)); }
     if (wash.a > 0.0) {
         let page = dot(blurred, LUMA_WEIGHTS);
+        let plain = mix(blurred, wash.rgb * (0.86 + 0.4 * page), wash.a);
         if (washB.a <= 0.0) {
-            blurred = mix(blurred, wash.rgb * (0.86 + 0.4 * page), wash.a);
+            blurred = plain;
         } else {
             // A wide panel would be a slab in one even colour. The light thins out across it,
             // and the page's own folds stay, recoloured: hollows in one of the cover's
-            // colours, ridges in the other.
+            // colours, ridges in the other. By how wide it is: a card growing into a game's
+            // page (dive.js) went from one to the other in a single frame.
             let across = clamp((abs(localPos.x - lampX.x) - lampX.y) / max(panelSize.x * 2.0 - lampX.y * 2.0, 1.0), 0.0, 1.0);
             let folds = min(WIDE_DARK + WIDE_FOLDS * page, 1.12);
             let own = mix(wash.rgb, washB.rgb, smoothstep(0.12, 0.5, page) * 0.55 + across * 0.45);
-            blurred = mix(blurred, own * folds, wash.a * mix(1.0, WIDE_FAR, across * (2.0 - across)));
+            blurred = mix(plain, mix(blurred, own * folds, wash.a * mix(1.0, WIDE_FAR, across * (2.0 - across))), washB.a);
         }
     }
 `

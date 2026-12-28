@@ -23,11 +23,14 @@ const Rehearse = (() => {
     const UNSEEN = '0.004';     // drawn, but below one 8-bit level; 0 is skipped
     const INPUT = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart'];
     const FLAG = 'rehearsed';
-    // Side by side, but not too many: twelve at once took 85ms to draw a frame. In the order they
-    // are likely to be needed.
-    const TURNS = [['press', 'lens'], ['panel', 'bar'], ['game', 'palette', 'lift'], ['viewer', 'select', 'top', 'toast', 'sheet', 'label', 'tap', 'hover', 'light']];
+    // In the order they are likely to be needed. What covers the whole window (HEAVY) takes
+    // 100-280MB of graphics memory, which the browser gives back 2s later. One after another they
+    // took 950MB, and graphics without memory of their own spilled over into the computer's.
+    const PAGES = ['/', '/timeline', '/library', '/achievements', '/captures', '/friends'];
+    const TURNS = [['press', 'lens'], ['dive'], ['game'], ['/'], ['/timeline'], ['panel', 'bar'], ['/library', '/achievements'], ['/captures', '/friends'], ['palette'], ['lift'], ['viewer'], ['sheet'], ['toast', 'select', 'top'], ['label', 'tap', 'hover', 'light']];
+    const HEAVY = ['palette', 'lift', 'viewer', 'sheet', 'toast'], GIVEN = 2200;    // ms
     const done = new Set();
-    let timer = 0, last = 0, run = null, ids = 0, wakes = 0;
+    let timer = 0, last = 0, run = null, ids = 0, wakes = 0, free = 0;
 
     // ---- the stage ------------------------------------------------------------
     // An element whose motions follow the rehearsal's clock (LiquidMotion.frame).
@@ -194,6 +197,44 @@ const Rehearse = (() => {
                 return () => { moves.forEach((m) => m.cancel()); grow.cancel(); };
             });
         } },
+        // The other tabs: the first screenful of each real page. On a first visit Profile and Timeline
+        // still held frames for 35-55ms when all else was done.
+        ...PAGES.map((path) => ({ name: path, here: 'body', steps: 8, play: () => stage('<main class="container swapped" style="height:100%;overflow:hidden"></main>', (main) => {
+            let there = false;
+            run.wait.push(() => there);
+            fetch(path, { headers: { 'X-SPA-Nav': 'true', 'HX-Request': 'true', 'HX-Target': 'main' } }).then((r) => (r.ok ? r.text() : '')).then((text) => {
+                const page = document.createElement('template');
+                page.innerHTML = text;
+                page.content.querySelectorAll('script, template, #spa-meta, #lightbox').forEach((e) => e.remove());
+                // Its names belong to the page that is shown; those inside a drawing are its own.
+                page.content.querySelectorAll('[id]:not(svg [id])').forEach((e) => e.removeAttribute('id'));
+                page.content.querySelectorAll(ANIM_SEL).forEach((e) => e.classList.add('animate-in'));
+                if (main.isConnected) main.append(page.content);
+            }).catch(() => {}).then(() => { there = true; });
+        }) })),
+        // Into a game: the panel of its page grows out of a card or a row that is there, and the page
+        // behind, with a hole where it is, fades and comes nearer (dive.js)
+        { name: 'dive', here: '.lib-grid-card, .game-row[data-href], .near-completion-row, .tw-cover, .pc-cover', steps: 15, play: () => stage('<div></div>', (box) => {
+            const src = someCover(), all = inSight('.lib-grid-card, .game-row[data-href], .near-completion-row, .tw-cover, .pc-cover')
+                .filter((e) => e.querySelector('img')?.complete)
+                .sort((a, b) => !!b.querySelector('[class*="diamond"]') - !!a.querySelector('[class*="diamond"]'));     // a finished game's has more to draw
+            box.innerHTML = '<div style="position:absolute;inset:0"></div><div style="position:absolute;left:7vw;top:12vh;width:80vw">'
+                + `<article class="game-hero"><div class="game-hero-grid"><div class="hero-image-wrap" style="background:url('${src}') center/cover"><img class="hero-image" src="${src}" alt=""></div>`
+                + '<div class="game-hero-info"><h1>Game</h1><div class="device-tags"><span class="tag">PC</span></div><div class="profile-hero-milestone"><div class="profile-hero-milestone-bar"><i style="width:60%"></i></div><div class="profile-hero-milestone-label"><span>600G</span></div></div></div>'
+                + '<div class="profile-hero-stats game-hero-stats"><div class="profile-hero-stat"><div class="v gold">60%</div><div class="l">Complete</div></div></div></div></article></div>';
+            const [behind] = box.children, pose = all[0] && Dive.model(box, all[0], box.querySelector('.game-hero'));
+            if (!pose) return undefined;
+            behind.append(...all.slice(0, 3).map(copyOf));
+            // Slowly while the card's own face is there: it fades in the first third.
+            [0, 0.03, 0.06, 0.1, 0.14, 0.18, 0.22, 0.26, 0.4, 0.6, 0.8, 0.95, 1, 1.01].forEach((p, n) => {
+                at(n, () => {
+                    pose(p);
+                    Object.assign(behind.style, { opacity: (1 - 0.9 * p).toFixed(2), transform: `scale(${1 + p / 20})`,
+                        clipPath: `path(evenodd, 'M-999 -999H9999V9999H-999ZM${200 - 90 * p} 150H700A20 20 0 0 1 720 170V${400 + 40 * p}A20 20 0 0 1 700 ${420 + 40 * p}H${200 - 90 * p}Z')` });
+                });
+            });
+            return undefined;
+        }) },
         // The screenshot viewer: a capture grows out of its card and goes back. Pages that only link to
         // games play a stand-in: waiting for the first page that has one put its 200-300ms right after
         // the first game opened. Then as if it came out of fullscreen.
@@ -346,12 +387,20 @@ const Rehearse = (() => {
         const acts = nextTurn();
         if (run) return;
         if (!acts.length) { still(false); return; }       // until a page brings something new (schedule)
-        const busy = performance.now() - last < QUIET || document.hidden
+        const busy = performance.now() - last < QUIET || document.hidden || Dive.busy || glassMovers.size > 0 || Frame.busy
             || document.documentElement.classList.contains('lenis-scrolling')
             || document.querySelector('.lightbox.active:not([data-rehearsal] *), .lightbox.is-flying:not([data-rehearsal] *)') || moving();
         if (busy) { timer = setTimeout(look, 60); return; }
+        if (performance.now() < free && acts.some((a) => HEAVY.includes(a.name))) {
+            still(false);
+            timer = setTimeout(look, 100);
+            return;
+        }
         still(true);
-        play(acts).then(() => { timer = setTimeout(look, 30); });      // cut short: again
+        play(acts).then(() => {
+            if (!TURNS[0].includes(acts[0].name)) free = performance.now() + GIVEN;
+            timer = setTimeout(look, 30);      // cut short: again
+        });
     }
     const able = () => window.LiquidGlass && LiquidGlass.supported && due().length > 0;
 
@@ -359,7 +408,7 @@ const Rehearse = (() => {
         // As the page opens.
         open() {
             if (!able()) return;
-            INPUT.forEach((t) => window.addEventListener(t, seen, { capture: true, passive: true }));
+            [...INPUT, 'popstate'].forEach((t) => window.addEventListener(t, seen, { capture: true, passive: true }));
             // A reload in the same browser: the driver has it all.
             try {
                 const [when, names] = JSON.parse(sessionStorage.getItem(FLAG)) || [0, []];
@@ -374,6 +423,7 @@ const Rehearse = (() => {
         schedule() {
             clearTimeout(timer);
             end();
+            done.add(location.pathname);        // it is being drawn for real
             if (!able()) { still(false); return; }
             last = performance.now();
             timer = setTimeout(look, QUIET);

@@ -33,6 +33,17 @@
     // addEventListener below is the only popstate path.
     try { window.onpopstate = null; } catch (_) {}
 
+    // A new entry in the history. A game's knows the page and the tab it was opened from, also after a reload.
+    const entryFor = (url) => (url.startsWith('/game/')
+        ? { spa: true, from: location.pathname + location.search, tab: _navActivePath(url) } : { spa: true });
+    function nameBackLink() {
+        const a = document.querySelector('#main .back-link'), from = history.state && history.state.from;
+        if (!a || !from) return;
+        const tab = [...document.querySelectorAll('.nav-link')].find((l) => l.getAttribute('href') === from.split('?')[0]);
+        a.textContent = '\u2190 ' + (tab ? tab.textContent.trim() : 'Back');
+        a.href = from;
+    }
+
     const TTL_MS = 30_000;
     const HOVER_DEBOUNCE_NAV_MS = 40;
     const HOVER_DEBOUNCE_GAME_MS = 150;
@@ -74,6 +85,12 @@
             .catch(() => null)
             .then(text => {
                 entry.text = text;
+                // Read into elements now, while the pointer is still on its way: 4-8ms less for the
+                // frame that swaps the page in. (A game's page: dive.js, from the text.)
+                if (text && !url.startsWith('/game/')) { entry.page = document.createElement('template'); entry.page.innerHTML = text; }
+                // The cover on its page, which the card is about to grow into (dive.js).
+                const cover = text && url.startsWith('/game/') && /<img src="([^"]+)"[^>]*class="hero-image"/.exec(text);
+                if (cover) new Image().src = cover[1].replace(/&amp;/g, '&');
                 entry.ts = Date.now();
                 entry.pending = null;
                 if (text == null) cache.delete(url);
@@ -85,12 +102,21 @@
     }
 
     window.dropPrefetched = () => cache.clear();
+    window.prefetchPage = prefetch;
+    // The page at `url`: the one fetched ahead, if there is one.
+    window.pageText = (url) => {
+        const text = takeFresh(url), on = cache.get(url);
+        if (text != null) return Promise.resolve(text);
+        if (on && on.pending) return on.pending.then(() => takeFresh(url));
+        return fetchPartial(url).catch(() => null);
+    };
 
-    function takeFresh(url) {
+    // Its text, or with `built` its elements if there are any.
+    function takeFresh(url, built) {
         const entry = cache.get(url);
         if (!entry || entry.pending || !isFresh(entry) || entry.text == null) return null;
         cache.delete(url); // one-shot — prevent stale reuse after nav
-        return entry.text;
+        return built && entry.page ? entry.page.content : entry.text;
     }
 
     document.body.addEventListener('mouseover', (e) => {
@@ -134,8 +160,8 @@
         if (cfg.elt.getAttribute('hx-target') !== '#main') return;
 
         const url = cfg.path;
-        const text = takeFresh(url);
-        if (text == null) return;
+        const page = takeFresh(url, true);
+        if (page == null) return;
 
         const main = document.getElementById('main');
         if (!main) return;
@@ -144,7 +170,7 @@
 
         if (cfg.elt.getAttribute('hx-push-url') === 'true') {
             // Not { htmx: true }: htmx answers Back to its own entries as well, and the page came twice.
-            try { history.pushState({ spa: true }, '', url); } catch (_) {}
+            try { history.pushState(entryFor(url), '', url); } catch (_) {}
         }
 
         try {
@@ -157,12 +183,11 @@
                 cancelable: false,
                 detail: { target: main, elt: main, requestConfig: cfg }
             }));
-            main.innerHTML = text;
-            if (typeof htmx.process === 'function') htmx.process(main);
+            if (typeof page === 'string') main.innerHTML = page; else main.replaceChildren(page);
             main.dispatchEvent(new CustomEvent('htmx:afterSwap', {
                 bubbles: true,
                 cancelable: false,
-                detail: { target: main, elt: main, requestConfig: cfg }
+                detail: { target: main, elt: main, requestConfig: cfg, process: () => htmx.process(main) }
             }));
         } catch (_) {
             // Recover: fire a fresh request without the cache short-circuit.
@@ -181,8 +206,10 @@
         if (!path) return;
         const current = location.pathname + location.search;
         if (current === path) return;
-        try { history.pushState({ spa: true }, '', path); } catch (_) {}
+        try { history.pushState(entryFor(path), '', path); } catch (_) {}
     });
+    // After it, so the entry is there.
+    document.body.addEventListener('htmx:afterSwap', (evt) => { if (evt.target.id === 'main') nameBackLink(); });
 
     // Stamp the initial entry so Back from page #2 lands here (otherwise
     // popstate sees state=null and does nothing, and the browser just shows
@@ -191,6 +218,7 @@
         if (!history.state || !history.state.spa) {
             history.replaceState({ spa: true }, '', location.href);
         }
+        nameBackLink();
     } catch (_) {}
 
     // Own popstate: fetch a fresh SPA partial and swap it into #main.
@@ -198,26 +226,24 @@
     // DOM diff against potentially-stale cache (which gave us nested navs).
     let popInFlight = 0;   // generation shared by popstate and refreshMain: newest wins
 
-    function swapMain(main, text, url) {
+    // `page`: its text or its elements. `kept`: elements that have been on the page before (dive.js).
+    function swapMain(main, page, url, { elt = main, kept = null } = {}) {
+        const detail = { target: main, elt: main, requestConfig: { path: url, elt, verb: 'get' }, kept };
         try {
             // Same synthetic beforeSwap as the short-circuit path — lets
             // observer-cleanup walkers release the outgoing subtree.
-            main.dispatchEvent(new CustomEvent('htmx:beforeSwap', {
-                bubbles: true,
-                cancelable: false,
-                detail: { target: main, elt: main, requestConfig: { path: url, elt: main, verb: 'get' } }
-            }));
-            main.innerHTML = text;
-            if (typeof htmx.process === 'function') htmx.process(main);
-            main.dispatchEvent(new CustomEvent('htmx:afterSwap', {
-                bubbles: true,
-                cancelable: false,
-                detail: { target: main, elt: main, requestConfig: { path: url, elt: main, verb: 'get' } }
-            }));
+            main.dispatchEvent(new CustomEvent('htmx:beforeSwap', { bubbles: true, cancelable: false, detail }));
+            if (elt !== main) history.pushState(entryFor(url), '', url);
+            if (typeof page === 'string') main.innerHTML = page; else main.replaceChildren(page);
+            if (!kept) detail.process = () => htmx.process(main);       // nav.js, a frame later
+            main.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true, cancelable: false, detail }));
         } catch (_) {
             location.reload();
         }
     }
+
+    // For dive.js. With `elt`, the link that asked for it, it is a new entry in the history.
+    window.showPage = (url, page, opts) => swapMain(document.getElementById('main'), page, url, opts);
 
     function fetchPartial(url) {
         return fetch(url, {
@@ -238,12 +264,20 @@
         const url = location.pathname + location.search;
         const gen = ++popInFlight;
 
+        if (Dive.back(url)) return;     // the page this game was opened from, as it was left
+        Dive.stop();
+        // A page clicked on just before, and not asked for yet: it came after all, over this one.
+        clearTimeout(_pendingSpaNavTimer);
+        _pendingSpaNavTimer = null;
+        _spaNavInFlight = false;
+        _spaNavGen++;
+
         const run = (text) => {
             if (gen !== popInFlight) return; // superseded by a newer pop
             swapMain(main, text, url);
         };
 
-        const cached = takeFresh(url);
+        const cached = takeFresh(url, true);
         if (cached != null) { run(cached); return; }
 
         fetchPartial(url)
@@ -256,12 +290,15 @@
     // loads, then swaps in and plays its normal entrance — instead of
     // location.reload() blanking the whole window, chrome included. Prefetched
     // pages are dropped: they hold pre-sync data.
-    window.refreshMain = function () {
+    // `own`: only the game on this page changed; the page kept behind it stays (Dive.renew).
+    window.refreshMain = function (own) {
         const main = document.getElementById('main');
         if (!main) { location.reload(); return; }
         const url = location.pathname + location.search;
         const gen = ++popInFlight;
         cache.clear();
+        Dive.stop();
+        if (!own) Dive.forget();      // the page kept behind this one has old numbers
         const exitMs = typeof _cssDur === 'function' ? _cssDur('--dur-micro') : 180;
         main.style.transition = 'opacity var(--dur-micro) var(--ease-out)';
         main.style.opacity = '0';

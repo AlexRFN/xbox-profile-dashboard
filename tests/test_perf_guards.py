@@ -411,10 +411,16 @@ def test_first_use_effects_are_rehearsed():
     # Every act has a turn, or it would never be played.
     acts = re.findall(r"\{ name: '(\w+)', here:", src)
     turns = re.findall(r"const TURNS = (\[\[.*?\]\]);", src)[0]
-    assert sorted(acts) == sorted(re.findall(r"\w+", turns)) and len(acts) >= 11
+    turns = re.findall(r"'(/?\w*)'", turns)
+    assert sorted(acts) == sorted(t for t in turns if t[0] != "/") and len(acts) >= 11
+    # And every other tab, as it really is: on a first visit Profile and Timeline held 35-55ms frames.
+    assert "...PAGES.map((path) => ({ name: path," in src
+    tabs = re.findall(r"'(/\w*)': \d", (root / "static/js/src/nav.js").read_text(encoding="utf-8"))
+    assert sorted(re.findall(r"'(/\w*)'", src.split("const PAGES = ", 1)[1].split(";", 1)[0])) == sorted(tabs)
+    assert sorted(t for t in turns if t[0] == "/") == sorted(tabs)
     # Once a page's content is coming in; nothing moves until it is done, so a held frame cannot be seen.
     for f in ("init.js", "nav.js"):
-        assert "Rehearse.schedule();" in (root / "static/js/src" / f).read_text(encoding="utf-8"), f
+        assert re.search(r"Rehearse\.schedule\b", (root / "static/js/src" / f).read_text(encoding="utf-8")), f
     assert "Rehearse.open();" in (root / "static/js/src/init.js").read_text(encoding="utf-8")
     assert "|| moving();" in src and "holdAurora(on)" in src
     gpu = (root / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
@@ -663,21 +669,32 @@ def test_a_page_change_is_spread_over_frames():
     # switch, with the tab highlight and the background standing still.
     js = Path(__file__).resolve().parent.parent / "static/js/src"
     nav = (js / "nav.js").read_text(encoding="utf-8")
-    swap = nav.split("function _reinitMain(main) {", 1)[1].split("\n}\n", 1)[0]
+    swap = nav.split("function _reinitMain(main, process) {", 1)[1].split("\n}\n", 1)[0]
     assert "main.style.opacity = '0';" in swap, "unseen until it is ready"
-    assert swap.index("_measureMain(main);") < swap.index("inFrame(() => _enterMain(main));")
-    assert "if (swap === _mainSwap) fn();" in swap, "a newer page change stops an older one's frames"
+    assert "[...parts, ..._shapeSteps(main), () => _measureMain(main), () => _enterMain(main)]" in swap
+    assert "{ rank: 0, alive: () => swap === _mainSwap }" in swap, "first in the queue, until a newer page change"
+    assert "main.getBoundingClientRect();" in swap, "or the budget does not see the layout"
+    # Laid out whole, a page held one frame for 20-50ms more: nothing is, in the swap itself.
+    assert swap.index("_parts(main)") < swap.index("window.scrollTo(0, 0);")
     # A click on another tab in between: this page must not flash up over its exit.
     assert "if (!_spaNavInFlight) _clearExitState(main);" in nav
     # These used to set themselves up in the swap itself, which is what made it long.
-    measure = nav.split("function _measureMain(main) {", 1)[1].split("\n}\n", 1)[0]
+    order = nav.split("const _shapeSteps = ", 1)[1].split("function _enterMain", 1)[0]
     chips, date, tabs, glass = (
-        measure.index(s)
+        order.index(s)
         for s in ("FilterBar.enter(main)", "_initTimelineDateChip()", "Segmented.scan(main)", "prewarmGlassPanels()")
     )
     assert chips < date < tabs < glass
     assert "htmx:afterSwap'" not in (js / "filterbar.js").read_text(encoding="utf-8")
     assert "e.detail?.target?.id !== 'main'" in (js / "segmented.js").read_text(encoding="utf-8")
+
+
+def test_a_tab_click_does_not_restyle_the_whole_page():
+    # A variable set on <main> is inherited by everything in it: 13-25ms at every click.
+    css = (Path(__file__).resolve().parent.parent / "static/css/animations.css").read_text(encoding="utf-8")
+    for name in ("--dir-x", "--exit-x"):
+        assert re.search(rf"@property {name}\s*{{[^}}]*inherits: false", css), name
+    assert not re.search(r"main\.tab-exit-\w+\s*{\s*--", css)
 
 
 def test_starting_to_scroll_does_not_pay_for_loading():

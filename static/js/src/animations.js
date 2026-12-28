@@ -405,12 +405,17 @@ function _watchRow(row) {
     _rowExitObs.observe(row);
 }
 
-function initRowScrollReveal(scope) {
-    // Disconnect before the early return so stale observers don't hold library DOM
-    // nodes alive when navigating away from the library to a non-library page.
+// Rows taken off the page to be kept (dive.js) would be hidden as gone from the window.
+function stopRowReveal() {
     if (_rowEntryObs) { _rowEntryObs.disconnect(); _rowEntryObs = null; }
     if (_rowExitObs)  { _rowExitObs.disconnect();  _rowExitObs  = null; }
     _watchedRows.clear();
+}
+
+function initRowScrollReveal(scope) {
+    // Stop before the early return so stale observers don't hold library DOM
+    // nodes alive when navigating away from the library to a non-library page.
+    stopRowReveal();
 
     const container = scope || document;
     if (!container.querySelector('.game-row')) return;
@@ -782,5 +787,6 @@ document.body.addEventListener('htmx:beforeSwap', (evt) => {
     const stale = target.querySelectorAll(_PAUSE_OFFSCREEN_SEL);
     for (let i = 0; i < stale.length; i++) {
         _pauseOffscreenObs.unobserve(stale[i]);
+        _pauseOffscreenSeen.delete(stale[i]);       // it may come back (dive.js)
     }
 });

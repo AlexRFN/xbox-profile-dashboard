@@ -1480,9 +1480,9 @@ const LiquidGlass = (() => {
             else later.push(el);
         });
         if (later.length) {
-            _idle(() => later.forEach((el) => {
+            _idle(() => Frame.add(later.map((el) => () => {
                 if (el.isConnected) attach(el, el.getAttribute('data-liquid') || 'capsule');
-            }));
+            })));
         }
     }
 

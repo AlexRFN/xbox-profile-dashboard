@@ -116,7 +116,7 @@ document.body.addEventListener('htmx:beforeSwap', (evt) => {
     if (!target || !target.querySelectorAll) return;
     if (target.classList && target.classList.contains('inf-sentinel')) _infObs.unobserve(target);
     const stale = target.querySelectorAll('.inf-sentinel');
-    for (let i = 0; i < stale.length; i++) _infObs.unobserve(stale[i]);
+    for (let i = 0; i < stale.length; i++) { _infObs.unobserve(stale[i]); _infSeen.delete(stale[i]); }   // it may come back (dive.js)
 });
 
 // ─── Append reveal pipeline ───────────────────────────────────────────────────

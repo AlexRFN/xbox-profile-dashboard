@@ -87,6 +87,8 @@
         if (!pill || !track) return;
 
         var currentPath = pill.dataset.activePath || window.location.pathname;
+        // A game reloaded: its tab is the one it was opened from (preload.js entryFor)
+        if (location.pathname.indexOf('/game/') === 0 && history.state && history.state.tab) currentPath = history.state.tab;
         var activeLink = pill.querySelector('.nav-link[href="' + currentPath + '"]');
         if (!activeLink) return;
 
