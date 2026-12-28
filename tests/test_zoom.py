@@ -149,6 +149,9 @@ def test_nothing_around_the_picture_fades_it():
     assert "opacity: var(--scrim, 1);" in css and "opacity: var(--ui, 1);" in css
     # The warm-up borrows the same flight: it must not start during a real one.
     assert ".lightbox.is-flying:not([data-rehearsal] *)" in _read("static/js/src/rehearse.js")
+    assert "pointer-events: none;" in re.findall(r"\n\.lightbox-caption \{(.*?)\}", css)[0], (
+        "invisible, it took the clicks"
+    )
     # The full image waits until the thumb has landed.
     assert "if (landed) await landed;" in _read("static/js/src/lightbox.js")
 
@@ -190,6 +193,8 @@ def test_the_viewer_is_rehearsed_as_large_as_it_is():
     # Without the size a real shot brings, the copy was 16px wide and nothing was built.
     act = _read("static/js/src/rehearse.js").split("name: 'viewer'", 1)[1].split("name: 'select'", 1)[0]
     assert "'--w:3840;--h:2160'" in act and "Zoom.full(" in act and "Zoom.close(" in act
+    # Among captures it does not wait for its turn, which is the last.
+    assert "return viewer && inSight('.capture-card').length ? [viewer] :" in _read("static/js/src/rehearse.js")
     # The controls fade as they do then. Easing the blur's strength held the first time for 2 x 230ms.
     css = _read("static/css/captures.css")
     assert "transition: backdrop-filter" not in css

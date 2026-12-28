@@ -254,7 +254,11 @@ const Rehearse = (() => {
     const due = () => ACTS.filter((a) => !done.has(a.name) && document.querySelector(a.here));
     function nextTurn() {
         const all = due();
-        return TURNS.map((names) => all.filter((a) => names.includes(a.name))).find((t) => t.length) || [];
+        const turns = TURNS.map((names) => all.filter((a) => names.includes(a.name)));
+        // Among captures the next click opens one. On a quick way there through the other pages its
+        // turn, the last, had not come yet.
+        const viewer = !turns[0].length && all.find((a) => a.name === 'viewer');
+        return viewer && inSight('.capture-card').length ? [viewer] : turns.find((t) => t.length) || [];
     }
 
     // ---- playing ----------------------------------------------------------------

@@ -95,6 +95,17 @@ def test_a_card_whose_menu_is_open_stays_up():
     assert n == [1, 2]
 
 
+def test_the_glass_is_redrawn_only_for_what_is_glass():
+    told = _run("""
+        const told = [];
+        globalThis.trackGlassMotion = (e, on) => told.push([e.cls, on]);
+        globalThis.__glassCore = { GLASS_SEL: '.friend-card, .chip' };
+        point(card, 200, 150); card.anims[0].onfinish(); card.part.anims[0].onfinish();
+        console.log(JSON.stringify(told));
+    """)
+    assert told == [["friend-card", True], ["friend-card", False]], "its picture is none"
+
+
 def test_a_finger_or_less_motion_moves_nothing():
     assert (
         _run("""

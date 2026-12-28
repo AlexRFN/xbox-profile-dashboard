@@ -67,6 +67,7 @@
         // Once things have settled.
         rest: () => ({
             blank: [...document.querySelectorAll('main :is(' + ANIM + ')')].filter((el) => {
+                if (el.matches('.pours, .poured')) return false;     // it has become its menu (pour.js)
                 const r = el.getBoundingClientRect();
                 return r.height && r.top < innerHeight - 60 && r.bottom > 90 && el.checkVisibility() && shown(el) < 0.5;
             }).map((el) => (el.getAttribute('class') || el.tagName).slice(0, 60)),

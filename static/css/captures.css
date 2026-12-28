@@ -432,7 +432,7 @@ body.select-mode main {
 /* What of the shot is seen (all of it, once it has arrived), and the shot. */
 .lightbox-crop { position: relative; width: 100%; height: 100%; }
 .lightbox-shot { position: absolute; inset: 0; background: center / contain no-repeat; }
-.lightbox-caption { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; }
+.lightbox-caption { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; pointer-events: none; }     /* faded long before it goes */
 
 .lightbox-frame img {
     display: block;

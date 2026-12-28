@@ -51,6 +51,12 @@ const Hover = (() => {
         return at >= m.xs.length - 1 ? [m.to, 0] : [mix(m.xs), mix(m.vs)];
     }
 
+    // The GPU draws a card's glass anew in every frame it is told about. Told about captures and covers,
+    // which have none, it did that for nothing: right through the opening of the capture clicked on.
+    function follow(el, moves) {
+        if (window.trackGlassMotion && window.__glassCore && el.matches(__glassCore.GLASS_SEL)) trackGlassMotion(el, moves);
+    }
+
     function send(el, to, how) {
         const m = moving.get(el);
         if (m ? m.to === to : !to) return;
@@ -60,10 +66,10 @@ const Hover = (() => {
         if (m) m.anim.cancel();
         const next = { to, y, grow, xs, vs, anim };
         moving.set(el, next);
-        if (window.trackGlassMotion) trackGlassMotion(el, true);
+        follow(el, true);
         anim.onfinish = () => {
             if (moving.get(el) !== next) return;
-            if (window.trackGlassMotion) trackGlassMotion(el, false);
+            follow(el, false);
             if (!to) { moving.delete(el); anim.cancel(); }
         };
     }
