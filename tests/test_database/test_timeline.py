@@ -215,6 +215,28 @@ async def test_deep_page_served_from_materialized_table():
 
 
 @pytest.mark.asyncio
+async def test_a_day_is_never_cut_in_two():
+    """Every event comes once, whatever the page size, and all of a day on the same page."""
+    await db.upsert_games_bulk([_GAME])
+    days = [1, 1, 1, 1, 1, 1, 1, 2, 3, 3, 4]
+    achs = [
+        dict(_ACH, achievement_id=f"D{i}", name=f"D{i}", time_unlocked=f"2024-06-{d:02}T12:00:{i:02}Z")
+        for i, d in enumerate(days)
+    ]
+    await db.upsert_achievements("TL001", achs)
+    for size in range(1, 13):
+        pages, more, n = [], True, 0
+        while more:
+            n += 1
+            events, more = await db.get_timeline_events(page=n, per_page=size, event_type="achievement")
+            pages.append([e["event_day"] for e in events])
+        every = [day for p in pages for day in p]
+        assert every == sorted(every, reverse=True) and len(every) == len(days), size
+        assert sum(len(set(p)) for p in pages) == 4, (size, pages)
+    assert await db.get_timeline_events(page=99, event_type="achievement") == ([], False)
+
+
+@pytest.mark.asyncio
 async def test_materialized_table_refreshes_after_writes():
     """A write between reads marks the table dirty; the next read rebuilds it."""
     await _seed()

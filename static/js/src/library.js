@@ -560,6 +560,7 @@ function _handleInfiniteAppend(sentinelId) {
     } else if (sentinelId === 'timeline-sentinel') {
         const timeline = document.getElementById('timeline');
         if (!timeline) return;
+        _mergeTimelineMonths(timeline);
         revealAppended(timeline);
         _appendSteps(timeline,
             () => requestGlassPanelsUpdate(),

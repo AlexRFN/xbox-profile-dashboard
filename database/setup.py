@@ -145,12 +145,14 @@ async def _create_schema(conn) -> None:
                 game_blurhash TEXT,
                 achievement_media TEXT
             );
-            CREATE INDEX IF NOT EXISTS idx_timeline_events_date
-                ON timeline_events(event_date DESC, type_rank);
-            CREATE INDEX IF NOT EXISTS idx_timeline_events_type_date
-                ON timeline_events(event_type, event_date DESC, type_rank);
-            CREATE INDEX IF NOT EXISTS idx_timeline_events_day
-                ON timeline_events(event_day);
+            -- In the order it is shown, day by day: a page is whole days, read without a sort.
+            DROP INDEX IF EXISTS idx_timeline_events_date;
+            DROP INDEX IF EXISTS idx_timeline_events_type_date;
+            DROP INDEX IF EXISTS idx_timeline_events_day;
+            CREATE INDEX IF NOT EXISTS idx_timeline_events_order
+                ON timeline_events(event_day DESC, event_date DESC, type_rank);
+            CREATE INDEX IF NOT EXISTS idx_timeline_events_type_order
+                ON timeline_events(event_type, event_day DESC, event_date DESC, type_rank);
 
             -- New performance indexes
             CREATE INDEX IF NOT EXISTS idx_rate_limit_timestamp ON rate_limit_log(timestamp);

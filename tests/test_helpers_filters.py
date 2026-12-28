@@ -3,11 +3,11 @@
 import pytest
 
 from helpers import (
-    _batch_events,
     format_date,
     format_playtime,
     format_timeago,
     from_json,
+    group_events_by_day,
     group_events_by_month,
     last_seen,
     normalize_image_url,
@@ -187,115 +187,38 @@ class TestNormalizeImageUrl:
 
 
 # ---------------------------------------------------------------------------
-# _batch_events
+# group_events_by_day / group_events_by_month
 # ---------------------------------------------------------------------------
 
 
-class TestBatchEvents:
-    def _ach(self, name, date="2024-05-15T10:00:00Z", title_id="G1", gs=10):
-        return {
-            "event_type": "achievement",
-            "event_date": date,
-            "event_title": name,
-            "game_name": "Game",
-            "title_id": title_id,
-            "event_value": gs,
-        }
-
-    def test_empty_returns_empty(self):
-        assert _batch_events([]) == []
-
-    def test_non_achievement_events_pass_through(self):
-        ev = {"event_type": "completion", "event_date": "2024-05-15T10:00:00Z", "event_title": "Done", "title_id": "G1"}
-        result = _batch_events([ev])
-        assert result == [ev]
-
-    def test_less_than_threshold_not_batched(self):
-        evs = [self._ach(f"A{i}") for i in range(2)]
-        result = _batch_events(evs)
-        assert len(result) == 2
-        assert all(e["event_type"] == "achievement" for e in result)
-
-    def test_three_or_more_same_game_same_day_batched(self):
-        evs = [self._ach(f"A{i}") for i in range(3)]
-        result = _batch_events(evs)
-        assert len(result) == 1
-        assert result[0]["event_type"] == "achievement_batch"
-        assert result[0]["batch_count"] == 3
-
-    def test_different_games_not_batched_together(self):
-        evs = [self._ach("A1", title_id="G1"), self._ach("A2", title_id="G2"), self._ach("A3", title_id="G1")]
-        result = _batch_events(evs)
-        # G1/A1 alone, G2, then G1/A3 alone — no run of 3 same-game consecutive
-        assert all(e["event_type"] == "achievement" for e in result)
-
-    def test_batch_gamerscore_summed(self):
-        evs = [self._ach(f"A{i}", gs=10) for i in range(4)]
-        result = _batch_events(evs)
-        assert result[0]["batch_gamerscore"] == 40
+def _event(day="2024-05-15", title_id="G1", kind="achievement", **over):
+    base = {"event_type": kind, "event_day": day, "event_date": f"{day}T10:00:00Z", "title_id": title_id}
+    return {**base, "game_name": f"Game {title_id}", "event_value": 10, "rarity_pct": 40.0, **over}
 
 
-# ---------------------------------------------------------------------------
-# group_events_by_month
-# ---------------------------------------------------------------------------
+def test_a_day_has_one_card_per_game():
+    # Played by turns, a game still has one card, and what it started or finished is on it.
+    evs = [_event(kind="completion"), _event(), _event(title_id="G2"), _event(), _event(kind="first_played")]
+    days = group_events_by_day([*evs, _event("2024-05-14")])
+    assert [(d["day"], len(d["cards"])) for d in days] == [("2024-05-15", 2), ("2024-05-14", 1)]
+    first = days[0]["cards"][0]
+    assert (len(first["achievements"]), first["gamerscore"], first["started"]) == (2, 20, True)
+    assert first["completion"] is evs[0] and not days[0]["cards"][1]["started"]
+    assert group_events_by_day([]) == []
 
 
-class TestGroupEventsByMonth:
-    def _ach_event(self, date="2024-05-15T10:00:00Z", gs=10):
-        return {
-            "event_type": "achievement",
-            "event_date": date,
-            "event_value": gs,
-            "game_name": "Game",
-            "title_id": "G1",
-            "event_title": "An achievement",
-        }
+def test_only_what_hardly_anybody_has_is_a_star():
+    pcts = [40.0, 0.9, 0.2, None, 0.5]
+    star = group_events_by_day([_event(rarity_pct=p) for p in pcts])[0]["cards"][0]["star"]
+    assert star["rarity_pct"] == 0.2
+    for pct in (1.0, None, 0):
+        assert group_events_by_day([_event(rarity_pct=pct)])[0]["cards"][0]["star"] is None
 
-    def test_empty_returns_empty(self):
-        assert group_events_by_month([]) == []
 
-    def test_single_event_one_group(self):
-        groups = group_events_by_month([self._ach_event()])
-        assert len(groups) == 1
-        assert "May 2024" in groups[0]["label"]
-
-    def test_two_months_two_groups(self):
-        events = [
-            self._ach_event("2024-05-15T10:00:00Z"),
-            self._ach_event("2024-04-10T10:00:00Z"),
-        ]
-        groups = group_events_by_month(events)
-        assert len(groups) == 2
-
-    def test_group_has_required_keys(self):
-        groups = group_events_by_month([self._ach_event()])
-        g = groups[0]
-        assert "label" in g
-        assert "month_key" in g
-        assert "events" in g
-        assert "achievement_count" in g
-        assert "gamerscore" in g
-        assert "event_count" in g
-
-    def test_achievement_count_computed(self):
-        events = [self._ach_event() for _ in range(3)]
-        groups = group_events_by_month(events)
-        assert groups[0]["achievement_count"] == 3
-
-    def test_month_counts_override_computed(self):
-        events = [self._ach_event()]
-        month_counts = {
-            "2024-05": {
-                "achievement_count": 99,
-                "completion_count": 1,
-                "first_played_count": 0,
-                "gamerscore": 500,
-                "event_count": 100,
-            }
-        }
-        groups = group_events_by_month(events, month_counts)
-        assert groups[0]["achievement_count"] == 99
-        assert groups[0]["gamerscore"] == 500
+def test_months_carry_their_own_totals():
+    months = group_events_by_month([_event(), _event("2024-04-30")], {"2024-05": {"achievement_count": 99}})
+    assert [m["label"] for m in months] == ["May 2024", "April 2024"]
+    assert months[0]["achievement_count"] == 99 and len(months[0]["days"]) == 1
 
 
 def test_playtime_has_a_thousands_comma():

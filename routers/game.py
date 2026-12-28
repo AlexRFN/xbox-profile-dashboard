@@ -18,21 +18,12 @@ router = APIRouter()
 async def timeline_events(
     request: Request, page: int = 2, event_type: str = "", game_search: str = "", date_from: str = "", date_to: str = ""
 ):
-    # "Load More" (page > 1) uses hx-swap="beforeend" — only event rows are needed.
-    # Stats and month counts don't change between pages, so skip those queries and
-    # pass timeline_stats=None to suppress the OOB stats swap in the partial template.
-    if page > 1:
-        events, has_more = await db.get_timeline_events(
-            page, TIMELINE_PAGE_SIZE, event_type, game_search, date_from, date_to
-        )
-        timeline_stats = None
-        month_counts = {}
-    else:
-        (events, has_more), (timeline_stats, month_counts) = await asyncio.gather(
-            db.get_timeline_events(page, 50, event_type, game_search, date_from, date_to),
-            db.get_timeline_stats_and_months(event_type, game_search, date_from, date_to),
-        )
-        timeline_stats = {**timeline_stats, "active_months": len(month_counts)}
+    (events, has_more), (timeline_stats, month_counts) = await asyncio.gather(
+        db.get_timeline_events(page, TIMELINE_PAGE_SIZE, event_type, game_search, date_from, date_to),
+        db.get_timeline_stats_and_months(event_type, game_search, date_from, date_to),
+    )
+    # The subtitle's totals change with the filters only, not with the next page (None: not sent).
+    timeline_stats = {**timeline_stats, "active_months": len(month_counts)} if page == 1 else None
     return templates.TemplateResponse(
         request,
         "timeline_events.html",

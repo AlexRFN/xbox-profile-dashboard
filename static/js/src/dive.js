@@ -73,7 +73,7 @@ const Dive = (() => {
     function sourceOf(link, shot) {
         const all = [...link.querySelectorAll('img')], fits = (i) => pictureOf(i) === pictureOf(shot) && Math.abs(i.offsetWidth - i.offsetHeight) <= 2 && seen(i.getBoundingClientRect());
         // The link may lie over its card, or have the card in it.
-        const card = isGlass(link) ? link : (__glassCore && link.querySelector(__glassCore.GLASS_SEL)) || (!all.length && link.closest('article')) || null;
+        const card = isGlass(link) ? link : (__glassCore && link.querySelector(__glassCore.GLASS_SEL)) || link.closest('.timeline-event-card') || (!all.length && link.closest('article')) || null;
         if (card && isGlass(card)) {
             const on = [...card.querySelectorAll('img')], img = on.find(fits) || on.find((i) => Math.min(i.offsetWidth, i.offsetHeight) >= 24);
             if (img) return { card, img, same: fits(img) };

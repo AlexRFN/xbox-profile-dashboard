@@ -18,6 +18,7 @@ from markupsafe import Markup
 
 import database as db
 import xbox_api
+from config import VERY_RARE_PCT
 
 log = logging.getLogger("xbox.helpers")
 BASE_DIR = Path(__file__).parent
@@ -533,106 +534,54 @@ def timeline_active_preset(date_from: str, date_to: str) -> str:
     return ""
 
 
-def _batch_events(events: list[dict], threshold: int = 3) -> list[dict]:
-    """Batch consecutive same-game same-day achievements into batch events.
-    Achievements from the same game on the same calendar day with 3+ entries
-    get collapsed into a single 'achievement_batch' event."""
-    result = []
-    i = 0
-    while i < len(events):
-        ev = events[i]
-        if ev.get("event_type") != "achievement":
-            result.append(ev)
-            i += 1
-            continue
+def group_events_by_day(events: list[dict]) -> list[dict]:
+    """Timeline events (newest first) as [{day, date, cards}]: one card for each game played that day.
 
-        # Collect consecutive achievements from same game on same day
-        dt = _parse_iso(ev.get("event_date", ""))
-        day_str = dt.strftime("%Y-%m-%d") if dt else ""
-        title_id = ev.get("title_id", "")
-        batch = [ev]
-        j = i + 1
-        while j < len(events):
-            nxt = events[j]
-            if nxt.get("event_type") != "achievement" or nxt.get("title_id") != title_id:
-                break
-            ndt = _parse_iso(nxt.get("event_date", ""))
-            nday = ndt.strftime("%Y-%m-%d") if ndt else ""
-            if nday != day_str:
-                break
-            batch.append(nxt)
-            j += 1
-
-        if len(batch) >= threshold:
-            batch_gs = sum(b.get("event_value") or 0 for b in batch)
-            result.append(
-                {
-                    "event_type": "achievement_batch",
-                    "event_date": ev.get("event_date"),
-                    "game_name": ev.get("game_name", ""),
-                    "game_image": ev.get("game_image", ""),
-                    "title_id": title_id,
-                    "batch_count": len(batch),
-                    "batch_gamerscore": batch_gs,
-                    "batch_events": batch,
-                }
-            )
-            i = j
-        else:
-            for b in batch:
-                result.append(b)
-            i = j
-    return result
-
-
-# Public alias — same callable, no underscore prefix for cross-module imports.
-batch_events = _batch_events
-
-
-def group_events_by_month(events: list[dict], month_counts: dict | None = None) -> list[dict]:
-    """Group timeline events by month/year with per-month stats and achievement batching.
-    If month_counts is provided (from db.get_timeline_stats_and_months()), use real totals
-    instead of page-subset counts.
-    Returns [{label, month_key, events, event_count, achievement_count, completion_count,
-              first_played_count, gamerscore}, ...]."""
-    groups = []
-    current_label = None
-    current_key = None
-    current_events = []
+    A card holds the game, its `achievements` and their `gamerscore`, whether it was `started` that day,
+    the `completion` event if it was finished, and the `star`: its rarest achievement, if hardly anybody
+    has it. The last two make it a large card."""
+    days: list[dict] = []
     for ev in events:
-        dt = _parse_iso(ev.get("event_date", ""))
-        label = dt.strftime("%B %Y") if dt else "Unknown"
-        key = dt.strftime("%Y-%m") if dt else "unknown"
-        if label != current_label:
-            if current_events:
-                groups.append({"label": current_label, "month_key": current_key, "events": current_events})
-            current_label = label
-            current_key = key
-            current_events = []
-        current_events.append(ev)
-    if current_events:
-        groups.append({"label": current_label, "month_key": current_key, "events": current_events})
-
-    # Compute per-month stats and batch achievements
-    for group in groups:
-        evts = group["events"]
-        key = group["month_key"]
-        if month_counts and key in month_counts:
-            mc = month_counts[key]
-            group["achievement_count"] = mc["achievement_count"]
-            group["completion_count"] = mc["completion_count"]
-            group["first_played_count"] = mc["first_played_count"]
-            group["gamerscore"] = mc["gamerscore"]
-            group["event_count"] = mc["event_count"]
+        if not days or days[-1]["day"] != ev["event_day"]:
+            days.append({"day": ev["event_day"], "date": date.fromisoformat(ev["event_day"]), "cards": {}})
+        day = days[-1]
+        card = day["cards"].setdefault(
+            ev["title_id"],
+            {
+                **{k: ev.get(k) for k in ("title_id", "game_name", "game_image", "game_blurhash")},
+                "date": day["date"],
+                "achievements": [],
+                "gamerscore": 0,
+                "started": False,
+                "completion": None,
+                "star": None,
+            },
+        )
+        if ev["event_type"] == "completion":
+            card["completion"] = ev
+        elif ev["event_type"] == "first_played":
+            card["started"] = True
         else:
-            group["achievement_count"] = sum(1 for e in evts if e.get("event_type") == "achievement")
-            group["completion_count"] = sum(1 for e in evts if e.get("event_type") == "completion")
-            group["first_played_count"] = sum(1 for e in evts if e.get("event_type") == "first_played")
-            group["gamerscore"] = sum(e.get("event_value") or 0 for e in evts if e.get("event_type") == "achievement")
-            group["event_count"] = len(evts)
-        group["events"] = _batch_events(evts)
+            card["achievements"].append(ev)
+            card["gamerscore"] += ev.get("event_value") or 0
+            if 0 < (ev.get("rarity_pct") or 0) < min(VERY_RARE_PCT, (card["star"] or {}).get("rarity_pct", 100)):
+                card["star"] = ev
+    for day in days:
+        day["cards"] = list(day["cards"].values())
+    return days
 
-    return groups
+
+def group_events_by_month(events: list[dict], month_counts: dict) -> list[dict]:
+    """[{label, month_key, days, + that month's totals}], from `db.get_timeline_stats_and_months()`:
+    a page may hold only a part of a month."""
+    months: list[dict] = []
+    for day in group_events_by_day(events):
+        key = day["day"][:7]
+        if not months or months[-1]["month_key"] != key:
+            label = day["date"].strftime("%B %Y")
+            months.append({"label": label, "month_key": key, "days": [], **month_counts.get(key, {})})
+        months[-1]["days"].append(day)
+    return months
 
 
 def sse_response(async_gen):

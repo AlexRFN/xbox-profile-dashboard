@@ -361,8 +361,8 @@ const Press = (() => {
         // Inline text links press as text, i.e. not at all — scaling a run of
         // text mid-paragraph reads as a glitch.
         const d = getComputedStyle(el).display;
-        // A game's name in its row is the row.
-        const row = el.matches('.game-name') && el.closest('.game-row');
+        // A game's name in its row is the row, and what is on a Timeline card is the card.
+        const row = el.matches('.game-name') ? el.closest('.game-row') : el.closest('.tl-card');
         if (row) return row;
         if (d === 'inline' || d === 'contents') return null;
         return el;

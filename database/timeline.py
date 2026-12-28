@@ -27,7 +27,7 @@ Two derived columns make the hot queries indexable:
                group on substr(event_day, 1, 7).
   type_rank  — completion=0 / achievement=1 / other=2, so the "completions
                surface above achievements on equal timestamps" ordering is
-               served by the (event_date DESC, type_rank) index with no sort.
+               served by the (event_day, event_date, type_rank) index with no sort.
 """
 
 import asyncio
@@ -97,7 +97,9 @@ def invalidate_timeline() -> None:
     _schedule_background_rebuild()
 
 
-_EVENT_COLUMNS = """event_type, event_date, event_title, event_detail, event_value,
+_ORDER = "ORDER BY event_day DESC, event_date DESC, type_rank"
+
+_EVENT_COLUMNS = """event_type, event_date, event_day, event_title, event_detail, event_value,
                     rarity, rarity_pct, title_id, game_name, game_image,
                     game_blurhash, achievement_media"""
 
@@ -255,23 +257,28 @@ async def get_timeline_events(
 
     version = await _ensure_materialized()
     conn = await get_read_connection()
-    offset = (page - 1) * per_page
     where_sql, params = _build_timeline_where(event_type, game_search, date_from, date_to)
-
-    cursor = await conn.execute(
-        f"""
-        SELECT {_EVENT_COLUMNS}
-        FROM timeline_events
-        {where_sql}
-        ORDER BY event_date DESC, type_rank ASC
-        LIMIT ? OFFSET ?
-    """,
-        [*params, per_page + 1, offset],
-    )  # fetch +1 to detect whether another page exists
-    rows = await cursor.fetchall()
-
-    events = [dict(r) for r in rows[:per_page]]
-    has_more = len(rows) > per_page  # if we got the +1 extra row, there's more to load
+    # A page is whole days, or a day's card would be cut in two: each day goes to the page its first event
+    # falls on. `prev` is the day the page before ended with, `last` the one this page ends with.
+    nth = f"(SELECT event_day FROM timeline_events {where_sql} {_ORDER} LIMIT 1 OFFSET ?)"
+    row = await (
+        await conn.execute(
+            f"SELECT {nth} AS prev, {nth} AS last",
+            [*params, max((page - 1) * per_page - 1, 0), *params, page * per_page - 1],
+        )
+    ).fetchone()
+    prev, last = (row["prev"] if page > 1 else "9999"), row["last"]
+    days = f"{where_sql} {'AND' if where_sql else 'WHERE'} event_day"
+    events, has_more = [], False
+    if prev:
+        rows = await conn.execute(
+            f"SELECT {_EVENT_COLUMNS} FROM timeline_events {days} < ? AND event_day >= ? {_ORDER}",
+            [*params, prev, last or ""],
+        )
+        events = [dict(r) for r in await rows.fetchall()]
+    if last:
+        more = await conn.execute(f"SELECT 1 FROM timeline_events {days} < ? LIMIT 1", [*params, last])
+        has_more = await more.fetchone() is not None
     if cache_key and version == _version:
         _cache_set(cache_key, (events, has_more))
         # Same shallow copy as the hit path, so the cached list itself is never

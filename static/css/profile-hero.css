@@ -528,7 +528,7 @@
 /* ============================================================ */
 /* Timeline preview (Recently)                                    */
 /* Wrapper is a glass <article> like every other section. Inner   */
-/* timeline_event_card panels are 'nested' tier (mapped in the    */
+/* timeline_card panels are 'nested' tier (mapped in the    */
 /* glass renderer for .grid-rows .timeline-event-card).           */
 /* ============================================================ */
 
@@ -557,10 +557,9 @@
     opacity: 0.85;
 }
 
-/* Pad the events list so the absolute-positioned timeline dots
-   (timeline.css: left:-27px from .timeline-event) land inside the article. */
 .profile-tl-preview .timeline-events {
-    padding-left: 32px;
+    display: grid;
+    gap: 0.5rem;
 }
 
 /* The GPU glass renderer sorts panels with painter's algorithm, reading
@@ -568,15 +567,6 @@
    carries z-index:1 from base.css; inner cards also get 1, so the alpha
    blend stacks two surface-tier glass layers over the same pixels and
    reads as a muddy z-fight. Lift the inner glass above the outer surface. */
-.profile-tl-preview .timeline-event,
-.profile-tl-preview .timeline-event-card,
-.profile-tl-preview .timeline-event-card-celebration,
-.profile-tl-preview .timeline-batch-card {
-    position: relative;
+.profile-tl-preview .timeline-event-card {
     z-index: 2;
-}
-
-/* Keep the dot above its own card too (it's an absolute child of .timeline-event). */
-.profile-tl-preview .timeline-dot {
-    z-index: 3;
 }

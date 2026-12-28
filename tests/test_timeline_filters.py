@@ -40,7 +40,7 @@ async def test_filters_without_a_match_keep_the_list_and_say_so(client, query):
     for url in _URLS:
         html = client.get(f"{url}?page=1&{query}").text
         assert _NO_MATCH in html and _EMPTY not in html, url
-        assert 'class="timeline-line' not in html, "no line beside an empty list"
+        assert "timeline-month" not in html, url
 
 
 def test_an_empty_library_asks_for_a_sync(client):
@@ -55,4 +55,7 @@ async def test_no_empty_state_beside_events_or_on_an_append(client):
     await _seed()
     for url in ("/timeline", "/api/timeline/events?page=1", "/api/timeline/events?page=2"):
         assert 'class="empty-state' not in client.get(url).text, url
-    assert 'class="timeline-line' in client.get("/api/timeline/events?page=1").text
+    html = client.get("/api/timeline/events?page=1").text
+    assert html.count("timeline-event-card") == 1 and 'datetime="2024-06-15"' in html, (
+        "started and one unlock: one card"
+    )

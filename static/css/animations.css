@@ -137,8 +137,6 @@ main.tab-exit-back .leaving    { --exit-x: var(--slide-distance); }
 
 /* Stagger timeline events within each month group */
 .timeline-month .timeline-event-card.anim-slide-blur { transition-delay: calc(var(--i, 0) * var(--stagger)); }
-/* Dots are paired with their event cards — match the same stagger so they land together */
-.timeline-month .timeline-dot.anim-pop { transition-delay: calc(var(--i, 0) * var(--stagger)); }
 
 /* Drop: filter bars, page headers */
 .scroll-ready .anim-drop {

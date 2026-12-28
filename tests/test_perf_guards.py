@@ -136,10 +136,10 @@ async def test_timeline_request_path_never_runs_the_union():
         assert "UNION" not in s.upper(), "the UNION ALL is back on the request path"
         assert "FROM achievements" not in s, "timeline read re-aggregates achievements per request"
 
-    # And the query must be index-served with no sort step.
-    plan = await _explain(selects[0])
-    assert "idx_timeline_events" in plan, f"timeline page not index-served: {plan}"
-    assert "TEMP B-TREE" not in plan.upper(), f"timeline page pays a per-request sort: {plan}"
+        # And it must be index-served with no sort step.
+        plan = await _explain(s)
+        assert "idx_timeline_events" in plan, f"timeline page not index-served: {plan}"
+        assert "TEMP B-TREE" not in plan.upper(), f"timeline page pays a per-request sort: {plan}"
 
 
 @pytest.mark.asyncio
@@ -770,7 +770,7 @@ def test_a_picture_is_only_a_picture():
     pictures = (
         "hero-image|hero-image-wrap|showcase-icon|ach-grid-icon|game-thumb|lib-grid-art|pc-cover|tw-cover|tw-img|"
         "capture-thumb|profile-hero-pic|profile-np-art|nav-avatar|friend-avatar|near-completion-img|sidebar-near-img|"
-        "timeline-event-img|timeline-batch-icon|timeline-celebration-cover|playing-game-img|captures-game-icon|ach-group-img"
+        "timeline-event-img|tl-pic|playing-game-img|captures-game-icon|ach-group-img"
     )
     old = re.compile(r"(?<![\w-])(box-shadow|filter|animation|border)\s*:")
     for f in sorted((root / "static/css").glob("*.css")):

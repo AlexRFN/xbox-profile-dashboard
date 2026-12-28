@@ -7,9 +7,9 @@ import database as db
 from config import ACHIEVEMENTS_PAGE_SIZE, CAPTURES_PAGE_SIZE, LIBRARY_PAGE_SIZE, TIMELINE_PAGE_SIZE
 from helpers import (
     LibraryFilters,
-    batch_events,
     build_heatmap_grid,
     get_filters,
+    group_events_by_day,
     group_events_by_month,
     is_spa_nav,
     page_ctx,
@@ -42,14 +42,13 @@ async def dashboard(request: Request):
             db.get_dashboard_stats(),
             db.get_heatmap_data(),
             db.get_heatmap_year_range(),
-            # Timeline preview: request the same page size as the timeline page
-            # so both views share one cached UNION ALL result; batching below
-            # collapses it and only the first 4 entries are rendered.
+            # The timeline page's own first page, so both share one cached result; only the
+            # first 4 cards are shown.
             db.get_timeline_events(page=1, per_page=TIMELINE_PAGE_SIZE),
         )
         ctx = await ctx_task
         ctx["stats"] = stats
-        ctx["timeline_preview"] = batch_events(tl_events)[:4]
+        ctx["timeline_preview"] = [card for day in group_events_by_day(tl_events) for card in day["cards"]][:4]
         _apply_heatmap(ctx, heatmap_rows, year_range)
         return ctx
 

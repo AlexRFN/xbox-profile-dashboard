@@ -561,7 +561,6 @@ function _enterMain(main) {
         initRowScrollReveal,
         initEdgeScale,
         initTimelineCalendar,
-        initTimelineContinuationFix,
         restoreLibraryView,
         () => { if (typeof prewarmCapturesOffView === 'function') prewarmCapturesOffView(); },
         () => { if (typeof updateExportLinks === 'function') updateExportLinks(); },

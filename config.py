@@ -42,7 +42,8 @@ SLOW_REQUEST_MS = 1000  # a request that took longer is written down
 LIBRARY_PAGE_SIZE = 50
 ACHIEVEMENTS_PAGE_SIZE = 60
 CAPTURES_PAGE_SIZE = 50
-TIMELINE_PAGE_SIZE = 50
+TIMELINE_PAGE_SIZE = 50  # events; a page ends with a whole day
+VERY_RARE_PCT = 1.0  # an achievement fewer players have than this gets a large timeline card
 LIBRARY_EXPORT_LIMIT = 10_000
 
 

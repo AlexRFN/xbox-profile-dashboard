@@ -14,7 +14,7 @@
 // Sentinels inside a display:none view (library table/grid toggle) have no
 // layout box, so the observer never reports them intersecting; they arm
 // automatically when their view becomes visible.
-// globals: initInfiniteScroll, revealAppended, _mergeAchGroupContinuations
+// globals: initInfiniteScroll, revealAppended, _mergeAchGroupContinuations, _mergeTimelineMonths
 // depends on: animations.js (ANIM_SEL, _revealTogether, _arriveFinished)
 
 const _INF_MARGIN = '1200px 0px';
@@ -251,3 +251,13 @@ function _onSentinelError(evt) {
 
 document.body.addEventListener('htmx:responseError', _onSentinelError);
 document.body.addEventListener('htmx:sendError', _onSentinelError);
+
+// The Timeline's next page may go on with the month the last one ended in: its days join it, under one header.
+function _mergeTimelineMonths(timeline) {
+    for (const cur of timeline.querySelectorAll(':scope > .timeline-month')) {
+        const prev = cur.previousElementSibling;
+        if (!prev || prev.dataset.month !== cur.dataset.month) continue;
+        prev.append(...cur.querySelectorAll(':scope > .tl-day'));
+        cur.remove();
+    }
+}

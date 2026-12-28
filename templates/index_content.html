@@ -1,4 +1,4 @@
-{% from "macros.html" import progress_bar, gamerscore_display, timeline_event_card %}
+{% from "macros.html" import progress_bar, gamerscore_display, timeline_card %}
 
 {% if stats.total_games == 0 %}
 <div class="empty-state anim-blur-rise" style="padding: 4rem 2rem;">
@@ -82,7 +82,7 @@
 {% endif %}
 
 <!-- Recently — unified timeline preview. Wrapped in <article> so it sits in a glass
-     container like every other section on the page. Inner timeline_event_card glass
+     container like every other section on the page. Inner timeline_card glass
      panels are mapped to the 'nested' tier via the .grid-rows wrapper convention,
      same pattern the library uses. -->
 {% if timeline_preview %}
@@ -96,8 +96,8 @@
            hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>View timeline →</a>
     </header>
     <div class="timeline-events anim-stagger">
-        {% for event in timeline_preview %}
-        {{ timeline_event_card(event, loop.index0) }}
+        {% for card in timeline_preview %}
+        {{ timeline_card(card, loop.index0, dated=True) }}
         {% endfor %}
     </div>
 </article>

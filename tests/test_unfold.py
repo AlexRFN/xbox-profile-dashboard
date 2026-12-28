@@ -65,26 +65,26 @@ def test_a_group_opens_a_little_past_its_own_height_and_shuts_without_a_pause():
     got = _run("""
         const out = [];
         for (const full of [90, 900]) {
-            const group = new El(), list = new El(); list.scrollHeight = full;
+            const list = new El(); list.height = 32;
             const h = () => list.anims.at(-1).frames.map((f) => parseFloat(f.height));
-            Unfold.set(group, true, list); const up = h(); clock += 5000; list.anims[0].end();
-            Unfold.set(group, false, list); const down = h(); clock += 5000; list.anims[1].end();
+            Unfold.slide(list, () => { list.height = full; }); const up = h(); clock += 5000; list.anims[0].end();
+            Unfold.slide(list, () => { list.height = 32; }); const down = h(); clock += 5000; list.anims[1].end();
             out.push([up, down]);
         }
         console.log(JSON.stringify([out, glass]));
     """)
     for full, (up, down) in zip((90, 900), got[0], strict=True):
-        assert up[0] == 0 and up[-1] == full and full + 5 < max(up) < full + 14
-        assert down[0] == full and down[-1] == 0 and down[6] < full * 0.7, "it answers at once"
+        assert up[0] == 32 and up[-1] == full and full + 5 < max(up) < full + 14
+        assert down[0] == full and down[-1] == 32 and down[6] < full * 0.8, "it answers at once"
         assert 15 < len(up) < 75
     assert got[1] == [True, False] * 4, "the glass follows, and rests afterwards"
 
 
 def test_shut_half_way_it_turns_round_where_it_is():
     before, after = _run("""
-        const group = new El(), list = new El(); list.scrollHeight = 300;
-        Unfold.set(group, true, list); clock = 100; const f = list.anims[0].frames; const h = parseFloat(f[6].height);
-        Unfold.set(group, false, list);
+        const list = new El(); list.height = 0;
+        Unfold.slide(list, () => { list.height = 300; }); clock = 100; const f = list.anims[0].frames; const h = parseFloat(f[6].height);
+        Unfold.slide(list, () => { list.height = 0; });
         console.log(JSON.stringify([h, parseFloat(list.anims[1].frames[0].height)]));
     """)
     assert 20 < before < 280 and abs(before - after) < 0.5

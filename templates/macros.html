@@ -79,142 +79,91 @@
 <span class="pct-{{ pct_class }}">{{ percentage }}%</span>
 {% endmacro %}
 
-{# Timeline event card — used by timeline.html and timeline_events.html #}
-{% macro timeline_event_card(event, i=0) %}
-{% if event.event_type == 'achievement_batch' %}
-{# Achievement batch: collapsed group of same-game same-day achievements #}
-<div class="timeline-event timeline-event-achievement timeline-batch">
-    <div class="timeline-dot timeline-dot-achievement anim-pop" style="--i: {{ i }}"></div>
-    <div class="timeline-event-card timeline-batch-card reveal-item anim-slide-blur" style="--i: {{ i }}">
-        <a href="/game/{{ event.title_id }}" class="timeline-batch-header"
-           hx-get="/game/{{ event.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
-           hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-            <img src="{{ event.game_image|thumb(48) }}" alt="{{ event.game_name }}" class="timeline-event-img"
-                 {% if event.game_blurhash %}data-blurhash="{{ event.game_blurhash }}"{% endif %}
-                 loading="lazy" decoding="async" width="48" height="48">
-            <div class="timeline-event-body">
-                <div class="timeline-event-header">
-                    <span class="timeline-type-badge badge-achievement">{{ event.batch_count }} Achievements</span>
-                    <span class="timeline-event-date">{{ event.event_date | shortdate }}</span>
-                </div>
-                <div class="timeline-event-title">{{ event.game_name }}</div>
-                <div class="timeline-event-sub">
-                    <span class="timeline-gs">{{ event.batch_gamerscore }}G</span>
-                </div>
-            </div>
-            <button type="button" class="timeline-batch-toggle" onclick="event.preventDefault();event.stopPropagation();Unfold.toggle(this)" aria-expanded="false" aria-label="Show these achievements">
+{# ---- Timeline (timeline.html, timeline_events.html, and "Recently" on the profile) ---- #}
+
+{# An achievement: its picture, and what is written beside it. Pictures here come in the sizes the rest of
+   the app has on disk already (config.py IMG_WARM_WIDTHS): a new one is a download each. #}
+{% macro timeline_ach(a, tag='div') %}
+<{{ tag }} class="tl-ach">
+    {% set media = a.achievement_media | fromjson if a.achievement_media is string else a.achievement_media %}
+    {% set art = media[0].url if media and media[0] is mapping else '' %}
+    {% if art %}<img src="{{ art|thumb(48) }}" alt="" class="tl-pic" loading="lazy" decoding="async" width="32" height="32">{% else %}<span class="tl-pic">{{ icon('trophy', 16) }}</span>{% endif %}
+    <span class="tl-ach-text">
+        <span class="tl-ach-name">{{ a.event_title }}</span>
+        {% if a.event_detail %}<span class="tl-ach-desc">{{ a.event_detail }}</span>{% endif %}
+        <span class="tl-ach-side">{% if a.event_value %}<span class="timeline-gs">{{ a.event_value }}G</span>{% endif %}{% if a.rarity_pct %}<span>{{ "%.1f"|format(a.rarity_pct) }}%</span>{% endif %}</span>
+    </span>
+</{{ tag }}>
+{% endmacro %}
+
+{# What one game brought on one day (helpers.py group_events_by_day). `dated`: it says which day itself. #}
+{% macro timeline_card(card, i=0, dated=False) %}
+{% set achs = card.achievements %}
+{% set big = card.completion or card.star %}
+{# One is written out; more are a row of pictures that opens into a list (timeline.js). #}
+{% set one = card.star or (achs[0] if achs|length == 1) %}
+{% set rest = achs|reject('sameas', one)|list %}
+<div class="timeline-event-card tl-card{{ ' tl-big' if big }}{{ ' has-list' if rest }} reveal-item anim-slide-blur" style="--i: {{ i }}">
+    <a class="tl-cover" href="/game/{{ card.title_id }}" tabindex="-1" aria-hidden="true"
+       hx-get="/game/{{ card.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
+       hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
+        <img src="{{ card.game_image|thumb(160 if big else 48) }}" alt="" class="timeline-event-img"{% if big %} data-light{% endif %}
+             {% if card.game_blurhash %}data-blurhash="{{ card.game_blurhash }}"{% endif %}
+             loading="lazy" decoding="async" width="{{ 112 if big else 60 }}" height="{{ 112 if big else 60 }}">
+    </a>
+    <div class="tl-body">
+        {% if big %}
+        <div class="tl-kicker">{{ icon('trophy', 13) }}{% if card.completion %}100% complete{% else %}Only {{ "%.1f"|format(card.star.rarity_pct) }}% of players have this{% endif %}</div>
+        {% endif %}
+        <div class="tl-head">
+            <a class="tl-game" href="/game/{{ card.title_id }}"
+               hx-get="/game/{{ card.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
+               hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>{{ card.game_name }}</a>
+            {% if card.started and achs %}<span class="tl-started">Started</span>{% endif %}
+            <span class="tl-meta">
+                {% if rest %}<span class="tl-count">{{ achs|length }} achievements</span>{% endif %}
+                {% if card.gamerscore and achs|length > 1 %}<span class="timeline-gs">{{ card.gamerscore }}G</span>{% endif %}
+                {% if dated %}<span>{{ card.date.strftime('%b') }} {{ card.date.day }}</span>{% endif %}
+            </span>
+            {% if rest %}
+            <button type="button" class="tl-toggle" aria-expanded="false" aria-label="Show these achievements">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
             </button>
-        </a>
-        <div class="timeline-batch-list">
-            {% for b in event.batch_events %}
-            <a href="/game/{{ b.title_id }}" class="timeline-batch-item"
-               hx-get="/game/{{ b.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
-               hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-                {% set media = b.achievement_media | fromjson if b.achievement_media is string else b.achievement_media %}
-                {% if media and media | length > 0 %}
-                <img src="{{ (media[0].url if media[0] is mapping else '')|thumb(28) }}" alt="" class="timeline-batch-icon"
-                     loading="lazy" decoding="async" width="28" height="28">
-                {% else %}
-                <div class="timeline-batch-icon-placeholder"></div>
-                {% endif %}
-                <span class="timeline-batch-name">{{ b.event_title }}</span>
-                {% if b.event_value %}<span class="timeline-gs">{{ b.event_value }}G</span>{% endif %}
-                {% if b.rarity %}<span class="timeline-rarity rarity-{{ b.rarity | lower }}">{{ b.rarity }}{% if b.rarity_pct %} ({{ "%.1f" | format(b.rarity_pct) }}%){% endif %}</span>{% endif %}
-            </a>
-            {% endfor %}
-        </div>
-    </div>
-</div>
-{% elif event.event_type == 'completion' %}
-{# Completion: celebration hero card #}
-<a href="/game/{{ event.title_id }}" class="timeline-event timeline-event-completion timeline-event-celebration"
-   hx-get="/game/{{ event.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
-   hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-    <div class="timeline-dot timeline-dot-completion anim-pop" style="--i: {{ i }}"></div>
-    <div class="timeline-event-card timeline-event-card-celebration reveal-item anim-slide-blur" style="--i: {{ i }}">
-        {% if event.game_image %}
-        <img src="{{ event.game_image|thumb(160) }}" alt="" class="timeline-celebration-cover" data-light
-             {% if event.game_blurhash %}data-blurhash="{{ event.game_blurhash }}"{% endif %}
-             loading="lazy" decoding="async" width="56" height="56">
-        {% endif %}
-        <div class="timeline-celebration-body">
-            <div class="timeline-event-header">
-                <span class="timeline-type-badge badge-completion">
-                    {{ icon('trophy', 10, 'rarity-icon') }}
-                    100% Complete
-                </span>
-                <span class="timeline-event-date">{{ event.event_date | shortdate }}</span>
-            </div>
-            <div class="timeline-event-title timeline-celebration-title">{{ event.game_name }}</div>
-            <div class="timeline-event-sub">
-                <span class="timeline-gs">{{ event.event_detail }}</span>
-            </div>
-        </div>
-        <div class="timeline-celebration-confetti" aria-hidden="true">
-            <span></span><span></span><span></span><span></span><span></span>
-            <span></span><span></span><span></span>
-        </div>
-    </div>
-</a>
-{% elif event.event_type == 'first_played' %}
-{# First played: compact subtle card #}
-<a href="/game/{{ event.title_id }}" class="timeline-event timeline-event-first_played"
-   hx-get="/game/{{ event.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
-   hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-    <div class="timeline-dot timeline-dot-first_played anim-pop" style="--i: {{ i }}"></div>
-    <div class="timeline-event-card timeline-event-card-compact reveal-item anim-slide-blur" style="--i: {{ i }}">
-        <img src="{{ event.game_image|thumb(48) }}" alt="{{ event.game_name }}" class="timeline-event-img"
-             {% if event.game_blurhash %}data-blurhash="{{ event.game_blurhash }}"{% endif %}
-             loading="lazy" decoding="async" width="32" height="32">
-        <div class="timeline-event-body">
-            <div class="timeline-event-header">
-                <span class="timeline-type-badge badge-first-played">Started</span>
-                <span class="timeline-event-date">{{ event.event_date | shortdate }}</span>
-            </div>
-            <div class="timeline-event-title">Started playing <strong>{{ event.game_name }}</strong></div>
-        </div>
-    </div>
-</a>
-{% else %}
-{# Achievement: rarity-styled card with achievement icon #}
-{% set rarity_class = (' timeline-event-rarity-' + (event.rarity | lower)) if event.rarity else '' %}
-<a href="/game/{{ event.title_id }}" class="timeline-event timeline-event-achievement{{ rarity_class }}"
-   hx-get="/game/{{ event.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
-   hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-    <div class="timeline-dot timeline-dot-achievement{% if event.rarity %} timeline-dot-rarity-{{ event.rarity | lower }}{% endif %} anim-pop" style="--i: {{ i }}"></div>
-    <div class="timeline-event-card reveal-item anim-slide-blur" style="--i: {{ i }}">
-        {% set media = event.achievement_media | fromjson if event.achievement_media is string else event.achievement_media %}
-        {% if media and media | length > 0 %}
-        <img src="{{ (media[0].url if media[0] is mapping else '')|thumb(48) }}" alt="" class="timeline-event-img"
-             loading="lazy" decoding="async" width="48" height="48">
-        {% else %}
-        <img src="{{ event.game_image|thumb(48) }}" alt="{{ event.game_name }}" class="timeline-event-img"
-             {% if event.game_blurhash %}data-blurhash="{{ event.game_blurhash }}"{% endif %}
-             loading="lazy" decoding="async" width="48" height="48">
-        {% endif %}
-        <div class="timeline-event-body">
-            <div class="timeline-event-header">
-                <span class="timeline-type-badge badge-achievement">Achievement</span>
-                <span class="timeline-event-date">{{ event.event_date | shortdate }}</span>
-            </div>
-            <div class="timeline-event-title">{{ event.event_title }}</div>
-            <div class="timeline-event-sub">
-                {{ event.game_name }}
-                {% if event.event_value %}
-                <span class="timeline-gs">{{ event.event_value }}G</span>
-                {% endif %}
-                {% if event.rarity %}
-                <span class="timeline-rarity rarity-{{ event.rarity | lower }}">{{ event.rarity }}{% if event.rarity_pct %} ({{ "%.1f" | format(event.rarity_pct) }}%){% endif %}</span>
-                {% endif %}
-            </div>
-            {% if event.event_detail and event.event_detail | length > 0 %}
-            <div class="timeline-event-desc" title="{{ event.event_detail }}">{{ event.event_detail }}</div>
             {% endif %}
         </div>
+        {% if one %}{{ timeline_ach(one) }}{% elif not achs %}<div class="tl-note">{{ card.completion.event_detail if card.completion else 'Started playing' }}</div>{% endif %}
+        {% if rest %}
+        <ul class="tl-list">
+            {% for a in rest %}{{ timeline_ach(a, 'li') }}{% endfor %}
+            {% if rest|length > 12 %}<li class="tl-more" aria-hidden="true">+{{ rest|length - 12 }}</li>{% endif %}
+        </ul>
+        {% endif %}
     </div>
-</a>
-{% endif %}
+</div>
+{% endmacro %}
+
+{# The months of a page, each day with its date beside it. #}
+{% macro timeline_months(months) %}
+{% for month in months %}
+<section class="timeline-month" data-month="{{ month.month_key }}">
+    <div class="timeline-month-header anim-drop" data-liquid="header">
+        <h3 class="timeline-month-label">{{ month.label }}</h3>
+        <span class="timeline-month-summary">
+            {% if month.achievement_count %}<span>{{ month.achievement_count }} achievement{{ 's' if month.achievement_count != 1 }}</span>{% endif %}
+            {% if month.completion_count %}<span>{{ month.completion_count }} completed</span>{% endif %}
+            {% if month.first_played_count %}<span>{{ month.first_played_count }} started</span>{% endif %}
+            {% if month.gamerscore %}<span class="timeline-gs">{{ "{:,}".format(month.gamerscore) }}G</span>{% endif %}
+        </span>
+    </div>
+    {% for day in month.days %}
+    {% set at = loop.index0 %}
+    <div class="tl-day">
+        <time class="tl-date anim-pop" datetime="{{ day.day }}" style="--i: {{ at }}"><b>{{ day.date.day }}</b>{{ day.date.strftime('%a') }}</time>
+        <div class="tl-cards">{% for card in day.cards %}{{ timeline_card(card, at + loop.index0) }}{% endfor %}</div>
+    </div>
+    {% endfor %}
+</section>
+{% endfor %}
 {% endmacro %}
 
 {# Capture card — used by captures.html and game_detail.html #}

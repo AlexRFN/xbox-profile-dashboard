@@ -65,7 +65,6 @@ document.addEventListener('DOMContentLoaded', () => {
             initRowScrollReveal();
             initEdgeScale();
             initTimelineCalendar();
-            initTimelineContinuationFix();
             if (typeof prewarmCapturesOffView === 'function') prewarmCapturesOffView();
             if (typeof updateExportLinks === 'function') updateExportLinks();
             if (document.body.classList.contains('auto-fetch-friends')) fetchFriends();

@@ -1,45 +1,8 @@
-{% from "macros.html" import timeline_event_card, inf_sentinel %}
+{% from "macros.html" import timeline_months, inf_sentinel %}
 {% filter tight %}
-{# Re-emit the vertical timeline line only on filter swaps (page == 1, innerHTML mode).
-   Load More (page >= 2) uses beforeend, where this would create a duplicate line. #}
-{% if page == 1 %}
-{% if grouped_events %}<div class="timeline-line anim-blur-rise"></div>{% else %}{% include "timeline_empty.html" %}{% endif %}
-{% endif %}
-{% for group in grouped_events %}
-{% set skip_header = (page > 1 and loop.first) %}
-{% if skip_header %}
-{# Continuation of previous page's last month — just emit events, no header #}
-{% for event in group.events %}
-{{ timeline_event_card(event, loop.index0) }}
-{% endfor %}
-{% else %}
-<div class="timeline-month">
-    <div class="timeline-month-header anim-drop" data-liquid="header">
-        <div class="timeline-month-header-top">
-            <h3 class="timeline-month-label">{{ group.label }}</h3>
-            <span class="timeline-month-count">{{ group.event_count }} event{{ 's' if group.event_count != 1 else '' }}</span>
-        </div>
-        <div class="timeline-month-summary">
-            {% if group.achievement_count %}
-            <span class="month-stat month-stat-ach">{{ group.achievement_count }} achievement{{ 's' if group.achievement_count != 1 else '' }}</span>
-            {% endif %}
-            {% if group.completion_count %}
-            <span class="month-stat month-stat-comp">{{ group.completion_count }} completion{{ 's' if group.completion_count != 1 else '' }}</span>
-            {% endif %}
-            {% if group.first_played_count %}
-            <span class="month-stat month-stat-start">{{ group.first_played_count }} started</span>
-            {% endif %}
-            {% if group.gamerscore %}
-            <span class="month-stat month-stat-gs">{{ "{:,}".format(group.gamerscore) }}G earned</span>
-            {% endif %}
-        </div>
-    </div>
-    {% for event in group.events %}
-    {{ timeline_event_card(event, loop.index0) }}
-    {% endfor %}
-</div>
-{% endif %}
-{% endfor %}
+{% if page == 1 and not grouped_events %}{% include "timeline_empty.html" %}{% endif %}
+{# A month that began on the page before joins it there (infinite.js _mergeTimelineMonths). #}
+{{ timeline_months(grouped_events) }}
 
 {# Fresh sentinel for the next page / end cap. Page 1 (filter swap) renders it as
    the new last child; page >= 2 (outerHTML self-replace) re-inserts it at the

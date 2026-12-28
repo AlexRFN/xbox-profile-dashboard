@@ -2,7 +2,7 @@
 // Timeline: quick nav pills, date filters, calendar picker (cross-month range),
 // continuation fix (adopts loose events after Load More).
 // globals: setTimelineRange, clearTimelineFilters, clearDateFilter,
-//          initTimelineContinuationFix, initTimelineCalendar,
+//          initTimelineCalendar,
 //          calGo, calNav, openCal, closeCal, calCancelRange, updateCalStatus, highlightCalRange
 
 // --- Timeline quick nav pills ---
@@ -171,44 +171,29 @@ function clearDateFilter() {
     if (typeSelect) htmx.trigger(typeSelect, 'change');
 }
 
-// --- Floating timeline month header ---
-// After Load More, the htmx partial appends continuation events as loose children
-// of #timeline (outside any .timeline-month). This function moves them into the
-// last .timeline-month so the sticky header keeps working naturally — no floating
-// clone needed.
-let _timelineContFixInit = false;
-function initTimelineContinuationFix() {
-    if (_timelineContFixInit) return;
-    if (!document.getElementById('timeline')) return;
-    _timelineContFixInit = true;
-
-    function adoptLooseEvents() {
-        const timeline = document.getElementById('timeline');
-        if (!timeline) return;
-        // Find all .timeline-event that are direct children of #timeline (not inside .timeline-month)
-        const loose = timeline.querySelectorAll(':scope > .timeline-event');
-        if (!loose.length) return;
-
-        // Find the last .timeline-month that precedes the first loose event
-        let target = null;
-        let node = loose[0].previousElementSibling;
-        while (node) {
-            if (node.classList.contains('timeline-month')) { target = node; break; }
-            node = node.previousElementSibling;
-        }
-        if (!target) return;
-
-        // Move each loose event into the target month container
-        for (const ev of loose) {
-            target.appendChild(ev);
-        }
-    }
-
-    let queued = false;     // one event per inserted node: once per batch is enough
-    document.body.addEventListener('htmx:afterSettle', () => {
-        if (queued) return;
-        queued = true;
-        requestAnimationFrame(() => { queued = false; adoptLooseEvents(); });
+// --- One game's card ---
+// More than one achievement is a row of pictures; a click on the card sends each to its line in the list,
+// and back. The two layouts are the stylesheet's (`.open`): here is only the way between them.
+document.addEventListener('click', (e) => {
+    const card = e.target.closest?.('.tl-card.has-list');
+    if (card && !e.target.closest('a') && !String(getSelection())) _toggleTimelineCard(card);
+});
+function _toggleTimelineCard(card) {
+    const list = card.querySelector('.tl-list'), items = [...list.children], open = !card.classList.contains('open');
+    const from = items.map((el) => {
+        const [x = 0, y = 0] = getComputedStyle(el).translate.split(' ').map(parseFloat).map((n) => n || 0);     // half way there
+        return [el.offsetLeft + x, el.offsetTop + y];
+    });
+    list.style.setProperty('--w', list.clientWidth + 'px');
+    card.querySelector('.tl-toggle').setAttribute('aria-expanded', String(open));
+    Unfold.slide(list, () => card.classList.toggle('open', open));
+    if (LiquidMotion.reduced()) return;
+    items.forEach((el, i) => {
+        if (el._flight) el._flight.cancel();
+        const dx = from[i][0] - el.offsetLeft, dy = from[i][1] - el.offsetTop, way = Math.hypot(dx, dy);
+        if (way < 1) return;
+        const { xs } = Hover.curve(1, 0, 0, open ? Unfold.damping(way) : 1, 0.3 / way);
+        el._flight = el.animate(xs.map((p) => ({ translate: `${(dx * p).toFixed(1)}px ${(dy * p).toFixed(1)}px` })), (xs.length - 1) * 1000 / 60);
     });
 }
 

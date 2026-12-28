@@ -562,7 +562,7 @@ def test_covers_light_their_panels_instead_of_a_blurred_copy():
         ("game_detail_content", 'class="hero-image-wrap" data-light'),
         ("achievements_content", 'class="showcase-icon" data-light'),
         ("friends", 'class="friend-avatar"{% if has_art %} data-light{% endif %}'),
-        ("macros", 'class="timeline-celebration-cover" data-light'),
+        ("macros", 'class="timeline-event-img"{% if big %} data-light{% endif %}'),
     ):
         html = _read(f"templates/{f}.html")
         assert at in html, f
@@ -848,7 +848,6 @@ def test_corners_inside_cards_run_parallel_to_the_card():
     assert "border-radius: calc(var(--corner) - var(--inset));" in art
     inner = "border-radius: calc(var(--radius-md) - 1px - var(--inset));"
     assert inner in rule(library, ".grid-rows .game-thumb")
-    assert inner in rule(_read("static/css/timeline.css"), ".timeline-event-card-compact .timeline-event-img")
     assert "calc(var(--radius-md) - var(--inset))" in rule(_read("static/css/achievements.css"), ".near-completion-img")
 
 
@@ -870,7 +869,7 @@ def test_glint_is_steady_on_panels_and_stronger_on_controls():
 def test_small_labels_are_one_thing():
     # Six versions of a tinted square box had grown over the pages, the hardest text to read.
     labels = _read("static/css/labels.css")
-    kinds = (".tag", ".rarity", ".timeline-rarity", ".timeline-type-badge", ".month-stat", ".friend-device-tag")
+    kinds = (".tag", ".rarity", ".friend-device-tag")
     for sel in (*kinds, ".showcase-label", ".lib-grid-gp"):
         assert re.search(re.escape(sel) + r"[,\s]", labels), sel
         for f in ("achievements", "library", "timeline", "friends", "overhaul"):

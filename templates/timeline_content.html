@@ -1,4 +1,4 @@
-{% from "macros.html" import icon, timeline_event_card, inf_sentinel %}
+{% from "macros.html" import icon, timeline_months, inf_sentinel %}
 {% set ts = timeline_stats %}
 <div class="page-header-actions">
     <hgroup class="anim-drop">
@@ -62,34 +62,8 @@
 
 <div class="timeline-main">
     <div class="timeline" id="timeline">
-        {% if grouped_events %}<div class="timeline-line anim-blur-rise"></div>{% else %}{% include "timeline_empty.html" %}{% endif %}
-        {% filter tight %}{% for group in grouped_events %}
-        <div class="timeline-month">
-            <div class="timeline-month-header anim-drop" data-liquid="header">
-                <div class="timeline-month-header-top">
-                    <h3 class="timeline-month-label">{{ group.label }}</h3>
-                    <span class="timeline-month-count">{{ group.event_count }} event{{ 's' if group.event_count != 1 else '' }}</span>
-                </div>
-                <div class="timeline-month-summary">
-                    {% if group.achievement_count %}
-                    <span class="month-stat month-stat-ach">{{ group.achievement_count }} achievement{{ 's' if group.achievement_count != 1 else '' }}</span>
-                    {% endif %}
-                    {% if group.completion_count %}
-                    <span class="month-stat month-stat-comp">{{ group.completion_count }} completion{{ 's' if group.completion_count != 1 else '' }}</span>
-                    {% endif %}
-                    {% if group.first_played_count %}
-                    <span class="month-stat month-stat-start">{{ group.first_played_count }} started</span>
-                    {% endif %}
-                    {% if group.gamerscore %}
-                    <span class="month-stat month-stat-gs">{{ "{:,}".format(group.gamerscore) }}G earned</span>
-                    {% endif %}
-                </div>
-            </div>
-            {% for event in group.events %}
-            {{ timeline_event_card(event, loop.index0) }}
-            {% endfor %}
-        </div>
-        {% endfor %}{% endfilter %}
+        {% if not grouped_events %}{% include "timeline_empty.html" %}{% endif %}
+        {% filter tight %}{{ timeline_months(grouped_events) }}{% endfilter %}
         {{ inf_sentinel('/api/timeline/events', page, has_more, 'timeline-sentinel', include='#timeline-filters') }}
     </div>
 </div>
