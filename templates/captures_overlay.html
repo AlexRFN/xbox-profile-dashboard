@@ -1,21 +1,19 @@
 <!-- Lightbox (outside <main> to avoid transform breaking position:fixed) -->
 <div id="lightbox" class="lightbox" onclick="closeLightboxOutside(event)" data-lenis-prevent>
     <div class="lightbox-scrim"></div>
+    {# One set of icons: 24-unit box, lines of 2 with round ends (captures.css). Not characters: ✕ and ❮ came out of
+       whatever font has them, heavier than the rest and off the middle. #}
     <div class="lightbox-toolbar">
         <button class="lightbox-tool-btn reveal-item" data-liquid="capsule" onclick="lightboxFullscreen()" title="Fullscreen">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/>
-            </svg>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 4H6a2 2 0 0 0-2 2v2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/></svg>
         </button>
         <button class="lightbox-tool-btn reveal-item" data-liquid="capsule" id="lightbox-download" onclick="downloadLightboxCapture()" title="Download">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-            </svg>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
         </button>
-        <button class="lightbox-close reveal-item" data-liquid="capsule" onclick="closeLightbox()" title="Close"><span>&times;</span></button>
+        <button class="lightbox-tool-btn reveal-item" data-liquid="capsule" onclick="closeLightbox()" title="Close"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
-    <button class="lightbox-prev reveal-item" data-liquid="capsule" id="lightbox-prev" onclick="lightboxPrev()" title="Previous"><span>&#10094;</span></button>
-    <button class="lightbox-next reveal-item" data-liquid="capsule" id="lightbox-next" onclick="lightboxNext()" title="Next"><span>&#10095;</span></button>
+    <button class="lightbox-prev reveal-item" data-liquid="capsule" id="lightbox-prev" onclick="lightboxPrev()" title="Previous"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M14.5 5l-7 7 7 7"/></svg></button>
+    <button class="lightbox-next reveal-item" data-liquid="capsule" id="lightbox-next" onclick="lightboxNext()" title="Next"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9.5 5l7 7-7 7"/></svg></button>
     <div class="lightbox-content" onclick="closeLightboxOutside(event)">
         <div class="lightbox-frame" id="lightbox-frame">
             <div class="lightbox-crop">

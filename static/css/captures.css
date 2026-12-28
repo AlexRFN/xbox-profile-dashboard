@@ -518,32 +518,13 @@ html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the r
     background: rgba(255, 255, 255, 0.18);
 }
 
-.lightbox-tool-btn svg {
-    display: inline;
-}
-
-.lightbox-close {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.10);
-    backdrop-filter: blur(20px) var(--satf-1_5, saturate(1.5));
-    -webkit-backdrop-filter: blur(20px) var(--satf-1_5, saturate(1.5));
-    border: 1px solid transparent;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-    color: #fff;
-    font-size: 1.5rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background var(--dur-fast) var(--ease-effect);
-    line-height: 1;
-    padding: 0;
-}
-
-.lightbox-close:hover {
-    background: rgba(255, 255, 255, 0.18);
+.lightbox button svg {
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
 .lightbox-prev,
@@ -560,7 +541,6 @@ html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the r
     border: 1px solid transparent;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
     color: #fff;
-    font-size: 1.25rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -568,7 +548,6 @@ html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the r
     transition: background var(--dur-fast) var(--ease-effect);
     z-index: 10;
     padding: 0;
-    line-height: 1;
 }
 
 .lightbox-prev { left: 1rem; }
@@ -661,8 +640,7 @@ html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the r
     overflow: hidden;
 }
 
-.lightbox .reveal-item > svg,
-.lightbox .reveal-item > span {
+.lightbox .reveal-item > svg {
     position: relative;
     z-index: 2;
 }
