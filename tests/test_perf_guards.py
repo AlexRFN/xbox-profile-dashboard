@@ -729,3 +729,22 @@ def test_the_library_lets_go_of_its_list():
     js = (Path(__file__).resolve().parent.parent / "static/js/src/animations.js").read_text(encoding="utf-8")
     cleanup = js.split("_edgeScaleCleanup = () => {", 1)[1].split("};", 1)[0]
     assert "_lookAtRows = _noRows;" in cleanup, "a function made there holds the list as well"
+
+
+def test_a_page_put_back_makes_no_entrance():
+    # The stylesheet's entrances start over with the elements: the covers on the profile tipped up again, and
+    # the panel on its way back into one of them landed 40px beside it, 80px too large.
+    nav = (Path(__file__).resolve().parent.parent / "static/js/src/nav.js").read_text(encoding="utf-8")
+    restore = nav.split("function _restoreMain(main, kept) {", 1)[1].split("\n}\n", 1)[0]
+    assert "a instanceof CSSAnimation && a.effect.getComputedTiming().endTime !== Infinity) a.finish();" in restore
+    assert restore.index("a.finish()") < restore.index("Dive.align(kept)") < restore.index("Dive.arrived()")
+
+
+def test_no_digit_is_left_showing_beside_a_number_at_rest():
+    # On a tight line the digits over and under it showed until the drums were taken away, and then popped out.
+    css = (Path(__file__).resolve().parent.parent / "static/css/library.css").read_text(encoding="utf-8")
+    fade = float(re.search(r"\.roll \{.*?padding-block: ([\d.]+)em", css, re.S)[1])
+    apart = float(re.search(r"\.roll-strip > span \{[^}]*padding-block: ([\d.]+)em", css)[1])
+    assert f"top: -{apart}em" in re.search(r"\.roll-strip \{([^}]*)\}", css)[1], "or the digit stands off its line"
+    # A digit is 0.73em high; the tightest line it stands on is 1em.
+    assert 1 + 2 * apart - 0.73 / 2 > 0.5 + fade

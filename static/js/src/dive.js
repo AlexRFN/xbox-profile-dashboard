@@ -24,6 +24,7 @@ const Dive = (() => {
     const LEAVE = 120;              // ms it takes to go: before the panel's text comes, which would lie over it
     const NEARER = 1.05;            // the page behind comes this much nearer as you go in
     const FACE = 0.3, TEXT = [0.3, 0.8];    // of the way: what was on the card has gone; the panel's text comes in
+    const EVEN = 0.07;              // s in which it makes up for an end that was moved (glide)
     const KEEP = 60 * 60 * 1000;    // ms a page is kept
     const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
     const lerp = (a, b, t) => a + (b - a) * t;
@@ -194,7 +195,7 @@ const Dive = (() => {
         space = space || document.createElement('div');
         hero.classList.add('animate-in', 'is-diving');
         hero.style.transition = 'none';
-        const s = { hero, c, to, space, layer, p: at, x: at, y: at, v: { size: 0, x: 0, y: 0 }, up: !at, move: null, far: null, parts: [], last: 0, scroll: 0, entered: false,
+        const s = { hero, c, to, space, layer, p: at, x: at, y: at, v: { size: 0, x: 0, y: 0 }, up: !at, off: {}, move: null, far: null, parts: [], last: 0, scroll: 0, entered: false,
             grid: hero.querySelector('.game-hero-grid'), wrap: hero.querySelector('.hero-image-wrap'), shot: hero.querySelector('.hero-image'), text: hero.querySelectorAll('.game-hero-info, .game-hero-stats') };
         s.wrapStyle = s.wrap.getAttribute('style');
         s.tier = c.at.tier && __glassCore.getTierValues(__glassCore.getTierName(hero));
@@ -228,8 +229,13 @@ const Dive = (() => {
         s.far = s.far || { size: Math.max(1, Math.abs(s.to.w - s.c.at.w), Math.abs(s.to.h - s.c.at.h)), x: Math.max(1, Math.abs(s.to.left + s.to.w / 2 - s.c.at.x)), y: Math.max(1, Math.abs(s.to.top + s.to.h / 2 - s.c.at.y)) };
         const dt = Math.min(s.last ? (now - s.last) / 1000 : 1 / 60, 0.05), n = Math.ceil(dt / 0.004), to = s.up ? 1 : 0;
         s.last = now;
+        for (const k of Object.keys(s.off)) s.off[k] *= Math.exp(-dt / EVEN);
         // Its slot is where it is now: a row may shrink near the edge of the window, or make room.
-        if (!s.up && s.entered && s.c.card.isConnected) s.c.at = placeOf(s.c.card, s.c.img);
+        if (!s.up && s.entered && s.c.card.isConnected) {
+            const track = () => { s.c.at = placeOf(s.c.card, s.c.img); };
+            if (s.live) track(); else glide(s, track);
+            s.live = true;
+        }
         const run = (at, name) => {
             const { w, z } = (s.up ? OPEN : CLOSE)[name];
             for (let i = 0; i < n; i++) {
@@ -238,26 +244,42 @@ const Dive = (() => {
             }
             return Math.abs(s[at] - to) * s.far[name] < 0.3 && Math.abs(s.v[name]) * s.far[name] < 30;
         };
-        const still = [run('p', 'size'), run('x', 'x'), run('y', 'y')].every(Boolean);
+        const still = [run('p', 'size'), run('x', 'x'), run('y', 'y')].every(Boolean) && Object.values(s.off).every((v) => Math.abs(v) < 0.1);
         // Let go in its last half pixel. Chrome smooths a layer's letters a little differently from the
         // page's: while they still move nobody sees it, and it was the one thing to see once they lay still.
         if (still && s.entered) finish(s); else draw(s);
     }
 
-    function draw(s) {
-        const { to, hero, c } = s, a = c.at, p = s.p, on = clamp(p), by = !s.up && s.entered ? 0 : scrollY - s.scroll;
-        const w = Math.max(8, swing(a.w, to.w, p)), h = Math.max(8, swing(a.h, to.h, p)), size = Math.max(4, swing(a.size, to.size, p)), k = size / to.size;
+    // Where it is between its two ends.
+    function pose(s) {
+        const { to, c: { at: a }, p } = s, on = clamp(p), by = s.up || s.entered ? 0 : scrollY - s.scroll;
         // The page may be scrolled while it flies: its place there moves along. (Going in, only once that is the
         // new page: how far the old one was scrolled says nothing about it.)
         const down = s.up && s.space.isConnected ? scrollY : 0;
-        const x = swing(a.x, to.left + to.w / 2, s.x), y = swing(a.y - (s.up ? 0 : by), to.top + to.h / 2 - down, s.y);
+        return { w: swing(a.w, to.w, p), h: swing(a.h, to.h, p), size: swing(a.size, to.size, p),
+            x: swing(a.x, to.left + to.w / 2, s.x), y: swing(a.y - by, to.top + to.h / 2 - down, s.y),
+            cx: lerp(a.px, to.cx - to.w / 2, on), cy: lerp(a.py, to.cy - to.h / 2, on), round: lerp(a.round, to.round, on), corner: lerp(a.corner, to.corner, on) };
+    }
+    // `change` moves one of its ends: a card had been measured under the pointer and pressed, and lies there at rest
+    // when the page is back. It goes on from where it is seen; it used to jump by the difference.
+    function glide(s, change) {
+        const was = pose(s);
+        change();
+        const is = pose(s);
+        for (const k of Object.keys(is)) s.off[k] = (s.off[k] || 0) + was[k] - is[k];
+    }
+
+    function draw(s) {
+        const { to, hero, c } = s, a = c.at, p = s.p, on = clamp(p), at = pose(s);
+        for (const k of Object.keys(s.off)) at[k] += s.off[k];
+        const w = Math.max(8, at.w), h = Math.max(8, at.h), size = Math.max(4, at.size), k = size / to.size, { x, y } = at;
         // The element lies on whole pixels of the screen, or Chrome rounds its place for the layers in it. The
         // glass has the exact one.
         const d = devicePixelRatio || 1, l = Math.floor((x - w / 2) * d) / d, t = Math.floor((y - h / 2) * d) / d;
-        const cx = lerp(a.px, to.cx - to.w / 2, on) + w / 2, cy = lerp(a.py, to.cy - to.h / 2, on) + h / 2, ox = cx + x - w / 2 - l, oy = cy + y - h / 2 - t, round = Math.min(lerp(a.round, to.round, on), h / 2);
+        const cx = at.cx + w / 2, cy = at.cy + h / 2, ox = cx + x - w / 2 - l, oy = cy + y - h / 2 - t, round = Math.min(at.round, h / 2);
         Object.assign(hero.style, { left: px(l), top: px(t), width: px(Math.ceil((x + w / 2 - l) * d) / d), height: px(Math.ceil((y + h / 2 - t) * d) / d), borderRadius: round.toFixed(2) + 'px' });
         s.grid.style.transform = `translate(${(ox - (to.cx - to.gx + s.fx) * k).toFixed(3)}px, ${(oy - (to.cy - to.gy + s.fy) * k).toFixed(3)}px) scale(${k.toFixed(6)})`;
-        const corner = (lerp(a.corner, to.corner, on) / k).toFixed(2) + 'px';
+        const corner = (at.corner / k).toFixed(2) + 'px';
         s.wrap.style.setProperty('--g2', corner);
         s.wrap.style.borderRadius = s.shot.style.borderRadius = corner;
         if (s.face) {
@@ -306,6 +328,7 @@ const Dive = (() => {
             slot(s.c, false);
         }
         s.layer.remove();
+        Hover.hush();       // it lies where it was going: growing at once, it looked like a miss
         after.splice(0).forEach((f) => f());
         if (window.invalidateGlassStatics) invalidateGlassStatics(hero);
         if (window.updateGlassPanelsNow) updateGlassPanelsNow();
@@ -386,8 +409,7 @@ const Dive = (() => {
             _applySpaExitAnimation(main, null);
         } else if (st && !st.up && st.c.link === card) {
             // On its way back into this very card: it turns round where it is.
-            st.up = true;
-            st.entered = false;
+            glide(st, () => { st.up = true; st.entered = st.live = false; });
             hero.replaceWith(st.space);
             left.c = st.c;
             behind(main, st.c.at, [1, 0], [1, NEARER], LEAVE);
@@ -457,8 +479,7 @@ const Dive = (() => {
         kept = null;
         clearTimeout(_pendingSpaNavTimer);
         if (st && st.up && st.c === k.c) {
-            st.up = false;          // still on its way in: it turns round
-            st.entered = false;
+            glide(st, () => { st.up = st.entered = st.live = false; st.scroll = scrollY; });      // still on its way in: it turns round
         } else {
             if (st) finish(st);
             if (k.c && hero && !LiquidMotion.reduced()) {
@@ -498,13 +519,11 @@ const Dive = (() => {
         if (!s || !there(s)) return;
         if (s.up) {
             const r = s.space.getBoundingClientRect();
-            s.to.left = r.left;
-            s.to.top = r.top + scrollY;
+            glide(s, () => { s.to.left = r.left; s.to.top = r.top + scrollY; });
         } else {
             const { card, img } = s.c;
             if (!seen(card.getBoundingClientRect())) card.scrollIntoView({ block: 'center', behavior: 'instant' });
-            s.c.at = placeOf(card, img);
-            s.scroll = scrollY;
+            glide(s, () => { s.c.at = placeOf(card, img); s.scroll = scrollY; });
             wear(s, s.c.face = faceOf(s.c));     // its status may be another one now
             draw(s);        // this frame's move may have been: it lay there for one, wherever it was put
         }

@@ -42,11 +42,13 @@ const swap = (path, extra) => heard['htmx:beforeSwap'].forEach((f) => f({ detail
 """
 
 
-def _run(code: str):
+def _run(code: str, inside=("", "")):
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node")
-    page = f"{PAGE}{_read('static/js/src/dive.js')}\n{code}"
+    src = _read("static/js/src/dive.js")
+    assert inside[0] in src
+    page = f"{PAGE}{src.replace(*inside)}\n{code}"
     out = subprocess.run([node, "-"], input=page, capture_output=True, encoding="utf-8", check=True, timeout=20)
     return json.loads(out.stdout)
 
@@ -101,6 +103,30 @@ def test_the_page_left_for_a_game_is_kept_and_no_other():
     assert not bare and back and not again, "that very address, once"
     assert not forgotten and not elsewhere
     assert refreshed, "Refresh on the game's own page lost the way back"
+
+
+def test_an_end_that_moves_does_not_move_what_flies():
+    """Its card was measured pressed and under the pointer; back on the page it lies there at rest, a little smaller."""
+    shown = "return (p) => { s.p = s.x = s.y = p; draw(s); };"
+    reached = "return Object.assign((p) => { s.p = s.x = s.y = p; draw(s); }, { moved: () => glide(s, () => { s.c.at = placeOf(card, img); }) });"
+    steps = _run(
+        """
+        const img = new El('', [608, 208, 177, 177]); img.src = '/img?u=cover&w=480'; img.parentElement = new El();
+        const card = new El('card', [600, 200, 193, 260], { img });
+        const cover = new El('', [145, 144, 200, 200]), grid = new El('', [145, 144, 1171, 200]), wrap = new El(); cover.parentElement = wrap;
+        const hero = new El('game-hero', [113, 112, 1235, 262], { '.game-hero-grid': grid, '.hero-image-wrap': wrap, '.hero-image': cover });
+        const pose = Dive.model(new El(), card, hero);
+        pose(0.4);
+        const before = hero._glassRect;
+        card.box = [612, 190, 180, 244]; img.box = [620, 198, 164, 164];
+        pose.moved();
+        pose(0.4);
+        const after = hero._glassRect;
+        console.log(JSON.stringify([before, after].map((r) => [r.left, r.top, r.width, r.height])));
+    """,
+        (shown, reached),
+    )
+    assert steps[1] == pytest.approx(steps[0], abs=0.01)
 
 
 def test_refreshed_numbers_reach_the_table_and_the_grid():

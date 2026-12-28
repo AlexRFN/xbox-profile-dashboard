@@ -849,7 +849,7 @@ html:not(.glass-refract) #library-table-wrap {
 }
 
 /* A number whose digits turn to a new one (roll.js). */
-#result-count, #ach-result-count, #timeline-subtitle, [data-countup], .heatmap-stat-value, .rate-limit-badge, .tw-totals { font-variant-numeric: tabular-nums; }
+#result-count, #ach-result-count, #timeline-subtitle, [data-countup], .heatmap-stat-value, .rate-limit-badge, .tw-totals { font-variant-numeric: tabular-nums; font-kerning: none; }     /* on their drums the digits have none either */
 .roll {
     display: inline-block;
     white-space: pre;
@@ -863,5 +863,7 @@ html:not(.glass-refract) #library-table-wrap {
 /* clip, not hidden: that would move the line it stands on. */
 .roll-comma { display: inline-block; }
 .roll-opens { overflow-x: clip; }
-.roll-strip { position: absolute; left: 0; right: 0; top: 0; text-align: center; }
-.roll-strip > span { display: block; -webkit-text-fill-color: currentcolor; }
+/* Further apart than the lines are: on a tight one the digits over and under the one that had come to
+   rest still showed at the edges, and went out all at once when the drums were taken away. */
+.roll-strip { position: absolute; left: 0; right: 0; top: -0.2em; text-align: center; }
+.roll-strip > span { display: block; padding-block: 0.2em; -webkit-text-fill-color: currentcolor; }

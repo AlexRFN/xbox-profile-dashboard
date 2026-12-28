@@ -7,7 +7,7 @@
 // rules, so no card had moved for a long time. This is added on top of whatever the element's
 // transform is doing (coming in, leaving with its page). A press has properties of its own.
 // Tests run the real motion (tests/test_hover.py).
-// globals: Hover (settle, stop, rise, fall, curve, now)
+// globals: Hover (settle, stop, hush, rise, fall, curve, now)
 
 const Hover = (() => {
     // Under the pointer: how far it rises (px) and grows; and a part of it that grows as well. Never
@@ -37,6 +37,7 @@ const Hover = (() => {
     const STEP = 1 / 60, FINE = 4;          // s between keyframes, steps in each
     const moving = new WeakMap();           // element → its motion
     let on = [];                            // what is up now, the innermost first
+    let px = 0, py = 0, still = null;       // the pointer in the window; where it was when all was to keep still
 
     // From `x` at speed `v` to `to`, as it will be at every keyframe; `near`: close enough to be there.
     function curve(x, v, to, z, near = 0.004, k = K) {
@@ -107,8 +108,13 @@ const Hover = (() => {
 
     function moved(e) {
         if (e.pointerType !== 'mouse' || LiquidMotion.reduced()) return;
+        px = e.clientX;
+        py = e.clientY;
+        if (still) {
+            if (Math.hypot(px - still.x, py - still.y) < 3) return;
+            still = null;
         // With nothing up, only another element under the pointer can change that.
-        if (e.type === 'pointermove' && !on.length) return;
+        } else if (e.type === 'pointermove' && !on.length) return;
         point(e.target, e.pageX, e.pageY);
     }
     document.addEventListener('pointerover', moved, { passive: true });
@@ -119,6 +125,8 @@ const Hover = (() => {
         // Its menu has closed: down again, unless the pointer is on it.
         settle(el) { if (!on.some((o) => o.el === el)) { const o = RISE.find(([s]) => el.matches(s)); fall({ el, part: o && o[2] && el.querySelector(o[2]) }); } },
         stop() { point(null); },
+        // Something has just come to lie under the pointer: it rises once the pointer is really moved.
+        hush() { still = { x: px, y: py }; },
         rise, fall,     // for the rehearsal's copies (rehearse.js)
         curve, now,     // the spring itself (unfold.js, roll.js)
     };

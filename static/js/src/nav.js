@@ -585,6 +585,11 @@ function _restoreMain(main, kept) {
     document.getElementById('spa-overlay-container')?.replaceChildren(...kept.over.childNodes);
     _lightboxDirty = true;
 
+    // Put back into the page, every entrance made by the stylesheet starts over: the covers on the profile
+    // tipped up once more, and the panel flew to where one of them was just then.
+    for (const a of main.getAnimations({ subtree: true })) {
+        if (a instanceof CSSAnimation && a.effect.getComputedTiming().endTime !== Infinity) a.finish();
+    }
     if (window.lenis) window.lenis.resize();
     window.scrollTo(0, kept.y);
     Dive.align(kept);

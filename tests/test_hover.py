@@ -146,6 +146,21 @@ def test_the_glass_is_redrawn_only_for_what_is_glass():
     assert told == [["friend-card", True], ["friend-card", False]], "its picture is none"
 
 
+def test_what_comes_to_lie_under_the_pointer_waits_until_it_is_moved():
+    """A picture that had just landed there grew at once: it looked as if it had missed its size."""
+    up = _run("""
+        const at = (x, type) => heard[type]({ type, pointerType: 'mouse', target: type === 'pointerover' || x > 200 ? card : still, pageX: x, pageY: 150, clientX: x, clientY: 150 });
+        at(200, 'pointermove');
+        Hover.hush();
+        const out = [];
+        at(200, 'pointerover'); out.push(card.anims.length);
+        at(202, 'pointermove'); out.push(card.anims.length);
+        at(206, 'pointermove'); out.push(card.anims.length);
+        console.log(JSON.stringify(out));
+    """)
+    assert up == [0, 0, 1], "and then without having to leave it first"
+
+
 def test_a_finger_or_less_motion_moves_nothing():
     assert (
         _run("""
