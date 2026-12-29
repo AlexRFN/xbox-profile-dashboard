@@ -83,7 +83,13 @@
         // a GPU, never). It stops when none of them has anything left to do: every frame asked
         // for, even an empty one, makes the browser go over the whole page, and a page nobody
         // touched kept a few percent of a core busy. wakeFrames() starts it again.
-        var raf = 0, woken = false, slept = true;
+        var raf = 0, woken = false, slept = true, last = 0, gaps = [];
+        // How long this screen shows a frame, ms: the middle one of the last fifteen, so a late one says
+        // nothing. Never more than at 60Hz: a computer that can't keep up is no slower screen.
+        window.frameMs = function() {
+            var most = 1000 / 60;
+            return gaps.length < 15 ? most : Math.min(most, gaps.slice().sort(function(a, b) { return a - b; })[7]);
+        };
         var wake = window.wakeFrames = function() {
             woken = true;
             if (!raf) raf = requestAnimationFrame(tick);
@@ -100,6 +106,8 @@
             woken = false;
             // The time asleep is not time a scroll has been running: it would land at once.
             if (slept) { slept = false; window.lenis.time = t - 1000 / 60; }
+            else if (t > last) { gaps.push(t - last); if (gaps.length > 15) gaps.shift(); }
+            last = t;
             window.lenis.raf(t);
             for (var i = 0; i < queue.length; i++) { try { queue[i](); } catch (_) {} }
             queue.length = 0;

@@ -915,3 +915,43 @@ def test_the_css_glass_comes_back_when_the_gpus_cannot():
     assert "handBack('device lost: '" in gpu
     # Nor may a window that gets wide again bring the class back without the glass.
     assert "} else if (!_lost) {" in gpu.split("function handleMobile(mq) {", 1)[1].split("\n    }\n", 1)[0]
+
+
+def test_fast_is_as_fast_on_every_screen(client):
+    # Lenis says how far the page went in a frame. At 144Hz that is less than half, and a fling was never fast:
+    # what is left out while the page flies past was all done, on the screens with the least time for it.
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    html = client.get("/").text
+    loop = "var raf = 0, woken" + html.split("var raf = 0, woken", 1)[1].split("    })();", 1)[0]
+    speed = (BASE_DIR / "static/js/src/animations.js").read_text(encoding="utf-8")
+    speed = "const _REVEAL_FAST" + speed.split("const _REVEAL_FAST", 1)[1].split("\n\n", 1)[0]
+    script = """
+    let next = null, busy = true;
+    globalThis.requestAnimationFrame = (f) => { next = f; return 1; };
+    globalThis.cancelAnimationFrame = () => { next = null; };
+    globalThis.window = globalThis;
+    window.lenis = { on() {}, raf() {}, time: 0, isAnimating: false, velocity: 0 };
+    window.__glassFrame = () => busy;
+    """
+    run = """
+    let t = 1000;
+    const turn = (ms, n) => { for (let i = 0; i < n; i++) { t += ms; const f = next; f(t); } };
+    const said = [];
+    const look = (perSecond) => { lenis.velocity = perSecond * frameMs() / 1000; said.push([+frameMs().toFixed(1), _scrollingFast()]); };
+    wakeFrames();
+    turn(1, 1); look(6000);                     // nothing known yet: 60Hz
+    turn(1000 / 144, 20); look(6000); look(1200);
+    turn(30, 3); look(6000);                    // a few late frames say nothing
+    busy = false; turn(1000 / 144, 1); busy = true; t += 5000; wakeFrames(); turn(1000 / 144, 2); look(6000);     // nor does a rest
+    turn(40, 20); look(6000); look(1200);       // a slow computer is no slow screen
+    console.log(JSON.stringify(said));
+    """
+    done = subprocess.run(
+        [node, "-"], input=script + loop + speed + run, capture_output=True, encoding="utf-8", check=True
+    )
+    fast, slow = [6.9, True], [6.9, False]
+    assert json.loads(done.stdout) == [[16.7, True], fast, slow, fast, fast, [16.7, True], [16.7, False]]
+    wall = (BASE_DIR / "static/js/src/trophywall.js").read_text(encoding="utf-8")
+    assert "lenis.velocity" not in wall and "_scrollSpeed() > 20" in wall

@@ -15,6 +15,8 @@ const log = [];
 Object.defineProperty(globalThis, 'performance', { value: { now: () => now } });
 globalThis.requestAnimationFrame = (f) => { frame = f; return 1; };
 globalThis.glassMovers = new Set();
+let shown = 1000 / 60;              // ms the screen shows a frame
+globalThis.frameMs = () => shown;
 globalThis.Watch = { note() {} };
 globalThis.document = { documentElement: { classList: { contains: () => scrolling } } };
 console.error = () => {};
@@ -55,6 +57,15 @@ def test_a_frame_that_starts_late_has_less_room():
         console.log(JSON.stringify([tick(11), tick(), tick()]));
     """)
     assert frames == ["a", "bc", ""], "always one step, or it would never get done"
+
+
+def test_a_faster_screen_has_shorter_frames_and_less_work_in_each():
+    frames = _run("""
+        shown = 1000 / 144;
+        Frame.add([step('a', 2), step('b', 2), step('c', 2), step('d', 9), step('e')], { rank: 0 });
+        console.log(JSON.stringify([tick(), tick(), tick(), tick()]));
+    """)
+    assert frames == ["ab", "cd", "e", ""]
 
 
 def test_what_flies_goes_first():
