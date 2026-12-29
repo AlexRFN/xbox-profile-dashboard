@@ -374,6 +374,9 @@ document.addEventListener('fullscreenchange', () => {
     } else if (viewer && !document.fullscreenElement) {
         if (viewer.classList.contains('active') && from) Zoom.full(viewer, from, false);
         else if (viewer.classList.contains('is-flying')) _lightboxBack(viewer, from);
+        // Closed while it still grew into fullscreen, that flight may have landed since: nothing takes it back then, and
+        // the background rested for good, its slot in the grid empty.
+        else if (!viewer.classList.contains('active')) { Zoom.stop(); _restBackground(false); }
         _shotOnScreen = null;
     }
     if (document.fullscreenElement) {
