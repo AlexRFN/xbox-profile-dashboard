@@ -6,7 +6,7 @@
 //   rank 0 - the page somebody is waiting for
 //   rank 1 - what brings that page to life
 //   rank 2 - all else: waits while something flies or the page scrolls
-// While something flies there is room for one step a frame.
+// While something flies there is room for one step a frame, until it has nearly stopped (Dive.calm).
 // globals: Frame (add, busy)
 
 const Frame = (() => {
@@ -23,9 +23,9 @@ const Frame = (() => {
     }
     function run(t) {
         raf = 0;
-        const t0 = performance.now(), flying = glassMovers.size > 0;
+        const t0 = performance.now(), flying = glassMovers.size > 0 && !Dive.calm;
         const room = frameMs() / (1000 / 60);       // a frame is 7ms at 144Hz: eight of work made every one late
-        const wait = flying || pageMoves();
+        const wait = glassMovers.size > 0 || pageMoves();
         do {
             while (jobs.length && !jobs[0].alive()) jobs.shift();
             const job = jobs[0];

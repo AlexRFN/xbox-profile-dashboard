@@ -13,17 +13,23 @@
 // The page left behind is kept: its elements, not a copy (keep, back). One page, until another game
 // is opened, or a sync has new numbers (forget).
 // Tests run the real motion (tests/test_dive.py).
-// globals: Dive (open, back, leaving, pieces, parts, arrived, entered, show, still, align, stop, forget, holds, patch, renew, then, busy)
+// globals: Dive (open, turn, back, leaving, pieces, parts, arrived, entered, show, still, align, stop, forget, holds, patch, renew, then, busy)
 
 const Dive = (() => {
-    // rad/s, damping. A capture opens on the same (zoom.js): it is the same movement.
-    const OPEN = { size: { w: 16.5, z: 0.74 }, x: { w: 18.5, z: 0.72 }, y: { w: 15.5, z: 0.72 } };
-    const CLOSE = { size: { w: 17, z: 0.78 }, x: { w: 17, z: 0.65 }, y: { w: 14.5, z: 0.65 } };
+    // `for` s, with so much `bounce`: Apple's two numbers for a spring (theirs, if nothing else is said: 0.5 and 0.175).
+    // It was 0.38 and 0.26, as a capture still has it (zoom.js): much for a panel as wide as the window.
+    const spring = (time, bounce) => ({ w: 2 * Math.PI / time, z: 1 - bounce });
+    const OPEN = { size: spring(0.5, 0.2), x: spring(0.46, 0.2), y: spring(0.53, 0.2) };
+    const CLOSE = { size: spring(0.46, 0.2), x: spring(0.43, 0.22), y: spring(0.49, 0.22) };
     const PAST = 14;                // px it runs past its place or its size at most
-    const SWAP = 110;               // ms until the page behind it is changed: the old one is all but gone
-    const LEAVE = 120;              // ms it takes to go: before the panel's text comes, which would lie over it
+    // ms until the page behind it is changed. Sooner, that fell in its fastest frames, and a late one is seen by how far it
+    // leaps: at 110, half as much again. Going back there is less to change.
+    const SWAP = 210, SWAP_BACK = 160;
+    const LEAVE = 200;              // ms the old one takes to go: nearly all of it before the panel's text comes, which would lie over it
     const NEARER = 1.05;            // the page behind comes this much nearer as you go in
     const FACE = 0.3, TEXT = [0.3, 0.8];    // of the way: what was on the card has gone; the panel's text comes in
+    const CALM = 500;               // px/s of its fastest part: a late frame is no longer seen
+    const LAST = 0.03;              // s in which the last pixel goes
     const EVEN = 0.07;              // s in which it makes up for an end that was moved (glide)
     const KEEP = 60 * 60 * 1000;    // ms a page is kept
     const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -133,7 +139,11 @@ const Dive = (() => {
         // What its place in the page gives it, and the copy's does not.
         for (const k of ['display', 'flexDirection', 'justifyContent', 'alignItems', 'gap', 'padding', 'fontSize', 'textAlign']) copy.style[k] = v[k];
         Object.assign(copy.style, { visibility: '', transform: 'none', opacity: 1, translate: 'none', scale: 'none', margin: 0, width: px(w), height: px(h), background: 'none', boxShadow: 'none', border: '0 solid transparent', borderWidth: v.borderWidth });
+        let own = 1;
         if (card.matches('tr')) {
+            // Shrunk near the edge of the window as the row itself is, or Chrome puts the two on other whole pixels.
+            own = new DOMMatrix(v.transform).a;
+            copy.style.transform = `scale(${own})`;
             copy.style.gridTemplateColumns = v.gridTemplateColumns;
             copy.style.gap = v.gap;
             const table = document.createElement('table');
@@ -150,10 +160,27 @@ const Dive = (() => {
         if (card.previousElementSibling) face.append(document.createElement('i'));
         face.append(copy);
         // Its picture's middle and size in it, at its own scale.
-        const r = card.getBoundingClientRect(), i = img.getBoundingClientRect(), z = r.width / w, fx = rest(r.left), fy = rest(r.top);
+        const r = card.getBoundingClientRect(), i = img.getBoundingClientRect(), z = r.width / w / own, fx = rest(r.left + r.width / 2 - w / 2), fy = rest(r.top + r.height / 2 - h / 2);
         face.style.padding = `${px(fy)} 0 0 ${px(fx)}`;
-        Object.assign(face, { ix: (i.left + i.width / 2 - r.left) / z + fx, iy: (i.top + i.height / 2 - r.top) / z + fy, size: Math.min(i.width, i.height) / z });
+        Object.assign(face, { ix: (i.left + i.width / 2 - r.left - r.width / 2) / z + w / 2 + fx, iy: (i.top + i.height / 2 - r.top - r.height / 2) / z + h / 2 + fy, size: Math.min(i.width, i.height) / z });
         return face;
+    }
+    // A name is green under the pointer (library.css). It flew in green if it had been clicked, turned white as the
+    // page came, and green again as it lay there. So on its way back it has the colour it is going to have.
+    function tint(c, face) {
+        const { x, y } = Hover.at, name = face && face.querySelector('.game-name');
+        if (!name) return;
+        c.under = Math.abs(x - c.at.x) < c.at.w / 2 && Math.abs(y - c.at.y) < c.at.h / 2;
+        name.style.color = c.under ? 'var(--xbox-green)' : 'var(--text-primary)';
+    }
+    // There the page finds the pointer on it, a moment later, and would fade it in from white.
+    function keepTint(c) {
+        const name = c.under && c.card.querySelector('.game-name');
+        if (!name) return;
+        Object.assign(name.style, { transition: 'none', color: 'var(--xbox-green)' });
+        void name.offsetWidth;
+        name.style.transition = '';
+        setTimeout(() => { name.style.color = ''; }, 250);
     }
     function wear(s, face) {
         if (s.face) s.face.remove();
@@ -195,7 +222,7 @@ const Dive = (() => {
         space = space || document.createElement('div');
         hero.classList.add('animate-in', 'is-diving');
         hero.style.transition = 'none';
-        const s = { hero, c, to, space, layer, p: at, x: at, y: at, v: { size: 0, x: 0, y: 0 }, up: !at, off: {}, move: null, far: null, parts: [], last: 0, scroll: 0, entered: false,
+        const s = { hero, c, to, space, layer, p: at, x: at, y: at, v: { size: 0, x: 0, y: 0 }, up: !at, off: {}, move: null, far: null, parts: [], last: 0, beat: 1 / 60, near: 1, speed: Infinity, scroll: 0, entered: false,
             grid: hero.querySelector('.game-hero-grid'), wrap: hero.querySelector('.hero-image-wrap'), shot: hero.querySelector('.hero-image'), text: hero.querySelectorAll('.game-hero-info, .game-hero-stats') };
         s.wrapStyle = s.wrap.getAttribute('style');
         s.tier = c.at.tier && __glassCore.getTierValues(__glassCore.getTierName(hero));
@@ -227,8 +254,13 @@ const Dive = (() => {
     }
 
     function tick(s, now) {
-        s.far = s.far || { size: Math.max(1, Math.abs(s.to.w - s.c.at.w), Math.abs(s.to.h - s.c.at.h)), x: Math.max(1, Math.abs(s.to.left + s.to.w / 2 - s.c.at.x)), y: Math.max(1, Math.abs(s.to.top + s.to.h / 2 - s.c.at.y)) };
-        const dt = Math.min(s.last ? (now - s.last) / 1000 : 1 / 60, 0.05), n = Math.ceil(dt / 0.004), to = s.up ? 1 : 0;
+        // (What is written on it is scaled around the cover: at the far end of a row that is 20 times as much.)
+        s.far = s.far || { size: Math.max(1, Math.abs(s.to.w - s.c.at.w), Math.abs(s.to.h - s.c.at.h), Math.abs(s.to.size / s.c.at.size - 1) * s.c.at.w, Math.abs(s.c.at.size / s.to.size - 1) * s.to.w), x: Math.max(1, Math.abs(s.to.left + s.to.w / 2 - s.c.at.x)), y: Math.max(1, Math.abs(s.to.top + s.to.h / 2 - s.c.at.y)) };
+        // A late frame is not made up for in one step: it leapt by twice as much. It goes on from where it was seen, a
+        // little later; a screen or a computer that is slow all the time still gets all of its time.
+        const real = Math.min(s.last ? (now - s.last) / 1000 : 1 / 60, 0.05);
+        s.beat += (real - s.beat) * 0.2;
+        const dt = Math.min(real, s.beat), n = Math.ceil(dt / 0.004), to = s.up ? 1 : 0;
         s.last = now;
         for (const k of Object.keys(s.off)) s.off[k] *= Math.exp(-dt / EVEN);
         // Its slot is where it is now: a row may shrink near the edge of the window, or make room.
@@ -237,17 +269,28 @@ const Dive = (() => {
             if (s.live) track(); else glide(s, track);
             s.live = true;
         }
+        let speed0;
         const run = (at, name) => {
             const { w, z } = (s.up ? OPEN : CLOSE)[name];
             for (let i = 0; i < n; i++) {
                 s.v[name] += (w * w * (to - s[at]) - 2 * z * w * s.v[name]) * dt / n;
                 s[at] += s.v[name] * dt / n;
             }
-            return Math.abs(s[at] - to) * s.far[name] < 0.3 && Math.abs(s.v[name]) * s.far[name] < 30;
+            const off = Math.abs(s[at] - to) * s.far[name], speed = Math.abs(s.v[name]) * s.far[name];
+            s.near = Math.max(s.near, off);
+            speed0 = Math.max(speed0, speed);
+            if (off < 2.5 && speed < 160) {      // the last pixel melts away
+                const q = Math.exp(-dt / LAST);
+                s[at] = to + (s[at] - to) * q;
+                s.v[name] *= q;
+            }
+            return off < 0.06 && speed < 8;
         };
-        const still = [run('p', 'size'), run('x', 'x'), run('y', 'y')].every(Boolean) && Object.values(s.off).every((v) => Math.abs(v) < 0.1);
-        // Let go in its last half pixel. Chrome smooths a layer's letters a little differently from the
-        // page's: while they still move nobody sees it, and it was the one thing to see once they lay still.
+        s.near = 0;
+        speed0 = 0;
+        const still = [run('p', 'size'), run('x', 'x'), run('y', 'y')].every(Boolean) && Object.values(s.off).every((v) => Math.abs(v) < 0.05);
+        s.speed = speed0;
+        // Let go where it lies. Half a pixel sooner, its text jumped by up to 0.8px, each word by another amount.
         if (still && s.entered) finish(s); else draw(s);
     }
 
@@ -284,7 +327,10 @@ const Dive = (() => {
         s.wrap.style.setProperty('--g2', corner);
         s.wrap.style.borderRadius = s.shot.style.borderRadius = corner;
         if (s.face) {
-            const f = size / s.face.size, seen = clamp(1 - p / FACE);
+            // Chrome puts text at rest on whole pixels, and not in a layer that is being scaled: at its place it all
+            // snapped. So it is drawn as at rest a little sooner, while its last half pixel still hides that.
+            const there = !s.up && s.entered && s.near < 0.5, f = there ? 1 : size / s.face.size, seen = there ? 1 : clamp(1 - p / FACE);
+            s.face.style.willChange = there ? 'auto' : '';
             s.face.style.opacity = seen.toFixed(3);
             s.face.style.transform = `translate(${(ox - s.face.ix * f).toFixed(3)}px, ${(oy - s.face.iy * f).toFixed(3)}px) scale(${f.toFixed(6)})`;
         }
@@ -327,6 +373,7 @@ const Dive = (() => {
             fireCompletionConfetti();
         } else {
             if (s.c.lit && s.c.card.isConnected && window.handGlassLight) handGlassLight(hero, s.c.card);
+            keepTint(s.c);
             slot(s.c, false);
         }
         s.layer.remove();
@@ -460,6 +507,7 @@ const Dive = (() => {
             slot(c, true);
             behind(main, c.at, [1, 0], [1, NEARER], LEAVE);
         }
+        enterHistory(path);
         _pendingSpaNavTimer = setTimeout(() => {
             _pendingSpaNavTimer = null;
             if (gen === _spaNavGen) showPage(path, page.content, { elt: el });
@@ -513,6 +561,20 @@ const Dive = (() => {
 
     // ---- out ----------------------------------------------------------------------------
     // Back, and the address is `url` already. False: it is not the page that was kept.
+    // Back before the page behind has been changed: it turns round, and what is behind comes back.
+    function turn(url) {
+        const main = _getMain();
+        if (!st || !st.up || !left || left.url !== url || !_pendingSpaNavTimer) return false;
+        clearTimeout(_pendingSpaNavTimer);
+        _pendingSpaNavTimer = left = null;
+        _spaNavInFlight = false;
+        _spaNavGen++;
+        const zoom = new DOMMatrix(main.style.transform || 'none').a, seen = main.style.opacity === '' ? 1 : +main.style.opacity;
+        tint(st.c, st.c.face);
+        behind(main, st.c.at, [seen, 1], [zoom, 1], 260, () => _clearExitState(main));
+        glide(st, () => { st.up = st.live = false; st.entered = true; st.scroll = scrollY; });
+        return true;
+    }
     function back(url) {
         if (!kept || kept.url !== url || Date.now() - kept.at > KEEP) return false;
         haltScroll();
@@ -529,6 +591,7 @@ const Dive = (() => {
                 // Scrolled far down, it comes from just above the window.
                 to.top = Math.max(to.top, -to.h - 40);
                 hero.replaceWith(space);
+                tint(k.c, k.c.face);
                 begin(hero, k.c, to, space, 1);
             }
         }
@@ -538,7 +601,7 @@ const Dive = (() => {
         setTimeout(() => {
             if (gen !== _spaNavGen) { if (by && st === by) finish(by); return; }
             showPage(url, k.nodes, { kept: k });
-        }, SWAP);
+        }, SWAP_BACK);
         return true;
     }
 
@@ -566,6 +629,7 @@ const Dive = (() => {
             if (!seen(card.getBoundingClientRect())) card.scrollIntoView({ block: 'center', behavior: 'instant' });
             glide(s, () => { s.c.at = placeOf(card, img); s.scroll = scrollY; });
             wear(s, s.c.face = faceOf(s.c));     // its status may be another one now
+            tint(s.c, s.c.face);
             draw(s);        // this frame's move may have been: it lay there for one, wherever it was put
         }
     }
@@ -573,7 +637,7 @@ const Dive = (() => {
     function entered() { if (st && there(st)) st.entered = true; }
 
     return {
-        open, back, leaving, pieces, parts, arrived, entered, show, still,
+        open, turn, back, leaving, pieces, parts, arrived, entered, show, still,
         // For the rehearsal (rehearse.js): a flight out of `card` into `hero`, on a stage of its own.
         // Returns what puts it `p` of the way.
         model(box, card, hero) {
@@ -588,6 +652,7 @@ const Dive = (() => {
             return (p) => { s.p = s.x = s.y = p; draw(s); };
         },
         get busy() { return !!st; },
+        get calm() { return !!st && st.speed < CALM; },
         // Now, or when it has landed. The title: Chrome draws the tab anew, on the same GPU thread, and the
         // first time that held the flight for 180ms.
         then(f) { if (st) after.push(f); else f(); },

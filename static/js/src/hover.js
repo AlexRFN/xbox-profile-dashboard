@@ -168,6 +168,7 @@ const Hover = (() => {
         stop() { point(null); },
         // Something has just come to lie under the pointer: it rises once the pointer is really moved.
         hush() { still = { x: px, y: py }; },
+        get at() { return { x: px, y: py }; },      // the pointer
         rise, fall,     // for the rehearsal's copies (rehearse.js)
         curve, now,     // the spring itself (unfold.js, roll.js)
     };

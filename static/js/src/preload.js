@@ -234,7 +234,6 @@
             // Same synthetic beforeSwap as the short-circuit path — lets
             // observer-cleanup walkers release the outgoing subtree.
             main.dispatchEvent(new CustomEvent('htmx:beforeSwap', { bubbles: true, cancelable: false, detail }));
-            if (elt !== main) history.pushState(entryFor(url), '', url);
             if (typeof page === 'string') main.innerHTML = page; else main.replaceChildren(page);
             if (!kept) detail.process = () => htmx.process(main);       // nav.js, a frame later
             main.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true, cancelable: false, detail }));
@@ -243,7 +242,8 @@
         }
     }
 
-    // For dive.js. With `elt`, the link that asked for it, it is a new entry in the history.
+    // For dive.js. It is a new entry in the history as soon as it takes off: Back a moment later went to the page before.
+    window.enterHistory = (url) => history.pushState(entryFor(url), '', url);
     window.showPage = (url, page, opts) => swapMain(document.getElementById('main'), page, url, opts);
 
     function fetchPartial(url) {
@@ -265,7 +265,7 @@
         const url = location.pathname + location.search;
         const gen = ++popInFlight;
 
-        if (Dive.back(url)) return;     // the page this game was opened from, as it was left
+        if (Dive.turn(url) || Dive.back(url)) return;     // the page this game was opened from, as it was left
         Dive.stop();
         // A page clicked on just before, and not asked for yet: it came after all, over this one.
         clearTimeout(_pendingSpaNavTimer);

@@ -386,7 +386,7 @@ html:not(.glass-refract) #library-table-wrap {
     font-weight: 600;
     text-decoration: none;
     color: var(--text-primary);
-    transition: color var(--dur-micro) var(--ease-effect);      /* no glow: a shadow that fades has the page laid out in every frame */
+    transition: color var(--dur-fast) var(--ease-effect);       /* gently: a row may land under the pointer. No glow: a shadow that fades has the page laid out in every frame */
 }
 
 .game-name:hover {

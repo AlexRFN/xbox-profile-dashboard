@@ -18,7 +18,7 @@ globalThis.glassMovers = new Set();
 let shown = 1000 / 60;              // ms the screen shows a frame
 globalThis.frameMs = () => shown;
 globalThis.Watch = { note() {} };
-globalThis.pageMoves = () => scrolling;
+globalThis.pageMoves = () => scrolling; globalThis.Dive = { calm: false };
 console.error = () => {};
 // A step that takes `ms`.
 const step = (name, ms = 1) => () => { log.push(name); now += ms; };

@@ -532,6 +532,8 @@ function _enterMain(main) {
     if (!_spaNavInFlight) _clearExitState(main);
     Dive.entered();
 
+    // Behind a panel in flight it was changed late (dive.js SWAP): what is on it follows close together.
+    if (Dive.busy) _enterWithin = 120;
     initPageEntrance();
     initScrollAnimations(main, true);
     initCaptureGroupAnimations(main);
@@ -606,6 +608,8 @@ function _restoreMain(main, kept) {
             if (parts.length) { parts.shift()(); inFrame(next); return; }
             if (_spaNavInFlight) return;
             Dive.align(kept);
+            initEdgeScale();        // its row has the size it keeps, before it is measured (now, not in the next frame)
+            window.__rowMutationQueue.splice(0).forEach((f) => f());
             Dive.arrived();
             Dive.show(main, kept);
             initScrollAnimations(main);

@@ -73,6 +73,52 @@ def test_the_panel_starts_as_the_card_and_ends_as_the_page_has_it():
         assert pose[6] == pytest.approx(round(pose[6]), abs=0.01), "its box lies on whole pixels: text jumped otherwise"
 
 
+def test_a_late_frame_is_not_made_up_for_in_one_leap():
+    """A frame of 50 ms used to move the panel by three frames at once, where it was fastest."""
+    code = """
+        const img = new El('', [130, 548, 52, 52]); img.src = '/img?u=cover&w=48'; img.parentElement = new El();
+        const card = new El('card', [113, 536, 1235, 76], { img });
+        const cover = new El('', [145, 144, 200, 200]), grid = new El('', [145, 144, 1171, 200]), wrap = new El();
+        cover.parentElement = wrap;
+        const hero = new El('game-hero', [113, 112, 1235, 262], { '.game-hero-grid': grid, '.hero-image-wrap': wrap, '.hero-image': cover });
+        Dive.model(new El(), card, hero);
+        __s.up = true;
+        let now = 1000;
+        const tops = [];
+        for (let i = 0; i < 60; i++) { now += i === LATE ? 50 : 1000 / 60; __tick(__s, now); tops.push(hero._glassRect.top); }
+        console.log(JSON.stringify(tops));
+    """
+    seen = ("return (p) => {", "window.__s = s; window.__tick = tick; return (p) => {")
+    even, late = (_run(code.replace("LATE", at), seen) for at in ("-1", "6"))
+    step = lambda tops, i: abs(tops[i] - tops[i - 1])  # noqa: E731
+    assert step(even, 6) > 15, "that is where it is fast"
+    assert step(late, 6) < 1.6 * step(even, 6)
+    assert late[-1] == pytest.approx(112, abs=0.1) and min(even) > 112 - 14, "and it gets there, a little past it first"
+
+
+def test_back_in_the_middle_of_opening_turns_it_round():
+    """The address changed with the page, 0.2 s after the click: Back until then went to the page before the library."""
+    src, pre = _read("static/js/src/dive.js"), _read("static/js/src/preload.js")
+    launch = src.split("function launch(", 1)[1].split("\n    }\n", 1)[0]
+    assert launch.index("enterHistory(path);") < launch.index("setTimeout(")
+    swap = pre.split("function swapMain(", 1)[1].split("window.enterHistory", 1)[0]
+    assert "pushState" not in swap, "and not once more with the page"
+    assert "if (Dive.turn(url) || Dive.back(url)) return;" in pre
+
+
+def test_its_text_is_at_rest_before_it_lies_there():
+    """Chrome puts text at rest on whole pixels. All of it snapped as the copy gave way to the real row, by up to
+    0.8 px, each word by another amount."""
+    src = _read("static/js/src/dive.js")
+    assert "s.near < 0.5, f = there ? 1 : size / s.face.size" in src and "willChange = there ? 'auto' : ''" in src
+    assert "copy.style.transform = `scale(${own})`" in src, "shrunk as the row is, near the edge of the window"
+    assert "off < 0.06" in src
+    back = _read("static/js/src/nav.js").split("Dive.parts(main)", 1)[1].split("Dive.arrived();", 1)[0]
+    assert "initEdgeScale();" in back and "__rowMutationQueue.splice(0)" in back, (
+        "its size is settled before it is measured"
+    )
+
+
 def test_the_light_grows_with_a_card_that_has_none():
     """What is seen of a glow (glass-light.js washOf: smoothstep) must follow the panel, not jump."""
     shares = _run("""
