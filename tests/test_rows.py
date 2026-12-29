@@ -1,6 +1,7 @@
 """Rows of the library come and go at the edges of the window (initEdgeScale): the real rule, run in Node."""
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -104,3 +105,38 @@ def test_the_first_cascade_is_left_alone():
     """)
         == []
     ), "a row that has not had its turn waits for it"
+
+
+def test_nothing_else_moves_a_row_by_its_transform():
+    """Its size follows the scroll, so `transform` has no transition: an older rule that set it as a row left at the
+    top threw the row 48px up at once."""
+    css = (ROOT / "static/css/animations.css").read_text(encoding="utf-8").replace("\r\n", "\n")
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    assert not re.search(r"(?<!\.game-row)\.anim-blur-rise\.reveal-top", css)
+    rows = css.split("@media (prefers-reduced-motion: no-preference) {", 1)[1].split("\n}\n", 1)[0]
+    moves = rows.split("transition: ", 1)[1].split(";", 1)[0]
+    for part in ("--row-x", "--row-y", "--row-size"):
+        assert part in moves and f"@property {part}" in css, part
+    assert "transform" not in moves
+    gpu = (ROOT / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    assert "e.propertyName === '--row-size'" in gpu, "or the glass stays where the row was"
+
+
+def test_a_press_stops_the_glide_and_so_does_a_new_page():
+    """The row slid away between press and release: four clicks of five opened nothing. And in the new page the old
+    glide went on: the panel flew 110px too high and back."""
+    shell = (ROOT / "templates/_shell_main_close.html").read_text(encoding="utf-8")
+    assert "window.lenis.internalReset()" in shell and "closest('main, .hover-shield')) window.haltScroll();" in shell
+    assert "internalReset(){this.isLocked=!1,this.isScrolling=!1," in (
+        ROOT / "static/js/vendor/lenis.min.js"
+    ).read_text(encoding="utf-8")
+    nav = (ROOT / "static/js/src/nav.js").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert nav.count("haltScroll();") == 3
+    dive = (ROOT / "static/js/src/dive.js").read_text(encoding="utf-8")
+    assert "haltScroll();" in dive.split("function leaving(path) {", 1)[1].split("left = {", 1)[0]
+
+
+def test_nobody_asks_a_class_that_is_never_there():
+    """Lenis's class names are frozen (_shell_main_close.html). What asked <html> for them never heard of a scroll."""
+    for f in [*(ROOT / "static/js/src").glob("*.js"), *(ROOT / "static/js").glob("glass-*.js")]:
+        assert "lenis-scrolling" not in f.read_text(encoding="utf-8"), f.name

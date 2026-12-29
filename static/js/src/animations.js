@@ -452,12 +452,12 @@ function initEdgeScale() {
 
     // _cachedNavH/_cachedTheadH are kept fresh by _refreshScrollRevealHeights (DOMContentLoaded
     // + debounced resize). Reading offsetHeight here would duplicate the same forced layout.
-    const topBound = _cachedNavH + _cachedTheadH + 60;
-    const FADE_ZONE = 160;
+    const topBound = _cachedNavH + _cachedTheadH;
+    const FADE_ZONE = 207;          // from where its middle is as it appears, 13px inside, to its full size
     const MIN_SCALE = 0.96;
     const ACTIVE_MARGIN = 220;
 
-    const STRIP = 60;               // px at the edge in which a row comes and goes
+    const STRIP = 60, SEEN = 48;    // px at the edge in which a row goes; and that are to be seen of it as it comes
     let ticking = false, lastY = window.scrollY, were = new Set();
 
     // Quicker than a first entrance: every running transition costs a restyle of its row in every frame. Flying
@@ -480,7 +480,7 @@ function initEdgeScale() {
 
         const vpH = window.innerHeight, y = window.scrollY, dy = y - lastY;
         const ahead = Math.max(-400, Math.min(400, dy * 2));     // a jump is not a speed
-        const botBound = vpH - 60, topOut = _scrollRevealTopExit;
+        const botBound = vpH, topOut = _scrollRevealTopExit;
         lastY = y;
 
         // offsetTop is the LAYOUT position: getBoundingClientRect has the entrance slide
@@ -508,8 +508,8 @@ function initEdgeScale() {
             if (bottom > topOut && top < vpH - STRIP) show = true;
             // At an edge it depends on the way: what comes in is there (two frames early), what leaves goes. Once in
             // it stays in: the look ahead shrinks as the scroll slows down, and a row went on, off and on again.
-            else if (dy > 0) show = bottom > topOut && (shown || top < vpH + ahead);
-            else if (dy < 0) show = top < vpH - STRIP && (shown || bottom > topOut - 12 + ahead);
+            else if (dy > 0) show = bottom > topOut && (shown || top < vpH - SEEN + ahead);
+            else if (dy < 0) show = top < vpH - STRIP && (shown || bottom > topBound + SEEN + ahead);
             else if (bottom < _cachedNavH || top > vpH) show = false;
             // One that has not been shown yet has its turn in the first cascade.
             if (show !== shown && (shown || row.dataset.revealed)) put(row, show, (top + bottom) / 2 < (topBound + vpH) / 2, show ? ROW_REENTER_MS : ROW_EXIT_MS);
@@ -518,7 +518,7 @@ function initEdgeScale() {
         were = new Set(near.keys());
 
         for (const [row, [top, bottom]] of near) {
-            const mid = (top + bottom) / 2, closest = Math.min(mid - topBound, botBound - mid);
+            const mid = (top + bottom) / 2, closest = Math.min(mid - topBound, botBound - mid) - 13;
 
             let s;
             if (closest >= FADE_ZONE) {
@@ -530,12 +530,8 @@ function initEdgeScale() {
                 s = MIN_SCALE + (1 - MIN_SCALE) * (1 - (1 - t) * (1 - t));
             }
 
-            // Quantize to ~13 discrete levels across the 0.96→1.0 range.
-            // Visually seamless at 60fps but cuts per-frame style-property writes
-            // ~30× vs toFixed(4) — edge-scale writes were the bulk of library-scroll
-            // UpdateLayoutTree cost because Lenis's sub-pixel scroll made every
-            // in-zone row produce a fresh value every frame.
-            const quant = Math.round(s * 333) / 333;
+            // In steps of a third of a pixel at either end: nothing smooths them, and coarser ones are seen.
+            const quant = Math.round(s * 2000) / 2000;
             if (row.__edgeScaleQ !== quant) {
                 row.__edgeScaleQ = quant;
                 row.style.setProperty('--edge-scale', quant.toFixed(4));
