@@ -536,6 +536,7 @@ function _enterMain(main) {
     if (Dive.busy) _enterWithin = 120;
     initPageEntrance();
     initScrollAnimations(main, true);
+    initEdgeScale();        // with the entrance, not after it: a row near the edge came in at full size and was then made smaller on its way
     initCaptureGroupAnimations(main);
     initTrophyWall(main);
 
@@ -560,7 +561,6 @@ function _enterMain(main) {
     // mid-cascade pause — "1-3 tiles appear, freeze, then the rest animate".
     const CASCADE_WAIT = 680;
     setTimeout(() => Frame.add([
-        initEdgeScale,
         initTimelineCalendar,
         restoreLibraryView,
         () => { if (typeof prewarmCapturesOffView === 'function') prewarmCapturesOffView(); },

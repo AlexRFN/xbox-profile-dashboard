@@ -45,6 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
     Rehearse.open();
     whenSettled(() => {
         initScrollAnimations();
+        initEdgeScale();        // the rows near the edge come in at the size they keep (nav.js _enterMain)
         initCaptureGroupAnimations();
         initTrophyWall();
     });
@@ -61,7 +62,6 @@ document.addEventListener('DOMContentLoaded', () => {
         initBlurhash();
 
         setTimeout(() => idle(() => {
-            initEdgeScale();
             initTimelineCalendar();
             if (typeof prewarmCapturesOffView === 'function') prewarmCapturesOffView();
             if (typeof updateExportLinks === 'function') updateExportLinks();

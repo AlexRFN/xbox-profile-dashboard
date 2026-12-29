@@ -164,3 +164,12 @@ def test_a_row_that_leaves_starts_gently():
     css = (Path(__file__).resolve().parent.parent / "static/css/animations.css").read_text(encoding="utf-8")
     rule = css.split(".scroll-ready .game-row.anim-blur-rise:not(.animate-in, .leaving) {", 1)[1].split("}", 1)[0]
     assert "transition-timing-function: cubic-bezier(0.4, 0, 0.6, 1);" in rule
+
+
+def test_rows_come_in_at_the_size_they_keep():
+    # Their size near the edge was set 680ms after the page: on its way in the last row jumped 11px inwards.
+    src = ROOT / "static/js/src"
+    enter = (src / "nav.js").read_text(encoding="utf-8").split("function _enterMain(main) {", 1)[1].split("\n}", 1)[0]
+    assert "initScrollAnimations(main, true);\n    initEdgeScale();" in enter.replace("\r\n", "\n")
+    load = (src / "init.js").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert "initScrollAnimations();\n        initEdgeScale();" in load and load.count("initEdgeScale();") == 1
