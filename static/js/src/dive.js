@@ -121,12 +121,12 @@ const Dive = (() => {
         if (!c.at.whole) return null;
         const { card, img } = c, face = document.createElement('div');
         let copy = card.cloneNode(true);
-        const all = [card, ...card.querySelectorAll('*')], its = [copy, ...copy.querySelectorAll('*')], looks = all.map((el) => { const v = getComputedStyle(el); return [v.color, v.textShadow, v.opacity, v.transform]; });
+        const all = [card, ...card.querySelectorAll('*')], its = [copy, ...copy.querySelectorAll('*')], looks = all.map((el) => { const v = getComputedStyle(el); return [v.color, v.textShadow, v.opacity, v.transform, v.translate, v.scale]; });
         its.forEach((el, i) => {
             for (const a of [...el.attributes]) if (a.name === 'id' || a.name === 'href' || a.name.startsWith('hx-') || a.name === 'onclick') el.removeAttribute(a.name);
             el.classList.remove(...[...el.classList].filter((n) => /^(anim-|animate-in|reveal-|tab-enter)/.test(n)));     // it makes no entrance
             // (Its picture is larger while the card is pointed at, hover.js: without that it shrank as it took off.)
-            [el.style.color, el.style.textShadow, el.style.opacity, el.style.transform] = looks[i];
+            [el.style.color, el.style.textShadow, el.style.opacity, el.style.transform, el.style.translate, el.style.scale] = looks[i];
             el.style.transition = 'none';
         });
         const v = getComputedStyle(card), w = parseFloat(v.width), h = parseFloat(v.height);

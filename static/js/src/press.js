@@ -185,7 +185,8 @@ const Press = (() => {
             // so append zero-length ones for the two properties we drive.
             const cs = getComputedStyle(el);
             if (/\ball\b|scale|translate/.test(cs.transitionProperty) && parseFloat(cs.transitionDuration) > 0) {
-                rec.restoreTr = el.style.transition;
+                const { transition, transitionDelay, transitionDuration } = el.style;      // '' if only the delay is set (hover.js wear)
+                rec.restoreTr = { transition, transitionDelay, transitionDuration };
                 el.style.transition = (el.style.transition || cs.transition) + ', scale 0s, translate 0s';
             }
             if (window.trackGlassMotion) window.trackGlassMotion(el, true);
@@ -333,7 +334,7 @@ const Press = (() => {
         if (rec.held || rec.anim) return;
         rec.el.style.transformOrigin = '';
         if (rec.lensH && !rec.red) rec.lensH.follow(false);
-        if (rec.restoreTr !== null) rec.el.style.transition = rec.restoreTr;
+        if (rec.restoreTr !== null) Object.assign(rec.el.style, rec.restoreTr);
         _live.delete(rec.el);
         if (window.trackGlassMotion) window.trackGlassMotion(rec.el, false);
     }

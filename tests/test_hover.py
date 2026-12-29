@@ -29,14 +29,14 @@ const el = (cls, box) => ({ cls, box, isConnected: true, anims: [], style: {}, m
     closest(s) { return this.matches(s) ? this : null; }, querySelector() { return this.part || null; },
     getBoundingClientRect() { return { left: box[0], top: box[1], width: box[2], height: box[3] }; },
     animate(frames, o) { const at = clock, a = { frames, o, off: false, get currentTime() { return Math.min(clock - at, o.duration); }, cancel() { this.off = true; } }; this.anims.push(a); return a; } });
-// What its transform comes to: its own style's, and the last keyframe of what is still on.
-globalThis.DOMMatrix = class { constructor(t) { const n = (r) => +((r.exec(t) || [])[1] || 0); this.a = n(/scale\\(([\\d.]+)/) || 1; this.e = 0; this.f = n(/translateY\\((-?[\\d.]+)/); } };
-globalThis.getComputedStyle = (e) => { const on = e.anims.filter((a) => !a.off).at(-1); return { transform: on ? on.frames.at(-1).transform : (e.style.transform || 'none') }; };
+// What its own style and the stylesheet (`e.sheet`) make of its transform: what is on is on properties of its own.
+globalThis.DOMMatrix = class { constructor(t) { this.isIdentity = t === 'none'; } };
+globalThis.getComputedStyle = (e) => ({ transform: e.style.transform || e.sheet || 'none' });
 const card = el('showcase-card', [100, 100, 300, 120]);
 card.part = el('showcase-icon', [110, 110, 48, 48]);
 const point = (target, x, y, type = 'pointerover') => heard[type]({ type, pointerType: 'mouse', target, pageX: x, pageY: y });
 // How far it has risen now, 0 to 1.
-const height = (e) => { const a = e.anims.at(-1); if (!a) return 0; const i = Math.min(a.currentTime / 1000 * 60, a.frames.length - 1); return -parseFloat(/translateY\\((-?[\\d.]+)/.exec(a.frames[Math.round(i)].transform)[1]) / 4; };
+const height = (e) => { const a = e.anims.at(-1); if (!a) return 0; const i = Math.min(a.currentTime / 1000 * 60, a.frames.length - 1); return -parseFloat(a.frames[Math.round(i)].translate.split(' ')[1]) / 4; };
 """
 
 
@@ -92,7 +92,7 @@ def _press(code: str):
 def test_it_springs_up_and_down_and_nothing_is_left():
     up, down, part, left, kept = _run("""
         point(card, 200, 150);
-        const up = card.anims[0], ys = (a) => a.frames.map((f) => -parseFloat(/translateY\\((-?[\\d.]+)/.exec(f.transform)[1]));
+        const up = card.anims[0], ys = (a) => a.frames.map((f) => -parseFloat(f.translate.split(' ')[1]));
         clock = 2000; up.onfinish();
         point(still, 900, 700); clock = 4000;
         const down = card.anims[1]; down.onfinish();
@@ -101,7 +101,6 @@ def test_it_springs_up_and_down_and_nothing_is_left():
     assert up[0] == 0 and up[-1] == 4 and 4.2 < max(up) < 4.9, "past its height, then to it"
     assert down[0] == 4 and down[-1] == 0 and min(down) > -0.6
     assert 20 < len(up) < 50 and part == 2, "a third of a second to 0.8s, and the picture in it goes along"
-    # Added to the element's own transform: an entrance leaves `none` there, which beat a :hover rule.
     assert left and kept == ["add", "forwards"]
 
 
@@ -158,13 +157,44 @@ def test_up_and_still_it_is_drawn_anew():
         const held = [card.style.transform, up.off];
         point(still, 900, 900);
         const down = card.anims[1];
-        const handed = [card.style.transform, down.frames[0].transform];
+        const handed = [card.style.transform, down.frames[0].translate, down.frames[0].scale];
         clock = 4000; down.onfinish();
         console.log(JSON.stringify([held, handed, [card.style.transform, down.off]]));
     """)
     assert held == ["translateY(-4px) scale(1.012)", True]
-    assert handed == ["", "translateY(-4.000px) scale(1.01200)"], "and goes down from there"
+    assert handed == ["", "0 -4.000px", "1.01200"], "and goes down from there"
     assert down == ["", True]
+
+
+def test_it_never_touches_the_transform_things_come_and_go_by():
+    """Chrome shows none of a transition while anything animates the same property. A row coming in under the
+    pointer was at its place at once, 16px in one frame; a card left a moment ago did not leave with its page."""
+    keys, mid_way, row = _run("""
+        point(card, 200, 150);
+        const up = card.anims[0], keys = [...new Set(up.frames.flatMap(Object.keys))];
+        card.sheet = 'matrix(0.96, 0, 0, 0.96, 0, 12)'; up.onfinish();
+        const midWay = [card.style.transform || '', up.off];
+        const row = el('game-row', [0, 0, 900, 60]);        // it shrinks near the edge of the window by itself
+        point(row, 20, 20); row.anims[0].onfinish();
+        console.log(JSON.stringify([keys, midWay, [row.style.transform || '', row.anims[0].off]]));
+    """)
+    assert sorted(keys) == ["scale", "translate"]
+    assert mid_way == ["", False], "held by a style of its own only where the stylesheet asks for nothing"
+    assert row == ["", False]
+
+
+def test_the_delay_an_entrance_leaves_is_still_there():
+    """`transition` reads '' if only the delay is set. Put back like that, the card came and went late from then on."""
+    kept = _run("""
+        const own = { transitionDelay: '0ms', transitionDuration: '', transform: '' };
+        card.style = new Proxy(own, { get: (o, k) => (k === 'transition' ? '' : o[k]),
+            set(o, k, v) { if (k === 'transition') Object.assign(o, { transitionDelay: '', transitionDuration: '' }); else o[k] = v; return true; } });
+        point(card, 200, 150); card.anims[0].onfinish();
+        const up = own.transitionDelay; point(still, 900, 900);
+        console.log(JSON.stringify([own.transform, up, own.transitionDelay]));
+    """)
+    assert kept == ["", "0ms", "0ms"]
+    assert "Object.assign(rec.el.style, rec.restoreTr)" in _read("static/js/src/press.js")
 
 
 def test_what_comes_to_lie_under_the_pointer_waits_until_it_is_moved():

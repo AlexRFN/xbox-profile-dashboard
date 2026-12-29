@@ -4,8 +4,9 @@
 // Wide rows rise a little, large panels keep still; the picture in them grows.
 //
 // Not in the stylesheet: an entrance leaves `transform: none` on every card, and that beat the :hover
-// rules, so no card had moved for a long time. This is added on top of whatever the element's
-// transform is doing (coming in, leaving with its page). A press has properties of its own.
+// rules, so no card had moved for a long time. It moves `translate` and `scale`, on top of a press
+// (press.js), and never `transform`: that is where things come in, leave, and shrink near the edge, by
+// transitions, and Chrome shows none of a transition while anything animates the same property.
 // Tests run the real motion (tests/test_hover.py).
 // globals: Hover (settle, stop, hush, rise, fall, curve, now)
 
@@ -68,15 +69,19 @@ const Hover = (() => {
     // Up and still, it stands there by its own style: as long as the animation holds it, Chrome shows the small
     // picture stretched, a third of its detail gone. Not if its transform has something else to do as well.
     function wear(el, pose) {
-        const was = el.style.transition;
+        // Each by itself: `transition` reads '' if only its delay is set, and to put that back wiped the 0ms an
+        // entrance leaves (animations.js). Every card the pointer had rested on came and went late from then on.
+        const { transition, transitionDelay, transitionDuration } = el.style;
         el.style.transition = 'none';       // an entrance's would take it there once more
         el.style.transform = pose;
         void getComputedStyle(el).transform;
-        el.style.transition = was;
+        Object.assign(el.style, { transition, transitionDelay, transitionDuration });
     }
     function hold(el, m) {
-        const v = new DOMMatrix(getComputedStyle(el).transform);
-        if (el.style.transform || Math.abs(v.a - 1 - m.grow) > 0.001 || Math.abs(v.e) > 0.05 || Math.abs(v.f + m.y) > 0.05) return;
+        // A row of the library shrinks near the edge of the window, by its own transform (animations.js initEdgeScale):
+        // held, it kept its size while the page scrolled, and jumped to the right one as the pointer left.
+        if (el.matches('.game-row')) return;
+        if (el.style.transform || !new DOMMatrix(getComputedStyle(el).transform).isIdentity) return;
         m.held = true;
         wear(el, `translateY(${-m.y}px) scale(${1 + m.grow})`);
         m.anim.cancel();
@@ -87,7 +92,7 @@ const Hover = (() => {
         if (m ? m.to === to : !to) return;
         const { y, grow } = how || m, [x, v] = m ? now(m) : [0, 0], { xs, vs } = curve(x, v, to, Z);
         if (m && m.held) wear(el, '');
-        const anim = el.animate(xs.map((h) => ({ transform: `translateY(${(-y * h).toFixed(3)}px) scale(${(1 + grow * h).toFixed(5)})` })),
+        const anim = el.animate(xs.map((h) => ({ translate: `0 ${(-y * h).toFixed(3)}px`, scale: (1 + grow * h).toFixed(5) })),
             { duration: Math.max(1, (xs.length - 1) * STEP * 1000), fill: 'forwards', composite: 'add' });
         if (m) m.anim.cancel();
         const next = { to, y, grow, xs, vs, anim };
