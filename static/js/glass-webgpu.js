@@ -1965,6 +1965,14 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             (window.lenis ? window.lenis.scroll : window.scrollY) !== _lastRenderScrollY;
     }
 
+    // A glow that comes or goes changes the whole window's glass, and nothing else moves: sixty times a
+    // second is enough for that too (INK_INTERVAL_MS). A 144Hz screen had it all drawn 144 times.
+    var _drawnAt = -1e9, _heldDt = 0;
+    function glowWaits(t, scrollY) {
+        return (lights.busy || _inksMoved) && t - _drawnAt < INK_INTERVAL_MS - 4 && scrollY === _lastRenderScrollY &&
+            !_anyAnimating && !_jsMoving.size && !_forceFrames && !touch.busy && !_layoutDirty && _rectValid;
+    }
+
     // Once a frame, after lenis.raf (_shell_main_close.html).
     function frame(t) {
         if (_lost || document.hidden) return;
@@ -2044,6 +2052,10 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         // of getComputedStyle on every cached panel — they aren't going to render anyway.
         if (_jsMoving.size) _jsMoving.forEach(function (el) { if (!el.isConnected) _jsMoving.delete(el); });
         touch.step(_frameDt);
+        // Not every frame of a fast screen for a glow alone. Its fade takes as long: the time adds up.
+        if (!doAurora && glowWaits(t, frameScrollY)) { _heldDt += _frameDt; return; }
+        _frameDt += _heldDt;
+        _heldDt = 0;
         var jsMotion = _jsMoving.size > 0 || _forceFrames > 0 || _inksMoved || lights.busy || touch.busy;
         if (!doAurora && !_anyAnimating && !jsMotion &&
             frameScrollY === _lastRenderScrollY) return;
@@ -2098,6 +2110,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         if (_forceFrames > 0) _forceFrames--;
         render(doAurora, frameScrollY);
         _lastRenderScrollY = frameScrollY;
+        _drawnAt = t;
     }
 
     // ====================================================================
