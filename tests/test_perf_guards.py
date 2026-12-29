@@ -830,6 +830,12 @@ def test_a_card_that_has_come_in_is_let_go():
     assert "if (_atRest(_cachedEls[i])) _animActive[i] = 0;" in panels
     # What lies in a card that came in is taken up once, not again in every frame.
     assert "if (!_ancestorIn[i]) { _ancestorIn[i] = 1; _animActive[i] = 1;" in panels
+    # A card that is glass itself takes the glass in it along (the notes field in a game's card): also when it
+    # is still on its way as the list of panels is made anew.
+    mark = gpu.split("function _markAnim(target, val) {", 1)[1].split("\n    }\n", 1)[0]
+    assert "if (!arr) return;" in mark and mark.index("_ancestorToIdx.get(target)") < mark.index("if (!arr) return;")
+    seeded = gpu.split("var ti = _elIndex.get(tgt);", 1)[1].split("var alist2", 1)[0]
+    assert "continue" not in seeded
     # A row at the edge of the window shrinks: its glass has to come along (it was 48px too wide).
     rows = (BASE_DIR / "static/js/src/animations.js").read_text(encoding="utf-8")
     assert "if (window.followGlass) followGlass(row);" in rows.split("'--edge-scale'", 1)[1][:120]
