@@ -2010,7 +2010,9 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         // settle doesn't read.
         var tau = awake ? 0.4 : (_auroraHeld ? 0.1 : 1.1);
         _drift += ((awake ? 1 : 0) - _drift) * (1 - Math.exp(-_frameDt / tau));
-        if (!awake && _drift < 0.002) _drift = 0;
+        // What is left under a fiftieth moves a redraw by one 8-bit level at most, and was 2.5s of them: the
+        // whole window each time, and the topbar's glass above it.
+        if (!awake && _drift < 0.02) _drift = 0;
         advanceFlow(syNow);
 
         resizeTargets();
