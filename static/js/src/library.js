@@ -220,26 +220,31 @@ function setLibraryView(view) {
     _setLibraryToggleState(toggle, view);
     _syncLibraryRequestBindings(view, filtersEl);
 
-    if (view === 'grid') {
-        tableWrap.style.display = 'none';
-        if (!_gridDirty && gridWrap.children.length > 0) {
-            gridWrap.style.display = '';
-            _showCachedGridView(gridWrap);
+    const grid = view === 'grid';
+    leaveView(grid ? tableWrap : gridWrap, grid ? gridWrap : tableWrap, grid, (enter) => {
+        if (grid) {
+            tableWrap.style.display = 'none';
+            if (!_gridDirty && gridWrap.children.length > 0) {
+                gridWrap.style.display = '';
+                if (enter) _lastTabEnterClass = enter;
+                _showCachedGridView(gridWrap);
+            } else {
+                _viewToggleSwap = true;
+                _loadLibraryGridView(gridWrap);
+            }
         } else {
-            _viewToggleSwap = true;
-            _loadLibraryGridView(gridWrap);
+            gridWrap.style.display = 'none';
+            if (!_tableDirty && document.querySelector('#game-table-body .game-row')) {
+                tableWrap.style.display = '';
+                _ensureLibraryTableHeadVisible(tableWrap);
+                if (enter) _tabEnterClass = enter;
+                _showCachedTableView(tableWrap);
+            } else {
+                _viewToggleSwap = true;
+                _loadLibraryTableView(tableWrap, gridWrap);
+            }
         }
-    } else {
-        gridWrap.style.display = 'none';
-        if (!_tableDirty && document.querySelector('#game-table-body .game-row')) {
-            tableWrap.style.display = '';
-            _ensureLibraryTableHeadVisible(tableWrap);
-            _showCachedTableView(tableWrap);
-        } else {
-            _viewToggleSwap = true;
-            _loadLibraryTableView(tableWrap, gridWrap);
-        }
-    }
+    });
 }
 
 // --- Clickable game rows with click flash (delegated) ---

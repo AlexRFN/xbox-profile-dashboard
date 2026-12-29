@@ -485,7 +485,7 @@ def test_one_rule_decides_what_animates():
         assert "_arriveFinished(" in src[f], f
     assert "_markLeaving(main);" in src["nav"]
     css = (root / "static/css/animations.css").read_text(encoding="utf-8")
-    exits = [line for line in css.splitlines() if "main:is(.tab-exit-forward" in line]
+    exits = [line for line in css.splitlines() if ":is(.tab-exit-forward" in line]
     assert exits and all(".leaving" in line for line in exits)
 
 
@@ -1009,3 +1009,39 @@ def test_sync_is_rehearsed_before_what_is_rarely_opened():
     turns = re.findall(r"\[([^\[\]]*)\]", src.split("const TURNS = [", 1)[1].split("]];", 1)[0] + "]")
     at = {name: i for i, turn in enumerate(turns) for name in re.findall(r"'([^']+)'", turn)}
     assert at["game"] < at["label"] < min(at[n] for n in ("viewer", "panel", "palette", "lift", "sheet", "toast"))
+
+
+def test_the_glass_goes_with_a_view_that_leaves():
+    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    assert "if (cached >= 0.99 && !animTarget.classList.contains('leaving')) _fullyOpaque[i] = 1;" in gpu
+
+
+def test_a_view_leaves_before_the_other_comes_and_can_turn_round():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    src = (BASE_DIR / "static/js/src/animations.js").read_text(encoding="utf-8").replace("\r\n", "\n")
+    code = "let _viewExit = null;" + src.split("let _viewExit = null;", 1)[1].split("onPageLeave(", 1)[0]
+    page = """
+        const TAB_EXIT_FWD = 'tab-exit-forward', TAB_EXIT_BACK = 'tab-exit-back', timers = [], shown = [];
+        let reduced = false;
+        const LiquidMotion = { reduced: () => reduced }, _cssDur = () => 180, _markLeaving = () => {};
+        const requestAnimationFrame = (f) => f(), setTimeout = (f, ms) => timers.push([f, ms]), run = () => timers.splice(0).forEach(([f]) => f());
+        const view = (offsetWidth) => { const c = new Set(); return { offsetWidth, c, querySelectorAll: () => [], classList: { add: (n) => c.add(n), remove: (...n) => n.forEach((x) => c.delete(x)) } }; };
+        const table = view(900), grid = view(0), say = (n) => (enter) => shown.push([n, enter]), out = {};
+        const take = () => [shown.splice(0), [...table.c], [...grid.c]];
+        leaveView(table, grid, true, say('grid')); out.leaving = [...take(), timers[0][1]]; run(); out.there = take();
+        leaveView(table, grid, true, say('grid')); leaveView(grid, table, false, say('table')); out.round = take(); run(); out.after = take();
+        leaveView(table, grid, true, say('grid')); leaveView(table, grid, true, say('grid')); run(); out.twice = take();
+        leaveView(grid, table, false, say('table')); out.unseen = take();
+        reduced = true; leaveView(table, grid, true, say('grid')); out.still = take();
+        console.log(JSON.stringify(out));
+    """
+    got = json.loads(
+        subprocess.run([node, "-"], input=code + page, capture_output=True, encoding="utf-8", check=True).stdout
+    )
+    assert got["leaving"] == [[], ["tab-exit-forward"], [], 120], "nothing is shown yet"
+    assert got["there"] == [[["grid", "tab-enter-forward"]], [], []]
+    assert got["round"] == got["after"] == [[], [], []], "turned round, it just goes back"
+    assert got["twice"][0] == [["grid", "tab-enter-forward"]], "once"
+    assert got["unseen"][0] == [["table", None]] and got["still"][0] == [["grid", None]], "at once"

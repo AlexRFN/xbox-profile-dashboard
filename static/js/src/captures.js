@@ -253,41 +253,41 @@ function setCapturesView(view) {
     // Show the target view and re-trigger scroll animations
     const showWrap = view === 'by-game' ? byGameWrap : allWrap;
     const hideWrap = view === 'by-game' ? allWrap : byGameWrap;
-    hideWrap.style.display = 'none';
-    showWrap.style.display = '';
+    leaveView(hideWrap, showWrap, view === 'by-game', (enter) => {
+        hideWrap.style.display = 'none';
+        showWrap.style.display = '';
 
-    // Lazy-load by-game content on first toggle
-    if (view === 'by-game' && !byGameWrap.children.length) {
-        fetch('/api/captures/by-game')
-            .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
-            .then(html => {
-            byGameWrap.innerHTML = html;
-            _lightboxDirty = true;
-            initRevealHighlight(byGameWrap);
-            requestAnimationFrame(() => {
-                initCaptureGroupAnimations(byGameWrap);
-                requestGlassPanelsUpdate();
-            });
-        })
-            .catch(() => showToast('Could not load captures', true));
-        return;
-    }
+        // Lazy-load by-game content on first toggle
+        if (view === 'by-game' && !byGameWrap.children.length) {
+            fetch('/api/captures/by-game')
+                .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
+                .then(html => {
+                    byGameWrap.innerHTML = html;
+                    _lightboxDirty = true;
+                    initRevealHighlight(byGameWrap);
+                    enterFrom([...byGameWrap.querySelectorAll(ANIM_SEL)].filter(_inSight), enter);
+                    requestAnimationFrame(() => {
+                        initCaptureGroupAnimations(byGameWrap);
+                        requestGlassPanelsUpdate();
+                    });
+                })
+                .catch(() => showToast('Could not load captures', true));
+            return;
+        }
 
-    // Reset and replay entrance animations on the incoming view
-    showWrap.querySelectorAll('.animate-in').forEach(el => {
-        el.classList.remove('animate-in');
+        // Reset and replay entrance animations on the incoming view
+        const all = [...showWrap.querySelectorAll(ANIM_SEL)];
+        all.forEach(el => el.classList.remove('animate-in', 'tab-enter-forward', 'tab-enter-back'));
+        if (view === 'by-game') enterFrom(all.filter(_inSight), enter);
+        requestAnimationFrame(() => {
+            if (view === 'by-game') initCaptureGroupAnimations(showWrap);
+            else {
+                if (enter) _tabEnterClass = enter;
+                initScrollAnimations(showWrap, true);
+            }
+            requestGlassPanelsUpdate();
+        });
     });
-    if (view === 'by-game') {
-        requestAnimationFrame(() => {
-            initCaptureGroupAnimations(showWrap);
-            requestGlassPanelsUpdate();
-        });
-    } else {
-        requestAnimationFrame(() => {
-            initScrollAnimations(showWrap, true);
-            requestGlassPanelsUpdate();
-        });
-    }
 }
 
 // --- Capture Select Mode ---

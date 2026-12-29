@@ -31,8 +31,11 @@
 
 /* Exit direction: opposite to entrance — elements slide OUT.
    Going forward → exit left; going back → exit right. */
-main.tab-exit-forward .leaving { --exit-x: calc(var(--slide-distance) * -1); }
-main.tab-exit-back .leaving    { --exit-x: var(--slide-distance); }
+:is(main, div).tab-exit-forward .leaving { --exit-x: calc(var(--slide-distance) * -1); }
+:is(main, div).tab-exit-back .leaving    { --exit-x: var(--slide-distance); }
+
+/* What leaves can't be opened any more. (Not on the view itself: it is inherited, and every card was restyled.) */
+.leaving { pointer-events: none; }
 
 /* Override animate-in state — forces elements to exit position. Only the ones in sight
    (.leaving, animations.js _markLeaving): every card of a long page used to slide out,
@@ -41,11 +44,11 @@ main.tab-exit-back .leaving    { --exit-x: var(--slide-distance); }
    Explicit class selectors (not [class*=...]) so Chrome's rule classifier can
    index these rules by class name — attribute substring selectors force a
    re-scan on every class change anywhere in the ancestor chain. */
-.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-blur-rise.leaving,
-.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-blur-scale.leaving,
-.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-slide-blur.leaving,
-.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-drop.leaving,
-.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-pop.leaving {
+.scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .anim-blur-rise.leaving,
+.scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .anim-blur-scale.leaving,
+.scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .anim-slide-blur.leaving,
+.scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .anim-drop.leaving,
+.scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .anim-pop.leaving {
     transform: translateX(var(--exit-x)) scale(var(--scale-rise));
     opacity: 0;
     /* Over in the time nav.js waits; beats the inline durations of the row reveals. All at once: a card
@@ -53,7 +56,7 @@ main.tab-exit-back .leaving    { --exit-x: var(--slide-distance); }
     transition-duration: var(--dur-exit) !important;
     transition-delay: 0s !important;
 }
-.scroll-ready main:is(.tab-exit-forward, .tab-exit-back) .anim-grow.leaving {
+.scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .anim-grow.leaving {
     transform: translateX(var(--exit-x)) scale(var(--scale-rise));
     clip-path: none;
     opacity: 0;

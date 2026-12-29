@@ -2,7 +2,7 @@
 // Scroll-triggered animations, row scroll-reveal, edge scale, capture group animations,
 // and directional page entrance. Depends on: utils.js (_cssDur).
 // globals: initScrollAnimations, initRowScrollReveal, initEdgeScale,
-//          initCaptureGroupAnimations, _resetAnimations, _reapplyEntranceDir
+//          initCaptureGroupAnimations, _resetAnimations, _reapplyEntranceDir, leaveView, enterFrom
 
 // ─── Shared selector ──────────────────────────────────────────────────────────
 const ANIM_SEL = '.anim-blur-rise, .anim-blur-scale, .anim-slide-blur, .anim-drop, .anim-pop, .anim-grow';
@@ -187,6 +187,44 @@ function _markLeaving(main) {
     Hover.stop();       // what is held up has a transform of its own, and would stay behind
     const seen = Array.from(main.querySelectorAll('.animate-in')).filter(_inSight);
     seen.forEach((el) => el.classList.add('leaving'));
+}
+
+// One view makes way for another on the same page (table and grid, All and By Game): what is in sight of `from`
+// slides out as it does with a tab, and then `show` puts `to` in its place; it gets the class to come in by, or
+// null if nothing left. Switched back before that, `from` slides back and nothing else has happened.
+let _viewExit = null;       // { from, to } while something leaves
+function leaveView(from, to, forward, show) {
+    const was = _viewExit;
+    if (was && was.to === to) return;
+    _viewExit = null;
+    if (was) {
+        _stopLeaving(was.from);
+        if (was.from === to) return;
+    }
+    if (!from.offsetWidth || LiquidMotion.reduced()) { show(null); return; }
+    const mine = _viewExit = { from, to };
+    _markLeaving(from);
+    from.classList.add(forward ? TAB_EXIT_FWD : TAB_EXIT_BACK);
+    // Counted from the first frame that shows it, or a slow one swallows it. It has faded after two thirds of
+    // its time: waiting for the rest left the page empty.
+    requestAnimationFrame(() => setTimeout(() => {
+        if (_viewExit !== mine) return;
+        _viewExit = null;
+        show(forward ? 'tab-enter-forward' : 'tab-enter-back');
+        _stopLeaving(from);         // it is hidden by now
+    }, _cssDur('--dur-exit') * 2 / 3));
+}
+function _stopLeaving(view) {
+    view.classList.remove(TAB_EXIT_FWD, TAB_EXIT_BACK);
+    view.querySelectorAll('.leaving').forEach((el) => el.classList.remove('leaving'));
+}
+onPageLeave(() => { _viewExit = null; });
+
+// Where an entrance starts, for elements that are not revealed yet.
+function enterFrom(els, cls) {
+    if (!cls) return;
+    els.forEach((el) => { el.style.transition = 'none'; el.classList.add(cls); });
+    requestAnimationFrame(() => els.forEach((el) => { el.style.transition = ''; }));
 }
 
 function initScrollAnimations(root, forceStagger = false, keepGen = false) {

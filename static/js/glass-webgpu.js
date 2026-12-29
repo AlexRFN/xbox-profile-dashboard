@@ -1450,7 +1450,9 @@ ${core.buildGlassFSBody()}
                     _opacityCache.set(animTarget, cached);
                 }
                 _sortOR[or2] = cached;
-                if (cached >= 0.99) _fullyOpaque[i] = 1;
+                // Not one that has begun to leave: it is as good as whole in its first frame, and its glass stayed
+                // behind, empty, when a view made way for another (animations.js leaveView).
+                if (cached >= 0.99 && !animTarget.classList.contains('leaving')) _fullyOpaque[i] = 1;
             } else {
                 _sortOR[or2] = 1.0;
             }

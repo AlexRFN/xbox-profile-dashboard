@@ -398,6 +398,7 @@ def test_a_failed_view_is_never_put_in_the_page():
     const wrap = () => ({ style: {}, children: [], innerHTML: '' });
     localStorage.getItem = (k) => (k === 'libraryView' ? 'grid' : 'by-game');
     for (const id of ['library-table-wrap', 'library-grid-wrap', 'captures-all-wrap', 'captures-by-game-wrap']) els['#' + id] = wrap();
+    globalThis.leaveView = (from, to, forward, show) => show(null);
     globalThis.fetch = async (url) => { calls.push(url); return { ok: false, status: 500, text: async () => '<h1>Error</h1>' }; };
     const grid = els['#library-grid-wrap'], byGame = els['#captures-by-game-wrap'];
     const blank = (el) => assert.strictEqual(el.innerHTML + (el.style.minHeight || ''), '');
