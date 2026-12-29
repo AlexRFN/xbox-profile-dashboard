@@ -1,5 +1,6 @@
 """The flight recorder: what the page's worker writes down (watch.js, run in Node), and where it goes."""
 
+import asyncio
 import json
 import logging
 import shutil
@@ -161,3 +162,24 @@ def test_a_slow_frame_says_what_it_was_spent_on():
     assert (drawn["before"], drawn["inside"], drawn["style"]) == (50, 80, 70) and drawn["ms"] == 200
     assert drawn["scripts"] == ["build 78ms (layout 40ms)", "tiny 1ms"]
     assert (not_drawn["before"], not_drawn["inside"], not_drawn["style"], not_drawn["warmup"]) == (150, 0, 0, True)
+
+
+async def test_slow_pictures_share_a_line_and_other_requests_keep_theirs(monkeypatch, caplog):
+    """A screenful of new pictures wrote a line each: 195 of them in one log, and nothing else to be found."""
+    import httpx
+
+    import main
+
+    monkeypatch.setattr(main, "SLOW_REQUEST_MS", -1)
+    monkeypatch.setattr(main, "SLOW_PICTURES_S", 0.3)
+    with caplog.at_level("INFO", logger="xbox.app"):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://test") as client:
+            for _ in range(3):
+                await client.get("/img")  # refused, there is no address in it: that is enough here
+            await client.get("/static/css/tokens.css")
+        await asyncio.sleep(0.5)
+    said = [r.getMessage() for r in caplog.records if r.name == "xbox.app"]
+    assert [m for m in said if "/img" in m] == []
+    assert [m.split(",")[0] for m in said if "slow pictures" in m] == ["3 slow pictures"]
+    assert any(m.startswith("GET /static/css/tokens.css took") for m in said)
+    assert not main._slow_pictures

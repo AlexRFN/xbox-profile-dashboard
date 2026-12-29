@@ -40,6 +40,7 @@ LOG_FILE_BYTES = 1_000_000  # data/logs/app.log starts anew at this size
 LOG_FILE_KEEP = 3  # older ones kept beside it
 DIAG_MAX_BYTES = 64_000  # one report from the page (routers/diag.py)
 SLOW_REQUEST_MS = 1000  # a request that took longer is written down
+SLOW_PICTURES_S = 60  # those for pictures together, once in so many seconds
 
 # ── Pagination ─────────────────────────────────────────────────────────────────
 LIBRARY_PAGE_SIZE = 50

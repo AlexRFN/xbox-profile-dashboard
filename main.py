@@ -20,7 +20,7 @@ from starlette.staticfiles import NotModifiedResponse
 
 import database as db
 import xbox_api
-from config import SLOW_REQUEST_MS
+from config import SLOW_PICTURES_S, SLOW_REQUEST_MS
 from helpers import build_css_bundle, build_js_bundle, register_filters, templates
 from logging_config import configure_logging, log_to_file
 from models import ApiError
@@ -158,6 +158,7 @@ async def lifespan(app: FastAPI):
 
     await close_img_client()
     await db.close_connection()
+    _tell_slow_pictures()
     log.info("Shutting down")
 
 
@@ -226,12 +227,30 @@ async def global_exception_handler(request: Request, exc: Exception):
         return Response("Internal server error", status_code=500, media_type="text/plain")
 
 
+# Pictures that Xbox took its time for, ms each: a screenful of new ones wrote a line each, and hid all else.
+_slow_pictures: list[float] = []
+
+
+def _note_slow_picture(took: float) -> None:
+    if not _slow_pictures:
+        asyncio.get_running_loop().call_later(SLOW_PICTURES_S, _tell_slow_pictures)
+    _slow_pictures.append(took)
+
+
+def _tell_slow_pictures() -> None:
+    if _slow_pictures:
+        log.info("%d slow pictures, the slowest took %.0f ms", len(_slow_pictures), max(_slow_pictures))
+        _slow_pictures.clear()
+
+
 @app.middleware("http")
 async def security_and_cache_headers(request: Request, call_next):
     start = time.perf_counter()
     response: Response = await call_next(request)
     took = (time.perf_counter() - start) * 1000
-    if took > SLOW_REQUEST_MS:
+    if took > SLOW_REQUEST_MS and request.url.path == "/img":
+        _note_slow_picture(took)
+    elif took > SLOW_REQUEST_MS:
         log.warning("%s %s took %.0f ms", request.method, request.url.path, took)
     # Security headers
     response.headers["X-Content-Type-Options"] = "nosniff"
