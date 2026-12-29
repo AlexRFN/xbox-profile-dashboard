@@ -251,6 +251,8 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 
 If `--reload` misses changes across multiple files, delete `__pycache__/` and restart.
 
+**How long the graphics card takes:** in the browser console, `localStorage.setItem('gpu-times', '1')` and reload. After some scrolling, `gpuTimes()` says the average and worst time of the background, the covers' light and the screen. `localStorage.removeItem('gpu-times')` ends it. Slow frames are written to `data/logs/app.log` by themselves, with what they were spent on.
+
 ## Gotchas
 
 **htmx tbody swaps** — Only `<tr>` elements are accepted in tbody replacements. SVG `<defs>` must live in the parent template, not the partial.

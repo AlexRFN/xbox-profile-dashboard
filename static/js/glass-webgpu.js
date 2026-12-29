@@ -49,7 +49,10 @@
         // CSS aurora + acrylic is strictly better there.
         // The flag moved to adapter.info; older browsers still have it on the adapter.
         if ((adapter.info && adapter.info.isFallbackAdapter) || adapter.isFallbackAdapter) { useCssFallback('software adapter'); return; }
-        device = await adapter.requestDevice();
+        // Only when asked for (gpuTimer below): anything asked of the device is part of what its shaders are kept under.
+        var timed = false;
+        try { timed = localStorage.getItem('gpu-times') === '1' && adapter.features.has('timestamp-query'); } catch (e) { /* storage blocked */ }
+        device = await (timed ? adapter.requestDevice({ requiredFeatures: ['timestamp-query'] }) : adapter.requestDevice());
         if (!device) { useCssFallback('no device'); return; }
         ctx = canvas.getContext('webgpu');
         if (!ctx) { useCssFallback('no webgpu context'); return; }
@@ -1057,6 +1060,20 @@ ${core.buildGlassFSBody()}
     var _elStaticMemo = new WeakMap();
     window.addEventListener('resize', function () { _elStaticMemo = new WeakMap(); }, { passive: true });
 
+    // What holds an element in the window: 'sticky', 'fixed' or ''. Cards of one list have all their
+    // ancestors in common, and each asked every one of them: 447 times for the 151 panels of a new page.
+    var _held = new Map();      // for as long as one cacheElements takes
+    function _heldBy(anc) {
+        if (!anc || anc === document.body) return '';
+        var by = _held.get(anc);
+        if (by === undefined) {
+            by = getComputedStyle(anc).position;
+            if (by !== 'sticky' && by !== 'fixed') by = _heldBy(anc.parentElement);
+            _held.set(anc, by);
+        }
+        return by;
+    }
+
     function _elStatics(el) {
         var m = _elStaticMemo.get(el);
         if (m) return m;
@@ -1080,13 +1097,9 @@ ${core.buildGlassFSBody()}
         // without inheriting the fixed flag they get doc-space coordinates
         // (rect.top + scrollY) and render as glass pinned mid-document.
         if (!m.sticky && !m.fixed) {
-            var anc = el.parentElement;
-            while (anc && anc !== document.body) {
-                var ancPos = getComputedStyle(anc).position;
-                if (ancPos === 'sticky') { m.stickyAnc = 1; break; }
-                if (ancPos === 'fixed') { m.fixed = 1; break; }
-                anc = anc.parentElement;
-            }
+            var held = _heldBy(el.parentElement);
+            if (held === 'sticky') m.stickyAnc = 1;
+            else if (held === 'fixed') m.fixed = 1;
         }
         _elStaticMemo.set(el, m);
         return m;
@@ -1168,6 +1181,7 @@ ${core.buildGlassFSBody()}
             if (_glassIO) _glassIO.observe(el);
             if (_glassRO) _glassRO.observe(el);
         }
+        _held.clear();
         // Observe layout container(s) too: catches content that appears/disappears
         // BETWEEN glass panels (e.g. sync-progress text span filling in during a
         // running sync). No glass panel resizes, but its siblings shift — only a
@@ -1547,6 +1561,62 @@ ${core.buildGlassFSBody()}
     var _pausedFrames = 0;
     var _lastRenderScrollY = 0;
 
+    // How long the graphics card takes, for measuring only. In the console:
+    //   localStorage.setItem('gpu-times', '1')    then reload, and use the page
+    //   gpuTimes()                                the average and the worst since the last time, ms
+    // Chrome rounds to 0.1 ms, so passes that belong together are timed together. A card with little to
+    // do runs slower: compare the same scroll with the same scroll, and nothing with a page at rest.
+    var GROUPS = ['background', 'light', 'screen'];
+    var timer = timed ? gpuTimer() : null;
+    function gpuTimer() {
+        var set = device.createQuerySet({ type: 'timestamp', count: GROUPS.length * 2 });
+        var stamps = device.createBuffer({ size: GROUPS.length * 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+        var free = [0, 1, 2].map(function () { return device.createBuffer({ size: GROUPS.length * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }); });
+        var sums, since, drew = [], out = null;
+        function reset() { sums = GROUPS.map(function () { return { n: 0, ms: 0, worst: 0 }; }); since = performance.now(); }
+        reset();
+        window.gpuTimes = function () {
+            var said = {}, s = (performance.now() - since) / 1000;
+            GROUPS.forEach(function (name, i) {
+                var g = sums[i];
+                said[name] = { 'average ms': g.n ? +(g.ms / g.n).toFixed(3) : 0, 'worst ms': +g.worst.toFixed(1), 'times a second': +(g.n / s).toFixed(1) };
+            });
+            reset();
+            if (console.table) console.table(said);
+            return said;
+        };
+        return {
+            begin: function () { out = free.pop() || null; drew.length = 0; },
+            // For a pass's timestampWrites. A group of several passes: from the first's start to the last's end.
+            pass: function (name, first, last) {
+                if (!out) return undefined;
+                var i = GROUPS.indexOf(name), at = { querySet: set };
+                if (first) at.beginningOfPassWriteIndex = i * 2;
+                if (last) { at.endOfPassWriteIndex = i * 2 + 1; drew.push(i); }
+                return first || last ? at : undefined;
+            },
+            copy: function (encoder) {
+                if (!out) return;
+                encoder.resolveQuerySet(set, 0, GROUPS.length * 2, stamps, 0);
+                encoder.copyBufferToBuffer(stamps, 0, out, 0, GROUPS.length * 16);
+            },
+            read: function () {
+                if (!out) return;
+                var buf = out, groups = drew.slice();
+                buf.mapAsync(GPUMapMode.READ).then(function () {
+                    var t = new BigInt64Array(buf.getMappedRange());
+                    groups.forEach(function (i) {
+                        var ms = Number(t[i * 2 + 1] - t[i * 2]) / 1e6;
+                        if (ms < 0) return;         // the card's clock started over
+                        sums[i].n++; sums[i].ms += ms; sums[i].worst = Math.max(sums[i].worst, ms);
+                    });
+                    buf.unmap();
+                    free.push(buf);
+                }, function () { /* the device is gone */ });
+            }
+        };
+    }
+
     // Drawn last: the numbers the shaders got, and what else decides the picture.
     var _drawnUniforms = new Float32Array(12), _drawnPanels = -1, _drawnHidden = false;
 
@@ -1582,6 +1652,7 @@ ${core.buildGlassFSBody()}
         var canvasView = canvasTexture.createView();
 
         var encoder = device.createCommandEncoder({ label: 'frame' });
+        if (timer) timer.begin();
 
         // Pass 1+2: Aurora + Blur (every 2nd frame, controlled by frame())
         if (doAurora) {
@@ -1607,6 +1678,7 @@ ${core.buildGlassFSBody()}
             for (var fs = 0; fs < 2; fs++) {
                 var flowPass = encoder.beginRenderPass({
                     label: steps[fs][3],
+                    timestampWrites: timer ? timer.pass('background', fs === 0, false) : undefined,
                     colorAttachments: [{
                         view: steps[fs][0],
                         loadOp: 'clear',
@@ -1628,6 +1700,7 @@ ${core.buildGlassFSBody()}
                 var step = blurSteps[bs];
                 var blurPass = encoder.beginRenderPass({
                     label: 'blur-step ' + bs,
+                    timestampWrites: timer ? timer.pass('background', false, bs === blurSteps.length - 1) : undefined,
                     colorAttachments: [{
                         view: step.dstView,
                         loadOp: 'clear',
@@ -1658,6 +1731,7 @@ ${core.buildGlassFSBody()}
         if (lightOn && (_fieldDirty || _coversNew || !_fieldShown || frameScrollY !== _fieldScrollY)) {
             var fieldPass = encoder.beginRenderPass({
                 label: 'light',
+                timestampWrites: timer ? timer.pass('light', true, true) : undefined,
                 colorAttachments: [{ view: viewField, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }]
             });
             fieldPass.setPipeline(fieldPipeline);
@@ -1673,6 +1747,7 @@ ${core.buildGlassFSBody()}
         // 3a: Blit aurora
         var compositePass = encoder.beginRenderPass({
             label: 'composite',
+            timestampWrites: timer ? timer.pass('screen', true, true) : undefined,
             colorAttachments: [{
                 view: canvasView,
                 loadOp: 'clear',
@@ -1700,7 +1775,9 @@ ${core.buildGlassFSBody()}
 
         compositePass.end();
 
+        if (timer) timer.copy(encoder);
         device.queue.submit([encoder.finish()]);
+        if (timer) timer.read();
         _drawnUniforms.set(glassUniformData);
         _drawnPanels = panelCount;
         _drawnHidden = _glassPaused;
