@@ -205,7 +205,7 @@ function _followTimeline(scrolled) {
             htmx.ajax('GET', '/api/heatmap?year=' + to.slice(0, 4), { target: '#heatmap-content', swap: 'innerHTML' });
     }, 140);
 }
-const _askWhere = (scrolled) => { if (!_here.raf && document.getElementById('timeline')) _here.raf = requestAnimationFrame(() => _followTimeline(scrolled)); };
+const _askWhere = (scrolled) => { if (!_here.raf && document.getElementById('timeline')) _here.raf = Motion.frame(() => _followTimeline(scrolled)); };
 window.addEventListener('scroll', () => _askWhere(true), { passive: true });
 onSwapBatch(() => _askWhere(false));
 document.addEventListener('DOMContentLoaded', () => _askWhere(false));
@@ -222,7 +222,7 @@ function _fetchLate() {
         _late.busy++;
         const done = (e) => {
             _late.busy--;
-            if (e.type === 'load') img.animate([{ opacity: 0 }, { opacity: 1 }], 220);
+            if (e.type === 'load') img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: Motion.OUT });
             _askLate();
         };
         img.addEventListener('load', done, { once: true });
@@ -260,7 +260,7 @@ function _showMonth(month) {
     old.querySelector('.ms-gs')?.remove();
     const fresh = [...box.children].flatMap((el) => (el.className === 'ms-score' ? [...el.children].filter((k) => k !== score) : [el]));
     box.append(old);
-    old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, fill: 'forwards' }).onfinish = () => old.remove();
+    old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, easing: Motion.OUT, fill: 'forwards' }).onfinish = () => old.remove();
     const y = older ? 10 : -10;
     fresh.forEach((el, i) => Motion.play(el, Motion.curve(0, 0, 1, { w: 22, z: 0.75 }),
         (p) => ({ opacity: Math.min(1, p).toFixed(3), translate: `0 ${(y * (1 - p)).toFixed(2)}px` }), { delay: 60 + i * 35, fill: 'backwards' }));

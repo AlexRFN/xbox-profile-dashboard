@@ -81,7 +81,7 @@
 .pc-wipe > div { inset: 4px 0; }
 .pc-wipe svg { display: block; width: 100%; height: 100%; overflow: visible; }
 /* The month being read: a line down from its point. profilecharts.js sets --x and --y (px). */
-.pc-cross { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; pointer-events: none; opacity: 0; transition: opacity 200ms ease-out; }
+.pc-cross { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; pointer-events: none; opacity: 0; transition: opacity 200ms var(--ease-out); }
 .pc-cross.on { opacity: 1; }
 .pc-cross::before { content: ''; position: absolute; left: 0; bottom: 0; top: var(--y, 0); width: 1px; background: rgba(255, 255, 255, 0.34); }
 .pc-cross i { position: absolute; left: -5.5px; top: calc(var(--y, 0px) - 6px); width: 12px; height: 12px; border-radius: 50%; background: #f3ba55; box-shadow: 0 0 0 3px rgba(20, 18, 26, 0.72); }
@@ -96,8 +96,8 @@
    With their panel (.animate-in, animations.js). Each is one or two layers that only move: the
    line is uncovered by two opposite slides, since redrawing it longer every frame would repaint. */
 .scroll-ready .pc.animate-in:not(.flown-past) .pc-bar > div { animation: pc-grow 900ms var(--ease-out) 120ms both; }
-.scroll-ready .pc.animate-in:not(.flown-past) .pc-wipe { animation: pc-from-left 1300ms cubic-bezier(0.45, 0.1, 0.25, 1) 150ms both; }
-.scroll-ready .pc.animate-in:not(.flown-past) .pc-wipe > div { animation: pc-from-right 1300ms cubic-bezier(0.45, 0.1, 0.25, 1) 150ms both; }
+.scroll-ready .pc.animate-in:not(.flown-past) .pc-wipe { animation: pc-from-left 1300ms var(--ease-out) 150ms both; }
+.scroll-ready .pc.animate-in:not(.flown-past) .pc-wipe > div { animation: pc-from-right 1300ms var(--ease-out) 150ms both; }
 @keyframes pc-grow { from { transform: scaleX(0); } }
 @keyframes pc-from-left { from { transform: translateX(-100%); } }
 @keyframes pc-from-right { from { transform: translateX(100%); } }

@@ -53,7 +53,7 @@ body {
     pointer-events: none;
     /* The renderer turns it on ~0.1s into the entrance: without this the whole
        background flashed from near-black to full colour in one frame. */
-    transition: opacity 700ms ease-out;
+    transition: opacity 700ms var(--ease-out);
 }
 
 /* The light under the pointer goes along with it on a small canvas of its own (glass-webgpu.js drawSpot). */

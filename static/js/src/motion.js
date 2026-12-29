@@ -6,9 +6,11 @@
 //   curve, play   all of a motion at once, handed to the compositor: it runs on while the page is busy
 //   now           where such a motion is this moment, and how fast: turned round half way, it goes on from there
 //   ease          a spring as a stylesheet's linear(): tokens.css has its curves from here (tests/test_motion.py)
+//   OUT           the one for what fades, for a fade by script: --ease-out
 //   beat          the time since the last frame, for what is moved by script
 //   frame         the next frame for that, in the page's one loop, after the scroll and before the glass is
 //                 drawn (_shell_main_close.html). In frames of their own, some came after it and the glass trailed.
+//                 Also for what is worked out once a frame, however often it is asked for
 //
 // What to use: `play` for what goes from here to there, `step` for what follows the pointer, carries a lens
 // (its map has to fit in the very frame, liquid.js) or moves other things along. Colours and shadows don't
@@ -85,6 +87,7 @@ const Motion = (() => {
         all[points - 1] = 1;
         return `linear(${all.join(', ')})`;
     }
+    const OUT = ease(1, 7.6, 33);
 
     // Seconds since the last frame of `s`. `even`: a late frame is not made up for in one leap, it goes on from where
     // it was seen, a little later. A screen or a computer that is slow all the time still gets all of its time.
@@ -113,6 +116,6 @@ const Motion = (() => {
         running = null;
     }
 
-    return { RISE, OPEN, CLOSE, spring, stiff, at, step, curve, play, now, ease, beat, frame, unframe, tick, busy: () => due.size > 0 };
+    return { RISE, OPEN, CLOSE, OUT, spring, stiff, at, step, curve, play, now, ease, beat, frame, unframe, tick, busy: () => due.size > 0 };
 })();
 if (typeof window !== 'undefined') window.Motion = Motion;      // for the page's loop

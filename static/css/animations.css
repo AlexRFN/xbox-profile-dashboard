@@ -106,11 +106,6 @@
     transform: translateX(var(--dir-x)) scale(var(--scale-rise));
 }
 
-/* Going, it starts gently: on the entrance's curve two thirds of it were gone in one frame. */
-.scroll-ready .game-row.anim-blur-rise:not(.animate-in, .leaving) {
-    transition-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
-}
-
 /* Blur Scale: hero sections */
 .scroll-ready .anim-blur-scale {
     opacity: 0;

@@ -48,8 +48,8 @@
 .toast.exit {
     opacity: 0;
     transform: translateX(calc(100% + 2rem)) translateY(-8px);
-    transition: transform var(--dur-fast) var(--ease-exit),
-                opacity var(--dur-fast) var(--ease-exit);
+    transition: transform var(--dur-fast) var(--ease-out),
+                opacity var(--dur-fast) var(--ease-out);
     pointer-events: none;
 }
 

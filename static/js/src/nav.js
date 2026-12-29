@@ -160,7 +160,7 @@ function startFullNav(urlish) {
 
     const main = _getMain();
     if (main) {
-        main.style.transition = 'opacity var(--dur-micro) var(--ease-exit)';
+        main.style.transition = 'opacity var(--dur-micro) var(--ease-out)';
         main.style.opacity = '0';
     }
     setTimeout(() => { window.location.href = href; }, _cssDur('--dur-micro'));
@@ -217,7 +217,7 @@ function _bindHistoryNavSync() {
 function _handleSamePageNav(gen) {
     const main = _getMain();
     if (main) {
-        main.style.transition = 'opacity var(--dur-micro) var(--ease-exit)';
+        main.style.transition = 'opacity var(--dur-micro) var(--ease-out)';
         main.style.opacity = '0';
     }
     _pendingSpaNavTimer = setTimeout(() => {
@@ -799,7 +799,7 @@ function initScrollNav() {
         window.addEventListener('scroll', () => {
             if (!scrollRaf) {
                 scrollRaf = true;
-                requestAnimationFrame(() => { scrollRaf = false; check(window.scrollY); });
+                Motion.frame(() => { scrollRaf = false; check(window.scrollY); });
             }
         }, { passive: true });
     }

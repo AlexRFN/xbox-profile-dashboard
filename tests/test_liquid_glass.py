@@ -947,7 +947,7 @@ def test_the_topbars_glass_comes_to_rest():
     group = "function group(" + liquid.split("    function group(", 1)[1].split("\n    }\n", 1)[0] + "\n}"
     page = """
     let frames = [], observers = [], builds = 0;
-    globalThis.requestAnimationFrame = (f) => frames.push(f);
+    const Motion = { frame: (f) => frames.push(f) };
     globalThis.window = { devicePixelRatio: 1, addEventListener() {} };
     globalThis.ResizeObserver = class { observe() {} };
     globalThis.MutationObserver = class {

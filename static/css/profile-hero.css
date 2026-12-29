@@ -206,7 +206,7 @@
 }
 
 .profile-np {
-    transition: border-color 220ms ease;
+    transition: border-color 220ms var(--ease-effect);
 }
 .profile-np-head {
     display: flex;
@@ -372,7 +372,7 @@
     color: inherit;
     padding: 0.4rem 0.5rem;
     border-radius: 15px;        /* the last one lies in the panel's corner */
-    transition: background-color 200ms ease;
+    transition: background-color 200ms var(--ease-effect);
 }
 
 .profile-rare-icon {
@@ -441,7 +441,7 @@
     display: flex;
     align-items: center;
     gap: 0.7rem;
-    transition: border-color 200ms ease;
+    transition: border-color 200ms var(--ease-effect);
 }
 
 .profile-kpi-ic {
