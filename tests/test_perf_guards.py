@@ -820,3 +820,38 @@ def test_what_leaves_leaves_together_and_a_header_keeps_its_glass():
     assert "main.is-behind { will-change: transform; }" in base
     dive = (root / "js/src/dive.js").read_text(encoding="utf-8")
     assert "heads: headers(main, at)" in dive and dive.count("drop(scene);") == 2 and dive.count("drop(mine);") == 1
+
+
+def test_a_card_that_has_come_in_is_let_go():
+    # Entrances are transitions, and only an animation's end was listened for: every card that had come in
+    # was measured in every frame after that (6400 times in one small scroll on Friends, now 80).
+    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    panels = gpu.split("function collectPanels(", 1)[1].split("\n    }\n", 1)[0]
+    assert "if (_atRest(_cachedEls[i])) _animActive[i] = 0;" in panels
+    # What lies in a card that came in is taken up once, not again in every frame.
+    assert "if (!_ancestorIn[i]) { _ancestorIn[i] = 1; _animActive[i] = 1;" in panels
+    # A row at the edge of the window shrinks: its glass has to come along (it was 48px too wide).
+    rows = (BASE_DIR / "static/js/src/animations.js").read_text(encoding="utf-8")
+    assert "if (window.followGlass) followGlass(row);" in rows.split("'--edge-scale'", 1)[1][:120]
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    at_rest = "function _atRest(el) {" + gpu.split("function _atRest(el) {", 1)[1].split("\n    }\n", 1)[0] + "\n}"
+    script = """
+    const el = (anims, parentElement = null) => ({ parentElement, getAnimations: () => anims });
+    const anim = (playState, iterations = 1, pending = false) => ({ playState, pending, effect: { getComputedTiming: () => ({ iterations }) } });
+    let _jsMoving = new Set();
+    const said = [
+        _atRest(el([])), _atRest(el([anim('finished')])), _atRest(el([anim('running', Infinity)])),
+        _atRest(el([anim('running')])),                     // also one still waiting for its turn: it reads 'running'
+        _atRest(el([], el([anim('running')]))),             // what it lies in is on its way
+        _atRest(el([anim('paused', 1, true)])),
+    ];
+    const card = { parentElement: null, getAnimations: () => [], contains: (x) => x === inner }, inner = el([], card);
+    _jsMoving.add(card);
+    said.push(_atRest(card), _atRest(inner));               // moved by script (press.js, dive.js)
+    console.log(JSON.stringify(said));
+    """
+    done = subprocess.run([node, "-"], input=at_rest + script, capture_output=True, encoding="utf-8", check=True)
+    assert json.loads(done.stdout) == [True, True, True, False, False, False, False, False]

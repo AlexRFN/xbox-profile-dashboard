@@ -908,8 +908,26 @@ ${core.buildGlassFSBody()}
     // (or on an ancestor that wraps it). Forces per-frame rect re-read ONLY for
     // panels whose visual position is actually moving.
     var _animActive = new Uint8Array(MAX_CACHED);
+    // Frames such a panel has stood still. The entrances are transitions, which `animationend` knows
+    // nothing of: every card that had come in was measured in every frame from then on, and sent to
+    // the graphics card again with every step of a scroll.
+    var _stillFor = new Uint8Array(MAX_CACHED);
+    var STILL_FRAMES = 10;
+    var _ancestorIn = new Uint8Array(MAX_CACHED);   // the entrance of what it lies in has been seen
     var _elIndex = new Map(); // element → current index in _cachedEls
     var _ancestorToIdx = new Map(); // ancestor el → Array<idx> of panels nested under it
+
+    // It has stood still for a while: is it there, or only waiting for its turn (a delay), or about to turn?
+    function _atRest(el) {
+        var moves = false;
+        _jsMoving.forEach(function (m) { if (m && (m === el || m.contains && m.contains(el))) moves = true; });
+        for (var a = el; a && !moves; a = a.parentElement) {
+            moves = a.getAnimations().some(function (m) {
+                return (m.playState === 'running' || m.pending) && m.effect && m.effect.getComputedTiming().iterations !== Infinity;
+            });
+        }
+        return !moves;
+    }
 
     function _markAnim(target, val) {
         if (val) wakeFrames();
@@ -944,7 +962,18 @@ ${core.buildGlassFSBody()}
         }
         if (val) _anyAnimating = true;
     }
+    // It is about to move, or has just been moved, by its style: followed until it stands still.
+    window.followGlass = function (el) {
+        var idx = _elIndex.get(el);
+        if (idx !== undefined) { _animActive[idx] = 1; _stillFor[idx] = 0; }
+        var inside = _ancestorToIdx.get(el);
+        if (inside) for (var k = 0; k < inside.length; k++) { _animActive[inside[k]] = 1; _stillFor[inside[k]] = 0; }
+    };
     function _onTransitionStart(e) {
+        if (e.propertyName === 'transform' || e.propertyName === 'translate' || e.propertyName === 'scale') {
+            if (!e.pseudoElement) window.followGlass(e.target);
+            return;
+        }
         if (e.propertyName && e.propertyName !== 'opacity') return;
         var idx = _elIndex.get(e.target);
         if (idx === undefined) return;
@@ -1076,6 +1105,7 @@ ${core.buildGlassFSBody()}
         // IO callback fires. IO will downgrade offscreen panels to 0 shortly after.
         _inViewport.fill(1);
         _animActive.fill(0);
+        _stillFor.fill(0);
         if (_isMobile) { panelCount = 0; return; }
         if (!_mainEl) _mainEl = document.querySelector('main');
 
@@ -1119,6 +1149,7 @@ ${core.buildGlassFSBody()}
             _cachedAnimIn[idx] = cl.contains('animate-in') ? 1 : 0;
             _cachedAnimAncestor[idx] = _cachedHasAnim[idx] ? null
                 : el.parentElement && el.parentElement.closest('.anim-blur-rise,.anim-drop,.anim-pop,.anim-blur-scale,.anim-slide-blur,.anim-grow');
+            _ancestorIn[idx] = _cachedAnimAncestor[idx] && _cachedAnimAncestor[idx].classList.contains('animate-in') ? 1 : 0;
             _cachedInMain[idx] = (_mainEl && _mainEl.contains(el)) ? 1 : 0;
             _cachedEls.push(el);
             _elIndex.set(el, idx);
@@ -1245,7 +1276,7 @@ ${core.buildGlassFSBody()}
                         // the entrance keyframes re-reads the moving rect. Without this,
                         // subsequent frames read stale cache until animationstart lands,
                         // producing the spawn-snap.
-                        _animActive[i] = 1; _rectFresh[i] = 0; _anyAnimating = true;
+                        _animActive[i] = 1; _stillFor[i] = 0; _rectFresh[i] = 0; _anyAnimating = true;
                     } else continue;
                 } else if (!hasAnimIn) {
                     // animate-in was revealed and is now gone. Two cases:
@@ -1260,15 +1291,17 @@ ${core.buildGlassFSBody()}
                     //      CSS animates fine.
                     _fullyOpaque[i] = 0;
                     _cachedAnimIn[i] = 0;
+                    // And it has moved: down to where its entrance starts.
+                    _animActive[i] = 1; _stillFor[i] = 0; _rectFresh[i] = 0;
                 }
             }
             if (_cachedAnimAncestor[i]) {
                 var ancHasAnimIn = _cachedAnimAncestor[i].classList.contains('animate-in');
-                if (!ancHasAnimIn) continue;
+                if (!ancHasAnimIn) { _ancestorIn[i] = 0; continue; }
                 // Ancestor just revealed — same async-animationstart race as above.
                 // Mark child panel active so its rect is re-read every frame while
                 // the ancestor's entrance keyframes play.
-                if (!_animActive[i]) { _animActive[i] = 1; _rectFresh[i] = 0; _anyAnimating = true; }
+                if (!_ancestorIn[i]) { _ancestorIn[i] = 1; _animActive[i] = 1; _stillFor[i] = 0; _rectFresh[i] = 0; _anyAnimating = true; }
             }
             // Skip main children only when fully invisible (opacity ≈ 0)
             if (mainExiting && _cachedInMain[i] && mainOpacity < 0.01) continue;
@@ -1304,8 +1337,19 @@ ${core.buildGlassFSBody()}
                 // can derive viewport top cheaply. Fixed panels cache viewport top directly.
                 // curScrollY here is live window.scrollY (read at top of render path) so
                 // it's frame-consistent with rect.top above — no cache pollution.
+                var docTop = _cachedFixed[i] ? rTop : (rTop + curScrollY);
+                if (_animActive[i]) {
+                    // A pixel up or down is the scroll's own rounding.
+                    var still = _rectFresh[i] && Math.abs(rLeft - _rectLeft[i]) < 0.05 && Math.abs(docTop - _rectDocTop[i]) < 1 &&
+                        Math.abs(rWidth - _rectWidth[i]) < 0.05 && Math.abs(rHeight - _rectHeight[i]) < 0.05;
+                    if (!still) _stillFor[i] = 0;
+                    else if (++_stillFor[i] >= STILL_FRAMES) {
+                        _stillFor[i] = 0;
+                        if (_atRest(_cachedEls[i])) _animActive[i] = 0;
+                    }
+                }
                 _rectLeft[i]   = rLeft;
-                _rectDocTop[i] = _cachedFixed[i] ? rTop : (rTop + curScrollY);
+                _rectDocTop[i] = docTop;
                 _rectWidth[i]  = rWidth;
                 _rectHeight[i] = rHeight;
                 _rectFresh[i]  = 1;   // time-consistent rect/scrollY pair now cached
