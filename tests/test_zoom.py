@@ -240,3 +240,8 @@ def test_heavy_rehearsals_wait_for_a_pointer_at_rest():
     js = _read("static/js/src/rehearse.js")
     assert "if (run && run.heavy) end();" in js
     assert "now - moved < IDLE * (document.querySelector(OPENS) ? 4 : 1)" in js
+
+
+def test_the_blurred_page_lies_where_the_page_is():
+    """What lies over the window ends at its scrollbar: with the window's whole width it was squeezed by 10 px."""
+    assert "const wide = document.documentElement.clientWidth," in _read("static/js/src/blur.js")
