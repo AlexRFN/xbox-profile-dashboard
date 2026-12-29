@@ -33,7 +33,7 @@ const lb = el(REST), frame = el(REST, '32px'), crop = el(REST), shot = el(REST),
 lb.parts = { '.lightbox-frame': frame, '.lightbox-crop': crop, '.lightbox-shot': shot };
 shot.parts = { img };
 const card = (left, top, width = 240, height = 136) => { const c = el({ left, top, width, height }, '16px'); c.parts = { img: el(c.box) }; return c; };
-const cards = [card(400, 300), card(700, 500), card(400, 1500)];
+const cards = [card(400, 300), card(700, 500), card(400, 1500), card(0, 740)];
 // Where the picture was, as seen from the page's new place on the screen.
 const small = { x: 767, y: 462, w: 1120, h: 630, round: 32 }, large = { x: 761, y: 345, w: 1536, h: 864, round: 0 };
 const wholeScreen = () => { Object.assign(REST, { left: 0, top: 0, width: 1536, height: 960 }); frame.round = '0px'; };
@@ -204,3 +204,39 @@ def test_the_viewer_is_rehearsed_as_large_as_it_is():
     # The controls fade as they do then. Easing the blur's strength held the first time for 2 x 230ms.
     css = _read("static/css/captures.css")
     assert "transition: backdrop-filter" not in css
+
+
+def test_from_further_away_it_swings_further_and_is_caught_harder():
+    """It takes as long, so it is faster: as a game (motion.js force)."""
+    near, far = (_play(["open", i, 70], ["close", i, 70]) for i in (1, 3))
+    past = [max(f["w"] for f in frames if f["act"] == "open") for frames in (near, far)]
+    caught = [min(f["w"] for f in frames if f["act"] == "close" and f["flying"]) for frames in (near, far)]
+    assert 1120 < past[0] < past[1] < 1120 * 1.06
+    assert caught[1] < caught[0] < 240 and caught[1] > 240 * 0.92
+
+
+def test_nothing_as_large_as_the_window_is_blurred_in_a_flight():
+    """Chrome works a backdrop-filter out anew in every frame: that was a third of what a flight cost. The page is
+    blurred once (blur.js), as the button goes down."""
+    css, js = _read("static/css/captures.css"), _read("static/js/src/lightbox.js")
+    for sel, body in re.findall(
+        r"([^{}]*lightbox-(?:scrim|page)[^{}]*)\{([^}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    ):
+        assert "backdrop-filter" not in body, sel.strip()
+    press = js.split("document.addEventListener('pointerdown', (e) => {\n    const card", 1)[1].split("\n}, {", 1)[0]
+    assert "_blurBehind(lb, card);" in press and "_loadShot(lb);" in press
+    assert js.index("if (opening) _blurBehind(lb, card);") < js.index("if (opening) Zoom.open(")
+
+
+def test_the_sharp_picture_flies_from_the_start_if_it_is_there():
+    """It came as the picture had all but arrived: 8 MB for the graphics chip, in the middle of its swing."""
+    js = _read("static/js/src/lightbox.js")
+    assert "sharp = opening && _warm.there && _warm.src === shotUrl;" in js
+    assert "if (!src || !src.includes('/img?')" in js.split("function _unpackShot(", 1)[1][:200], "never the original"
+
+
+def test_heavy_rehearsals_wait_for_a_pointer_at_rest():
+    """They push what a flight needs out of the graphics memory: a capture opened right after one lost up to 250 ms."""
+    js = _read("static/js/src/rehearse.js")
+    assert "if (run && run.heavy) end();" in js
+    assert "now - moved < IDLE * (document.querySelector(OPENS) ? 4 : 1)" in js

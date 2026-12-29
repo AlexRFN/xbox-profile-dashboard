@@ -1,6 +1,6 @@
 <!-- Lightbox (outside <main> to avoid transform breaking position:fixed) -->
 <div id="lightbox" class="lightbox" onclick="closeLightboxOutside(event)" data-lenis-prevent>
-    <div class="lightbox-scrim"></div>
+    <div class="lightbox-scrim"><canvas class="lightbox-page"></canvas></div>
     {# One set of icons: 24-unit box, lines of 2 with round ends (captures.css). Not characters: ✕ and ❮ came out of
        whatever font has them, heavier than the rest and off the middle. #}
     <div class="lightbox-toolbar">

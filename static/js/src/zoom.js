@@ -20,8 +20,8 @@ const Zoom = (() => {
     const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
     const lerp = (a, b, t) => a + (b - a) * t;
     // From a to b, and softly held back beyond them.
-    function swing(a, b, t) {
-        const over = t < 0 ? t : t > 1 ? t - 1 : 0, most = t < 0 ? CATCH : PAST;
+    function swing(a, b, t, hard) {
+        const over = t < 0 ? t : t > 1 ? t - 1 : 0, most = (t < 0 ? CATCH : PAST) * hard;
         return lerp(a, b, clamp(t)) + most * Math.tanh((b - a) * over / most);
     }
     const THERE = 0.97;             // of the way: as good as arrived, the sharp picture may come
@@ -114,8 +114,10 @@ const Zoom = (() => {
             frame.style.opacity = on.toFixed(3);
         } else {
             const { c, whole, round } = s.near ? { c: s.near, whole: s.near.w, round: s.near.round } : cardNow(s);
-            const held = p < 0 ? 1 - SQUEEZE * Math.tanh(-p / 0.02) : 1, k = Math.max(p, 0);
-            const size = lerp(whole, rest.w, k) * held / rest.w, cx = swing(c.x, rest.x, s.x), cy = swing(c.y, rest.y, s.y);
+            // From further away it is caught harder, and grows further past its size (motion.js force).
+            const hard = Motion.force(Math.hypot(rest.x - c.x, rest.y - c.y));
+            const held = p < 0 ? 1 - SQUEEZE * hard * Math.tanh(-p / 0.02) : 1, k = p > 1 ? 1 + (p - 1) * hard : Math.max(p, 0);
+            const size = lerp(whole, rest.w, k) * held / rest.w, cx = swing(c.x, rest.x, s.x, hard), cy = swing(c.y, rest.y, s.y, hard);
             // In flight it lies on whole pixels itself: Chrome rounds a scaled box in ways of its own.
             const w = grid(lerp(c.w, rest.w, k) * held / size), h = grid(lerp(c.h, rest.h, k) * held / size), x = grid(rest.x - w / 2), y = grid(rest.y - h / 2);
             Object.assign(frame.style, { position: 'fixed', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', maxWidth: 'none', aspectRatio: 'auto' });

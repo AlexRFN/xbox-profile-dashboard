@@ -54,6 +54,51 @@ function openLightboxFromCard(card) {
     if (idx >= 0) openLightboxAt(idx);
 }
 
+// The page as it lies behind the viewer: blurred once, not in every frame (blur.js). As the button goes down, some 80ms
+// before the click: that has enough to do.
+let _blurred = null;        // { card, y, at }: what it shows
+function _blurBehind(lb, card) {
+    if (_blurred && _blurred.card === card && _blurred.y === scrollY && performance.now() - _blurred.at < 600) return;
+    _blurred = { card, y: scrollY, at: performance.now() };
+    Blur.page(lb.querySelector('.lightbox-page'), { px: 24, saturate: 1.4, without: card });
+}
+document.addEventListener('pointerdown', (e) => {
+    const card = !e.button && e.target.closest?.('.capture-card'), lb = document.getElementById('lightbox');
+    if (!card || !lb || _selectMode || lb.matches('.active, .is-flying')) return;
+    _unpackShot(card);
+    _warm.pressed = true;
+    _loadShot(lb);
+    _blurBehind(lb, card);
+}, { capture: true, passive: true });
+
+// The sharp picture, ready before it takes off. It came as the thumb had all but arrived, and going to the graphics
+// chip (8 MB) held a frame or two in the middle of that. Unpacked while the card is pointed at, it goes there as the
+// button is down: drawn once, unseen, as large as it will be. So it flies sharp from the start.
+let _warm = {};             // { src, img, pressed, there }
+function _unpackShot(card) {
+    const src = card.dataset.full && _lightboxSrc(card.dataset);
+    if (!src || !src.includes('/img?') || _warm.src === src) return;       // not the original: 10 MB for a look
+    _warm.at?.remove();
+    const w = _warm = { src, img: new Image() };
+    w.img.src = src;
+    w.img.decode().then(() => { w.ok = w.img.naturalWidth > 8; _loadShot(document.getElementById('lightbox')); }, () => {});
+}
+function _loadShot(lb) {
+    const w = _warm;
+    if (!w.ok || !w.pressed || w.at || !lb || lb.classList.contains('active')) return;
+    const most = Math.min(innerWidth * 0.9 / w.img.naturalWidth, innerHeight * 0.8 / w.img.naturalHeight);
+    w.at = w.img;
+    w.img.className = 'lightbox-warm';
+    w.img.style.width = Math.round(w.img.naturalWidth * most) + 'px';
+    document.body.append(w.img);
+    requestAnimationFrame(() => requestAnimationFrame(() => { w.there = true; }));
+    setTimeout(() => { w.at.remove(); if (_warm === w) _warm = {}; }, 1200);       // the next time, anew
+}
+window.addEventListener('resize', () => {
+    const lb = document.querySelector('#lightbox.active');
+    if (lb && !document.fullscreenElement && _lightboxItems[_lightboxIndex]) _blurBehind(lb, _lightboxItems[_lightboxIndex].img?.closest('.capture-card'));
+});
+
 function _formatFileSize(bytes) {
     if (!bytes || bytes === 0) return '';
     if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
@@ -123,6 +168,7 @@ function _askReady(ms) {
     _ready.timer = setTimeout(() => {
         if (_ready.busy || navigator.connection?.saveData) return;
         if (document.hidden || document.querySelector('.lightbox.active')) { _askReady(2000); return; }     // later
+        _readyViewer();
         for (const card of document.querySelectorAll('#main .capture-card:not([data-ready])')) {
             const r = card.getBoundingClientRect();
             if (r.width && r.top > 0 && r.bottom < innerHeight && _readyShot(card)) return;
@@ -131,11 +177,23 @@ function _askReady(ms) {
 }
 document.addEventListener('pointerover', (e) => {
     const card = e.target.closest?.('.capture-card');
-    if (card && !card.dataset.ready) setTimeout(() => { if (card.matches(':hover') && _ready.busy < 2) _readyShot(card); }, 90);
+    if (!card || e.target.closest('.capture-card') === e.relatedTarget?.closest?.('.capture-card')) return;
+    setTimeout(() => {
+        if (!card.matches(':hover')) return;
+        if (!card.dataset.ready) { if (_ready.busy < 2) _readyShot(card); } else if (!document.querySelector('.lightbox.active')) _unpackShot(card);
+    }, 90);
 }, { passive: true });
 window.addEventListener('scroll', () => _askReady(1200), { passive: true });
 onSwapBatch(() => _askReady(1500));
 document.addEventListener('DOMContentLoaded', () => _askReady(2500));
+// The first click set up the format of a date and laid out the viewer, 10ms of it, as the picture was to take off.
+function _readyViewer() {
+    const lb = document.getElementById('lightbox');
+    if (!lb || lb.dataset.ready) return;
+    lb.dataset.ready = '1';
+    _formatDateTime(new Date().toISOString());
+    void lb.querySelector('.lightbox-frame').offsetWidth;
+}
 
 function openLightboxAt(index) {
     const step = index < _lightboxIndex ? -1 : 1;
@@ -176,10 +234,12 @@ function openLightboxAt(index) {
     const opening = !lb.classList.contains('active');
     let land;
     const landed = opening ? new Promise((res) => { land = res; }) : null;
-    if (opening) img.removeAttribute('src');
-    img.style.opacity = '0';
+    const shotUrl = _lightboxSrc(item) || thumbUrl, sharp = opening && _warm.there && _warm.src === shotUrl;
     img.style.display = '';
-    _shotWaiting(true);
+    img.style.transition = sharp ? 'none' : '';
+    if (sharp) img.src = shotUrl; else if (opening) img.removeAttribute('src');
+    img.style.opacity = sharp ? '1' : '0';
+    _shotWaiting(!sharp);
 
     // Image preload: try full-res first, fall back to thumbnail.
     // onload fires when the bytes are ready, NOT when pixels are decoded —
@@ -188,14 +248,13 @@ function openLightboxAt(index) {
     // transition starts. decode() finishes the decode off-thread first, so the
     // swap composites already-rasterized pixels. Falls through to an immediate
     // show when decode() is unavailable or rejects (same behavior as before).
-    const shotUrl = _lightboxSrc(item) || thumbUrl;
     const ahead = _lightboxAhead && _lightboxAhead.src === shotUrl ? _lightboxAhead : null;
     _lightboxAhead = null;
     const preload = ahead || new Image();
     preload.decoding = 'async';
     _lightboxPreload = preload;
     const show = async () => {
-        if (landed) await landed;     // in flight it is the thumb: a new picture there cost a frame
+        if (landed) await landed;     // in flight it stays what it is: a new picture there cost a frame
         if (_lightboxPreload !== preload) return; // stale
         img.src = preload.src;
         img.style.opacity = '1';
@@ -245,9 +304,11 @@ function openLightboxAt(index) {
     updateLightboxArrows();
     const card = item.img && item.img.closest('.capture-card');
     _restBackground(true);
+    if (opening) _blurBehind(lb, card);
     if (opening) Zoom.open(lb, card, (up) => { if (up) land(); });
     else {
         Zoom.step(card);
+        _blurBehind(lb, card);      // it may have scrolled there, and another place is empty
         if (_shotOnScreen && document.fullscreenElement) _noteShot(Zoom.place(lb));
     }
 }

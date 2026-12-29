@@ -34,8 +34,11 @@ const Rehearse = (() => {
     const PAGES = ['/', '/timeline', '/library', '/achievements', '/captures', '/friends'];
     const TURNS = [['press', 'lens'], ['hover'], ['dive'], ['game'], ['label'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['/library', '/achievements'], ['/captures', '/friends'], ['palette'], ['lift'], ['sheet'], ['toast', 'select', 'top'], ['tap', 'light']];
     const HEAVY = ['palette', 'lift', 'sheet', 'toast'], GIVEN = 2200;    // ms. The viewer comes early enough to have room
+    // They push out of that memory what a flight has there: a capture opened up to 3s after one lost 60-250ms. So they
+    // wait until the pointer has rested so long (ms), and four times as long on something that opens.
+    const IDLE = 2500, OPENS = ':is(.capture-card, .lib-grid-card, .game-row, .tl-card, .tw-cover, .pc-cover, .near-completion-row):hover';
     const done = new Set();
-    let timer = 0, last = 0, run = null, ids = 0, wakes = 0, free = 0;
+    let timer = 0, last = 0, moved = 0, run = null, ids = 0, wakes = 0, free = 0;
 
     // ---- the stage ------------------------------------------------------------
     // An element whose motions follow the rehearsal's clock (LiquidMotion.frame).
@@ -256,7 +259,7 @@ const Rehearse = (() => {
             const real = document.getElementById('lightbox'), [near] = inSight('.capture-card'), shot = near && near.querySelector('img');
             const src = (shot && shot.naturalWidth > 20 && shot.currentSrc) || someCover();
             const make = (cls, html) => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; return e; };
-            const lb = real ? real.cloneNode(true) : make('lightbox', '<div class="lightbox-scrim"></div><div class="lightbox-content"><div class="lightbox-frame"><div class="lightbox-crop"><div class="lightbox-shot"><img alt=""></div></div></div></div>'
+            const lb = real ? real.cloneNode(true) : make('lightbox', '<div class="lightbox-scrim"><canvas class="lightbox-page"></canvas></div><div class="lightbox-content"><div class="lightbox-frame"><div class="lightbox-crop"><div class="lightbox-shot"><img alt=""></div></div></div></div>'
                 + `<div class="lightbox-blur-bar">${'<div class="blur-layer"></div>'.repeat(4)}<div class="blur-gradient"></div></div>`);
             const card = near ? copyOf(near) : make('capture-card', `<div class="capture-thumb"><img src="${src}" alt=""></div>`);
             if (!near) card.style.cssText = 'position:absolute;left:20vw;top:30vh;width:240px';
@@ -270,7 +273,7 @@ const Rehearse = (() => {
             img.style.opacity = '0';
             box.append(card, lb);
             const lenses = [...lb.querySelectorAll('[data-liquid]')].map((b) => { b.removeAttribute('data-liquid-on'); return glass(b, b.dataset.liquid); });
-            at(0, () => Zoom.open(lb, card));
+            at(0, () => { Blur.page(lb.querySelector('.lightbox-page')); Zoom.open(lb, card); });
             at(6, () => { img.style.opacity = '1'; });
             at(13, () => Zoom.full(lb, { x: innerWidth / 2, y: innerHeight / 2, w: innerWidth, h: innerHeight, round: 0 }, false));
             at(22, () => Zoom.close(lb, card));
@@ -383,7 +386,11 @@ const Rehearse = (() => {
     function seen(e) {
         // Just moving the pointer changes nothing that could stutter, and it comes right before the
         // first click: waiting for it to rest, nothing was ready then.
-        if (e.type === 'pointermove') return;
+        if (e.type === 'pointermove') {
+            moved = performance.now();
+            if (run && run.heavy) end();
+            return;
+        }
         last = performance.now();
         if (e.type === 'scroll') return;
         end();
@@ -408,13 +415,16 @@ const Rehearse = (() => {
             || pageMoves()
             || document.querySelector('.lightbox.active:not([data-rehearsal] *), .lightbox.is-flying:not([data-rehearsal] *)') || moving();
         if (busy) { timer = setTimeout(look, 60); return; }
-        if (performance.now() < free && acts.some((a) => HEAVY.includes(a.name))) {
+        const now = performance.now(), heavy = acts.some((a) => HEAVY.includes(a.name));
+        if (heavy && (now < free || now - moved < IDLE * (document.querySelector(OPENS) ? 4 : 1))) {
             still(false);
             timer = setTimeout(look, 100);
             return;
         }
         still(true);
-        play(acts).then(() => {
+        const ended = play(acts);
+        if (run) run.heavy = heavy;
+        ended.then(() => {
             if (!TURNS[0].includes(acts[0].name)) free = performance.now() + GIVEN;
             timer = setTimeout(look, 30);      // cut short: again
         });

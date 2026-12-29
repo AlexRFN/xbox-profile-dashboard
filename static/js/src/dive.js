@@ -39,9 +39,6 @@ const Dive = (() => {
     // light grows as evenly as the panel: with a curve on a curve it went out in two frames.
     const unsoft = (v) => 0.5 - Math.sin(Math.asin(1 - 2 * clamp(v)) / 3);
     const soft = (t) => { const v = clamp(t); return v * v * (3 - 2 * v); };
-    // It always takes as long, so what comes from further away arrives faster, and gives more: 0.75 from right there, 1 from
-    // 190px, 1.3 from 800. Never much more than that, or it is rubber.
-    const force = (d) => 0.75 + 0.9 * d / (d + 500);
     // From a to b, and softly held back beyond them: at first with the speed it has there, then as all the others do.
     function swing(a, b, t, breath = 0, hard = 1) {
         const over = t < 0 ? t : t > 1 ? t - 1 : 0, way = b - a, least = Math.min(breath * (over < 0 ? a : b), DEEP);
@@ -285,7 +282,7 @@ const Dive = (() => {
         // The page may be scrolled while it flies: its place there moves along. (Going in, only once that is the
         // new page: how far the old one was scrolled says nothing about it.)
         const down = s.up && s.space.isConnected ? scrollY : 0;
-        const hard = force(Math.hypot(to.left + to.w / 2 - a.x, to.top + to.h / 2 - down - a.y));
+        const hard = Motion.force(Math.hypot(to.left + to.w / 2 - a.x, to.top + to.h / 2 - down - a.y));
         const w = swing(a.w, to.w, p, BREATH, hard), h = swing(a.h, to.h, p, BREATH, hard), of = lerp(a.size, to.size, on);
         // The glass gives first, and what is on it follows, in its place on it. The cover breathes by its own size, at least as
         // much as that; one that is all of its card is that card.

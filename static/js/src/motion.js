@@ -33,6 +33,9 @@ const Motion = (() => {
     // and 0.175.) In 0.38s every late frame was a leap; on a bounce of 0.2 it felt dead.
     const OPEN = { size: spring(0.5, 0.28), x: spring(0.46, 0.28), y: spring(0.53, 0.3) };
     const CLOSE = { size: spring(0.46, 0.26), x: spring(0.43, 0.32), y: spring(0.49, 0.34) };
+    // Such a flight always takes as long, so what comes from further away (d px) arrives faster, and gives more: 0.75 from
+    // right there, 1 from 190px, 1.3 from 800. Never much more than that, or it is rubber.
+    const force = (d) => 0.75 + 0.9 * d / (d + 500);
 
     // From x at speed v towards `to`, t seconds on. Into X and V: this runs a dozen times a frame, and makes nothing.
     // Damped fully (z = 1) or more, it gets there without going past.
@@ -116,6 +119,6 @@ const Motion = (() => {
         running = null;
     }
 
-    return { RISE, OPEN, CLOSE, OUT, spring, stiff, at, step, curve, play, now, ease, beat, frame, unframe, tick, busy: () => due.size > 0 };
+    return { RISE, OPEN, CLOSE, OUT, force, spring, stiff, at, step, curve, play, now, ease, beat, frame, unframe, tick, busy: () => due.size > 0 };
 })();
 if (typeof window !== 'undefined') window.Motion = Motion;      // for the page's loop

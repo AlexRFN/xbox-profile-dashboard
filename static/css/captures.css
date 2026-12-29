@@ -376,11 +376,11 @@ body.select-mode main {
 .lightbox-scrim {
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.75);
-    backdrop-filter: blur(24px) var(--satf-1_4, saturate(1.4));
-    -webkit-backdrop-filter: blur(24px) var(--satf-1_4, saturate(1.4));
     opacity: var(--scrim, 1);
 }
+/* The page behind, blurred once as the viewer opens (blur.js). */
+.lightbox-page { display: block; width: 100%; height: 100%; }
+.lightbox-scrim::after { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.75); }
 .lightbox :is(button, .lightbox-info, .blur-layer, .blur-gradient) { opacity: var(--ui, 1); }
 .lightbox.is-flying :is(button, .lightbox-info, .blur-layer, .blur-gradient) { transition: none !important; }   /* the glass has transitions of its own */
 /* Its picture is in the viewer. The card can still be pointed at and clicked: that catches the
@@ -419,6 +419,8 @@ body.select-mode main {
 }
 /* What of the shot is seen (all of it, once it has arrived), and the shot. */
 .lightbox-crop { position: relative; width: 100%; height: 100%; }
+/* Drawn before it is needed (lightbox.js _loadShot): there, and not to be seen. */
+.lightbox-warm { position: fixed; left: 0; top: 0; z-index: -1; max-width: none; opacity: 0.004; pointer-events: none; will-change: transform; }
 .lightbox-shot { position: absolute; inset: 0; background: center / contain no-repeat; }
 .lightbox-caption { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; pointer-events: none; }     /* faded long before it goes */
 

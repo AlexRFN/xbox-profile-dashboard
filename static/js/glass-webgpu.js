@@ -1980,6 +1980,16 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             !_anyAnimating && !_jsMoving.size && !_forceFrames && !touch.busy && !_layoutDirty && _rectValid;
     }
 
+    // What is seen of it now, for as long as this task runs: once it is shown, a canvas reads as empty (blur.js).
+    window.glassPicture = function () {
+        if (_lost || !glassPipeline || !vpW) return null;
+        var y = window.lenis ? window.lenis.scroll : window.scrollY;
+        if (!_glassPaused) { if (_layoutDirty) cacheElements(); collectPanels(y); }
+        _drawnPanels = -1;      // even if nothing is new
+        render(false, y);
+        return canvas;
+    };
+
     // Once a frame, after lenis.raf (_shell_main_close.html).
     function frame(t) {
         if (_lost || document.hidden) return;
