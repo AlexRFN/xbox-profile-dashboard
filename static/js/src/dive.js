@@ -22,7 +22,7 @@ const Dive = (() => {
     // flies and dies down with it. As a bounce past the end it was a second movement after the first: the cover drifted to
     // its place and was then pushed.
     const GIVE = { w: 13, z: 0.9 }, TOP = 3.7;     // and what it comes to in a whole flight
-    const GROWS = 0.028, SHRINKS = 0.045;
+    const GROWS = 0.032, SHRINKS = 0.068;
     const DEEP = 390, EASE = 0.012; // px, and of the way: past its end what comes from far goes on as fast as it arrives, then as if from here
     // ms until the page behind it is changed. Sooner, that fell in its fastest frames, and a late one is seen by how far it
     // leaps: at 110, half as much again. Going back there is less to change.
