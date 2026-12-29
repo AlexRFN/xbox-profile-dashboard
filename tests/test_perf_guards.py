@@ -955,3 +955,17 @@ def test_fast_is_as_fast_on_every_screen(client):
     assert json.loads(done.stdout) == [[16.7, True], fast, slow, fast, fast, [16.7, True], [16.7, False]]
     wall = (BASE_DIR / "static/js/src/trophywall.js").read_text(encoding="utf-8")
     assert "lenis.velocity" not in wall and "_scrollSpeed() > 20" in wall
+
+
+def test_the_font_is_fetched_once_and_early(client):
+    # It had no version, so it was asked for again on every load, and only once the stylesheet was in.
+    import helpers
+
+    html = client.get("/").text
+    url = helpers.static_url("fonts/inter.woff2")
+    assert "?v=" in url and f'<link rel="preload" href="{url}" as="font" type="font/woff2" crossorigin>' in html
+    helpers.build_css_bundle()
+    css = (BASE_DIR / "static/css/bundle.css").read_text(encoding="utf-8")
+    assert f"url('{url}')" in css and "url('/static/fonts/inter.woff2')" not in css, "or it is loaded twice"
+    # Every picture comes through /img: connections to Xbox's own hosts were opened for nothing.
+    assert 'rel="preconnect"' not in html and 'rel="dns-prefetch"' not in html

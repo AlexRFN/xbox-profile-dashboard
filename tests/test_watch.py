@@ -135,3 +135,29 @@ def test_the_log_file_does_not_grow_for_ever(tmp_path):
         handler.close()
     finally:
         root.handlers = had
+
+
+def test_a_slow_frame_says_what_it_was_spent_on():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    start = SRC.index("function slowFrame(")
+    code = SRC[start : SRC.index("\n    }\n", start) + 6]
+    out = subprocess.run(
+        [node, "-"],
+        input=code
+        + """
+        const script = (sourceFunctionName, duration, forcedStyleAndLayoutDuration) => ({ sourceFunctionName, duration, forcedStyleAndLayoutDuration });
+        console.log(JSON.stringify([
+            slowFrame({ startTime: 1000, duration: 200, renderStart: 1050, styleAndLayoutStart: 1130, scripts: [script('tiny', 1, 0), script('build', 78.4, 40.2)] }, false),
+            slowFrame({ startTime: 1000, duration: 150, renderStart: 0, styleAndLayoutStart: 0, scripts: [] }, true),   // nothing was drawn
+        ]));""",
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+        timeout=20,
+    )
+    drawn, not_drawn = json.loads(out.stdout)
+    assert (drawn["before"], drawn["inside"], drawn["style"]) == (50, 80, 70) and drawn["ms"] == 200
+    assert drawn["scripts"] == ["build 78ms (layout 40ms)", "tiny 1ms"]
+    assert (not_drawn["before"], not_drawn["inside"], not_drawn["style"], not_drawn["warmup"]) == (150, 0, 0, True)

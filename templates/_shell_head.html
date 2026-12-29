@@ -8,11 +8,7 @@
     <link rel="manifest" href="/static/manifest.json">
     <meta name="theme-color" content="#107c10">
     <meta name="mobile-web-app-capable" content="yes">
-    <link rel="preconnect" href="https://store-images.s-microsoft.com">
-    <link rel="dns-prefetch" href="https://images-eds-ssl.xboxlive.com">
-    <link rel="dns-prefetch" href="https://screenshotscontent-t2001.media.xboxlive.com">
-    <link rel="dns-prefetch" href="https://screenshotscontent-t3001.media.xboxlive.com">
-    <link rel="dns-prefetch" href="https://screenshotscontent-t4001.media.xboxlive.com">
+    <link rel="preload" href="{{ static_url('fonts/inter.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="{{ static_url('js/vendor/lenis.min.js') }}" as="script">
     <link rel="preload" href="{{ static_url('js/glass-core.js') }}" as="script">
     <link rel="preload" href="{{ static_url('js/glass-light.js') }}" as="script">
