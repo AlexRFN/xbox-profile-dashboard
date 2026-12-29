@@ -41,7 +41,7 @@
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-16);
     overflow: hidden;
-    animation: cmd-slide-in var(--dur-fast) var(--ease-enter);
+    animation: cmd-slide-in var(--dur-fast) var(--ease-out);
     contain: layout style paint;
     isolation: isolate;
 }
@@ -254,7 +254,7 @@
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-16);
     padding: 1.5rem;
-    animation: cmd-slide-in var(--dur-fast) var(--ease-enter);
+    animation: cmd-slide-in var(--dur-fast) var(--ease-out);
     contain: layout style paint;
     isolation: isolate;
     overflow: hidden;

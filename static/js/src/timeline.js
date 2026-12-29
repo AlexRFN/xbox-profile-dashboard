@@ -262,8 +262,8 @@ function _showMonth(month) {
     box.append(old);
     old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, fill: 'forwards' }).onfinish = () => old.remove();
     const y = older ? 10 : -10;
-    fresh.forEach((el, i) => el.animate([{ opacity: 0, translate: `0 ${y}px` }, { opacity: 1, translate: 'none' }],
-        { duration: 420, delay: 60 + i * 35, fill: 'backwards', easing: getComputedStyle(document.documentElement).getPropertyValue('--ease-spring-soft') || 'ease-out' }));
+    fresh.forEach((el, i) => Motion.play(el, Motion.curve(0, 0, 1, { w: 22, z: 0.75 }),
+        (p) => ({ opacity: Math.min(1, p).toFixed(3), translate: `0 ${(y * (1 - p)).toFixed(2)}px` }), { delay: 60 + i * 35, fill: 'backwards' }));
     if (score) Roll.play(score, before);
 }
 
@@ -309,8 +309,8 @@ function _toggleTimelineCard(card) {
         if (el._flight) el._flight.cancel();
         const dx = from[i][0] - el.offsetLeft, dy = from[i][1] - el.offsetTop, way = Math.hypot(dx, dy);
         if (way < 1) return;
-        const { xs } = Hover.curve(1, 0, 0, open ? Unfold.damping(way) : 1, 0.3 / way);
-        el._flight = el.animate(xs.map((p) => ({ translate: `${(dx * p).toFixed(1)}px ${(dy * p).toFixed(1)}px` })), (xs.length - 1) * 1000 / 60);
+        el._flight = Motion.play(el, Motion.curve(1, 0, 0, { w: Motion.RISE.w, z: open ? Unfold.damping(way) : 1 }, 0.3 / way),
+            (p) => ({ translate: `${(dx * p).toFixed(1)}px ${(dy * p).toFixed(1)}px` })).anim;
     });
 }
 

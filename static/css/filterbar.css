@@ -49,8 +49,8 @@
        by --i like every row control) plus the chip's own colour changes. A plain
        colour-only `transition` here replaced the drop and its stagger delay: the
        chips snapped in and out while the rest of the page slid. */
-    transition: opacity var(--dur-normal) var(--ease-out) var(--stagger-delay, 0s),
-                transform var(--dur-normal) var(--ease-enter) var(--stagger-delay, 0s),
+    transition: opacity var(--dur-fast) var(--ease-out) var(--stagger-delay, 0s),
+                transform var(--dur-spring) var(--ease-spring-soft) var(--stagger-delay, 0s),
                 color var(--dur-fast) var(--ease-effect),
                 background-color var(--dur-fast) var(--ease-effect),
                 border-color var(--dur-fast) var(--ease-effect);
@@ -283,7 +283,7 @@
     flex-shrink: 0;
     opacity: 0;
     transform: scale(0.6);
-    transition: opacity var(--dur-micro) var(--ease-effect), transform var(--dur-fast) var(--ease-spring);
+    transition: opacity var(--dur-micro) var(--ease-effect), transform var(--dur-pill) var(--ease-spring);
 }
 .fmenu-item[aria-selected="true"] .fmenu-check { opacity: 1; transform: none; }
 /* Long game names end in an ellipsis (full name in the title) and keep the count in view. */

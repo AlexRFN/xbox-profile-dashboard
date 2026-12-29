@@ -38,9 +38,8 @@ const _dayTip = (() => {
         const ny = Math.round(r.top - h - 12 < 56 ? r.bottom + 12 : r.top - h - 12);
         if (was && !LiquidMotion.reduced()) {
             const [sx, sy] = (getComputedStyle(el).translate.match(/-?[\d.]+/g) || [0, 0]).map(Number), dx = x - nx + sx, dy = y - ny + (sy || 0);
-            const { xs } = Hover.curve(1, 0, 0, 0.8);
             el.getAnimations().forEach((a) => a.cancel());
-            el.animate(xs.map((k) => ({ translate: `${(dx * k).toFixed(2)}px ${(dy * k).toFixed(2)}px` })), (xs.length - 1) * 1000 / 60);
+            Motion.play(el, Motion.curve(1, 0, 0, { w: Motion.RISE.w, z: 0.8 }, 0.004), (k) => ({ translate: `${(dx * k).toFixed(2)}px ${(dy * k).toFixed(2)}px` }));
         }
         x = nx;
         y = ny;

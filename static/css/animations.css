@@ -80,44 +80,30 @@
 .scroll-ready .anim-blur-rise {
     opacity: 0;
     transform: translateY(var(--rise-distance)) scale(var(--scale-rise));
-    transition: opacity var(--dur-slow) var(--ease-out),
-                transform var(--dur-slow) var(--ease-spring-soft);
+    transition: opacity var(--dur-fast) var(--ease-out),
+                transform var(--dur-spring-slow) var(--ease-spring-soft);
 }
 
 .scroll-ready .anim-blur-rise.animate-in {
     opacity: 1;
     transform: none;
 }
-/* A row of the library shrinks towards the edges of the window. --edge-scale follows the scroll itself
-   (animations.js initEdgeScale), so what comes and goes in its own time has properties of its own. With a
-   transition on `transform` every step of the scroll started it over, and a row was seen at its smallest
-   until 200px into the window.
+/* A row of the library shrinks towards the edges of the window. That follows the scroll itself (animations.js
+   initEdgeScale), and has a property of its own: with both on `transform`, every step of the scroll started the row's
+   entrance over, and it was seen at its smallest until 200px into the window. The entrance was on custom
+   properties for a while instead: those run on the page's own thread, a new style for every row in every frame,
+   twice, half as much work again for a scroll. On `transform` the compositor does it alone.
+   What presses or lifts a row by its `scale` counts the shrink in (press.js, lift.js).
    @property with inherits:false confines invalidation to the row itself
    instead of cascading to every descendant cell (cuts ~80% of elements
    affected by per-frame style recalc). */
 @property --edge-scale { syntax: '<number>'; inherits: false; initial-value: 1; }
-@property --row-size   { syntax: '<number>'; inherits: false; initial-value: 1; }
-@property --row-x      { syntax: '<length>'; inherits: false; initial-value: 0px; }
-@property --row-y      { syntax: '<length>'; inherits: false; initial-value: 0px; }
-.scroll-ready .game-row.anim-blur-rise.animate-in {
-    transform: scale(var(--edge-scale));
+.scroll-ready .game-row { scale: var(--edge-scale); }
+.scroll-ready .game-row.anim-blur-rise.reveal-top:not(.animate-in) {
+    transform: translateY(calc(var(--rise-distance) * -1)) scale(var(--scale-rise));
 }
-@media (prefers-reduced-motion: no-preference) {
-    .scroll-ready .game-row.anim-blur-rise:is(.game-row, .animate-in),
-    .scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .game-row.anim-blur-rise.leaving {
-        transform: translate(var(--row-x), var(--row-y)) scale(calc(var(--edge-scale) * var(--row-size)));
-        transition: opacity var(--dur-slow) var(--ease-out),
-                    --row-x var(--dur-slow) var(--ease-spring-soft),
-                    --row-y var(--dur-slow) var(--ease-spring-soft),
-                    --row-size var(--dur-slow) var(--ease-spring-soft);
-    }
-    .scroll-ready .game-row.anim-blur-rise:not(.animate-in) {
-        --row-y: var(--rise-distance);
-        --row-size: calc(var(--scale-rise) / var(--edge-scale));
-    }
-    .scroll-ready .game-row.anim-blur-rise.reveal-top:not(.animate-in) { --row-y: calc(var(--rise-distance) * -1); }
-    .scroll-ready .game-row.anim-blur-rise:is(.tab-enter-forward, .tab-enter-back):not(.animate-in) { --row-x: var(--dir-x); --row-y: 0px; }
-    .scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .game-row.anim-blur-rise.leaving { --row-x: var(--exit-x); --row-y: 0px; --row-size: var(--scale-rise); }
+.scroll-ready .game-row.anim-blur-rise:is(.tab-enter-forward, .tab-enter-back):not(.animate-in) {
+    transform: translateX(var(--dir-x)) scale(var(--scale-rise));
 }
 
 /* Going, it starts gently: on the entrance's curve two thirds of it were gone in one frame. */
@@ -129,8 +115,8 @@
 .scroll-ready .anim-blur-scale {
     opacity: 0;
     transform: scale(var(--scale-hero));
-    transition: opacity var(--dur-slow) var(--ease-out),
-                transform var(--dur-slow) var(--ease-spring-soft);
+    transition: opacity var(--dur-fast) var(--ease-out),
+                transform var(--dur-spring-slow) var(--ease-spring-soft);
 }
 
 .scroll-ready .anim-blur-scale.animate-in {
@@ -142,8 +128,8 @@
 .scroll-ready .anim-slide-blur {
     opacity: 0;
     transform: translateY(var(--push-distance));
-    transition: opacity var(--dur-normal) var(--ease-out),
-                transform var(--dur-normal) var(--ease-spring-soft);
+    transition: opacity var(--dur-fast) var(--ease-out),
+                transform var(--dur-spring) var(--ease-spring-soft);
 }
 
 .scroll-ready .anim-slide-blur.animate-in {
@@ -158,8 +144,8 @@
 .scroll-ready .anim-drop {
     opacity: 0;
     transform: translateY(calc(var(--drop-distance) * -1));
-    transition: opacity var(--dur-normal) var(--ease-out),
-                transform var(--dur-normal) var(--ease-enter);
+    transition: opacity var(--dur-fast) var(--ease-out),
+                transform var(--dur-spring) var(--ease-spring-soft);
 }
 
 .scroll-ready .anim-drop.animate-in {
@@ -181,8 +167,8 @@
 .scroll-ready .anim-pop {
     opacity: 0;
     transform: scale(var(--scale-pop));
-    transition: opacity var(--dur-normal) var(--ease-out),
-                transform var(--dur-normal) var(--ease-spring);
+    transition: opacity var(--dur-fast) var(--ease-out),
+                transform var(--dur-spring) var(--ease-spring);
 }
 
 .scroll-ready .anim-pop.animate-in {
@@ -194,8 +180,8 @@
 .scroll-ready .anim-grow {
     opacity: 0;
     clip-path: inset(0 100% 0 0);
-    transition: opacity var(--dur-slow) var(--ease-out),
-                clip-path var(--dur-slow) var(--ease-enter);
+    transition: opacity var(--dur-fast) var(--ease-out),
+                clip-path var(--dur-spring-slow) var(--ease-out);
 }
 
 .scroll-ready .anim-grow.animate-in {

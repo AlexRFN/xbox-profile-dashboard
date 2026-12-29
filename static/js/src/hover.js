@@ -10,7 +10,7 @@
 // While the page scrolls or a game opens or closes, nothing under the pointer rises: things pass below it, and
 // are being moved already. What it is on by then rises once the page rests.
 // Tests run the real motion (tests/test_hover.py).
-// globals: Hover (settle, stop, hush, rise, fall, curve, now)
+// globals: Hover (settle, stop, hush, rise, fall)
 
 const Hover = (() => {
     // Under the pointer: how far it rises (px) and grows; and a part of it that grows as well, if it
@@ -43,34 +43,12 @@ const Hover = (() => {
         ['[data-liquid="capsule"]:not(.nav-pill-glass), .lightbox [data-liquid], [data-liquid] :is(button.outline, button.secondary, .cal-nav)', null, null, 0, 0.16],
     ];
     const ALL = RISE.map(([s]) => s).join(',');
-    // Stiffness and damping: 0.34s and a bounce of 0.35, as an iPhone lets go of what was pressed. A press
-    // here lets go on the same (press.js). Over 0.4 Apple finds a bounce too much; it was 0.5.
-    const K = 341, Z = 0.65;
-    const STEP = 1 / 60, FINE = 4;          // s between keyframes, steps in each
     const moving = new WeakMap();           // element → its motion
     let on = [];                            // what is up now, the innermost first
     let px = 0, py = 0, still = null;       // the pointer in the window; where it was when all was to keep still
     let rests = 0;                          // timer: the page may have come to rest
     const RESTS = 120;                      // ms
     const underWay = () => pageMoves() || (typeof Dive !== 'undefined' && Dive.busy);
-
-    // From `x` at speed `v` to `to`, as it will be at every keyframe; `near`: close enough to be there.
-    function curve(x, v, to, z, near = 0.004, k = K) {
-        const c = 2 * Math.sqrt(k) * z, h = STEP / FINE, xs = [x], vs = [v];
-        while (xs.length < 90 && (Math.abs(x - to) > near || Math.abs(v) > near * 15)) {
-            for (let i = 0; i < FINE; i++) { v += (k * (to - x) - c * v) * h; x += v * h; }
-            xs.push(x);
-            vs.push(v);
-        }
-        xs[xs.length - 1] = to;
-        return { xs, vs };
-    }
-    function now(m) {
-        if (m.held) return [m.to, 0];
-        const at = Math.min((m.anim.currentTime || 0) / 1000 / STEP, m.xs.length - 1), i = Math.floor(at), t = at - i;
-        const mix = (a) => a[i] + ((a[i + 1] ?? a[i]) - a[i]) * t;
-        return at >= m.xs.length - 1 ? [m.to, 0] : [mix(m.xs), mix(m.vs)];
-    }
 
     // The GPU draws a card's glass anew in every frame it is told about. Told about captures and covers,
     // which have none, it did that for nothing: right through the opening of the capture clicked on.
@@ -102,18 +80,17 @@ const Hover = (() => {
     function send(el, to, how) {
         const m = moving.get(el);
         if (m ? m.to === to : !to) return;
-        const { y, grow } = how || m, [x, v] = m ? now(m) : [0, 0], { xs, vs } = curve(x, v, to, Z);
+        const { y, grow } = how || m, [x, v] = !m ? [0, 0] : m.held ? [m.to, 0] : Motion.now(m);
         if (m && m.held) wear(el, '');
-        const anim = el.animate(xs.map((h) => ({ translate: `0 ${(-y * h).toFixed(3)}px`, scale: (1 + grow * h).toFixed(5) })),
-            { duration: Math.max(1, (xs.length - 1) * STEP * 1000), fill: 'forwards', composite: 'add' });
+        const next = Motion.play(el, { ...Motion.curve(x, v, to, Motion.RISE), y, grow },
+            (h) => ({ translate: `0 ${(-y * h).toFixed(3)}px`, scale: (1 + grow * h).toFixed(5) }), { fill: 'forwards', composite: 'add' });
         if (m) m.anim.cancel();
-        const next = { to, y, grow, xs, vs, anim };
         moving.set(el, next);
         follow(el, true);
-        anim.onfinish = () => {
+        next.anim.onfinish = () => {
             if (moving.get(el) !== next) return;
             follow(el, false);
-            if (to) hold(el, next); else { moving.delete(el); anim.cancel(); }
+            if (to) hold(el, next); else { moving.delete(el); next.anim.cancel(); }
         };
     }
 
@@ -178,6 +155,5 @@ const Hover = (() => {
         // Something has just come to lie under the pointer: it rises once the pointer is really moved.
         hush() { still = { x: px, y: py }; },
         rise, fall,     // for the rehearsal's copies (rehearse.js)
-        curve, now,     // the spring itself (unfold.js, roll.js)
     };
 })();

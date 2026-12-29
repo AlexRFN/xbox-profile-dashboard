@@ -246,8 +246,8 @@ body.select-mode main {
     opacity: 1;
     transform: translate(-50%, 0);
     pointer-events: auto;
-    transition: opacity var(--dur-normal) var(--ease-out),
-                transform var(--dur-normal) var(--ease-spring-soft);
+    transition: opacity var(--dur-fast) var(--ease-out),
+                transform var(--dur-spring) var(--ease-spring-soft);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -428,7 +428,7 @@ body.select-mode main {
     width: 100%;
     height: 100%;
     object-fit: contain;
-    transition: opacity var(--dur-fast) var(--ease-enter);
+    transition: opacity var(--dur-fast) var(--ease-out);
 }
 
 /* Fullscreen: image fills the entire screen, controls overlay on top. The page stays behind it while
@@ -457,7 +457,7 @@ html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the r
 /* Auto-hide controls in fullscreen: enter fast, exit slow. Each fades on its own, blur and all: easing
    the blur's strength instead held the first time for 2 x 230ms. */
 .lightbox:fullscreen :is(button, .lightbox-info, .blur-layer, .blur-gradient) {
-    transition: opacity var(--dur-fast) var(--ease-enter), transform var(--dur-fast) var(--ease-enter);
+    transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 .lightbox:fullscreen.controls-hidden :is(button, .lightbox-info, .blur-layer, .blur-gradient) {
     opacity: 0;

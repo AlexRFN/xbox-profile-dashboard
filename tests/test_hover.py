@@ -46,14 +46,14 @@ def _run(code: str):
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node")
-    page = f"{PAGE}{_read('static/js/src/hover.js')}\n{code}"
+    page = f"{PAGE}{_read('static/js/src/motion.js')}{_read('static/js/src/hover.js')}\n{code}"
     out = subprocess.run([node, "-"], input=page, capture_output=True, encoding="utf-8", check=True, timeout=20)
     return json.loads(out.stdout)
 
 
 def test_a_press_lets_go_on_the_spring_things_rise_on():
-    [(k, bounce)] = re.findall(r"const K = (\d+), Z = ([\d.]+)", _read("static/js/src/hover.js"))
-    assert f"relK: {k}, relZ: {bounce}, light: lightOn(el)" in _read("static/js/src/press.js")
+    assert "Motion.curve(x, v, to, Motion.RISE)" in _read("static/js/src/hover.js")
+    assert "up: Motion.RISE, light: lightOn(el)" in _read("static/js/src/press.js")
 
 
 def test_a_raised_card_sinks_around_the_finger_without_a_jump():
@@ -70,6 +70,22 @@ def test_a_raised_card_sinks_around_the_finger_without_a_jump():
     assert ends[0] == 0 and ends[1] == "" and abs(ends[2]) < 0.05 and ends[3] < 0.98
 
 
+def test_a_row_pressed_near_the_edge_keeps_the_size_it_has_there():
+    """It is smaller there by its own `scale` (animations.js initEdgeScale): a press wrote its own over it, and it grew."""
+    seen, ends = _press("""
+        card.__edgeScaleQ = 0.9;
+        const anims = []; card.animate = (frames) => { const a = { frames, currentTime: 0, cancel() {} }; anims.push(a); return a; };
+        const size = () => parseFloat(card.style.scale || '0.9');
+        heard.pointerdown({ button: 0, isPrimary: true, target: card, clientX: 130, clientY: 160, pointerId: 1 });
+        const seen = [];
+        for (let i = 1; i < 40; i++) { tick(i * 16); seen.push(size()); }
+        globalThis.performance = { now: () => 1e6 }; heard.pointerup({ pointerId: 1, type: 'pointerup' });
+        console.log(JSON.stringify([seen, [parseFloat(anims[0].frames[0].scale), parseFloat(anims[0].frames.at(-1).scale), card.style.scale]]));
+    """)
+    assert max(seen) <= 0.9 and min(seen) > 0.83, "it sinks from the size it has"
+    assert ends[0] == seen[-1] and ends[1:] == [0.9, ""], "and comes back to it"
+
+
 def _press(code: str):
     node = shutil.which("node")
     if not node:
@@ -80,13 +96,13 @@ def _press(code: str):
         Object.assign(globalThis, { innerWidth: 1500, innerHeight: 900, matchMedia: () => ({ matches: false }), addEventListener() {},
             LiquidMotion: { frame: (el, f) => { tick = f; return 1; }, unframe() {} },
             document: { addEventListener: (t, f) => { heard[t] = f; }, documentElement: { classList: { contains: () => false } },
-                createElement: () => ({ style: {}, setAttribute() {}, appendChild() {}, animate() {} }) },
+                createElement: () => ({ style: {}, setAttribute() {}, appendChild() {}, animate: () => ({}) }) },
             getComputedStyle: () => ({ display: 'block', position: 'relative', transitionProperty: 'none', transitionDuration: '0s', transformOrigin: '150px 60px', transform: card.style.transform }) });
         // 300 x 120 at (100, 100), risen: 1.02 times its size and 4px up.
         const card = { style: {}, closest: (s) => s.includes('.friend-card') ? card : null, matches: () => false, appendChild() {},
             getBoundingClientRect: () => ({ left: 97, top: 94.8, width: 306, height: 122.4 }) };
     """
-    page += f"{_read('static/js/src/press.js')}\nPress.init();\n{code}"
+    page += f"{_read('static/js/src/motion.js')}{_read('static/js/src/press.js')}\nPress.init();\n{code}"
     out = subprocess.run([node, "-"], input=page, capture_output=True, encoding="utf-8", check=True, timeout=20)
     return json.loads(out.stdout)
 

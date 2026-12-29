@@ -28,7 +28,7 @@ function showFinished(there) {
     if (!badge || (Dive.busy && !there) || _finishedShown.has(location.pathname)) return;     // busy: it is still on its way, and says so itself
     _finishedShown.add(location.pathname);
     if (LiquidMotion.reduced()) return;
-    const { xs } = Hover.curve(0, 9, 0, 0.62), r = badge.getBoundingClientRect();
-    badge.animate(xs.map((x) => ({ scale: (1 + x).toFixed(4) })), (xs.length - 1) * 1000 / 60);
+    const r = badge.getBoundingClientRect();
+    Motion.play(badge, Motion.curve(0, 9, 0, { w: Motion.RISE.w, z: 0.62 }), (x) => ({ scale: (1 + x).toFixed(4) }));
     if (window.flareGlass) flareGlass(r.left + r.width / 2, r.top + r.height / 2);
 }

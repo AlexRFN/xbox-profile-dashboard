@@ -14,8 +14,7 @@ const Lift = (() => {
     const clamp = (v, a = 0, b = 1) => Math.min(Math.max(v, a), b);
     const out3 = (t) => 1 - Math.pow(1 - clamp(t), 3);
     // Two springs from 0 to 1, one behind the other: a push that comes and goes (peak at 0.18s).
-    const wave = (t, w, z) => { const d = w * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w * t) * (Math.cos(d * t) + z * w / d * Math.sin(d * t)); };
-    const nudge = (t) => clamp(wave(t, 17, 0.7) - (1 - Math.exp(-18 * t) * (1 + 18 * t)), 0, 0.2);
+    const nudge = (t) => clamp(Motion.at(0, 0, 1, { w: 17, z: 0.7 }, t)[0] - Motion.at(0, 0, 1, { w: 18, z: 1 }, t)[0], 0, 0.2);
 
     const icon = (d) => `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const OPENS = icon('<path d="M7 17L17 7M9 7h8v8"/>'), SAVES = icon('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'), CHECK = icon('<path d="M20 6L9 17l-5-5"/>');
@@ -111,16 +110,11 @@ const Lift = (() => {
 
     function tick(s, now) {
         s.raf = 0;
-        const dt = Math.min(s.last ? (now - s.last) / 1000 : 1 / 60, 0.05), n = Math.ceil(dt / 0.004);
-        s.last = now;
+        const dt = Motion.beat(s, now);
         s.t += dt;
         s.turn *= Math.exp(-dt / 0.05);
         // The menu waits until the card is off the page.
-        if (!s.up || s.t > LIFT) for (let i = 0; i < n; i++) {
-            const p = s.up ? OPEN : CLOSE;
-            s.v += (p.w * p.w * ((s.up ? 1 : 0) - s.r) - 2 * p.z * p.w * s.v) * dt / n;
-            s.r += s.v * dt / n;
-        }
+        if (!s.up || s.t > LIFT) Motion.step(s, 'r', 'v', s.up ? 1 : 0, s.up ? OPEN : CLOSE, dt);
         if (s.still) { s.r = s.up ? 1 : 0; s.t = 9; }
         if (s.up && s.t > LIFT + 0.5 && Math.abs(s.r - 1) < 0.0005 && Math.abs(s.v) < 0.01) {
             s.r = 1;
@@ -155,7 +149,7 @@ const Lift = (() => {
         }
         if (s.turn > 0.01) [scale, dx, dy, shadow, dim] = [scale, dx, dy, shadow, dim].map((v, i) => v + (s.from[i] - v) * s.turn);
         s.seen = [scale, dx, dy, shadow, dim];
-        el.style.scale = scale.toFixed(4);
+        el.style.scale = (scale * (el.__edgeScaleQ || 1)).toFixed(4);       // a row may be smaller near the edge (animations.js)
         el.style.translate = `${dx.toFixed(2)}px ${dy.toFixed(2)}px`;
         const b = el.getBoundingClientRect();
         Object.assign(s.dim.style, { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' });

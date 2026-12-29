@@ -15,17 +15,17 @@
 // of travel — a lurch, not a press).
 //
 // MOTION
-//   Press-in and drag run on a critically-damped-ish spring in rAF (it has to
-//   follow the pointer). Release is the interesting half: the remaining spring
-//   motion — from the current offset *and velocity* to rest — is baked into a
-//   keyframe list and handed to the compositor (WAAPI). Clicks usually start a
-//   page swap that keeps the main thread busy for the next ~100ms; a rAF
-//   release would stutter right through it, the compositor one doesn't.
-//   Glass is the exception: it stays in rAF, because the map of its lens has to
-//   be corrected in the very frame its edges move (liquid.js follow).
+//   Press-in and drag run on a critically-damped-ish spring, a step a frame (it
+//   has to follow the pointer). Release is the interesting half: the remaining
+//   motion — from the current offset *and velocity* to rest — is handed to the
+//   compositor (motion.js). Clicks usually start a page swap that keeps the main
+//   thread busy for the next ~100ms; a release by script would stutter right
+//   through it, the compositor one doesn't.
+//   Glass is the exception: it goes on by script, because the map of its lens has
+//   to be corrected in the very frame its edges move (liquid.js follow).
 //   A tap shorter than MIN_HOLD still plays the full press before releasing, so
 //   a quick click reads as a press, not a flicker. Re-pressing mid-release
-//   picks the motion up from the baked curve, velocity included.
+//   picks the motion up where it is, velocity included.
 //
 // Individual `scale` / `translate` properties are used (never `transform`), so
 // a press composes with whatever transform an element already animates
@@ -44,7 +44,6 @@ const Press = (() => {
     const SKIP = 'input, textarea, select, [contenteditable], [data-no-press], .nav-pill, .nav-pill-glass, .cmd-backdrop, :disabled, [aria-disabled="true"]';
     const MIN_HOLD = 110;         // ms a press is held at minimum, even for a flick of a click
     const HOLD_SLOP = 12;         // px around a held glass button where letting go still clicks it
-    const DT = 1 / 120;           // spring integration step (s)
 
     const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -54,7 +53,7 @@ const Press = (() => {
     // ---- Material, per element ------------------------------------------------
     // Tuned for restraint: the press-in never overshoots (ζ ≥ 0.86 — a press
     // that bounces on the way *in* reads as a toy), the release settles with
-    // one soft overshoot on glass (ζ 0.68), a livelier one on content (ζ 0.65, as in hover.js).
+    // one soft overshoot on glass (ζ 0.68), a livelier one on content (what it rises on: Motion.RISE).
     // Glass swells ≤10%, content sinks ≤5%.
     // Cards and rows give way under the finger, and spring back past where they were: at 9px over a
     // whole row, and hardly a bounce, nobody saw that a row answered at all.
@@ -63,9 +62,9 @@ const Press = (() => {
         const sum = r.width + r.height;
         return glass
             ? { glass: true, depth: 1 + clamp(12 / sum, 0.03, 0.10), lean: 0.22, stretch: 0.45,
-                pressK: 520, pressZ: 0.86, relK: 300, relZ: 0.68, light: 0.17, lens: 1.22 }
+                down: Motion.stiff(520, 0.86), up: Motion.stiff(300, 0.68), light: 0.17, lens: 1.22 }
             : { glass: false, depth: 1 - clamp(22 / sum, 0.012, 0.05), lean: 0.05, stretch: 0,
-                pressK: 560, pressZ: 0.86, relK: 341, relZ: 0.65, light: lightOn(el), lens: 1 };
+                down: Motion.stiff(560, 0.86), up: Motion.RISE, light: lightOn(el), lens: 1 };
     }
 
     // GPU glass is lit from inside (glass-touch.js). Pictures and plain links have the light laid on them.
@@ -77,28 +76,18 @@ const Press = (() => {
     }
 
     // ---- Spring state --------------------------------------------------------
-    // Four channels: sx, sy (scale), tx, ty (translate px). One shared (k, ζ).
+    // Four channels: sx, sy (scale), tx, ty (translate px), on one spring.
+    const CHANNELS = ['sx', 'sy', 'tx', 'ty'];
     function makeState() {
         return { sx: 1, sy: 1, tx: 0, ty: 0, vsx: 0, vsy: 0, vtx: 0, vty: 0 };
     }
-    function step(s, t, k, z, dt) {
-        const c = 2 * Math.sqrt(k) * z;
-        for (const ch of ['sx', 'sy', 'tx', 'ty']) {
-            const v = 'v' + ch;
-            s[v] += (k * (t[ch] - s[ch]) - c * s[v]) * dt;
-            s[ch] += s[v] * dt;
-        }
-    }
-    function atRest(s, t) {
-        return Math.abs(s.sx - t.sx) < 1e-4 && Math.abs(s.sy - t.sy) < 1e-4 &&
-            Math.abs(s.tx - t.tx) < 0.02 && Math.abs(s.ty - t.ty) < 0.02 &&
-            Math.abs(s.vsx) < 1e-3 && Math.abs(s.vsy) < 1e-3 && Math.abs(s.vtx) < 0.1 && Math.abs(s.vty) < 0.1;
-    }
-    // Glass let go stops a hundredth of a pixel short. Closer, one side is written as exactly at rest
+    function step(s, t, p, dt) { for (const ch of CHANNELS) Motion.step(s, ch, 'v' + ch, t[ch], p, dt); }
+    // Let go, it stops a hundredth of a pixel short. Closer, one side of glass is written as exactly at rest
     // and the other not, and which pixel its map starts at is anyone's guess (liquid.js edgeOffset).
-    const glassAtRest = (s) => Math.abs(s.sx - 1) < 3e-4 && Math.abs(s.sy - 1) < 3e-4 && Math.abs(s.tx) < 0.02 && Math.abs(s.ty) < 0.02 &&
+    const atRest = (s) => Math.abs(s.sx - 1) < 3e-4 && Math.abs(s.sy - 1) < 3e-4 && Math.abs(s.tx) < 0.02 && Math.abs(s.ty) < 0.02 &&
         Math.abs(s.vsx) < 6e-3 && Math.abs(s.vsy) < 6e-3 && Math.abs(s.vtx) < 0.4 && Math.abs(s.vty) < 0.4;
-    const fmtScale = (s) => s.sx.toFixed(4) + ' ' + s.sy.toFixed(4);
+    // A row of the library is smaller near the edge of the window, by its own `scale` (animations.js initEdgeScale).
+    const fmtScale = (s, rec) => (s.sx * rec.size).toFixed(4) + ' ' + (s.sy * rec.size).toFixed(4);
     // Content sinks around the finger, (fx, fy) from its scale origin. That was the origin itself, but
     // a card that has risen is scaled around it: moving it threw the card up to 5px aside.
     const fmtTrans = (s, rec) => (s.tx + (1 - s.sx) * rec.fx).toFixed(2) + 'px ' + (s.ty + (1 - s.sy) * rec.fy).toFixed(2) + 'px';
@@ -169,16 +158,15 @@ const Press = (() => {
         if (rec) {
             // Re-press during a release: continue from the baked curve.
             if (rec.anim) {
-                const samp = rec.sampleAt(rec.anim.currentTime || 0);
+                Object.assign(rec.s, rec.now());
                 rec.anim.cancel();
                 rec.anim = null;
-                Object.assign(rec.s, samp);
-                el.style.scale = fmtScale(rec.s);
+                el.style.scale = fmtScale(rec.s, rec);
                 el.style.translate = fmtTrans(rec.s, rec);
             }
             if (rec.light) dropLight(el, rec.light);
         } else {
-            rec = { el, s: makeState(), gen: 0, restoreTr: null, fx: 0, fy: 0 };
+            rec = { el, s: makeState(), gen: 0, restoreTr: null, fx: 0, fy: 0, size: 1 };
             _live.set(el, rec);
             // `transition: all` (or one naming scale/translate) would smooth every
             // spring sample into lag and hijack the release. Later entries win,
@@ -205,6 +193,7 @@ const Press = (() => {
             lensH: m.glass && window.LiquidGlass ? LiquidGlass.get(el) : null,
         });
         // Chosen from rest only: moving it while the element is still scaled would make it jump.
+        if (fresh) rec.size = el.__edgeScaleQ || 1;
         if (!red && fresh) {
             const cs = getComputedStyle(el), o = (cs.transformOrigin || '').split(' ').map(parseFloat);
             const v = (cs.transform || 'none') === 'none' ? [] : cs.transform.match(/-?[\d.e]+/g).map(Number);
@@ -215,8 +204,8 @@ const Press = (() => {
                 // finger it looks like a slide, not a swell.
                 el.style.transformOrigin = (w / 2 + (lx - w / 2) * 0.35 + ex).toFixed(1) + 'px ' + (h / 2 + (ly - h / 2) * 0.35 + ey).toFixed(1) + 'px';
             } else {
-                rec.fx = lx - zoom * (o[0] || 0) + ex;
-                rec.fy = ly - zoom * (o[1] || 0) + ey;
+                rec.fx = lx - zoom * rec.size * (o[0] || 0) + ex;
+                rec.fy = ly - zoom * rec.size * (o[1] || 0) + ey;
             }
         }
         _cur = rec;
@@ -239,15 +228,11 @@ const Press = (() => {
 
     function run(rec) {
         if (rec.raf) return;
-        let last = 0;
+        rec.last = 0;
         const tick = (now) => {
-            const dt = Math.max(0, Math.min(0.05, last ? (now - last) / 1000 : 1 / 60));
-            last = now;
-            const t = target(rec);
-            const n = Math.max(1, Math.round(dt / DT));
-            const [k, z] = rec.held ? [rec.m.pressK, rec.m.pressZ] : [rec.m.relK, rec.m.relZ];
-            for (let i = 0; i < n; i++) step(rec.s, t, k, z, dt / n);
-            if (!rec.held && glassAtRest(rec.s)) {
+            const dt = Motion.beat(rec, now);
+            step(rec.s, target(rec), rec.held ? rec.m.down : rec.m.up, dt);
+            if (!rec.held && atRest(rec.s)) {
                 rec.raf = 0;
                 rec.s = makeState();
                 rec.el.style.scale = '';
@@ -256,7 +241,7 @@ const Press = (() => {
                 finish(rec);
                 return;
             }
-            rec.el.style.scale = fmtScale(rec.s);
+            rec.el.style.scale = fmtScale(rec.s, rec);
             rec.el.style.translate = fmtTrans(rec.s, rec);
             if (rec.light && rec.held) {
                 // Where the pointer is in the element's own box now: it moved by
@@ -296,37 +281,22 @@ const Press = (() => {
         bakeRelease(rec);
     }
 
-    // Simulate the release spring from the current state to rest and play it
-    // as a compositor animation (linear between 60Hz samples).
+    // The rest of the way from where it is, played by the compositor.
     function bakeRelease(rec) {
-        const el = rec.el, m = rec.m;
-        const rest = { sx: 1, sy: 1, tx: 0, ty: 0 };
-        const s = Object.assign({}, rec.s);
-        const frames = [{ scale: fmtScale(s), translate: fmtTrans(s, rec) }];
-        const samples = [Object.assign({}, s)];
-        const FR = 1 / 60;
-        for (let i = 0; i < 90 && !atRest(s, rest); i++) {
-            for (let j = 0; j < 2; j++) step(s, rest, m.relK, m.relZ, FR / 2);
-            frames.push({ scale: fmtScale(s), translate: fmtTrans(s, rec) });
-            samples.push(Object.assign({}, s));
-        }
-        frames.push({ scale: '1 1', translate: '0px 0px' });
-        samples.push(makeState());
+        const el = rec.el, from = rec.s, rest = makeState(), FR = 1 / 60;
+        const after = (t) => { const s = Object.assign({}, from); step(s, rest, rec.m.up, t); return s; };
+        const frames = [], pose = (s) => frames.push({ scale: fmtScale(s, rec), translate: fmtTrans(s, rec) });
+        for (let i = 0, s = from; i < 90 && !atRest(s); s = after(++i * FR)) pose(s);
+        pose(rest);
         const dur = (frames.length - 1) * FR * 1000;
         // Rest values go inline *first*, so the element is already at rest
         // underneath when the animation finishes (fill: none — nothing lingers).
         el.style.scale = '';
         el.style.translate = '';
         rec.s = makeState();
-        rec.sampleAt = (ms) => {
-            const f = clamp(ms / 1000 / FR, 0, samples.length - 1);
-            const i = Math.floor(f), j = Math.min(i + 1, samples.length - 1), u = f - i;
-            const out = {};
-            for (const k of Object.keys(samples[i])) out[k] = samples[i][k] + (samples[j][k] - samples[i][k]) * u;
-            return out;
-        };
+        rec.now = () => after((rec.anim.currentTime || 0) / 1000);
         if (dur < 1) { finish(rec); return; }
-        rec.anim = el.animate(frames, { duration: dur, easing: 'linear' });
+        rec.anim = el.animate(frames, dur);
         rec.anim.onfinish = () => { if (rec.anim) { rec.anim = null; finish(rec); } };
     }
 

@@ -169,21 +169,22 @@ table { border-collapse: collapse; width: 100%; }
     --container-max: 1280px;
     --container-padding: 1.5rem;
 
-    /* Motion — easing curves (MD3 Expressive + Fluent-inspired) */
-    --ease-effect: cubic-bezier(0.28, 0.84, 0.30, 1.00);     /* Color/opacity/bg changes         */
-    --ease-spatial: cubic-bezier(0.18, 1.20, 0.14, 1.00);    /* Transforms — 20% overshoot      */
-    /* Real springs, damping 0.65 (hover.js) and 0.75, at rest as the duration ends (tests/test_springs.py).
-       A bezier can only go beyond once: these went 15% and 9% too far and came back in one slow slide. */
-    --ease-spring: linear(0, 0.0472, 0.1619, 0.3103, 0.4677, 0.6169, 0.7478, 0.8551, 0.9377, 0.9969, 1.0357, 1.0578, 1.0671, 1.0672, 1.0614, 1.0522, 1.0416, 1.031, 1.0214, 1.0133, 1.0068, 1.002, 0.9987, 0.9967, 0.9957, 0.9954, 1);
-    --ease-spring-soft: linear(0, 0.0544, 0.1804, 0.3355, 0.4919, 0.6336, 0.7526, 0.8464, 0.9163, 0.9653, 0.9972, 1.0161, 1.0254, 1.0283, 1.0272, 1.0238, 1.0195, 1.015, 1.0109, 1.0074, 1.0047, 1.0026, 1.0011, 1.0002, 0.9996, 0.9993, 1);
-    --ease-enter: cubic-bezier(0.03, 0.8, 0.08, 1);          /* Emphasized decelerate — appear   */
+    /* Motion. What moves is on a spring, by script and here: these are motion.js's own (Motion.ease, tests/test_motion.py).
+       They end when nobody can see them move any more. The last fifth of each took as long to draw as the rest. */
+    --ease-spring: linear(0, 0.0142, 0.0524, 0.1087, 0.178, 0.2556, 0.3377, 0.4212, 0.5036, 0.5827, 0.6572, 0.7258, 0.788, 0.8434, 0.8917, 0.9332, 0.968, 0.9967, 1.0196, 1.0373, 1.0503, 1.0594, 1.065, 1.0677, 1.0679, 1.0663, 1.0632, 1.059, 1.054, 1.0486, 1.0429, 1.0373, 1.0317, 1.0265, 1.0215, 1.017, 1.013, 1.0094, 1.0063, 1.0036, 1);         /* damping 0.65: what pops */
+    --ease-spring-soft: linear(0, 0.0164, 0.0595, 0.1214, 0.1955, 0.2764, 0.3599, 0.4427, 0.5225, 0.5974, 0.6663, 0.7286, 0.784, 0.8324, 0.874, 0.9093, 0.9386, 0.9626, 0.9818, 0.9969, 1.0083, 1.0166, 1.0223, 1.0259, 1.0278, 1.0284, 1.0279, 1.0267, 1.0249, 1.0228, 1.0205, 1.0182, 1.0158, 1.0135, 1.0114, 1.0095, 1.0077, 1.0061, 1.0048, 1.0036, 1);    /* 0.75: what slides in */
+    /* Damped fully, so it never goes past: for what fades, and for what is cut off at its end. The curve it had was a third
+       of the way in its first frame, and beyond 1 for most of its time, where there is nothing to see. */
+    --ease-out: linear(0, 0.0241, 0.0827, 0.1602, 0.2459, 0.3329, 0.4168, 0.495, 0.5663, 0.6299, 0.6861, 0.735, 0.7773, 0.8135, 0.8444, 0.8706, 0.8926, 0.9111, 0.9266, 0.9395, 0.9503, 0.9591, 0.9665, 0.9726, 0.9776, 0.9817, 0.9851, 0.9878, 0.9901, 0.992, 0.9935, 0.9947, 1);
+    --ease-effect: cubic-bezier(0.28, 0.84, 0.30, 1.00);     /* colours, borders, shadows: these answer at once */
     --ease-exit: cubic-bezier(0.40, 0, 0.82, 0.10);          /* Emphasized accelerate — leave    */
-    --ease-out: cubic-bezier(0.08, 1.18, 0.18, 1);           /* Scroll reveals — 18% bounce      */
 
     /* Motion — durations */
     --dur-micro: 180ms;
     --dur-exit: 180ms;    /* old page leaving on a tab switch: the new one waits for it */
-    --dur-fast: 340ms;
+    --dur-fast: 340ms;    /* a fade, too: nearly all there after 210 */
+    --dur-spring: 445ms;       /* cards, chips, headers */
+    --dur-spring-slow: 660ms;  /* the large ones */
     --dur-normal: 550ms;
     --dur-slow: 820ms;
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-LIFT = (ROOT / "static/js/src/lift.js").read_text(encoding="utf-8")
+LIFT = "\n".join((ROOT / f"static/js/src/{n}.js").read_text(encoding="utf-8") for n in ("motion", "lift"))
 
 # Just enough of a page: a card that is lifted, and elements that note their styles.
 PAGE = """

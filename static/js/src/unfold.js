@@ -1,6 +1,6 @@
 // === unfold.js ===
 // What opens, shuts or gets more or less in it goes to its new height a little past it, and settles:
-// on the spring everything rises on (hover.js). Turned round half way, it goes back from where it is.
+// on a spring (motion.js). Turned round half way, it goes back from where it is.
 //
 //   slide    something whose contents have just changed, from the height it had: the search panel's
 //            results, a menu's list as you type, a game's captures, a Timeline card's list.
@@ -24,15 +24,13 @@ const Unfold = (() => {
     // From `from` to `to` px. `v`: px/s it has already. `overflow`: the list's on the way.
     function run(list, from, to, v, overflow, { each, whole = true } = {}) {
         const way = to - from, z = way > 0 ? damping(way) : 1;
-        const { xs, vs } = Hover.curve(from, v, to, z, 0.3), o = { duration: Math.max(1, (xs.length - 1) * 1000 / 60) };
-        const anim = list.animate(xs.map((h) => ({ height: Math.max(0, h).toFixed(1) + 'px', overflow })), o);
+        const next = Motion.play(list, Motion.curve(from, v, to, { w: Motion.RISE.w, z }, 0.3), (h) => ({ height: Math.max(0, h).toFixed(1) + 'px', overflow }));
         // Everything below is pushed along, so all the glass on the page is read anew.
         const page = whole && document.getElementById('main');
         if (page && window.trackGlassMotion) trackGlassMotion(page, true);
-        const next = { to, xs, vs, anim };
         live.set(list, next);
-        if (each) { const tick = () => { each(); if (live.get(list) === next) requestAnimationFrame(tick); }; tick(); }
-        anim.onfinish = () => {
+        if (each) { const tick = () => { each(); if (live.get(list) === next) Motion.frame(tick); }; tick(); }
+        next.anim.onfinish = () => {
             if (live.get(list) !== next) return;
             live.delete(list);
             if (page && window.trackGlassMotion) trackGlassMotion(page, false);
@@ -42,7 +40,7 @@ const Unfold = (() => {
     function halt(list) {
         const was = live.get(list);
         if (!was) return null;
-        const at = Hover.now(was);
+        const at = Motion.now(was);
         was.anim.cancel();
         live.delete(list);
         return at;

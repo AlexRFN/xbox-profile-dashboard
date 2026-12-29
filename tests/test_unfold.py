@@ -51,7 +51,7 @@ def _run(code: str):
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node")
-    js = "\n".join((ROOT / f"static/js/src/{n}.js").read_text(encoding="utf-8") for n in ("hover", "unfold", "roll"))
+    js = "\n".join((ROOT / f"static/js/src/{n}.js").read_text(encoding="utf-8") for n in ("motion", "unfold", "roll"))
     out = subprocess.run(
         [node, "-"],
         input=f"{PAGE}{js}\n(async () => {{ {code} }})();",

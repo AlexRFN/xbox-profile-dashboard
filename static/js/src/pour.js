@@ -45,10 +45,6 @@ const Pour = (() => {
     const SWAP = 0.1;                       // s: the button's own glass is back, before HOME
 
     const _live = new WeakMap();
-    function spring(s, x, v, to, p, dt) {
-        s[v] += (p.w * p.w * (to - s[x]) - 2 * p.z * p.w * s[v]) * dt;
-        s[x] += s[v] * dt;
-    }
 
     function begin(panel, btn) {
         const glass = document.createElement('div');
@@ -144,15 +140,13 @@ const Pour = (() => {
 
     function tick(st, now) {
         st.raf = 0;
-        const dt = clamp(st.last ? (now - st.last) / 1000 : 1 / 60, 0, 0.05), n = Math.ceil(dt / 0.004);
-        st.last = now;
+        const dt = Motion.beat(st, now), pushed = clamp(st.push, 0, dt);        // the push may end within the frame
         st.t += dt;
-        for (let i = 0; i < n; i++) {
-            spring(st, 'r', 'vr', st.up ? 1 : 0, st.up ? SIZE_OPEN : SIZE_CLOSE, dt / n);
-            spring(st, 'd', 'vd', st.push > 0 ? st.far * PUSHED : 0, AWAY, dt / n);
-            st.push -= dt / n;
-            spring(st, 'c', 'vc', st.up ? 0 : 1, st.up ? PINCH : SPREAD, dt / n);
-        }
+        st.push -= dt;
+        Motion.step(st, 'r', 'vr', st.up ? 1 : 0, st.up ? SIZE_OPEN : SIZE_CLOSE, dt);
+        Motion.step(st, 'd', 'vd', st.far * PUSHED, AWAY, pushed);
+        Motion.step(st, 'd', 'vd', 0, AWAY, dt - pushed);
+        Motion.step(st, 'c', 'vc', st.up ? 0 : 1, st.up ? PINCH : SPREAD, dt);
         const { panel } = st, W = panel.offsetWidth, H = panel.offsetHeight;
         if (!W || !H) { finish(st); return; }
         const rest = clamp(st.radius / (Math.min(W, H) / 2), 0, 1);
@@ -253,7 +247,7 @@ const Pour = (() => {
 
     // Running past the button's place and coming back: 1 after 0.18s, over at HOME.
     function recoil(t) {
-        const d = 17 * Math.sqrt(1 - 0.49), a = Math.exp(-0.7 * 17 * t) * (Math.cos(d * t) + 0.7 * 17 / d * Math.sin(d * t)), b = Math.exp(-18 * t) * (1 + 18 * t);
+        const [a] = Motion.at(1, 0, 0, { w: 17, z: 0.7 }, t), [b] = Motion.at(1, 0, 0, { w: 18, z: 1 }, t);
         return (b - a) / 0.14 * (1 - smooth((t - 0.38) / (HOME - SWAP - 0.38)));
     }
 

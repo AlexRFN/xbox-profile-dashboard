@@ -433,7 +433,7 @@ document.addEventListener('DOMContentLoaded', () => {
     requestAnimationFrame(_refreshScrollRevealHeights);
 });
 
-const ROW_REENTER_MS = 420;
+const ROW_REENTER_MS = 340;
 const ROW_EXIT_MS = 240;
 
 // Continuously scales game rows down as they approach the top/bottom viewport edges.
