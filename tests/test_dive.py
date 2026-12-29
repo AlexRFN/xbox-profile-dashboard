@@ -320,3 +320,48 @@ def test_every_hidden_guess_is_a_real_one():
         for rule in re.finditer(r"([^{}]+)\{[^{}]*content-visibility:\s*auto", css):
             guessed.update(re.findall(r"\.[a-z-]+", rule[1].strip().splitlines()[-1]))
     assert guessed == held
+
+
+def test_the_icon_of_a_row_lands_without_a_hop():
+    """It was where the glass is and where on it the cover is, two springs that end at different times: it swerved by up to
+    30px and hopped by 3. And the last pixels went at a speed of their own: from 0.9px a frame it leapt by 1.6."""
+    code = """
+        const img = new El('', [160, 393, 52, 52]); img.src = '/img?u=cover&w=96'; img.parentElement = new El();
+        const card = new El('game-row', [138, 383, 1235, 72], { img });
+        const cover = new El('', [145, 144, 200, 200]), grid = new El('', [145, 144, 1171, 200]), wrap = new El();
+        cover.parentElement = wrap;
+        const hero = new El('game-hero', [113, 112, 1235, 262], { '.game-hero-grid': grid, '.hero-image-wrap': wrap, '.hero-image': cover });
+        Dive.model(new El(), card, hero);
+        const out = [];
+        let now = 1000;
+        for (const up of [true, false]) {
+            __s.up = up;
+            const seen = [];
+            for (let i = 0; i < 60; i++) {
+                __tick(__s, now += 1000 / 60);
+                const r = hero._glassRect, b = hero._lightBox;      // where the cover's middle is
+                seen.push([r.left + r.width * (b[0] + 0.5), r.top + r.height * (b[1] + 0.5)]);
+            }
+            out.push(seen);
+        }
+        console.log(JSON.stringify(out));
+    """
+    seen = _run(code, ("return (p) => {", "window.__s = s; window.__tick = tick; return (p) => {"))
+    for way, frames in zip(("in", "back"), seen, strict=True):
+        for axis in (0, 1):
+            speed = [b[axis] - a[axis] for a, b in pairwise(frames)]
+            # How far one frame falls out of line with the two beside it.
+            hops = [abs(b - (a + c) / 2) for a, b, c in zip(speed, speed[1:], speed[2:], strict=False)]
+            assert max(hops[7:]) < 0.5, (way, axis, "no hop", [round(h, 2) for h in hops])
+            assert max(hops[20:]) < 0.2, (way, axis, "nor at the end", [round(h, 2) for h in hops[20:]])
+            path = [f[axis] for f in frames]
+            assert max(path) - min(path) < abs(path[-1] - path[0]) + 30, (way, axis, "it does not swerve")
+            assert abs(frames[44][axis] - frames[-1][axis]) < 0.3, (way, axis, "at rest soon")
+
+
+def test_the_way_back_aims_at_where_the_row_will_lie():
+    """The page comes back 5% too large. Followed as it was seen, the place of a wide row's icon was 30px off and moving,
+    and the icon was thrown aside in one frame."""
+    js = _read("static/js/src/dive.js")
+    assert "s.c.at = placeOf(s.c.card, s.c.img, true);" in js
+    assert "const z = mine.zoom = lerp(z0, z1, e);" in js

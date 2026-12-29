@@ -101,9 +101,16 @@ const Dive = (() => {
         return cut ? +cut[1] : parseFloat(own.borderTopLeftRadius) || parseFloat(getComputedStyle(img.parentElement).borderTopLeftRadius) || 0;
     }
     // The card as it lies there: its glass, if it has any, and its picture in it.
-    function placeOf(card, img) {
-        const glass = isGlass(card);
-        const r = (glass ? card : img).getBoundingClientRect(), i = img.getBoundingClientRect(), z = i.width / (img.offsetWidth || i.width);
+    // `rest`: where it will lie once the page behind has stopped zooming. Followed as it was seen, its place ran away from
+    // the panel while that came down on it, and the icon was thrown 3px aside in one frame.
+    function placeOf(card, img, rest) {
+        const glass = isGlass(card), z0 = (rest && scene && scene.zoom) || 1, box = (el) => {
+            const b = el.getBoundingClientRect();
+            if (z0 === 1) return b;
+            const m = scene.main.getBoundingClientRect(), x = m.left + scene.o[0] * z0, y = m.top + scene.o[1] * z0;
+            return new DOMRect(x + (b.left - x) / z0, y + (b.top - y) / z0, b.width / z0, b.height / z0);
+        };
+        const r = box(glass ? card : img), i = box(img), z = i.width / (img.offsetWidth || i.width);
         return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, round: glass ? (parseFloat(getComputedStyle(card).borderTopLeftRadius) || 0) * r.width / (card.offsetWidth || r.width) : roundOf(img) * z,
             tier: glass ? __glassCore.getTierValues(__glassCore.getTierName(card)) : null, px: i.left + i.width / 2 - r.left - r.width / 2, py: i.top + i.height / 2 - r.top - r.height / 2, size: Math.min(i.width, i.height), corner: roundOf(img) * z, glass,
             // All of the card goes: glass, or a cover that is nothing but its picture (and what is written on it).
@@ -210,7 +217,7 @@ const Dive = (() => {
         space = space || document.createElement('div');
         hero.classList.add('animate-in', 'is-diving');
         hero.style.transition = 'none';
-        const s = { hero, c, to, space, layer, p: at, x: at, y: at, give: 0, giving: 0, v: { size: 0, x: 0, y: 0 }, up: !at, off: {}, move: null, far: null, parts: [], last: 0, beat: 1 / 60, near: 1, speed: Infinity, scroll: 0, entered: false,
+        const s = { hero, c, to, space, layer, p: at, x: at, y: at, give: 0, giving: 0, melt: {}, v: { size: 0, x: 0, y: 0 }, up: !at, off: {}, move: null, far: null, parts: [], last: 0, beat: 1 / 60, near: 1, speed: Infinity, scroll: 0, entered: false,
             grid: hero.querySelector('.game-hero-grid'), wrap: hero.querySelector('.hero-image-wrap'), shot: hero.querySelector('.hero-image'), fill: hero.querySelector('.meter > i'), text: hero.querySelectorAll('.game-hero-info, .game-hero-stats') };
         s.wrapStyle = s.wrap.getAttribute('style');
         s.tier = c.at.tier && __glassCore.getTierValues(__glassCore.getTierName(hero));
@@ -243,14 +250,14 @@ const Dive = (() => {
 
     function tick(s, now) {
         // (What is written on it is scaled around the cover: at the far end of a row that is 20 times as much.)
-        s.far = s.far || { size: Math.max(DEEP * 1.5, Math.abs(s.to.w - s.c.at.w), Math.abs(s.to.h - s.c.at.h), Math.abs(s.to.size / s.c.at.size - 1) * s.c.at.w, Math.abs(s.c.at.size / s.to.size - 1) * s.to.w), x: Math.max(1, Math.abs(s.to.left + s.to.w / 2 - s.c.at.x)), y: Math.max(1, Math.abs(s.to.top + s.to.h / 2 - s.c.at.y)) };
+        s.far = s.far || { size: Math.max(DEEP * 1.5, Math.abs(s.to.w - s.c.at.w), Math.abs(s.to.h - s.c.at.h), Math.abs(s.to.size / s.c.at.size - 1) * s.c.at.w, Math.abs(s.c.at.size / s.to.size - 1) * s.to.w), x: Math.max(1, Math.abs(s.to.left + s.to.cx - s.c.at.x - s.c.at.px)), y: Math.max(1, Math.abs(s.to.top + s.to.cy - s.c.at.y - s.c.at.py)) };
         // A late frame is not made up for in one step: it leapt by twice as much. It goes on from where it was seen, a
         // little later; a screen or a computer that is slow all the time still gets all of its time.
         const dt = Motion.beat(s, now, true), to = s.up ? 1 : 0;
         for (const o of Object.values(s.off)) Motion.step(o, 'x', 'v', 0, EVEN, dt);
         // Its slot is where it is now: a row may shrink near the edge of the window, or make room.
         if (!s.up && s.entered && s.c.card.isConnected) {
-            const track = () => { s.c.at = placeOf(s.c.card, s.c.img); };
+            const track = () => { s.c.at = placeOf(s.c.card, s.c.img, true); };
             if (s.live) track(); else glide(s, track);
             s.live = true;
         }
@@ -260,11 +267,14 @@ const Dive = (() => {
             const off = Math.abs(s[at] - to) * s.far[name], speed = Math.abs(s.v[name]) * s.far[name];
             s.near = Math.max(s.near, off);
             speed0 = Math.max(speed0, speed);
-            if (off < 2.5 && speed < 160) {      // the last pixel melts away
-                const q = Math.exp(-dt / LAST);
-                s[at] = to + (s[at] - to) * q;
-                s.v[name] *= q;
-            }
+            // The last pixels melt away, from the speed it has: at one of their own they began with a hop.
+            const home = (to - s[at]) * s.v[name] > 0, pace = off / speed, m = s.melt[name];
+            if (m && m.to === to) {
+                m.pace += (LAST - m.pace) * (1 - Math.exp(-dt / 0.06));
+                s[at] = to + (m.at - to) * Math.exp(-dt / m.pace);
+                s.v[name] = (to - s[at]) / m.pace;
+                m.at = s[at];
+            } else s.melt[name] = home && off < 2.5 && speed < 160 && pace < 0.055 ? { to, pace, at: s[at] } : null;
             return off < 0.06 && speed < 8;
         };
         s.near = 0;
@@ -298,9 +308,13 @@ const Dive = (() => {
         const w = swing(a.w, to.w, p, hard, alone ? 3 : PAST) * by(a.w, to.w, alone), h = swing(a.h, to.h, p, hard) * by(a.h, to.h), of = lerp(a.size, to.size, on);
         // What is on the glass keeps its place on it. A cover that is all of its card is that card.
         const wide = by(a.w, to.w, true), size = alone && p < 0 ? of * w / lerp(a.w, to.w, on) : swing(a.size, to.size, p, hard) * by(a.size, to.size, alone);
-        return { w, h, size, field: of * wide,
-            x: swing(a.x, to.left + to.w / 2, s.x, hard), y: swing(a.y - moved, to.top + to.h / 2 - down, s.y, hard),
-            cx: lerp(a.px, to.cx - to.w / 2, on) * wide, cy: lerp(a.py, to.cy - to.h / 2, on) * h / lerp(a.h, to.h, on), round: lerp(a.round, to.round, on), corner: lerp(a.corner, to.corner, on) };
+        // As far from the glass's left edge as it is at the two ends, in proportion while that gives: it keeps its margin.
+        const cx = swing(a.px + a.w / 2, to.cx, alone ? on : p, hard) * w / lerp(a.w, to.w, on) - w / 2;
+        const cy = swing(a.py, to.cy - to.h / 2, alone ? on : p, hard) * h / lerp(a.h, to.h, on);
+        // The cover flies on a path of its own, and the glass lies around it. As the sum of two springs that end at different
+        // times, where the glass is and where on it the cover is, it swerved aside and back.
+        return { w, h, size, field: of * wide, cx, cy,
+            x: swing(a.x + a.px, to.left + to.cx, s.x, hard) - cx, y: swing(a.y - moved + a.py, to.top + to.cy - down, s.y, hard) - cy, round: lerp(a.round, to.round, on), corner: lerp(a.corner, to.corner, on) };
     }
     // `change` moves one of its ends: a card had been measured under the pointer and pressed, and lies there at rest
     // when the page is back. It goes on from where it is seen; it used to jump by the difference.
@@ -419,7 +433,7 @@ const Dive = (() => {
         main.classList.add('is-behind');
         main.style.transform = '';
         drop(scene);
-        const m = main.getBoundingClientRect(), mine = { heads: headers(main, at) }, o = [at.x - m.left, at.y - m.top];
+        const m = main.getBoundingClientRect(), o = [at.x - m.left, at.y - m.top], mine = { heads: headers(main, at), main, o, zoom: z0 };
         if (scene) glassMovers.delete(scene.move);
         main.style.transition = 'none';
         main.style.transformOrigin = `${o[0].toFixed(1)}px ${o[1].toFixed(1)}px`;
@@ -427,7 +441,7 @@ const Dive = (() => {
             const e = 1 - (1 - t) ** 3;
             // Coming back it begins softly: every cover on it brings its light.
             main.style.opacity = lerp(o0, o1, o1 ? soft(t) : Math.min(1, e * 1.05)).toFixed(3);
-            const z = lerp(z0, z1, e);
+            const z = mine.zoom = lerp(z0, z1, e);
             main.style.transform = `scale(${z.toFixed(5)})`;
             // The header is whole until the page is nearly gone: half there, the sharp text showed through its frost.
             for (const [, copy] of mine.heads) { copy.style.opacity = Math.min(1, 3 * main.style.opacity).toFixed(3); copy.style.transform = main.style.transform; }
