@@ -516,18 +516,23 @@
             // It lights the glass from inside: the text and the pictures lie above the canvas.
             name: 'touchLight',
             wgsl: `
-    let touchAway = screenPos - uniforms.touch.xy;
-    let touchReach = max(uniforms.touch.w, 1.0);
-    let touchShare = mix(TOUCH_BESIDE, 1.0, touchOwn);
-    let touchD2 = dot(touchAway, touchAway);
-    let touched = uniforms.touch.z * touchShare * mix(exp(-touchD2 / (2.0 * touchReach * touchReach)),
-        exp(-touchD2 / (2.0 * TOUCH_CORE_PX * TOUCH_CORE_PX)), TOUCH_CORE);
-    // White laid over it was a grey highlight. Light brings out the colour that is in the glass.
-    let touchOf = max(max(col.r, col.g), max(col.b, 0.05));
-    let touchGlass = mix(vec3f(0.94, 1.0, 0.97), pow(col / touchOf, vec3f(1.3)), TOUCH_COLOUR * smoothstep(0.04, 0.16, touchOf));
-    let touchHue = mix(touchGlass, min(wash.rgb * 1.9, vec3f(1.0)), wash.a * TOUCH_OWN);
-    // Where the glass is bright already there is less to add, or it turns to milk.
-    col += touchHue * (TOUCH_GLOW * touched + TOUCH_LIFT * uniforms.touchLift * touchOwn) * (1.0 - 0.8 * smoothstep(0.15, 0.6, lum));
+    // Nearly always nothing is touched, and all of this came to nought for every pixel of glass.
+    var touched = 0.0;
+    var touchHue = vec3f(0.0);
+    if (uniforms.touch.z > 0.0 || uniforms.touchLift > 0.0) {
+        let touchAway = screenPos - uniforms.touch.xy;
+        let touchReach = max(uniforms.touch.w, 1.0);
+        let touchShare = mix(TOUCH_BESIDE, 1.0, touchOwn);
+        let touchD2 = dot(touchAway, touchAway);
+        touched = uniforms.touch.z * touchShare * mix(exp(-touchD2 / (2.0 * touchReach * touchReach)),
+            exp(-touchD2 / (2.0 * TOUCH_CORE_PX * TOUCH_CORE_PX)), TOUCH_CORE);
+        // White laid over it was a grey highlight. Light brings out the colour that is in the glass.
+        let touchOf = max(max(col.r, col.g), max(col.b, 0.05));
+        let touchGlass = mix(vec3f(0.94, 1.0, 0.97), pow(col / touchOf, vec3f(1.3)), TOUCH_COLOUR * smoothstep(0.04, 0.16, touchOf));
+        touchHue = mix(touchGlass, min(wash.rgb * 1.9, vec3f(1.0)), wash.a * TOUCH_OWN);
+        // Where the glass is bright already there is less to add, or it turns to milk.
+        col += touchHue * (TOUCH_GLOW * touched + TOUCH_LIFT * uniforms.touchLift * touchOwn) * (1.0 - 0.8 * smoothstep(0.15, 0.6, lum));
+    }
 `
         },
         {

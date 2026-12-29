@@ -855,3 +855,51 @@ def test_a_card_that_has_come_in_is_let_go():
     """
     done = subprocess.run([node, "-"], input=at_rest + script, capture_output=True, encoding="utf-8", check=True)
     assert json.loads(done.stdout) == [True, True, True, False, False, False, False, False]
+
+
+def test_the_same_picture_is_not_drawn_twice():
+    # A topbar button moves by script and has no glass here: the whole window was drawn a hundred times over for
+    # six presses, and Chrome did all the glass above the canvas again each time.
+    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    render = gpu.split("function render(doAurora, frameScrollY) {", 1)[1].split("\n    }\n", 1)[0]
+    asks = "if (!setGlassUniforms(frameScrollY, lightOn) && !doAurora) return;"
+    assert render.index(asks) < render.index("getCurrentTexture()"), "taking the canvas's next picture means drawing it"
+    assert "_coversNew = true;" in gpu.split("upload: function (layer, levels) {", 1)[1].split("},", 1)[0]
+    # The covers' colours in the background: sixty times a second, not as often as the screen can.
+    assert "if (lights.settle(_frameDt)) _inksMoved = true;" in gpu and "INK_INTERVAL_MS = 1000 / 60;" in gpu
+    assert "_inksMoved ||" in gpu.split("function moreFrames() {", 1)[1].split("\n    }", 1)[0], (
+        "the last step has to come"
+    )
+    # The light under the pointer costs nothing while there is none.
+    core = (BASE_DIR / "static/js/glass-core.js").read_text(encoding="utf-8")
+    light = core.split("name: 'touchLight'", 1)[1].split("name: 'edgeMirror'", 1)[0]
+    assert light.index("if (uniforms.touch.z > 0.0 || uniforms.touchLift > 0.0) {") < light.index("exp(")
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    news = "function setGlassUniforms(" + gpu.split("function setGlassUniforms(", 1)[1].split("\n    }\n", 1)[0] + "\n}"
+    script = """
+    let vpW = 1536, vpH = 864, _calm = 0, touch = { lift: 0, x: 5, y: 5, on: 0, reach: 90 };
+    let _buffDirty = false, _coversNew = false, panelCount = 7, _glassPaused = false, _fieldShown = true, _fieldDirty = false;
+    let _drawnPanels = 7, _drawnHidden = false;
+    const glassUniformData = new Float32Array(12), _drawnUniforms = new Float32Array(12);
+    const drawn = () => { setGlassUniforms(100.3, true); _drawnUniforms.set(glassUniformData); };
+    const after = (change, undo) => { drawn(); change(); const n = setGlassUniforms(100.3, true); undo(); return n; };
+    drawn();
+    console.log(JSON.stringify([
+        setGlassUniforms(100.3, true),
+        setGlassUniforms(101, true), setGlassUniforms(100.3, false),
+        after(() => { _buffDirty = true; }, () => { _buffDirty = false; }),
+        after(() => { _coversNew = true; }, () => { _coversNew = false; }),
+        after(() => { panelCount = 6; }, () => { panelCount = 7; }),
+        after(() => { touch.on = 0.5; }, () => { touch.on = 0; }),
+        after(() => { _calm = 0.2; }, () => { _calm = 0; }),
+        after(() => { _fieldDirty = true; }, () => { _fieldDirty = false; }),
+        after(() => { _glassPaused = true; }, () => { _glassPaused = false; }),
+        after(() => { vpW = 1500; }, () => { vpW = 1536; }),
+    ]));
+    """
+    done = subprocess.run([node, "-"], input=news + script, capture_output=True, encoding="utf-8", check=True)
+    same, *changed = json.loads(done.stdout)
+    assert same is False and all(changed)

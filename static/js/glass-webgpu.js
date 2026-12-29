@@ -492,6 +492,7 @@ ${core.buildGlassFSBody()}
     var coverSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
     var lights = lightKit.create({
         upload: function (layer, levels) {
+            _coversNew = true;
             levels.forEach(function (l, mip) {
                 device.queue.writeTexture({ texture: coverTex, mipLevel: mip, origin: [0, 0, layer] }, l.data, { bytesPerRow: l.size * 4 }, [l.size, l.size]);
             });
@@ -500,6 +501,8 @@ ${core.buildGlassFSBody()}
     });
     var touch = window.__glassTouch.create({ glass: core.GLASS_SEL, wake: function () { if (_forceFrames < 1) _forceFrames = 1; wakeFrames(); } });
     var _litCount = 0;           // lit panels drawn this frame
+    var _coversNew = false;      // a cover's colours have changed since the last frame drawn
+    var _inksMoved = false;      // a cover's colour in the background has, and that is not drawn yet
     var _fieldDirty = false, _fieldScrollY = -1, _fieldShown = false;
     var texField = null, viewField = null, blitLitBindGroup = null, fieldBindGroup = null;
     var fieldPipeline = null, blitLitPipeline = null, hiddenPipeline = null;
@@ -1536,12 +1539,37 @@ ${core.buildGlassFSBody()}
     // ====================================================================
     // Render pipeline
     // ====================================================================
-    var FLOW_INTERVAL_MS = 1000 / 30;
+    var FLOW_INTERVAL_MS = 1000 / 30, INK_INTERVAL_MS = 1000 / 60;
     var _lastFlowAt = -1e9;
     var _pausedFrames = 0;
     var _lastRenderScrollY = 0;
 
+    // Drawn last: the numbers the shaders got, and what else decides the picture.
+    var _drawnUniforms = new Float32Array(12), _drawnPanels = -1, _drawnHidden = false;
+
+    // Everything the last pass reads. True if any of it is not as it was drawn last.
+    function setGlassUniforms(frameScrollY, lightOn) {
+        glassUniformData[0] = vpW;
+        glassUniformData[1] = vpH;
+        glassUniformData[2] = frameScrollY;   // VS subtracts scrollY * scrollMul
+        glassUniformData[3] = lightOn ? 1 : 0;
+        glassUniformData[4] = _calm;
+        glassUniformData[5] = touch.lift;
+        glassUniformData[8] = touch.x;
+        glassUniformData[9] = touch.y;
+        glassUniformData[10] = touch.on;
+        glassUniformData[11] = touch.reach;
+        var news = _buffDirty || _coversNew || panelCount !== _drawnPanels || _glassPaused !== _drawnHidden ||
+            lightOn !== _fieldShown || lightOn && _fieldDirty;
+        for (var u = 0; u < 12; u++) if (glassUniformData[u] !== _drawnUniforms[u]) news = true;
+        return news;
+    }
+
     function render(doAurora, frameScrollY) {
+        var lightOn = _litCount > 0 && fieldPipeline !== null;
+        // The same picture again: one frame in seven, while something moved that has no glass here (a topbar
+        // button under the pointer). A new one costs more than itself: Chrome does all the glass above it again.
+        if (!setGlassUniforms(frameScrollY, lightOn) && !doAurora) return;
         var canvasTexture;
         try {
             canvasTexture = ctx.getCurrentTexture();
@@ -1613,16 +1641,6 @@ ${core.buildGlassFSBody()}
 
         // Glass uniforms + panel storage for this frame's scroll and positions.
         if (panelCount > 0) {
-            glassUniformData[0] = vpW;
-            glassUniformData[1] = vpH;
-            glassUniformData[2] = frameScrollY;   // VS subtracts scrollY * scrollMul
-            glassUniformData[3] = _litCount > 0 && fieldPipeline !== null ? 1 : 0;
-            glassUniformData[4] = _calm;
-            glassUniformData[5] = touch.lift;
-            glassUniformData[8] = touch.x;
-            glassUniformData[9] = touch.y;
-            glassUniformData[10] = touch.on;
-            glassUniformData[11] = touch.reach;
             device.queue.writeBuffer(glassUniformBuf, 0, glassUniformData);
             if (_buffDirty) {
                 device.queue.writeBuffer(panelStorageBuf, 0,
@@ -1634,8 +1652,7 @@ ${core.buildGlassFSBody()}
         }
 
         // The covers' light, a quarter of the size: redrawn when a lit card moved or changed.
-        var lightOn = _litCount > 0 && fieldPipeline !== null;
-        if (lightOn && (_fieldDirty || !_fieldShown || frameScrollY !== _fieldScrollY)) {
+        if (lightOn && (_fieldDirty || _coversNew || !_fieldShown || frameScrollY !== _fieldScrollY)) {
             var fieldPass = encoder.beginRenderPass({
                 label: 'light',
                 colorAttachments: [{ view: viewField, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }]
@@ -1681,6 +1698,11 @@ ${core.buildGlassFSBody()}
         compositePass.end();
 
         device.queue.submit([encoder.finish()]);
+        _drawnUniforms.set(glassUniformData);
+        _drawnPanels = panelCount;
+        _drawnHidden = _glassPaused;
+        _coversNew = false;
+        if (doAurora) _inksMoved = false;
     }
 
     // ====================================================================
@@ -1724,7 +1746,7 @@ ${core.buildGlassFSBody()}
         if (_lost) return false;
         if (_glassPaused) return _drift > 0;
         return _drift > 0 || _flowMix < 1 || _flowVel !== 0 || _layoutCooldown > 0 || _resizePending ||
-            _anyAnimating || _jsMoving.size > 0 || _forceFrames > 0 || lights.busy || touch.busy ||
+            _anyAnimating || _jsMoving.size > 0 || _forceFrames > 0 || _inksMoved || lights.busy || touch.busy ||
             (window.lenis ? window.lenis.scroll : window.scrollY) !== _lastRenderScrollY;
     }
 
@@ -1807,7 +1829,7 @@ ${core.buildGlassFSBody()}
         // of getComputedStyle on every cached panel — they aren't going to render anyway.
         if (_jsMoving.size) _jsMoving.forEach(function (el) { if (!el.isConnected) _jsMoving.delete(el); });
         touch.step(_frameDt);
-        var jsMotion = _jsMoving.size > 0 || _forceFrames > 0 || lights.busy || touch.busy;
+        var jsMotion = _jsMoving.size > 0 || _forceFrames > 0 || _inksMoved || lights.busy || touch.busy;
         if (!doAurora && !_anyAnimating && !jsMotion &&
             frameScrollY === _lastRenderScrollY) return;
 
@@ -1823,7 +1845,9 @@ ${core.buildGlassFSBody()}
 
         collectPanels(frameScrollY);
         // A cover's colour spreading, fading or scrolling along: the background can't wait its turn.
-        if (lights.settle(_frameDt)) { doAurora = true; _lastFlowAt = t; }
+        // Sixty times a second is enough for it: a 144Hz screen had all of it drawn 144 times.
+        if (lights.settle(_frameDt)) _inksMoved = true;
+        if (_inksMoved && !doAurora && t - _lastFlowAt >= INK_INTERVAL_MS - 4) { doAurora = true; _lastFlowAt = t; }
         if (_calm !== _calmTo) {
             _calm = Math.abs(_calmTo - _calm) < 0.01 ? _calmTo : _calm + (_calmTo - _calm) * (1 - Math.exp(-_frameDt / 0.09));
             _forceFrames = Math.max(_forceFrames, 2);
