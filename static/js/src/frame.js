@@ -10,7 +10,7 @@
 // globals: Frame (add, busy)
 
 const Frame = (() => {
-    const WORK = 8, UNTIL = 12;     // ms: the most in one go, and how far into a frame it may run
+    const WORK = 8, UNTIL = 12;     // ms: the most in one go, and how far into a frame it may run, at 60Hz
     const jobs = [];
     let raf = 0;
 
@@ -24,6 +24,7 @@ const Frame = (() => {
     function run(t) {
         raf = 0;
         const t0 = performance.now(), flying = glassMovers.size > 0;
+        const room = frameMs() / (1000 / 60);       // a frame is 7ms at 144Hz: eight of work made every one late
         const wait = flying || document.documentElement.classList.contains('lenis-scrolling');
         do {
             while (jobs.length && !jobs[0].alive()) jobs.shift();
@@ -33,7 +34,7 @@ const Frame = (() => {
             if (!job.steps.length) jobs.shift();
             Watch.note('step ' + (step.name || step.toString().replace(/\s+/g, ' ').slice(0, 60)));
             try { step(); } catch (e) { console.error(e); }
-        } while (!flying && performance.now() < Math.min(t0 + WORK, t + UNTIL));
+        } while (!flying && performance.now() < Math.min(t0 + WORK * room, t + UNTIL * room));
         if (jobs.length && !raf) raf = requestAnimationFrame(run);
     }
     return { add, get busy() { return jobs.some((j) => j.rank < 2 && j.alive()); } };

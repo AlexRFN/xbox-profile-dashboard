@@ -49,7 +49,7 @@ function initTrophyWall(root) {
     const justFlung = () => performance.now() - flungAt < 700;
     const passing = () => {
         if (_scrollingFast()) flungAt = performance.now();
-        return justFlung() && Math.abs((window.lenis && window.lenis.velocity) || 0) > 20;
+        return justFlung() && _scrollSpeed() > 20;
     };
     const land = (els) => {
         if (!wall.isConnected) return;

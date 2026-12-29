@@ -61,7 +61,10 @@ const _reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').mat
 // entrance still plays at low velocity and when idle, where it's both visible and
 // cheap.
 const _REVEAL_FAST_SCROLL_V = 50;
-const _scrollingFast = () => !!window.lenis && Math.abs(window.lenis.velocity || 0) > _REVEAL_FAST_SCROLL_V;
+// Lenis counts per frame, and a 144Hz screen has more of them: the same fling read 33-58 there, and next to
+// none was fast. This is what it would be at 60Hz, where these limits come from.
+const _scrollSpeed = () => (window.lenis ? Math.abs(window.lenis.velocity || 0) * (1000 / 60) / frameMs() : 0);
+const _scrollingFast = () => _scrollSpeed() > _REVEAL_FAST_SCROLL_V;
 
 // While the page flies past, rows and cards slide under a resting cursor and each
 // one played its hover transitions: ~1000 of the 2400 transitions of one library
