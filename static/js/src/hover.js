@@ -4,13 +4,14 @@
 // Wide rows rise a little, large panels keep still; the picture in them grows.
 //
 // Not in the stylesheet: an entrance leaves `transform: none` on every card, and that beat the :hover
-// rules, so no card had moved for a long time. It moves `translate` and `scale`, on top of a press
-// (press.js), and never `transform`: that is where things come in, leave, and shrink near the edge, by
+// rules, so no card had moved for a long time. It moves `translate` and `scale`, and never `transform`: that is where things come in, leave, and shrink near the edge, by
 // transitions, and Chrome shows none of a transition while anything animates the same property.
 // While the page scrolls or a game opens or closes, nothing under the pointer rises: things pass below it, and
 // are being moved already. What it is on by then rises once the page rests.
+// Chrome's compositor takes no animation that adds to what is there (`composite: 'add'`): every rise ran on the page's
+// own thread, and drew its card anew in each frame. So it only adds while a press or a menu moves the same card (meet).
 // Tests run the real motion (tests/test_hover.py).
-// globals: Hover (settle, stop, hush, rise, fall)
+// globals: Hover (settle, stop, hush, meet, rise, fall)
 
 const Hover = (() => {
     // Under the pointer: how far it rises (px) and grows; and a part of it that grows as well, if it
@@ -68,8 +69,7 @@ const Hover = (() => {
         Object.assign(el.style, { transition, transitionDelay, transitionDuration });
     }
     function hold(el, m) {
-        // A row of the library shrinks near the edge of the window, by its own transform (animations.js initEdgeScale):
-        // held, it kept its size while the page scrolled, and jumped to the right one as the pointer left.
+        // A row of the library comes and goes at the edges of the window by its `transform`, also right under the pointer.
         if (el.matches('.game-row')) return;
         if (el.style.transform || !new DOMMatrix(getComputedStyle(el).transform).isIdentity) return;
         m.held = true;
@@ -77,13 +77,30 @@ const Hover = (() => {
         m.anim.cancel();
     }
 
+    // At h of the way. A row of the library has a size of its own near the edge of the window (animations.js initEdgeScale):
+    // what doesn't add to it has it in.
+    const pose = (el, y, grow, h, adds) => ({ translate: `0 ${(-y * h).toFixed(3)}px`,
+        scale: !adds && el.matches('.game-row') ? `calc(var(--edge-scale) * ${(1 + grow * h).toFixed(5)})` : (1 + grow * h).toFixed(5) });
+    // Something else is about to move `el` by the same properties: from here on what is on its way adds to that.
+    // True if something is.
+    function meet(el) {
+        const m = moving.get(el);
+        if (!m || m.held) return false;
+        if (!m.adds) {
+            m.adds = true;
+            m.anim.effect.setKeyframes(m.xs.map((h) => pose(el, m.y, m.grow, h, true)));
+            m.anim.effect.composite = 'add';
+        }
+        return true;
+    }
+
     function send(el, to, how) {
         const m = moving.get(el);
         if (m ? m.to === to : !to) return;
         const { y, grow } = how || m, [x, v] = !m ? [0, 0] : m.held ? [m.to, 0] : Motion.now(m);
         if (m && m.held) wear(el, '');
-        const next = Motion.play(el, { ...Motion.curve(x, v, to, Motion.RISE), y, grow },
-            (h) => ({ translate: `0 ${(-y * h).toFixed(3)}px`, scale: (1 + grow * h).toFixed(5) }), { fill: 'forwards', composite: 'add' });
+        const adds = Press.on(el), next = Motion.play(el, { ...Motion.curve(x, v, to, Motion.RISE), y, grow, adds }, (h) => pose(el, y, grow, h, adds),
+            { fill: 'forwards', composite: adds ? 'add' : 'replace' });
         if (m) m.anim.cancel();
         moving.set(el, next);
         follow(el, true);
@@ -154,6 +171,8 @@ const Hover = (() => {
         stop() { point(null); },
         // Something has just come to lie under the pointer: it rises once the pointer is really moved.
         hush() { still = { x: px, y: py }; },
+        meet,
         rise, fall,     // for the rehearsal's copies (rehearse.js)
     };
 })();
+window.Hover = Hover;

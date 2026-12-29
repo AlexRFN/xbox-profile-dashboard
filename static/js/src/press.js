@@ -87,7 +87,7 @@ const Press = (() => {
     const atRest = (s) => Math.abs(s.sx - 1) < 3e-4 && Math.abs(s.sy - 1) < 3e-4 && Math.abs(s.tx) < 0.02 && Math.abs(s.ty) < 0.02 &&
         Math.abs(s.vsx) < 6e-3 && Math.abs(s.vsy) < 6e-3 && Math.abs(s.vtx) < 0.4 && Math.abs(s.vty) < 0.4;
     // A row of the library is smaller near the edge of the window, by its own `scale` (animations.js initEdgeScale).
-    const fmtScale = (s, rec) => (s.sx * rec.size).toFixed(4) + ' ' + (s.sy * rec.size).toFixed(4);
+    const fmtScale = (s, rec, size = rec.size) => (s.sx * size).toFixed(4) + ' ' + (s.sy * size).toFixed(4);
     // Content sinks around the finger, (fx, fy) from its scale origin. That was the origin itself, but
     // a card that has risen is scaled around it: moving it threw the card up to 5px aside.
     const fmtTrans = (s, rec) => (s.tx + (1 - s.sx) * rec.fx).toFixed(2) + 'px ' + (s.ty + (1 - s.sy) * rec.fy).toFixed(2) + 'px';
@@ -179,6 +179,7 @@ const Press = (() => {
             }
             if (window.trackGlassMotion) window.trackGlassMotion(el, true);
         }
+        if (window.Hover) Hover.meet(el);       // it may still be rising
         // Pointer position inside the element's *untransformed* box: the rect
         // includes any press scale still in flight, so normalise by it.
         const ps = rec.s.sx || 1;
@@ -285,7 +286,9 @@ const Press = (() => {
     function bakeRelease(rec) {
         const el = rec.el, from = rec.s, rest = makeState(), FR = 1 / 60;
         const after = (t) => { const s = Object.assign({}, from); step(s, rest, rec.m.up, t); return s; };
-        const frames = [], pose = (s) => frames.push({ scale: fmtScale(s, rec), translate: fmtTrans(s, rec) });
+        // Beside a rise on its way it adds to that, and to the size a row has; else it is the compositor's alone.
+        const adds = !!window.Hover && Hover.meet(el);
+        const frames = [], pose = (s) => frames.push({ scale: fmtScale(s, rec, adds ? 1 : rec.size), translate: fmtTrans(s, rec) });
         for (let i = 0, s = from; i < 90 && !atRest(s); s = after(++i * FR)) pose(s);
         pose(rest);
         const dur = (frames.length - 1) * FR * 1000;
@@ -296,7 +299,7 @@ const Press = (() => {
         rec.s = makeState();
         rec.now = () => after((rec.anim.currentTime || 0) / 1000);
         if (dur < 1) { finish(rec); return; }
-        rec.anim = el.animate(frames, dur);
+        rec.anim = el.animate(frames, { duration: dur, composite: adds ? 'add' : 'replace' });
         rec.anim.onfinish = () => { if (rec.anim) { rec.anim = null; finish(rec); } };
     }
 
@@ -423,6 +426,6 @@ const Press = (() => {
         return light && { move(tx, ty) { light.dot.style.translate = tx.toFixed(1) + 'px ' + ty.toFixed(1) + 'px'; }, off() { dropLight(el, light); } };
     }
 
-    return { init, shine, cancel, tap, down, up, takes: (t, panel) => !!(pressable(t) || panel.querySelector(SEL)), _live };
+    return { init, shine, cancel, tap, down, up, on: (el) => _live.has(el), takes: (t, panel) => !!(pressable(t) || panel.querySelector(SEL)), _live };
 })();
 window.Press = Press;
