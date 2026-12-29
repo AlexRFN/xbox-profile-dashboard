@@ -244,6 +244,7 @@ function openLightboxAt(index) {
     syncScrollLock();
     updateLightboxArrows();
     const card = item.img && item.img.closest('.capture-card');
+    _restBackground(true);
     if (opening) Zoom.open(lb, card, (up) => { if (up) land(); });
     else {
         Zoom.step(card);
@@ -262,16 +263,18 @@ function closeLightbox(atOnce) {
     const full = document.fullscreenElement && document.exitFullscreen().catch(() => {});
     lb.classList.remove('active');
     syncScrollLock();
-    if (atOnce === true) { Zoom.stop(); if (full) _restBackground(false); return; }
+    if (atOnce === true) { Zoom.stop(); _restBackground(false); return; }
     // Out of fullscreen the page is laid out anew first: it flies from there (fullscreenchange).
     if (full) lb.classList.add('is-flying');
     else _lightboxBack(lb);
 }
 
 // It goes back into the card of the shot it shows.
-function _lightboxBack(lb, from, done) {
+function _lightboxBack(lb, from) {
     const item = _lightboxItems[_lightboxIndex];
-    Zoom.close(lb, item && item.img && item.img.closest('.capture-card'), done, from);
+    Zoom.close(lb, item && item.img && item.img.closest('.capture-card'), () => {
+        if (!lb.classList.contains('active')) _restBackground(false);       // not if it was opened again on the way
+    }, from);
 }
 
 // Another page takes the viewer away with it (Back, a sync's refresh): the scroll lock
@@ -314,8 +317,9 @@ function downloadLightboxCapture() {
 
 let _fsHideTimer = null;
 
-// Nobody sees the page's moving background in fullscreen: it rests there, and on the way.
-function _restBackground(on) { if (window.holdAurora) window.holdAurora(on); }
+// The page's moving background rests as long as the viewer is there. In fullscreen nobody sees it, and in the window it
+// lies under a blur as large as that, which Chrome worked out anew for each of its frames: 200 in the 10s after a key.
+function _restBackground(on) { if (window.holdAurora) window.holdAurora(on, 'viewer'); }
 
 // Where the picture was before the browser changed its size, on the screen.
 let _shotOnScreen = null;
@@ -340,8 +344,7 @@ function lightboxFullscreen() {
         document.exitFullscreen().catch(() => lb.classList.remove('is-turning'));
     } else {
         _noteShot(Zoom.place(lb));
-        _restBackground(true);
-        lb.requestFullscreen().catch(() => { lb.classList.remove('is-turning'); _restBackground(false); });
+        lb.requestFullscreen().catch(() => lb.classList.remove('is-turning'));
     }
 }
 
@@ -369,10 +372,8 @@ document.addEventListener('fullscreenchange', () => {
     if (from && document.fullscreenElement === viewer) {
         _noteShot(Zoom.full(viewer, from, true, _lightboxSharpen));
     } else if (viewer && !document.fullscreenElement) {
-        const wake = () => _restBackground(false);
-        if (viewer.classList.contains('active') && from) Zoom.full(viewer, from, false, wake);
-        else if (viewer.classList.contains('is-flying')) _lightboxBack(viewer, from, wake);
-        else wake();
+        if (viewer.classList.contains('active') && from) Zoom.full(viewer, from, false);
+        else if (viewer.classList.contains('is-flying')) _lightboxBack(viewer, from);
         _shotOnScreen = null;
     }
     if (document.fullscreenElement) {
