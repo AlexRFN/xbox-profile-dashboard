@@ -26,11 +26,12 @@ const Rehearse = (() => {
     // A blur's program goes by its size in the screen's own pixels, and a wide-gamut screen adds steps to
     // every filter: after a zoom, or on another screen, it is all to be built again.
     const screenNow = () => (window.devicePixelRatio || 1) + (window.matchMedia && matchMedia('(color-gamut: p3)').matches ? ' p3' : '');
-    // In the order they are likely to be needed. What covers the whole window (HEAVY) takes
+    // In the order they are likely to be needed. Sync is pressed within seconds of opening the app: its label
+    // came last, after 19s, and the first press held a frame for 300-550ms. What covers the whole window (HEAVY) takes
     // 100-280MB of graphics memory, which the browser gives back 2s later. One after another they
     // took 950MB, and graphics without memory of their own spilled over into the computer's.
     const PAGES = ['/', '/timeline', '/library', '/achievements', '/captures', '/friends'];
-    const TURNS = [['press', 'lens'], ['dive'], ['game'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['/library', '/achievements'], ['/captures', '/friends'], ['palette'], ['lift'], ['sheet'], ['toast', 'select', 'top'], ['label', 'tap', 'hover', 'light']];
+    const TURNS = [['press', 'lens'], ['dive'], ['game'], ['label'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['/library', '/achievements'], ['/captures', '/friends'], ['palette'], ['lift'], ['sheet'], ['toast', 'select', 'top'], ['tap', 'hover', 'light']];
     const HEAVY = ['palette', 'lift', 'sheet', 'toast'], GIVEN = 2200;    // ms. The viewer comes early enough to have room
     const done = new Set();
     let timer = 0, last = 0, run = null, ids = 0, wakes = 0, free = 0;
@@ -282,10 +283,10 @@ const Rehearse = (() => {
             at(16, () => _shortcutsForm(all, 'hide'));
             return () => { Materialize.stop(panel, 'is-open'); g.off(); };
         }) },
-        // A button changing its text (morph.js)
+        // A button changing its text and at work, as Sync is: a light passes through it (morph.js)
         { name: 'label', here: 'body', steps: 18, step: FINE, play: () => stage(
-            '<button type="button" style="position:absolute;left:30vw;top:30vh">Show all</button>',
-            (el) => { at(0, () => Morph.label(el, 'Show less')); }) },
+            '<button type="button" class="outline" style="position:absolute;left:30vw;top:30vh">Show all</button>',
+            (el) => { at(0, () => { Morph.busy(el, true); Morph.label(el, 'Show less'); }); }) },
         // A message, the real one: a simpler stand-in left the driver with work for the first.
         { name: 'toast', here: 'body', steps: 32, step: FINE, play: () => stage('<div class="toast-container"></div>', (box) => {
             const el = _makeToast('Downloaded your captures', 'info');

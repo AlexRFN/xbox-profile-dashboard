@@ -1001,3 +1001,11 @@ def test_ancestors_are_asked_once_and_timing_is_only_there_when_asked_for():
     done = subprocess.run([node, "-"], input=held + script, capture_output=True, encoding="utf-8", check=True)
     assert json.loads(done.stdout) == [["", "", "", "fixed", "fixed", "sticky", ""], 6]
     assert "_held.clear();" in gpu.split("function cacheElements() {", 1)[1].split("\n    }\n", 1)[0]
+
+
+def test_sync_is_rehearsed_before_what_is_rarely_opened():
+    # It is pressed within seconds of opening the app; its turn came after 19s, and it froze for up to 550ms.
+    src = (BASE_DIR / "static/js/src/rehearse.js").read_text(encoding="utf-8")
+    turns = re.findall(r"\[([^\[\]]*)\]", src.split("const TURNS = [", 1)[1].split("]];", 1)[0] + "]")
+    at = {name: i for i, turn in enumerate(turns) for name in re.findall(r"'([^']+)'", turn)}
+    assert at["game"] < at["label"] < min(at[n] for n in ("viewer", "panel", "palette", "lift", "sheet", "toast"))
