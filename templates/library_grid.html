@@ -1,4 +1,4 @@
-{% from "macros.html" import inf_sentinel %}
+{% from "macros.html" import icon, inf_sentinel %}
 {% filter tight %}
 {# As in library_table.html: the number of games, for the page's header. #}
 {% if page == 1 %}<span hidden data-total="{{ total }}"></span>{% endif %}
@@ -10,13 +10,8 @@
         <img src="{{ game.display_image|thumb(240) }}" alt=""
              {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
              {% if loop.index0 < 7 and page == 1 %}fetchpriority="high" decoding="async"{% else %}loading="lazy" decoding="async"{% endif %} width="240" height="240">
-        {% if game.progress_percentage == 100 %}
-        <span class="lib-grid-diamond" title="100% Complete">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
-                <path d="M12 2L2 9l10 13L22 9z" fill="url(#dgrad)" stroke="rgba(6,182,212,0.6)" stroke-width="1"/>
-                <path d="M2 9h20M7 2l-1 7M17 2l1 7M8 9l4 13M16 9l-4 13" stroke="rgba(255,255,255,0.3)" stroke-width="0.5"/>
-            </svg>
-        </span>
+        {% if game.is_mythic %}
+        <span class="mythic lib-grid-mythic" title="Mythic: every achievement the game came with">{{ icon('mythic', 24) }}</span>
         {% endif %}
         {% if game.is_gamepass %}
         <span class="lib-grid-gp">GP</span>

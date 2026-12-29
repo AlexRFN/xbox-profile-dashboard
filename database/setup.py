@@ -232,6 +232,9 @@ async def _run_migrations(conn) -> None:
         # What Xbox last said, next to the current_* columns that are recalculated from the achievements.
         (9, "Add api_gamerscore column to games", "ALTER TABLE games ADD COLUMN api_gamerscore INTEGER"),
         (10, "Add api_achievements column to games", "ALTER TABLE games ADD COLUMN api_achievements INTEGER"),
+        # Xbox's Mythic achievement is what counts as finished. Until the next sync says so: what is at 100%.
+        (11, "Add is_mythic column to games", "ALTER TABLE games ADD COLUMN is_mythic INTEGER DEFAULT 0"),
+        (12, "Games at 100% are Mythic", "UPDATE games SET is_mythic = 1 WHERE progress_percentage = 100"),
     ]
     for version, description, sql in MIGRATIONS:
         if version not in applied:

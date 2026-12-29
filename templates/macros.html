@@ -117,7 +117,7 @@
     </a>
     <div class="tl-body">
         {% if big %}
-        <div class="tl-kicker">{{ icon('trophy', 13) }}{% if card.completion %}100% complete{% else %}Only {{ "%.1f"|format(card.star.rarity_pct) }}% of players have this{% endif %}</div>
+        <div class="tl-kicker">{% if card.completion %}{{ icon('mythic', 18) }}Mythic achievement{% else %}{{ icon('trophy', 13) }}Only {{ "%.1f"|format(card.star.rarity_pct) }}% of players have this{% endif %}</div>
         {% endif %}
         <div class="tl-head">
             <a class="tl-game" href="/game/{{ card.title_id }}"

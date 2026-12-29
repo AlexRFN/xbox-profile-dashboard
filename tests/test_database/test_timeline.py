@@ -75,7 +75,9 @@ async def test_first_played_event_generated():
 
 @pytest.mark.asyncio
 async def test_completion_event_for_100pct_game():
-    game = dict(_GAME, progress_percentage=100, current_achievements=20, title_id="TL002", name="Complete Game")
+    game = dict(
+        _GAME, progress_percentage=100, is_mythic=True, current_achievements=20, title_id="TL002", name="Complete Game"
+    )
     ach = dict(_ACH, achievement_id="A2")
     await db.upsert_games_bulk([game])
     await db.upsert_achievements("TL002", [ach])

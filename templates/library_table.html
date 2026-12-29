@@ -1,4 +1,4 @@
-{% from "macros.html" import progress_bar, device_tags, gamerscore_display, inf_sentinel %}
+{% from "macros.html" import icon, progress_bar, device_tags, gamerscore_display, inf_sentinel %}
 {% filter tight %}
 {# Result-count marker only on page 1 — appends (page > 1) would stack
    duplicate hidden rows and the total doesn't change within a filter set. #}
@@ -18,13 +18,8 @@
                 <a href="/game/{{ game.title_id }}" class="game-name"
                    hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
                    hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>{{ game.name }}</a>
-                {% if game.progress_percentage == 100 %}
-                <span class="completion-diamond" title="100% Complete">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-                        <path d="M12 2L2 9l10 13L22 9z" fill="url(#dgrad)" stroke="rgba(6,182,212,0.6)" stroke-width="1"/>
-                        <path d="M2 9h20M7 2l-1 7M17 2l1 7M8 9l4 13M16 9l-4 13" stroke="rgba(255,255,255,0.3)" stroke-width="0.5"/>
-                    </svg>
-                </span>
+                {% if game.is_mythic %}
+                <span class="mythic" title="Mythic: every achievement the game came with">{{ icon('mythic', 20) }}</span>
                 {% endif %}
             </div>
             {{ device_tags(game.devices, game.is_gamepass) }}

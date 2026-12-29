@@ -230,7 +230,7 @@ async def get_near_completion_games(threshold: int = 80, limit: int = 10) -> lis
                                 (SELECT COUNT(*) FROM achievements a WHERE a.title_id = g.title_id))
                    END AS known_total
             FROM games g
-            WHERE g.progress_percentage >= ? AND g.progress_percentage < 100
+            WHERE g.progress_percentage >= ? AND NOT g.is_mythic
             ORDER BY g.progress_percentage DESC
             LIMIT ?
         )

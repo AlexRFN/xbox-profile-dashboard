@@ -150,8 +150,8 @@ async def test_rebuild_left_behind_by_a_closed_loop_is_not_waited_for():
 async def test_impossible_finished_date_already_stored_does_not_break_the_timeline(bad):
     await db.upsert_games_bulk(
         [
-            {"title_id": "BAD", "name": "Bad Date", "progress_percentage": 100, "last_played": "2024-06-01T12:00:00Z"},
-            {"title_id": "NIL", "name": "No Date", "progress_percentage": 100, "last_played": ""},
+            {"title_id": "BAD", "name": "Bad Date", "is_mythic": True, "last_played": "2024-06-01T12:00:00Z"},
+            {"title_id": "NIL", "name": "No Date", "is_mythic": True, "last_played": ""},
         ]
     )
     await db.update_tracking("BAD", finished_date=bad)

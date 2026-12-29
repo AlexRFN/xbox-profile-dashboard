@@ -61,7 +61,7 @@
         <option value="0" {% if completion == "0" %}selected{% endif %}>0%</option>
         <option value="1-50" {% if completion == "1-50" %}selected{% endif %}>1-50%</option>
         <option value="51-99" {% if completion == "51-99" %}selected{% endif %}>51-99%</option>
-        <option value="100" {% if completion == "100" %}selected{% endif %}>100%</option>
+        <option value="100" {% if completion == "100" %}selected{% endif %}>Mythic</option>
     </select>
     <select name="platform" data-fb="filter" data-fb-label="Platform"
             class="library-filter-input anim-drop" style="--i: 3"
@@ -107,15 +107,6 @@
         <option value="asc" {% if sort_dir == "asc" %}selected{% endif %}>Asc</option>
     </select>
 </div>
-
-<!-- Shared SVG defs for diamond gradient (single instance, outside table for htmx compatibility) -->
-<svg width="0" height="0" style="position:absolute">
-    <defs>
-        <linearGradient id="dgrad" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#67e8f9"/><stop offset="100%" stop-color="#06b6d4"/>
-        </linearGradient>
-    </defs>
-</svg>
 
 <!-- Table View (default) -->
 <div id="library-table-wrap" class="grid-rows">

@@ -32,6 +32,7 @@ async def upsert_games_bulk(games: list[dict]) -> int:
                 game.get("xbox_live_tier"),
                 game.get("pfn"),
                 1 if game.get("is_gamepass") else 0,
+                1 if game.get("is_mythic") else 0,
                 game.get("current_gamerscore") or 0,
                 game.get("current_achievements") or 0,
             )
@@ -43,8 +44,8 @@ async def upsert_games_bulk(games: list[dict]) -> int:
             title_id, name, display_image, devices,
             current_gamerscore, total_gamerscore, progress_percentage,
             current_achievements, total_achievements, last_played,
-            xbox_live_tier, pfn, is_gamepass, api_gamerscore, api_achievements
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            xbox_live_tier, pfn, is_gamepass, is_mythic, api_gamerscore, api_achievements
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(title_id) DO UPDATE SET
             -- New numbers: the details are out of date until a fetch succeeds. Once stored,
             -- these numbers no longer show up as a change. Same fields as detect_changed_games.
@@ -81,6 +82,7 @@ async def upsert_games_bulk(games: list[dict]) -> int:
             xbox_live_tier = excluded.xbox_live_tier,
             pfn = excluded.pfn,
             is_gamepass = excluded.is_gamepass,
+            is_mythic = excluded.is_mythic,
             api_gamerscore = excluded.api_gamerscore,
             api_achievements = excluded.api_achievements,
             updated_at = datetime('now')
@@ -127,7 +129,7 @@ async def get_all_games(
     elif completion == "51-99":
         where_clauses.append("progress_percentage > 50 AND progress_percentage < 100")
     elif completion == "100":
-        where_clauses.append("progress_percentage = 100")
+        where_clauses.append("is_mythic = 1")
 
     if platform:
         where_clauses.append("EXISTS (SELECT 1 FROM json_each(devices) WHERE value = ?)")
@@ -167,7 +169,7 @@ async def get_all_games(
     cursor = await conn.execute(
         f"""SELECT title_id, name, display_image, blurhash, devices,
                    current_gamerscore, total_gamerscore, progress_percentage,
-                   status, last_played, minutes_played, is_gamepass,
+                   status, last_played, minutes_played, is_gamepass, is_mythic,
                    stats_last_fetched, notes, rating
             FROM games {where_sql}
             ORDER BY {order_sql}

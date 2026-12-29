@@ -13,7 +13,15 @@ async def test_dashboard_stats():
 
     await upsert_games_bulk(
         [
-            {"title_id": "1", "name": "Completed Game", "progress_percentage": 100, "current_gamerscore": 1000},
+            {"title_id": "1", "name": "Full Game", "progress_percentage": 100, "is_mythic": True},
+            # Everything it came with, not the add-ons: Xbox counts it, and it is in no other part of the library.
+            {
+                "title_id": "3",
+                "name": "Base Game",
+                "progress_percentage": 94,
+                "is_mythic": True,
+                "current_gamerscore": 1000,
+            },
             {"title_id": "2", "name": "Playing Game", "is_gamepass": True},
         ]
     )
@@ -23,8 +31,9 @@ async def test_dashboard_stats():
     _cache_invalidate("dashboard_stats")
     stats = await get_dashboard_stats()
 
-    assert stats["total_games"] == 2
-    assert stats["completed_games"] == 1
+    assert stats["total_games"] == 3
+    assert stats["completed_games"] == 2 and stats["high_progress"] == 0 and stats["zero_progress"] == 1
+    assert {g["name"] for g in stats["completed_list"]} == {"Full Game", "Base Game"}
     assert stats["playing_count"] == 1
     assert stats["total_minutes"] == 120
     assert stats["gamepass_count"] == 1

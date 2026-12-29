@@ -504,7 +504,7 @@ def test_first_game_opened_is_rehearsed_on_the_page_that_links_to_it():
         assert f"name: '{name}', here: 'body'," in acts
     # Real classes from the game page; a rename there would quietly bring the hitch back.
     page = _read("templates/game_detail_content.html")
-    for cls in ("game-hero", "hero-image-wrap", "completion-diamond-lg", "track-status"):
+    for cls in ("game-hero", "hero-image-wrap", "mythic", "track-status"):
         assert cls in acts and cls in page, cls
     # The timeline's new cards were not on the list: the first game opened from there held a frame for 185ms.
     zoom = re.findall(r"'(\.lib-grid-card, [^']*\.tw-cover, \.pc-cover[^']*)'", src)

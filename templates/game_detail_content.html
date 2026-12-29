@@ -26,16 +26,8 @@
         </div>
         <div class="game-hero-info">
             <h1>{{ game.name }}
-                {% if pct == 100 %}
-                <span class="completion-diamond completion-diamond-lg" title="100% Complete">
-                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
-                        <path d="M12 2L2 9l10 13L22 9z" fill="url(#dgrad2)" stroke="rgba(6,182,212,0.6)" stroke-width="1"/>
-                        <path d="M2 9h20M7 2l-1 7M17 2l1 7M8 9l4 13M16 9l-4 13" stroke="rgba(255,255,255,0.3)" stroke-width="0.5"/>
-                        <defs><linearGradient id="dgrad2" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse">
-                            <stop offset="0%" stop-color="#67e8f9"/><stop offset="100%" stop-color="#06b6d4"/>
-                        </linearGradient></defs>
-                    </svg>
-                </span>
+                {% if game.is_mythic %}
+                <span class="mythic" title="Mythic: every achievement the game came with">{{ icon('mythic', 32) }}</span>
                 {% endif %}
             </h1>
             {{ device_tags(game.devices, game.is_gamepass, "Game Pass") }}

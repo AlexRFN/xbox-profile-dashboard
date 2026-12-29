@@ -180,17 +180,16 @@ const Rehearse = (() => {
         // Ctrl+K: the topbar's search button becomes the sheet
         { name: 'palette', here: '#cmd-palette', steps: 22, play: () => _cmdRehearse() },
         // The first game opened: its rounded covers, the greyed-out icons of locked
-        // achievements, the captures' cards and the 100% diamond each need a program, and
+        // achievements, the captures' cards and the Mythic badge each need a program, and
         // building them held four frames of the entrance for 90-170ms. The pieces wear the
         // page's own classes and really move, because a layer in motion is drawn differently.
         { name: 'game', here: 'body', steps: 13, play() {
             const src = someCover();
             const card = (cls, img) => `<div class="${cls}" style="position:relative;width:240px;margin:8px"><div class="ach-grid-body"><div class="ach-grid-icon-wrap"><img class="${img}" src="${src}" width="85" height="48" alt=""></div></div></div>`;
             return stage('<div style="position:absolute;left:12vw;top:14vh;width:60vw">'
-                // The hero: its cover, the 100% diamond
+                // The hero: its cover, the Mythic badge
                 + `<article class="game-hero"><div class="game-hero-grid">`
-                + `<div class="hero-image-wrap" style="background:url('${src}') center/cover"><img class="hero-image" src="${src}" alt=""></div><div class="game-hero-info"><h1>Game <span class="completion-diamond completion-diamond-lg">`
-                + '<svg viewBox="0 0 24 24" width="28" height="28"><defs><linearGradient id="rh-dg" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#67e8f9"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs><path d="M12 2L2 9l10 13L22 9z" fill="url(#rh-dg)"/></svg></span></h1>'
+                + `<div class="hero-image-wrap" style="background:url('${src}') center/cover"><img class="hero-image" src="${src}" alt=""></div><div class="game-hero-info"><h1>Game <span class="mythic"><svg class="icon" width="32" height="32"><use href="/static/img/icons.svg#icon-mythic"/></svg></span></h1>`
                 + '<div class="profile-hero-milestone"><div class="meter"><i style="width:100%"></i></div></div></div></div></article>'
                 // A finished game's bar and its rare achievements, and a row's cover growing under the pointer
                 + '<div class="meter" style="width:200px"><i style="width:100%"></i></div>'
@@ -232,7 +231,7 @@ const Rehearse = (() => {
         { name: 'dive', here: '.lib-grid-card, .game-row[data-href], .near-completion-row, .tw-cover, .pc-cover, .tl-card', steps: 15, play: () => stage('<div></div>', (box) => {
             const src = someCover(), all = inSight('.lib-grid-card, .game-row[data-href], .near-completion-row, .tw-cover, .pc-cover, .tl-card')
                 .filter((e) => e.querySelector('img')?.complete)
-                .sort((a, b) => !!b.querySelector('[class*="diamond"]') - !!a.querySelector('[class*="diamond"]'));     // a finished game's has more to draw
+                .sort((a, b) => !!b.querySelector('.mythic') - !!a.querySelector('.mythic'));     // a finished game's has more to draw
             box.innerHTML = '<div style="position:absolute;inset:0"></div><div style="position:absolute;left:7vw;top:12vh;width:80vw">'
                 + `<article class="game-hero"><div class="game-hero-grid"><div class="hero-image-wrap" style="background:url('${src}') center/cover"><img class="hero-image" src="${src}" alt=""></div>`
                 + '<div class="game-hero-info"><h1>Game</h1><div class="device-tags"><span class="tag">PC</span></div><div class="profile-hero-milestone"><div class="meter"><i style="width:60%"></i></div><div class="profile-hero-milestone-label"><span>600G</span></div></div></div>'

@@ -126,6 +126,17 @@ async def test_get_all_games_filters_win32_only(httpx_mock):
 
 
 @pytest.mark.asyncio
+async def test_mythic_is_what_xbox_says_and_100_percent_if_it_says_nothing(httpx_mock):
+    titles = [
+        _make_title("1", "Not its add-ons", ["XboxSeries"], ach={"progressPercentage": 94, "isMythic": True}),
+        _make_title("2", "Under way", ["XboxSeries"], ach={"progressPercentage": 94, "isMythic": False}),
+        _make_title("3", "Full, no word", ["XboxSeries"], ach={"progressPercentage": 100}),
+    ]
+    httpx_mock.add_response(url=f"{BASE}/titles/{XUID}", json={"titles": titles})
+    assert [g["is_mythic"] for g in await xbox_api.get_all_games()] == [True, False, True]
+
+
+@pytest.mark.asyncio
 async def test_get_all_games_maps_fields(httpx_mock):
     """All expected fields are present and correctly mapped."""
     httpx_mock.add_response(

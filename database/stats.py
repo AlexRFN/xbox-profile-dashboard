@@ -120,10 +120,10 @@ async def get_dashboard_stats() -> dict:
             SELECT
                 COUNT(*) as total_games,
                 SUM(current_gamerscore) as total_gamerscore,
-                COUNT(CASE WHEN progress_percentage = 100 THEN 1 END) as completed_games,
+                COUNT(CASE WHEN is_mythic = 1 THEN 1 END) as completed_games,
                 COUNT(CASE WHEN progress_percentage = 0 THEN 1 END) as zero_progress,
-                COUNT(CASE WHEN progress_percentage > 0 AND progress_percentage <= 50 THEN 1 END) as low_progress,
-                COUNT(CASE WHEN progress_percentage > 50 AND progress_percentage < 100 THEN 1 END) as high_progress,
+                COUNT(CASE WHEN progress_percentage > 0 AND progress_percentage <= 50 AND NOT is_mythic THEN 1 END) as low_progress,
+                COUNT(CASE WHEN progress_percentage > 50 AND NOT is_mythic THEN 1 END) as high_progress,
                 COUNT(CASE WHEN status = 'playing' THEN 1 END) as playing_count,
                 COUNT(CASE WHEN status = 'finished' THEN 1 END) as finished_count,
                 COUNT(CASE WHEN status = 'backlog' THEN 1 END) as backlog_count,
@@ -150,7 +150,7 @@ async def get_dashboard_stats() -> dict:
             """SELECT title_id, name, display_image, blurhash, current_gamerscore, minutes_played,
                       CASE WHEN last_achievement_unlock > '0002'
                            THEN date(last_achievement_unlock, 'localtime') END AS done_on
-               FROM games WHERE progress_percentage = 100
+               FROM games WHERE is_mythic = 1
                ORDER BY done_on IS NULL, last_achievement_unlock DESC"""
         ),
         # 'localtime' groups achievements by the local calendar month, not UTC

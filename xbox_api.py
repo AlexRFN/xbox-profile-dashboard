@@ -124,6 +124,8 @@ async def get_all_games() -> list[dict]:
                 "xbox_live_tier": t.get("xboxLiveTier"),
                 "pfn": t.get("pfn"),
                 "is_gamepass": gp.get("isGamePass", False),
+                # Every achievement the game came with; add-ons don't count. A game at 100% always is one.
+                "is_mythic": ach.get("isMythic", ach.get("progressPercentage", 0) >= 100),
             }
         )
     log.info("Returning %d games (Win32-only filtered out)", len(games))

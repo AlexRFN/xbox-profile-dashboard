@@ -52,6 +52,7 @@ async def _seed():
                 "current_gamerscore": pct * 10,
                 "total_gamerscore": 1000,
                 "progress_percentage": pct,
+                "is_mythic": pct == 100,
                 "current_achievements": pct * _ACH_PER_GAME // 100,
                 "total_achievements": _ACH_PER_GAME,
                 "last_played": f"20{10 + i % 16}-{1 + i % 12:02d}-15T12:00:00Z",
@@ -220,7 +221,7 @@ async def test_trophy_wall_requests_warmed_thumbs(client):
 async def test_trophy_wall_goes_by_the_day_a_game_was_finished(client):
     await _seed()
     conn = await db.get_connection()
-    await conn.execute("UPDATE games SET progress_percentage = 0")
+    await conn.execute("UPDATE games SET progress_percentage = 0, is_mythic = 0")
     rows = [
         ("w1", "Old one", "2016-05-05T12:00:00Z", "2026-12-01T12:00:00Z", 60),
         ("w2", "New one", "2026-02-02T12:00:00.1234567Z", "2026-02-03T12:00:00Z", 90),
@@ -229,7 +230,8 @@ async def test_trophy_wall_goes_by_the_day_a_game_was_finished(client):
     ]
     await conn.executemany(
         """INSERT INTO games (title_id, name, last_achievement_unlock, last_played, minutes_played,
-                              progress_percentage, current_gamerscore) VALUES (?, ?, ?, ?, ?, 100, 1000)""",
+                              progress_percentage, is_mythic, current_gamerscore)
+           VALUES (?, ?, ?, ?, ?, 100, 1, 1000)""",
         rows,
     )
     await conn.commit()

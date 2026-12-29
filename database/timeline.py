@@ -12,7 +12,7 @@ table.
 
 Event semantics (unchanged from the original union):
   1. achievement  — every individual unlock (one row per achievement)
-  2. completion   — one row per 100%-complete game, dated by its latest
+  2. completion   — one row per finished (Mythic) game, dated by its latest
                     unlock (closest approximation to "finished the game"),
                     falling back to finished_date, then last_played
   3. first_played — MIN(time_unlocked) per game as a proxy for "started
@@ -160,7 +160,7 @@ _REBUILD_SQL = f"""
             NULL as achievement_media
         FROM games g2
         LEFT JOIN max_unlock mu ON mu.title_id = g2.title_id
-        WHERE g2.progress_percentage = 100
+        WHERE g2.is_mythic = 1
 
         UNION ALL
 

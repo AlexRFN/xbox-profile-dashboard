@@ -227,16 +227,8 @@ article.track-card { overflow: visible; contain: layout style; }
 
 .star-clear:hover { color: var(--text-primary); background: none !important; border: none !important; box-shadow: none !important; }
 
-/* ========== Completion Diamond ========== */
-.completion-diamond {
-    display: inline-flex;
-    vertical-align: middle;
-    margin-left: 0.35rem;
-}
-
-.completion-diamond-lg {
-    margin-left: 0.5rem;
-}
+/* ========== A finished game's badge: Xbox's Mythic achievement ========== */
+.mythic { display: inline-flex; vertical-align: middle; margin-left: 0.35rem; }
 
 /* ========== Section Titles ========== */
 .section-title {

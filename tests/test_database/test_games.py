@@ -53,6 +53,7 @@ async def test_get_all_games():
             "title_id": "2",
             "name": "Game B",
             "progress_percentage": 100,
+            "is_mythic": True,
             "is_gamepass": False,
             "last_played": "2023-02-01",
         },

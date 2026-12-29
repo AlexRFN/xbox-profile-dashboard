@@ -33,11 +33,13 @@ async def test_near_completion_remaining_uses_stored_achievements_when_api_total
                 "progress_percentage": 94,
                 "current_achievements": 46,
                 "total_achievements": 0,
-            }
+            },
+            {"title_id": "NC0", "name": "Mythic, not its add-ons", "progress_percentage": 95, "is_mythic": True},
         ]
     )
     await upsert_achievements("NC1", _achs(49, 46))
     games = await get_near_completion_games(80, 10)
+    assert "NC0" not in {g["title_id"] for g in games}
     row = next(g for g in games if g["title_id"] == "NC1")
     assert row["remaining_achievements"] == 3
 

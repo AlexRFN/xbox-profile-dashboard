@@ -121,7 +121,7 @@ const Dive = (() => {
     const px = (v) => (v + 0.003).toFixed(4) + 'px';
     const rest = (v) => { const d = devicePixelRatio || 1; return (v * d - Math.floor(v * d + 0.001)) / d; };
 
-    // What is on the card goes along and fades: its name, its progress, its diamond, and its picture,
+    // What is on the card goes along and fades: its name, its progress, its badge, and its picture,
     // over the page's larger one, so that both ends are drawn as the card is. A copy, which looks as the
     // card does while it is pointed at.
     function faceOf(c) {
