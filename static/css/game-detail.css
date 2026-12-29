@@ -228,7 +228,17 @@ article.track-card { overflow: visible; contain: layout style; }
 .star-clear:hover { color: var(--text-primary); background: none !important; border: none !important; box-shadow: none !important; }
 
 /* ========== A finished game's badge: Xbox's Mythic achievement ========== */
-.mythic { display: inline-flex; vertical-align: middle; margin-left: 0.35rem; }
+/* One small picture for all of them. A new one needs a new number: it is kept for a year. */
+.mythic {
+    display: inline-block;
+    flex: none;
+    width: var(--size);
+    height: var(--size);
+    margin-left: 0.35rem;
+    vertical-align: middle;
+    background: url("/static/img/mythic.webp?v=1") center / contain no-repeat;
+}
+.mythic.profile-kpi-ic, .tl-kicker .mythic { margin-left: 0; }
 
 /* ========== Section Titles ========== */
 .section-title {

@@ -3,6 +3,11 @@
 <svg class="icon {{ cls }}" width="{{ size }}" height="{{ size }}" aria-hidden="true"><use href="/static/img/icons.svg#icon-{{ name }}"/></svg>
 {%- endmacro %}
 
+{# A finished game: Xbox's Mythic achievement. #}
+{% macro mythic(size=20, cls="") %}
+<span class="mythic {{ cls }}" style="--size: {{ size }}px" role="img" aria-label="Mythic" title="Mythic: every achievement the game came with"></span>
+{%- endmacro %}
+
 {# Infinite-scroll terminator. Emits EITHER the self-replacing sentinel (when a
    next page exists) OR the end-of-list cap (once the user has scrolled past page
    1 to the end). Replaces the per-surface sentinel blocks across all four list
@@ -117,7 +122,7 @@
     </a>
     <div class="tl-body">
         {% if big %}
-        <div class="tl-kicker">{% if card.completion %}{{ icon('mythic', 18) }}Mythic achievement{% else %}{{ icon('trophy', 13) }}Only {{ "%.1f"|format(card.star.rarity_pct) }}% of players have this{% endif %}</div>
+        <div class="tl-kicker">{% if card.completion %}{{ mythic(22) }}Mythic achievement{% else %}{{ icon('trophy', 13) }}Only {{ "%.1f"|format(card.star.rarity_pct) }}% of players have this{% endif %}</div>
         {% endif %}
         <div class="tl-head">
             <a class="tl-game" href="/game/{{ card.title_id }}"

@@ -189,7 +189,7 @@ const Rehearse = (() => {
             return stage('<div style="position:absolute;left:12vw;top:14vh;width:60vw">'
                 // The hero: its cover, the Mythic badge
                 + `<article class="game-hero"><div class="game-hero-grid">`
-                + `<div class="hero-image-wrap" style="background:url('${src}') center/cover"><img class="hero-image" src="${src}" alt=""></div><div class="game-hero-info"><h1>Game <span class="mythic"><svg class="icon" width="32" height="32"><use href="/static/img/icons.svg#icon-mythic"/></svg></span></h1>`
+                + `<div class="hero-image-wrap" style="background:url('${src}') center/cover"><img class="hero-image" src="${src}" alt=""></div><div class="game-hero-info"><h1>Game <span class="mythic" style="--size:36px"></span></h1>`
                 + '<div class="profile-hero-milestone"><div class="meter"><i style="width:100%"></i></div></div></div></div></article>'
                 // A finished game's bar and its rare achievements, and a row's cover growing under the pointer
                 + '<div class="meter" style="width:200px"><i style="width:100%"></i></div>'

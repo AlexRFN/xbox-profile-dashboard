@@ -1,4 +1,4 @@
-{% from "macros.html" import icon, progress_bar, device_tags, gamerscore_display, inf_sentinel %}
+{% from "macros.html" import mythic, progress_bar, device_tags, gamerscore_display, inf_sentinel %}
 {% filter tight %}
 {# Result-count marker only on page 1 — appends (page > 1) would stack
    duplicate hidden rows and the total doesn't change within a filter set. #}
@@ -19,7 +19,7 @@
                    hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
                    hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>{{ game.name }}</a>
                 {% if game.is_mythic %}
-                <span class="mythic" title="Mythic: every achievement the game came with">{{ icon('mythic', 20) }}</span>
+                {{ mythic(22) }}
                 {% endif %}
             </div>
             {{ device_tags(game.devices, game.is_gamepass) }}

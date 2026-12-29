@@ -1,4 +1,4 @@
-{% from "macros.html" import icon, inf_sentinel %}
+{% from "macros.html" import inf_sentinel, mythic %}
 {% filter tight %}
 {# As in library_table.html: the number of games, for the page's header. #}
 {% if page == 1 %}<span hidden data-total="{{ total }}"></span>{% endif %}
@@ -11,7 +11,7 @@
              {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
              {% if loop.index0 < 7 and page == 1 %}fetchpriority="high" decoding="async"{% else %}loading="lazy" decoding="async"{% endif %} width="240" height="240">
         {% if game.is_mythic %}
-        <span class="mythic lib-grid-mythic" title="Mythic: every achievement the game came with">{{ icon('mythic', 24) }}</span>
+        {{ mythic(28, 'lib-grid-mythic') }}
         {% endif %}
         {% if game.is_gamepass %}
         <span class="lib-grid-gp">GP</span>

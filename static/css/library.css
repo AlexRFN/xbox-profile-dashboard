@@ -655,15 +655,7 @@ html:not(.glass-refract) #library-table-wrap {
     opacity: 0.3;
 }
 
-.lib-grid-mythic {
-    position: absolute;
-    top: 7px;
-    right: 7px;
-    margin: 0;
-    padding: 3px;
-    border-radius: 50%;
-    background: rgba(0, 0, 0, 0.62);
-}
+.lib-grid-mythic { position: absolute; top: 7px; right: 7px; margin: 0; }
 
 .lib-grid-gp {
     position: absolute;

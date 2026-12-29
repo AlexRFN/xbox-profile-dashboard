@@ -1,4 +1,4 @@
-{% from "macros.html" import device_tags, icon, capture_card, date_field %}
+{% from "macros.html" import device_tags, icon, mythic, capture_card, date_field %}
 {% set pct = [game.progress_percentage or 0, 100] | min %}
 {% set gs_left = [(game.total_gamerscore or 0) - (game.current_gamerscore or 0), 0] | max %}
 
@@ -27,7 +27,7 @@
         <div class="game-hero-info">
             <h1>{{ game.name }}
                 {% if game.is_mythic %}
-                <span class="mythic" title="Mythic: every achievement the game came with">{{ icon('mythic', 32) }}</span>
+                {{ mythic(36) }}
                 {% endif %}
             </h1>
             {{ device_tags(game.devices, game.is_gamepass, "Game Pass") }}
