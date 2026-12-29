@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -74,28 +75,40 @@ def test_the_panel_starts_as_the_card_and_ends_as_the_page_has_it():
         assert pose[6] == pytest.approx(round(pose[6]), abs=0.01), "its box lies on whole pixels: text jumped otherwise"
 
 
-def test_all_of_it_breathes_as_one():
-    """Out of the grid the glass sprang by 14 px and the cover by 1; back in its row the last column by 67, the row by 8."""
+def test_it_flies_and_gives_in_one_movement():
+    """Out of the grid the cover hardly changes its size: it drifted to its place, and was then pushed past it and back.
+    One wave of speed until it has given most, for the cover, the glass and what is written on it, at about one time."""
     code = """
-        const img = new El('', COVER); img.src = '/img?u=cover&w=480'; img.parentElement = new El();
-        const card = new El('card', CARD, { img });
+        const img = new El('', [608, 208, 177, 177]); img.src = '/img?u=cover&w=480'; img.parentElement = new El();
+        const card = new El('card', [600, 200, 193, 260], { img });
         const cover = new El('', [145, 144, 200, 200]), grid = new El('', [145, 144, 1171, 200]), wrap = new El();
         cover.parentElement = wrap;
         const hero = new El('game-hero', [113, 112, 1235, 262], { '.game-hero-grid': grid, '.hero-image-wrap': wrap, '.hero-image': cover });
-        const pose = Dive.model(new El(), card, hero), size = (el) => +(/scale\\((.*)\\)/.exec(el.style.transform) || [0, 1])[1];
-        const at = (p) => { pose(p); return [hero._glassRect.width, hero._glassRect.height, size(grid), size(grid) * size(wrap)]; };
-        const share = (p, rest) => { const a = at(p), b = at(rest); return a.map((v, i) => v / b[i] - 1); };
-        console.log(JSON.stringify([share(1.038, 1), share(-0.035, 0)]));
+        Dive.model(new El(), card, hero);
+        const size = (el) => +(/scale\\((.*)\\)/.exec(el.style.transform) || [0, 1])[1], out = [];
+        let now = 1000;
+        for (const up of [true, false]) {
+            __s.up = up;
+            const seen = [];
+            for (let i = 0; i < 60; i++) { __tick(__s, now += 1000 / 60); seen.push([200 * size(grid) * size(wrap), hero._glassRect.height, 200 * size(grid)]); }
+            out.push(seen);
+        }
+        console.log(JSON.stringify(out));
     """
-    for card, cover in (
-        ("[600, 200, 193, 260]", "[608, 208, 177, 177]"),
-        ("[113, 536, 1235, 72]", "[122, 545, 52, 52]"),
-    ):
-        past, caught = _run(code.replace("COVER", cover).replace("CARD", card))
-        for way, (wide, high, text, picture) in ((1, past), (-1, caught)):
-            assert all(0.005 < way * v < 0.12 for v in (wide, high, text, picture)), (card, way, "each of them")
-            assert 0.7 < text / wide < 1.05, "what is written goes with the glass"
-            assert way * picture >= way * text - 0.0005, "the cover at least as much as that"
+    seen = _run(code, ("return (p) => {", "window.__s = s; window.__tick = tick; return (p) => {"))
+    for way, frames in zip((1, -1), seen, strict=True):
+        when = []
+        for part, least in ((0, 0.018), (1, 0.018), (2, 0.005)):
+            sizes = [f[part] * way for f in frames]
+            top = max(range(60), key=sizes.__getitem__)
+            speed = [b - a for a, b in pairwise(sizes[: top + 1])]
+            peak = speed.index(max(speed))
+            assert all(b > a - 0.12 for a, b in pairwise(speed[: peak + 1])), (way, part, "faster and faster")
+            assert all(b < a + 0.12 for a, b in pairwise(speed[peak:])), (way, part, "then slower and slower")
+            assert least < abs(sizes[top] / sizes[-1] - 1) < 0.08, (way, part)
+            assert abs(sizes[40] - sizes[-1]) < 1, "and at rest soon"
+            when.append(top)
+        assert max(when) - min(when) <= 5, "frames: together"
 
 
 def test_what_comes_from_further_away_gives_more():
@@ -118,7 +131,7 @@ def test_what_comes_from_further_away_gives_more():
 
 def test_it_goes_past_its_end_with_the_speed_it_arrives_with():
     """What hardly changes on its way was pushed all at once at its end, and what comes from far hit a wall there."""
-    code = "const s = 1e-5; console.log(JSON.stringify([[213, 1235], [259, 262], [177, 200], [1211, 193]].map(([a, b]) => ['swing(a, b, 1 + s, 0.9) - b', 'b - swing(a, b, 1 - s, 0.9)'].map((c) => eval(c.replace('swing', 'Dive.swing')) / s))));"
+    code = "const s = 1e-5; console.log(JSON.stringify([[213, 1235], [259, 262], [177, 200], [1211, 193]].map(([a, b]) => ['swing(a, b, 1 + s) - b', 'b - swing(a, b, 1 - s)'].map((c) => eval(c.replace('swing', 'Dive.swing')) / s))));"
     for past, before in _run(
         code, ("        model(box, card, hero) {", "        swing,\n        model(box, card, hero) {")
     ):

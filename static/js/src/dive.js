@@ -17,12 +17,13 @@
 
 const Dive = (() => {
     const PAST = 14;                // px it runs past its place or its size at most
-    // Past its end all of it breathes as one, by this share of the spring, however far a size has come: out of the grid the
-    // panel sprang by 14px and its cover by 1; back in a row the last column by 67 and the row by 8.
-    const BREATH = 0.9, DEEP = 390;     // and as if it had come so many px at most
-    const EASE = 0.012;             // of the way: so long it goes on as fast as it arrives. What hardly changes was pushed all at once
-                                    // otherwise, and what comes from far hit a wall
-    const FOLLOW = 1.3;             // what is on the glass gives as much as it does, a frame or two later
+    // All of it gives as one, glass and what is on it: a share of its size, growing as it comes in and shrinking as it goes
+    // back. That is a soft spring of its own (GIVE), drawn along by the speed of the flight: it swells while the panel still
+    // flies and dies down with it. As a bounce past the end it was a second movement after the first: the cover drifted to
+    // its place and was then pushed.
+    const GIVE = { w: 13, z: 0.9 }, TOP = 3.7;     // and what it comes to in a whole flight
+    const GROWS = 0.028, SHRINKS = 0.045;
+    const DEEP = 390, EASE = 0.012; // px, and of the way: past its end what comes from far goes on as fast as it arrives, then as if from here
     // ms until the page behind it is changed. Sooner, that fell in its fastest frames, and a late one is seen by how far it
     // leaps: at 110, half as much again. Going back there is less to change.
     const SWAP = 210, SWAP_BACK = 160;
@@ -31,7 +32,7 @@ const Dive = (() => {
     const FACE = 0.3, TEXT = [0.3, 0.8];    // of the way: what was on the card has gone; the panel's text comes in
     const CALM = 500;               // px/s of its fastest part: a late frame is no longer seen
     const LAST = 0.03;              // s in which the last pixel goes
-    const EVEN = 0.07;              // s in which it makes up for an end that was moved (glide)
+    const EVEN = { w: 22, z: 1 };   // the spring on which it makes up for an end that was moved (glide): off gently, or it was a hop
     const KEEP = 60 * 60 * 1000;    // ms a page is kept
     const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
     const lerp = (a, b, t) => a + (b - a) * t;
@@ -39,11 +40,10 @@ const Dive = (() => {
     // light grows as evenly as the panel: with a curve on a curve it went out in two frames.
     const unsoft = (v) => 0.5 - Math.sin(Math.asin(1 - 2 * clamp(v)) / 3);
     const soft = (t) => { const v = clamp(t); return v * v * (3 - 2 * v); };
-    // From a to b, and softly held back beyond them: at first with the speed it has there, then as all the others do.
-    function swing(a, b, t, breath = 0, hard = 1) {
-        const over = t < 0 ? t : t > 1 ? t - 1 : 0, way = b - a, least = Math.min(breath * (over < 0 ? a : b), DEEP);
-        const as = Math.abs(way) < least ? least : Math.max(-DEEP, Math.min(DEEP, way)), still = EASE / (EASE + Math.abs(over));
-        return lerp(a, b, clamp(t)) + PAST * hard * Math.tanh((as * hard + (way - as * hard) * still) * over / (PAST * hard));
+    // From a to b, and softly held back beyond them: at first with the speed it has there.
+    function swing(a, b, t, hard = 1, past = PAST) {
+        const over = t < 0 ? t : t > 1 ? t - 1 : 0, way = b - a, as = Math.max(-DEEP, Math.min(DEEP, way)) * hard, still = EASE / (EASE + Math.abs(over));
+        return lerp(a, b, clamp(t)) + past * hard * Math.tanh((as + (way - as) * still) * over / (past * hard));
     }
     // The glass of a row is a little brighter than a panel's (glass-core.js TIER_VALUES).
     const blend = (a, b, t) => Object.fromEntries(Object.keys(a).map((k) => [k, typeof a[k] === 'number' ? lerp(a[k], b[k], t) : a[k]]));
@@ -210,7 +210,7 @@ const Dive = (() => {
         space = space || document.createElement('div');
         hero.classList.add('animate-in', 'is-diving');
         hero.style.transition = 'none';
-        const s = { hero, c, to, space, layer, p: at, x: at, y: at, v: { size: 0, x: 0, y: 0 }, up: !at, off: {}, move: null, far: null, parts: [], last: 0, beat: 1 / 60, near: 1, speed: Infinity, scroll: 0, entered: false,
+        const s = { hero, c, to, space, layer, p: at, x: at, y: at, give: 0, giving: 0, v: { size: 0, x: 0, y: 0 }, up: !at, off: {}, move: null, far: null, parts: [], last: 0, beat: 1 / 60, near: 1, speed: Infinity, scroll: 0, entered: false,
             grid: hero.querySelector('.game-hero-grid'), wrap: hero.querySelector('.hero-image-wrap'), shot: hero.querySelector('.hero-image'), fill: hero.querySelector('.meter > i'), text: hero.querySelectorAll('.game-hero-info, .game-hero-stats') };
         s.wrapStyle = s.wrap.getAttribute('style');
         s.tier = c.at.tier && __glassCore.getTierValues(__glassCore.getTierName(hero));
@@ -247,7 +247,7 @@ const Dive = (() => {
         // A late frame is not made up for in one step: it leapt by twice as much. It goes on from where it was seen, a
         // little later; a screen or a computer that is slow all the time still gets all of its time.
         const dt = Motion.beat(s, now, true), to = s.up ? 1 : 0;
-        for (const k of Object.keys(s.off)) s.off[k] *= Math.exp(-dt / EVEN);
+        for (const o of Object.values(s.off)) Motion.step(o, 'x', 'v', 0, EVEN, dt);
         // Its slot is where it is now: a row may shrink near the edge of the window, or make room.
         if (!s.up && s.entered && s.c.card.isConnected) {
             const track = () => { s.c.at = placeOf(s.c.card, s.c.img); };
@@ -269,7 +269,13 @@ const Dive = (() => {
         };
         s.near = 0;
         speed0 = 0;
-        const still = [run('p', 'size'), run('x', 'x'), run('y', 'y')].every(Boolean) && Object.values(s.off).every((v) => Math.abs(v) < 0.05);
+        const there = [run('p', 'size'), run('x', 'x'), run('y', 'y')].every(Boolean);
+        Motion.step(s, 'give', 'giving', s.v.size, GIVE, dt);
+        if (there && Math.abs(s.give / TOP) * PAST < 0.6) { const q = Math.exp(-dt / LAST); s.give *= q; s.giving *= q; }     // the last of it melts away, as above
+        const gives = Math.abs(s.give / TOP) * PAST;        // px
+        s.near = Math.max(s.near, gives);
+        speed0 = Math.max(speed0, Math.abs(s.giving / TOP) * PAST);
+        const still = there && gives < 0.06 && Math.abs(s.giving) < 0.6 && Object.values(s.off).every((o) => Math.abs(o.x) < 0.05);
         s.speed = speed0;
         if (s.up && s.entered && speed0 < CALM) showFinished(true);     // as its bar is full
         // Let go where it lies. Half a pixel sooner, its text jumped by up to 0.8px, each word by another amount.
@@ -278,18 +284,22 @@ const Dive = (() => {
 
     // Where it is between its two ends.
     function pose(s) {
-        const { to, c: { at: a }, p } = s, on = clamp(p), by = s.up || s.entered ? 0 : scrollY - s.scroll;
+        const { to, c: { at: a }, p } = s, on = clamp(p), moved = s.up || s.entered ? 0 : scrollY - s.scroll;
         // The page may be scrolled while it flies: its place there moves along. (Going in, only once that is the
         // new page: how far the old one was scrolled says nothing about it.)
         const down = s.up && s.space.isConnected ? scrollY : 0;
         const hard = Motion.force(Math.hypot(to.left + to.w / 2 - a.x, to.top + to.h / 2 - down - a.y));
-        const w = swing(a.w, to.w, p, BREATH, hard), h = swing(a.h, to.h, p, BREATH, hard), of = lerp(a.size, to.size, on);
-        // The glass gives first, and what is on it follows, in its place on it. The cover breathes by its own size, at least as
-        // much as that; one that is all of its card is that card.
-        const far = Math.abs(p - on), alone = p < 0 && a.w - a.size < 4, glass = w / lerp(a.w, to.w, on);
-        const wide = alone ? glass : 1 + (glass - 1) * FOLLOW * far / (far + EASE), own = swing(a.size, to.size, p, BREATH, hard) / of;
-        return { w, h, size: of * (alone || Math.abs(own - 1) < Math.abs(wide - 1) ? wide : own), field: of * wide,
-            x: swing(a.x, to.left + to.w / 2, s.x, 0, hard), y: swing(a.y - by, to.top + to.h / 2 - down, s.y, 0, hard),
+        const give = s.give / TOP * hard, most = s.up ? GROWS : SHRINKS, alone = !s.up && a.w - a.size < 4;
+        // By how much something this large gives; what has far to go swings by itself, and needs only the rest.
+        const by = (from, till, all) => {
+            const end = s.up ? till : from, own = all ? 0 : Math.min(PAST, Math.abs(till - from) * 0.035);
+            return 1 + Math.max(0, Math.min(most * end, PAST) - own) / end * give;
+        };
+        const w = swing(a.w, to.w, p, hard, alone ? 3 : PAST) * by(a.w, to.w, alone), h = swing(a.h, to.h, p, hard) * by(a.h, to.h), of = lerp(a.size, to.size, on);
+        // What is on the glass keeps its place on it. A cover that is all of its card is that card.
+        const wide = by(a.w, to.w, true), size = alone && p < 0 ? of * w / lerp(a.w, to.w, on) : swing(a.size, to.size, p, hard) * by(a.size, to.size, alone);
+        return { w, h, size, field: of * wide,
+            x: swing(a.x, to.left + to.w / 2, s.x, hard), y: swing(a.y - moved, to.top + to.h / 2 - down, s.y, hard),
             cx: lerp(a.px, to.cx - to.w / 2, on) * wide, cy: lerp(a.py, to.cy - to.h / 2, on) * h / lerp(a.h, to.h, on), round: lerp(a.round, to.round, on), corner: lerp(a.corner, to.corner, on) };
     }
     // `change` moves one of its ends: a card had been measured under the pointer and pressed, and lies there at rest
@@ -298,12 +308,12 @@ const Dive = (() => {
         const was = pose(s);
         change();
         const is = pose(s);
-        for (const k of Object.keys(is)) s.off[k] = (s.off[k] || 0) + was[k] - is[k];
+        for (const k of Object.keys(is)) (s.off[k] ||= { x: 0, v: 0 }).x += was[k] - is[k];
     }
 
     function draw(s) {
         const { to, hero, c } = s, a = c.at, p = s.p, on = clamp(p), at = pose(s);
-        for (const k of Object.keys(s.off)) at[k] += s.off[k];
+        for (const k of Object.keys(s.off)) at[k] += s.off[k].x;
         const w = Math.max(8, at.w), h = Math.max(8, at.h), size = Math.max(4, at.size), field = Math.max(4, at.field), k = field / to.size, { x, y } = at;
         // The element lies on whole pixels of the screen, or Chrome rounds its place for the layers in it. The
         // glass has the exact one.
