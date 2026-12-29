@@ -56,6 +56,17 @@ body {
     transition: opacity 700ms ease-out;
 }
 
+/* The light under the pointer goes along with it on a small canvas of its own (glass-webgpu.js drawSpot). */
+#spot-canvas {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 0;
+    pointer-events: none;
+    visibility: hidden;
+    will-change: transform;
+}
+
 kbd { font-family: inherit; }   /* browsers give keys a typewriter font */
 
 h1, h2, h3, h4, h5, h6 {

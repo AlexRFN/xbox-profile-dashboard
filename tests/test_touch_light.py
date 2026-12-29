@@ -30,28 +30,36 @@ def _run(code: str):
     return json.loads(out.stdout)
 
 
-def test_it_is_faint_when_pointing_flares_when_pressed_and_then_rests():
+def test_it_comes_when_pointing_flares_when_pressed_and_then_rests():
     point, press, after, gone = _run("""
-        const seen = [], note = () => { run(120); seen.push([l.on, l.busy]); };
+        const seen = [], note = () => { run(120); seen.push([l.point, l.on, l.busy || l.pointing]); };
         fire('pointermove', row, 50); note();
         fire('pointerdown', row, 50, { buttons: 1 }); note();
         fire('pointerup', row, 50); note();
         fire('pointermove', bare, 900); note();
         console.log(JSON.stringify(seen));
     """)
-    assert 0 < point[0] < press[0] and after[0] == point[0] and gone[0] == 0
-    assert not any(busy for _, busy in (point, press, after, gone)), (
-        "a light that keeps still must not redraw the glass"
-    )
+    assert point[:2] == [1, 0] and press[0] == 1 and press[1] > 0.5 and after[:2] == [1, 0] and gone[:2] == [0, 0]
+    assert not any(moves for *_, moves in (point, press, after, gone)), "a light that keeps still must not be redrawn"
+
+
+def test_while_only_the_pointer_moves_the_glass_is_not_drawn():
+    busy, pointing, trails = _run("""
+        let busy = 0, pointing = 0, trails = false;
+        fire('pointermove', row, 50); run(60);
+        for (let i = 0; i < 60; i++) { fire('pointermove', row, 56 + i * 6); run(1); busy += l.busy; pointing += l.pointing; trails ||= l.glowX < l.x; }
+        console.log(JSON.stringify([busy, pointing, trails]));
+    """)
+    assert (busy, pointing, trails) == (0, 60, True)
 
 
 def test_it_never_stays_on_when_the_button_is_let_go_outside_the_window():
     lit = _run("""
         fire('pointerdown', row, 50, { buttons: 1 }); run(60);
         root.pointerleave(); fire('pointermove', bare, 900); run(120);
-        console.log(JSON.stringify([l.on, l.lift, l.busy]));
+        console.log(JSON.stringify([l.on, l.point, l.lift, l.busy]));
     """)
-    assert lit == [0, 0, False]
+    assert lit == [0, 0, 0, False]
 
 
 def test_only_a_panel_with_something_to_press_flares():

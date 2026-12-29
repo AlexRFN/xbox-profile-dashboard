@@ -73,6 +73,7 @@
     function handBack(reason, err) {
         _lost = true;
         canvas.style.opacity = '0';
+        if (spotCanvas) spotCanvas.remove();
         if (_under) _under.style.visibility = '';
         document.documentElement.classList.remove('glass-refract');
         useCssFallback(reason, err);
@@ -188,7 +189,9 @@ struct GlassUniforms {
     lit: f32,           // 1 = covers light this page
     calm: f32,          // 0..1, the "Calmer glass" setting
     touchLift: f32,     // 0..1, something is pressed
-    touch: vec4f,       // the light under the pointer (glass-touch.js): where, how strong, how far
+    touch: vec4f,       // the flare of a press (glass-touch.js): where, how strong, how far
+    glow: vec4f,        // for the pointer's own canvas (fsSpot): its glow's place, how strong, where it ends
+    spot: vec4f,        // and that canvas: its middle, its size, device pixels per px
 };
 
 struct PanelData {
@@ -222,7 +225,7 @@ struct VSOutput {
     @location(15) @interpolate(flat) touchOwn: f32, // 1 = the pointer is on this panel, less just beside it
 };
 
-@vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VSOutput {
+fn panelCorner(vi: u32, ii: u32) -> VSOutput {
     let x = f32((vi & 1u)) * 2.0 - 1.0;
     let y = f32((vi >> 1u) & 1u) * 2.0 - 1.0;
     let aPos = vec2f(x, y);
@@ -268,6 +271,16 @@ struct VSOutput {
     var ndc = (pos / uniforms.viewport) * 2.0 - 1.0;
     ndc.y = -ndc.y;
     out.position = vec4f(ndc, 0.0, 1.0);
+    return out;
+}
+@vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VSOutput {
+    return panelCorner(vi, ii);
+}
+// The same panels, on the small canvas round the pointer.
+@vertex fn vsSpot(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VSOutput {
+    var out = panelCorner(vi, ii);
+    let at = (out.screenPos - uniforms.spot.xy) / (uniforms.spot.z * 0.5);
+    out.position = vec4f(at.x, -at.y, 0.0, 1.0);
     return out;
 }
 `;
@@ -333,6 +346,51 @@ fn edgeBend(depth: f32, bezelW: f32, shortHalf: f32) -> vec2f {
     let shortHalf = edge.x;
     let bezelW = edge.y;
 ${core.buildGlassFSBody()}
+}
+
+// The light you point with: only what it adds to the glass that is there, so it is all that has to be drawn while
+// the pointer moves. A small core, a glow that comes after it, and the edges that face it.
+fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 1.0 / (t * sqrt(t)); }     // as light falls off, with no end to be seen
+@fragment fn fsSpot(
+    @builtin(position) at: vec4f,
+    @location(0) localPos: vec2f,
+    @location(1) panelSize: vec2f,
+    @location(2) blurUV: vec2f,
+    @location(3) screenPos: vec2f,
+    @location(8) opacity: f32,
+    @location(9) blurLod: f32,
+    @location(10) @interpolate(flat) edge: vec4f,
+    @location(12) @interpolate(flat) wash: vec4f,
+    @location(15) @interpolate(flat) touchOwn: f32,
+) -> @location(0) vec4f {
+    let field = cornerField(localPos, panelSize, edge.z, edge.w);
+    let cover = clamp(0.5 - field.x * uniforms.spot.w, 0.0, 1.0) * opacity * uniforms.glow.z;
+    if (cover <= 0.0) { discard; }
+    let depth = max(-field.x, 0.0);
+    let to = uniforms.touch.xy - screenPos;
+    let far = length(to);
+    let glowFar = distance(uniforms.glow.xy, screenPos);
+    let brim = 1.0 - smoothstep(0.55, 1.0, max(far, glowFar) / uniforms.glow.w);      // gone before the canvas ends
+    // It brings out the colour that is in the glass; where that is bright already there is less to add.
+    let glass = mix(textureSampleLevel(blurTex, blurSampler, blurUV, blurLod).rgb, wash.rgb, wash.a * 0.7);
+    let most = max(max(glass.r, glass.g), max(glass.b, 0.05));
+    let hue = mix(vec3f(0.95, 1.0, 0.98), pow(glass / most, vec3f(1.25)), TOUCH_COLOUR * smoothstep(0.04, 0.16, most));
+    let room = 1.0 - 0.78 * smoothstep(0.15, 0.65, dot(glass, LUMA_WEIGHTS));
+    let inside = SPOT_CORE * exp(-far * far / (2.0 * SPOT_CORE_PX * SPOT_CORE_PX)) * touchOwn
+        + SPOT_GLOW * spread(glowFar, SPOT_GLOW_PX) * mix(SPOT_BESIDE, 1.0, touchOwn);
+    var light = hue * inside * room;
+    if (depth < edge.y) {
+        let facing = abs(dot(field.yz, to / max(far, 0.5)));       // from within or from beside: it glints where it is met head on
+        let runs = spread(far, SPOT_EDGE_PX) * (0.12 + 0.88 * facing * facing);
+        let line = (depth - RIM_INSET_PX) / RIM_SIGMA_PX;
+        let fold = 1.0 - depth / edge.y;
+        light += runs * (mix(hue, vec3f(1.0), 0.45) * SPOT_RIM * exp(-0.5 * line * line) * (0.35 + 0.65 * room) + hue * SPOT_FOLD * fold * fold * fold * room);
+    }
+    // So soft a slope shows its steps in 8 bits: a grain finer than one of them hides those.
+    let grain = fract(52.9829189 * fract(dot(floor(at.xy), vec2f(0.06711056, 0.00583715)))) - 0.5;
+    let sum = light * cover * brim;
+    let lit = max(sum + grain / 255.0 * min(sum * 255.0, vec3f(1.0)), vec3f(0.0));
+    return vec4f(lit, max(lit.r, max(lit.g, lit.b)));       // as opaque as it is bright: Chrome drops colour without any
 }
 `;
 
@@ -482,10 +540,20 @@ ${core.buildGlassFSBody()}
     // Glass uniforms: vec2 viewport + vec2 mouse + f32 time + f32 scrollY = 24 bytes (round to 32)
     var glassUniformBuf = device.createBuffer({
         label: 'glass uniforms',
-        size: 48,
+        size: 80,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
     var glassUniformData = new Float32Array(12);
+
+    // The pointer's own canvas: right above the glass, below all that is on it.
+    var SPOT_PX = 600, SPOT_STRIDE = 80;
+    var spotUniformBuf = device.createBuffer({ label: 'spot uniforms', size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    var spotUniformData = new Float32Array(20), spotBindGroup = null, spotPipeline = null;
+    var spotCanvas = document.createElement('canvas'), spotCtx = spotCanvas.getContext('webgpu');
+    spotCanvas.id = 'spot-canvas';
+    spotCanvas.setAttribute('aria-hidden', 'true');
+    canvas.after(spotCanvas);
+    spotCtx.configure({ device: device, format: presentFormat, alphaMode: 'premultiplied' });
 
     // Panel storage buffer: each panel = rect(4) + extra(4) + opac(2) + pad(2) + light(4) = 16 floats = 64 bytes
     var PANEL_STRIDE = 16; // floats per panel
@@ -505,7 +573,7 @@ ${core.buildGlassFSBody()}
         },
         wake: function () { if (_forceFrames < 2) _forceFrames = 2; wakeFrames(); }
     });
-    var touch = window.__glassTouch.create({ glass: core.GLASS_SEL, passing: window.pageMoves, wake: function () { if (_forceFrames < 1) _forceFrames = 1; wakeFrames(); } });
+    var touch = window.__glassTouch.create({ glass: core.GLASS_SEL, passing: window.pageMoves, wake: wakeFrames });
     window.flareGlass = touch.flare;
     var _litCount = 0;           // lit panels drawn this frame
     var _coversNew = false;      // a cover's colours have changed since the last frame drawn
@@ -713,6 +781,18 @@ ${core.buildGlassFSBody()}
             layout: glassLayout,
             entries: [
                 { binding: 0, resource: { buffer: glassUniformBuf } },
+                { binding: 1, resource: { buffer: panelStorageBuf } },
+                { binding: 2, resource: linearSampler },
+                { binding: 3, resource: viewBlurAAll },
+                { binding: 5, resource: viewField },
+                { binding: 6, resource: coverView },
+                { binding: 7, resource: coverSampler }
+            ]
+        });
+        spotBindGroup = device.createBindGroup({
+            layout: glassLayout,
+            entries: [
+                { binding: 0, resource: { buffer: spotUniformBuf } },
                 { binding: 1, resource: { buffer: panelStorageBuf } },
                 { binding: 2, resource: linearSampler },
                 { binding: 3, resource: viewBlurAAll },
@@ -1630,10 +1710,10 @@ ${core.buildGlassFSBody()}
         glassUniformData[3] = lightOn ? 1 : 0;
         glassUniformData[4] = _calm;
         glassUniformData[5] = touch.lift;
-        glassUniformData[8] = touch.x;
-        glassUniformData[9] = touch.y;
+        glassUniformData[8] = touch.on ? touch.x : 0;       // moved without a flare: nothing new here
+        glassUniformData[9] = touch.on ? touch.y : 0;
         glassUniformData[10] = touch.on;
-        glassUniformData[11] = touch.reach;
+        glassUniformData[11] = touch.on ? touch.reach : 0;
         var news = _buffDirty || _coversNew || panelCount !== _drawnPanels || _glassPaused !== _drawnHidden ||
             lightOn !== _fieldShown || lightOn && _fieldDirty;
         for (var u = 0; u < 12; u++) if (glassUniformData[u] !== _drawnUniforms[u]) news = true;
@@ -1781,10 +1861,58 @@ ${core.buildGlassFSBody()}
         device.queue.submit([encoder.finish()]);
         if (timer) timer.read();
         _drawnUniforms.set(glassUniformData);
+        _spotStale = true;      // the glass it lies on is not as it was
         _drawnPanels = panelCount;
         _drawnHidden = _glassPaused;
         _coversNew = false;
         if (doAurora) _inksMoved = false;
+    }
+
+    // The light you point with, after all else of a frame: the panels are where they were just drawn.
+    var _spotShown = false, _spotStale = true, _spotLeft = -1, _spotTop = -1;
+    var _spotLast = new Float32Array(20);
+    function drawSpot(scrollY) {
+        if (_lost || _glassPaused || !spotPipeline) return;      // paused: it holds still with the glass
+        var on = touch.point > 0 && panelCount > 0;
+        if (on !== _spotShown) {
+            _spotShown = on;
+            spotCanvas.style.visibility = on ? 'visible' : 'hidden';
+        }
+        if (!on) return;
+        var dpr = vpW ? canvas.width / vpW : 1, side = Math.round(SPOT_PX * dpr), size = side / dpr;
+        if (spotCanvas.width !== side) {
+            spotCanvas.width = spotCanvas.height = side;
+            spotCanvas.style.width = spotCanvas.style.height = size + 'px';
+            _spotLeft = -1;
+        }
+        // It goes in strides, the light moves within it: a new place is work for the page. And on whole
+        // pixels of the screen, or its fine lines go soft.
+        var left = Math.round((Math.round(touch.x / SPOT_STRIDE) * SPOT_STRIDE - size / 2) * dpr) / dpr;
+        var top = Math.round((Math.round(touch.y / SPOT_STRIDE) * SPOT_STRIDE - size / 2) * dpr) / dpr;
+        var u = spotUniformData, same = !_spotStale;
+        u[0] = vpW; u[1] = vpH; u[2] = scrollY; u[3] = glassUniformData[3];
+        u[8] = touch.x; u[9] = touch.y; u[10] = 1; u[11] = 1;
+        u[12] = touch.glowX; u[13] = touch.glowY; u[14] = touch.point; u[15] = (SPOT_PX - SPOT_STRIDE) / 2;
+        u[16] = left + size / 2; u[17] = top + size / 2; u[18] = size; u[19] = dpr;
+        for (var n = 0; n < 20 && same; n++) same = u[n] === _spotLast[n];
+        if (same) return;
+        _spotStale = false;
+        _spotLast.set(u);
+        device.queue.writeBuffer(spotUniformBuf, 0, u);
+        var encoder = device.createCommandEncoder({ label: 'spot' });
+        var pass = encoder.beginRenderPass({
+            label: 'spot',
+            colorAttachments: [{ view: spotCtx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }]
+        });
+        pass.setPipeline(spotPipeline);
+        pass.setBindGroup(0, spotBindGroup);
+        pass.draw(4, panelCount);
+        pass.end();
+        device.queue.submit([encoder.finish()]);
+        if (left !== _spotLeft || top !== _spotTop) {
+            _spotLeft = left; _spotTop = top;
+            spotCanvas.style.transform = 'translate(' + left + 'px, ' + top + 'px)';
+        }
     }
 
     // ====================================================================
@@ -1827,7 +1955,7 @@ ${core.buildGlassFSBody()}
     function moreFrames() {
         if (_lost) return false;
         if (_glassPaused) return _drift > 0;
-        return _drift > 0 || _flowMix < 1 || _flowVel !== 0 || _layoutCooldown > 0 || _resizePending ||
+        return _drift > 0 || touch.pointing || _flowMix < 1 || _flowVel !== 0 || _layoutCooldown > 0 || _resizePending ||
             _anyAnimating || _jsMoving.size > 0 || _forceFrames > 0 || _inksMoved || lights.busy || touch.busy ||
             (window.lenis ? window.lenis.scroll : window.scrollY) !== _lastRenderScrollY;
     }
@@ -2016,6 +2144,17 @@ ${core.buildGlassFSBody()}
             fragment: { module: glassModule, entryPoint: 'fsHidden', targets: [{ format: presentFormat }] },
             depthStencil: { format: DEPTH_FORMAT, depthCompare: 'always', depthWriteEnabled: true },
             primitive: { topology: 'triangle-strip' }
+        }),
+        device.createRenderPipelineAsync({
+            label: 'spot',
+            layout: device.createPipelineLayout({ bindGroupLayouts: [glassLayout] }),
+            vertex: { module: glassModule, entryPoint: 'vsSpot' },
+            fragment: {
+                module: glassModule,
+                entryPoint: 'fsSpot',
+                targets: [{ format: presentFormat, blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } } }]
+            },
+            primitive: { topology: 'triangle-strip' }
         })
     ]).then(function (pipelines) {
         auroraPipeline    = pipelines[0];
@@ -2026,6 +2165,7 @@ ${core.buildGlassFSBody()}
         blitLitPipeline   = pipelines[5];
         fieldPipeline     = pipelines[6];
         hiddenPipeline    = pipelines[7];
+        spotPipeline      = pipelines[8];
 
         // First render — deferred one frame so the browser can paint LCP first.
         // The cover is a small local file, so it is nearly always here first; if not, the
@@ -2047,6 +2187,7 @@ ${core.buildGlassFSBody()}
 
             window.__glassFrame = function (t) {
                 frame(t);
+                drawSpot(window.lenis ? window.lenis.scroll : window.scrollY);
                 var more = moreFrames();
                 if (!more) _prevFrameTime = 0;      // or the first frame back counts the whole rest
                 return more;

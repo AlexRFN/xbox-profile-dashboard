@@ -205,6 +205,15 @@
         TOUCH_BESIDE:                 { type: 'float', value: 0.55 },  // what the glass beside it gets of it
         TOUCH_EDGE:                   { type: 'float', value: 0.55 },
         TOUCH_OWN:                    { type: 'float', value: 0.6 },   // how much a lit card gives it its cover's colour
+        // The light you point with, on its own canvas (glass-webgpu.js fsSpot).
+        SPOT_CORE:                    { type: 'float', value: 0.10 },  // right under the pointer...
+        SPOT_CORE_PX:                 { type: 'float', value: 38.0 },
+        SPOT_GLOW:                    { type: 'float', value: 0.085 }, // ...and what spreads through the glass
+        SPOT_GLOW_PX:                 { type: 'float', value: 120.0 },
+        SPOT_BESIDE:                  { type: 'float', value: 0.45 },  // of the glow, on the glass beside it
+        SPOT_RIM:                     { type: 'float', value: 0.62 },  // the fine line along an edge that faces it
+        SPOT_FOLD:                    { type: 'float', value: 0.13 },  // and the light in the fold behind that
+        SPOT_EDGE_PX:                 { type: 'float', value: 95.0 },  // how far along the edges it runs
         // Glass over black stays faintly visible instead of vanishing.
         BLACK_LIFT:                   { type: 'float', value: 0.032 },
         BLACK_LIFT_END:               { type: 'float', value: 0.30 },
