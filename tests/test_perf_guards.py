@@ -1145,6 +1145,32 @@ def test_a_glow_alone_is_drawn_sixty_times_a_second_on_a_fast_screen(hz):
     assert 55 <= glow <= 75 and everything_else == [hz] * 8
 
 
+def test_the_background_rests_under_an_open_capture():
+    # It lies under a blur as large as the window there, which was worked out anew 200 times in the 10s after a key.
+    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8").replace("\r\n", "\n")
+    viewer = (BASE_DIR / "static/js/src/lightbox.js").read_text(encoding="utf-8")
+    assert viewer.count("_restBackground(true);") == 1 and viewer.count("_restBackground(false);") == 2
+    assert "holdAurora(on, 'viewer')" in viewer
+    opens = viewer.split("lb.classList.add('active');", 1)[1].split("Zoom.open(", 1)[0]
+    assert "_restBackground(true);" in opens, "before it flies"
+    back = viewer.split("function _lightboxBack(", 1)[1].split("\n}", 1)[0]
+    assert back.index("Zoom.close(") < back.index("_restBackground(false)"), "and until it is back in its card"
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    hold = "var _holders" + gpu.split("    var _holders", 1)[1].split("\n    };\n", 1)[0] + "\n};"
+    script = """
+    globalThis.window = globalThis; let _auroraHeld = false, woken = 0; const wakeAurora = () => woken++;
+    HOLD
+    const seen = [], now = () => seen.push([_auroraHeld, woken]);
+    holdAurora(true, 'viewer'); now(); holdAurora(true); now(); holdAurora(false); now(); holdAurora(false, 'viewer'); now();
+    console.log(JSON.stringify(seen));
+    """.replace("HOLD", hold)
+    done = subprocess.run([node, "-"], input=script, capture_output=True, encoding="utf-8", check=True)
+    assert json.loads(done.stdout) == [[True, 0], [True, 0], [True, 0], [False, 1]], "the palette closed over it"
+
+
 def test_the_pointers_canvas_is_timed_apart_from_the_glass():
     # It is drawn on its own. Left out, the glass seemed to cost less than it does while the pointer moves.
     gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")

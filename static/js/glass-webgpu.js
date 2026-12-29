@@ -1944,7 +1944,13 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     // the scrim's blur and the sheet's lens. Set via window.holdAurora(on).
     // Also while the first use of everything is rehearsed (rehearse.js), from the first frame.
     var _auroraHeld = document.documentElement.classList.contains('rehearsing');
-    window.holdAurora = function (on) { _auroraHeld = !!on; if (!on) wakeAurora(); };
+    // `who`: it flows again once all have let go. The palette can be opened over a capture.
+    var _holders = new Set(_auroraHeld ? ['page'] : []);
+    window.holdAurora = function (on, who) {
+        if (on) _holders.add(who || 'page'); else _holders.delete(who || 'page');
+        _auroraHeld = _holders.size > 0;
+        if (!_auroraHeld) wakeAurora();
+    };
     var _lastActive = performance.now();
     var _drift = _auroraHeld ? 0 : 1;     // 0..1 multiplier on the drift clock
     function wakeAurora() { _lastActive = performance.now(); wakeFrames(); }
