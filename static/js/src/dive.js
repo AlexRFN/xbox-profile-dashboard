@@ -39,11 +39,14 @@ const Dive = (() => {
     // light grows as evenly as the panel: with a curve on a curve it went out in two frames.
     const unsoft = (v) => 0.5 - Math.sin(Math.asin(1 - 2 * clamp(v)) / 3);
     const soft = (t) => { const v = clamp(t); return v * v * (3 - 2 * v); };
+    // It always takes as long, so what comes from further away arrives faster, and gives more: 0.75 from right there, 1 from
+    // 190px, 1.3 from 800. Never much more than that, or it is rubber.
+    const force = (d) => 0.75 + 0.9 * d / (d + 500);
     // From a to b, and softly held back beyond them: at first with the speed it has there, then as all the others do.
-    function swing(a, b, t, breath = 0) {
+    function swing(a, b, t, breath = 0, hard = 1) {
         const over = t < 0 ? t : t > 1 ? t - 1 : 0, way = b - a, least = Math.min(breath * (over < 0 ? a : b), DEEP);
         const as = Math.abs(way) < least ? least : Math.max(-DEEP, Math.min(DEEP, way)), still = EASE / (EASE + Math.abs(over));
-        return lerp(a, b, clamp(t)) + PAST * Math.tanh((as + (way - as) * still) * over / PAST);
+        return lerp(a, b, clamp(t)) + PAST * hard * Math.tanh((as * hard + (way - as * hard) * still) * over / (PAST * hard));
     }
     // The glass of a row is a little brighter than a panel's (glass-core.js TIER_VALUES).
     const blend = (a, b, t) => Object.fromEntries(Object.keys(a).map((k) => [k, typeof a[k] === 'number' ? lerp(a[k], b[k], t) : a[k]]));
@@ -243,7 +246,7 @@ const Dive = (() => {
 
     function tick(s, now) {
         // (What is written on it is scaled around the cover: at the far end of a row that is 20 times as much.)
-        s.far = s.far || { size: Math.max(DEEP, Math.abs(s.to.w - s.c.at.w), Math.abs(s.to.h - s.c.at.h), Math.abs(s.to.size / s.c.at.size - 1) * s.c.at.w, Math.abs(s.c.at.size / s.to.size - 1) * s.to.w), x: Math.max(1, Math.abs(s.to.left + s.to.w / 2 - s.c.at.x)), y: Math.max(1, Math.abs(s.to.top + s.to.h / 2 - s.c.at.y)) };
+        s.far = s.far || { size: Math.max(DEEP * 1.5, Math.abs(s.to.w - s.c.at.w), Math.abs(s.to.h - s.c.at.h), Math.abs(s.to.size / s.c.at.size - 1) * s.c.at.w, Math.abs(s.c.at.size / s.to.size - 1) * s.to.w), x: Math.max(1, Math.abs(s.to.left + s.to.w / 2 - s.c.at.x)), y: Math.max(1, Math.abs(s.to.top + s.to.h / 2 - s.c.at.y)) };
         // A late frame is not made up for in one step: it leapt by twice as much. It goes on from where it was seen, a
         // little later; a screen or a computer that is slow all the time still gets all of its time.
         const dt = Motion.beat(s, now, true), to = s.up ? 1 : 0;
@@ -282,13 +285,14 @@ const Dive = (() => {
         // The page may be scrolled while it flies: its place there moves along. (Going in, only once that is the
         // new page: how far the old one was scrolled says nothing about it.)
         const down = s.up && s.space.isConnected ? scrollY : 0;
-        const w = swing(a.w, to.w, p, BREATH), h = swing(a.h, to.h, p, BREATH), of = lerp(a.size, to.size, on);
+        const hard = force(Math.hypot(to.left + to.w / 2 - a.x, to.top + to.h / 2 - down - a.y));
+        const w = swing(a.w, to.w, p, BREATH, hard), h = swing(a.h, to.h, p, BREATH, hard), of = lerp(a.size, to.size, on);
         // The glass gives first, and what is on it follows, in its place on it. The cover breathes by its own size, at least as
         // much as that; one that is all of its card is that card.
         const far = Math.abs(p - on), alone = p < 0 && a.w - a.size < 4, glass = w / lerp(a.w, to.w, on);
-        const wide = alone ? glass : 1 + (glass - 1) * FOLLOW * far / (far + EASE), own = swing(a.size, to.size, p, BREATH) / of;
+        const wide = alone ? glass : 1 + (glass - 1) * FOLLOW * far / (far + EASE), own = swing(a.size, to.size, p, BREATH, hard) / of;
         return { w, h, size: of * (alone || Math.abs(own - 1) < Math.abs(wide - 1) ? wide : own), field: of * wide,
-            x: swing(a.x, to.left + to.w / 2, s.x), y: swing(a.y - by, to.top + to.h / 2 - down, s.y),
+            x: swing(a.x, to.left + to.w / 2, s.x, 0, hard), y: swing(a.y - by, to.top + to.h / 2 - down, s.y, 0, hard),
             cx: lerp(a.px, to.cx - to.w / 2, on) * wide, cy: lerp(a.py, to.cy - to.h / 2, on) * h / lerp(a.h, to.h, on), round: lerp(a.round, to.round, on), corner: lerp(a.corner, to.corner, on) };
     }
     // `change` moves one of its ends: a card had been measured under the pointer and pressed, and lies there at rest

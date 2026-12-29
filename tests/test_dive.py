@@ -98,6 +98,24 @@ def test_all_of_it_breathes_as_one():
             assert way * picture >= way * text - 0.0005, "the cover at least as much as that"
 
 
+def test_what_comes_from_further_away_gives_more():
+    """It arrives faster. Near or far, it used to be the same."""
+    code = """
+        const give = (y) => {
+            const img = new El('', [608, y + 8, 177, 177]); img.src = '/img?u=cover&w=480'; img.parentElement = new El();
+            const cover = new El('', [145, 144, 200, 200]), wrap = new El(), grid = new El('', [145, 144, 1171, 200]);
+            cover.parentElement = wrap;
+            const hero = new El('game-hero', [113, 112, 1235, 262], { '.game-hero-grid': grid, '.hero-image-wrap': wrap, '.hero-image': cover });
+            const pose = Dive.model(new El(), new El('card', [600, y, 193, 260], { img }), hero);
+            return [[1.038, 1], [-0.024, 0]].map(([p, end]) => { pose(p); const a = hero._glassRect.width; pose(end); return Math.abs(a - hero._glassRect.width); });
+        };
+        console.log(JSON.stringify([112, 420, 900].map(give)));
+    """
+    near, some, far = _run(code)
+    for a, b, c in zip(near, some, far, strict=True):
+        assert a < b < c < 1.6 * a and c < 20, "more from further away, but it is not rubber"
+
+
 def test_it_goes_past_its_end_with_the_speed_it_arrives_with():
     """What hardly changes on its way was pushed all at once at its end, and what comes from far hit a wall there."""
     code = "const s = 1e-5; console.log(JSON.stringify([[213, 1235], [259, 262], [177, 200], [1211, 193]].map(([a, b]) => ['swing(a, b, 1 + s, 0.9) - b', 'b - swing(a, b, 1 - s, 0.9)'].map((c) => eval(c.replace('swing', 'Dive.swing')) / s))));"
@@ -127,7 +145,7 @@ def test_a_late_frame_is_not_made_up_for_in_one_leap():
     step = lambda tops, i: abs(tops[i] - tops[i - 1])  # noqa: E731
     assert step(even, 6) > 15, "that is where it is fast"
     assert step(late, 6) < 1.6 * step(even, 6)
-    assert late[-1] == pytest.approx(112, abs=0.1) and min(even) > 112 - 15, "and it gets there, a little past it first"
+    assert late[-1] == pytest.approx(112, abs=0.1) and min(even) > 112 - 18, "and it gets there, a little past it first"
 
 
 def test_back_in_the_middle_of_opening_turns_it_round():
