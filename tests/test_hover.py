@@ -23,7 +23,8 @@ const heard = {}, still = { closest: () => null };
 globalThis.scrollX = globalThis.scrollY = 0;
 globalThis.window = globalThis;
 globalThis.LiquidMotion = { reduced: () => reduced };
-globalThis.document = { addEventListener: (t, f) => { heard[t] = f; }, body: { classList: { contains: () => false } }, elementFromPoint: () => globalThis.below, documentElement: { addEventListener() {}, classList: { contains: (c) => c === 'lenis-scrolling' && !!globalThis.scrolling } } };
+globalThis.document = { addEventListener: (t, f) => { heard[t] = f; }, body: { classList: { contains: () => false } }, elementFromPoint: () => globalThis.below, documentElement: { addEventListener() {} } };
+globalThis.pageMoves = () => !!globalThis.scrolling;
 window.addEventListener = (t, f) => { heard['window ' + t] = f; };
 const el = (cls, box) => ({ cls, box, isConnected: true, anims: [], style: {}, marks: new Set(), parentElement: null,
     get classList() { return { contains: (c) => this.marks.has(c) }; }, matches(s) { return s.split(',').some((x) => x.trim() === '.' + cls); },

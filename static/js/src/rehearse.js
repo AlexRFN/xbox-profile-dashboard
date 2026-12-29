@@ -394,7 +394,7 @@ const Rehearse = (() => {
         if (run) return;
         if (!acts.length) { still(false); return; }       // until a page brings something new (schedule)
         const busy = performance.now() - last < QUIET || document.hidden || Dive.busy || glassMovers.size > 0 || Frame.busy
-            || document.documentElement.classList.contains('lenis-scrolling')
+            || pageMoves()
             || document.querySelector('.lightbox.active:not([data-rehearsal] *), .lightbox.is-flying:not([data-rehearsal] *)') || moving();
         if (busy) { timer = setTimeout(look, 60); return; }
         if (performance.now() < free && acts.some((a) => HEAVY.includes(a.name))) {

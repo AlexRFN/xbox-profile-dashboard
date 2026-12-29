@@ -129,7 +129,7 @@
         const delay = link.matches(NAV_SEL) ? HOVER_DEBOUNCE_NAV_MS : HOVER_DEBOUNCE_GAME_MS;
         clearTimeout(hoverTimer);
         // Not for what only passes below the pointer; the press asks for it at the latest (dive.js).
-        hoverTimer = setTimeout(() => { if (!document.documentElement.classList.contains('lenis-scrolling')) prefetch(url); }, delay);
+        hoverTimer = setTimeout(() => { if (!pageMoves()) prefetch(url); }, delay);
     }, { passive: true });
 
     document.body.addEventListener('mouseout', (e) => {

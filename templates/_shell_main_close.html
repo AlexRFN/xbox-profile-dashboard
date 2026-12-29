@@ -78,6 +78,14 @@
         // ("lenis") — instance methods shadow the prototype, base class stays applied.
         window.lenis.updateClassName = function() {};
         window.lenis.cleanUpClassName = function() {};
+        // So nobody can ask <html> whether the page scrolls: they ask this.
+        window.pageMoves = function() { return !!window.lenis.isScrolling; };
+        // A press stops the glide, as a finger does on a phone. The row slid away between press and release, and
+        // most clicks opened nothing. (No `scrollTo`: to where the page is already, Lenis does nothing.)
+        window.haltScroll = function() { if (window.pageMoves()) window.lenis.internalReset(); };
+        document.addEventListener('pointerdown', function(e) {
+            if (e.pointerType !== 'touch' && e.target.closest && e.target.closest('main, .hover-shield')) window.haltScroll();
+        }, { capture: true, passive: true });
         // The page's one frame loop: smooth scrolling, the row changes queued by
         // animations.js, then the GPU glass (once its shaders are ready; without
         // a GPU, never). It stops when none of them has anything left to do: every frame asked

@@ -45,7 +45,7 @@ const Hover = (() => {
     let px = 0, py = 0, still = null;       // the pointer in the window; where it was when all was to keep still
     let rests = 0;                          // timer: the page may have come to rest
     const RESTS = 120;                      // ms
-    const underWay = () => document.documentElement.classList.contains('lenis-scrolling') || (typeof Dive !== 'undefined' && Dive.busy);
+    const underWay = () => pageMoves() || (typeof Dive !== 'undefined' && Dive.busy);
 
     // From `x` at speed `v` to `to`, as it will be at every keyframe; `near`: close enough to be there.
     function curve(x, v, to, z, near = 0.004, k = K) {

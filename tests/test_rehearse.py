@@ -17,6 +17,7 @@ Object.defineProperty(globalThis, 'performance', { value: { now: () => now } });
 globalThis.LiquidGlass = { supported: true };
 globalThis.Dive = { busy: false };
 globalThis.glassMovers = new Set();
+globalThis.pageMoves = () => false;
 globalThis.Frame = { busy: false };
 globalThis.Watch = { note() {} };
 globalThis.location = { pathname: '/library' };

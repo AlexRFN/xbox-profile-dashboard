@@ -25,7 +25,7 @@ const Frame = (() => {
         raf = 0;
         const t0 = performance.now(), flying = glassMovers.size > 0;
         const room = frameMs() / (1000 / 60);       // a frame is 7ms at 144Hz: eight of work made every one late
-        const wait = flying || document.documentElement.classList.contains('lenis-scrolling');
+        const wait = flying || pageMoves();
         do {
             while (jobs.length && !jobs[0].alive()) jobs.shift();
             const job = jobs[0];

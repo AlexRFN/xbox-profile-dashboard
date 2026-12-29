@@ -320,6 +320,7 @@ document.body.addEventListener('htmx:confirm', (evt) => {
         // Jump lands under cover of the imminent innerHTML swap, so no visible flash:
         // what was out of sight didn't slide away, so the whole page is hidden first.
         if (dir && main) { main.style.transition = 'none'; main.style.opacity = '0'; }
+        haltScroll();
         window.scrollTo(0, 0);
         if (window.lenis) window.lenis.scrollTo(0, { immediate: true });
         if (window.pauseGlass) window.pauseGlass();
@@ -464,6 +465,7 @@ function _reinitMain(main, process) {
     const parts = Dive.pieces();
     if (!parts.length) parts.push(..._parts(main));
 
+    haltScroll();       // or the old page's glide goes on in this one: the panel flew 110px too high and back
     window.scrollTo(0, 0);
     _restTopBlur(true);
     // Skip .anim-persist — bottom-of-page elements whose
@@ -589,6 +591,7 @@ function _restoreMain(main, kept) {
     for (const a of main.getAnimations({ subtree: true })) {
         if (a instanceof CSSAnimation && a.effect.getComputedTiming().endTime !== Infinity) a.finish();
     }
+    haltScroll();
     if (window.lenis) window.lenis.resize();
     window.scrollTo(0, kept.y);
     Dive.align(kept);

@@ -17,7 +17,7 @@ def _read(path: str) -> str:
 PAGE = """
 const heard = {}, glass = [];
 globalThis.window = globalThis;
-Object.assign(globalThis, { innerWidth: 1500, innerHeight: 800, scrollY: 0, devicePixelRatio: 1.25, glassMovers: new Set(), Watch: { note() {} }, wakeFrames() {}, stopRowReveal() {}, fireCompletionConfetti() {},
+Object.assign(globalThis, { innerWidth: 1500, innerHeight: 800, scrollY: 0, devicePixelRatio: 1.25, glassMovers: new Set(), Watch: { note() {} }, wakeFrames() {}, haltScroll() {}, fireCompletionConfetti() {},
     location: { pathname: '/library', search: '?q=halo', href: 'http://x/library' }, PAGE_BODY_CLASSES: [], _pendingSpaNavTimer: 0, _spaNavGen: 0,
     LiquidMotion: { reduced: () => false }, LiquidGlass: { supported: false }, addEventListener: (t, f) => { (heard[t] ||= []).push(f); },
     trackGlassMotion: (el, on) => glass.push(on), __glassCore: { GLASS_SEL: '.card', getTierName: () => 'x', getTierValues: () => ({ sat: 1 }) } });

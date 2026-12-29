@@ -412,6 +412,7 @@ const Dive = (() => {
     // ---- in ---------------------------------------------------------------------------
     // From nav.js, for every way into a game: the page about to be left.
     function leaving(path) {
+        haltScroll();       // it takes off from where the row is seen
         left = { to: path, url: location.pathname + location.search, y: scrollY, title: document.title, body: PAGE_BODY_CLASSES.filter((c) => document.body.classList.contains(c)), c: null };
     }
     // `el`: the link to `path`. False: nothing here that can grow into the page.
@@ -514,6 +515,7 @@ const Dive = (() => {
     // Back, and the address is `url` already. False: it is not the page that was kept.
     function back(url) {
         if (!kept || kept.url !== url || Date.now() - kept.at > KEEP) return false;
+        haltScroll();
         const k = kept, main = _getMain(), hero = main.querySelector('.game-hero'), gen = ++_spaNavGen;
         kept = null;
         clearTimeout(_pendingSpaNavTimer);
