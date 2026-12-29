@@ -145,6 +145,8 @@ def test_there_are_two_curves_beside_the_springs():
         css = re.sub(r"/\*.*?\*/", "", _read(f"static/{f}"), flags=re.S)
         if "vendor" in f or f.endswith(endless):
             continue
+        # But a row that leaves at the top of the window: it starts gently (tests/test_rows.py).
+        css = re.sub(r"(:not\(\.animate-in, \.leaving\) \{\s*transition-timing-function:)[^;]*", r"\1", css)
         found = re.findall(r"cubic-bezier\([^)]*\)", css)
         assert len(found) == (1 if f.endswith("tokens.css") else 0), (f, found)
         for value in re.findall(r"(?:transition|animation)[a-z-]*:([^;}]*)", css):

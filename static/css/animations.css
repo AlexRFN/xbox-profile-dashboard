@@ -105,6 +105,10 @@
 .scroll-ready .game-row.anim-blur-rise:is(.tab-enter-forward, .tab-enter-back):not(.animate-in) {
     transform: translateX(var(--dir-x)) scale(var(--scale-rise));
 }
+/* Going, it starts gently: on the entrance's curves two thirds of it were gone after 66ms, and it looked cut off. */
+.scroll-ready .game-row.anim-blur-rise:not(.animate-in, .leaving) {
+    transition-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+}
 
 /* Blur Scale: hero sections */
 .scroll-ready .anim-blur-scale {
