@@ -774,6 +774,21 @@ def test_nothing_glows_by_the_stylesheet():
                 assert not glow or "inset" in one or int(glow[1]) < 3, (f.name, one.strip())
 
 
+def test_everything_that_comes_in_has_somewhere_to_come_from():
+    # A clean-up cut the first of these out, and for a morning nearly every card of the app just stood there.
+    root = Path(__file__).resolve().parent.parent
+    js = (root / "static/js/src/animations.js").read_text(encoding="utf-8")
+    kinds = set(re.findall(r"\.(anim-[a-z-]+)", re.search(r"const ANIM_SEL = ([^;]+);", js)[1]))
+    assert {"anim-blur-rise", "anim-pop", "anim-drop", "anim-slide-blur"} <= kinds
+    css = re.sub(r"/\*.*?\*/", "", (root / "static/css/animations.css").read_text(encoding="utf-8"), flags=re.S)
+    rules = {" ".join(sel.split()): body for sel, body in re.findall(r"([^{};]+)\{([^{}]*)\}", css)}
+    for kind in kinds:
+        before, there = rules[f".scroll-ready .{kind}"], rules[f".scroll-ready .{kind}.animate-in"]
+        assert "opacity: 0" in before and "transition:" in before, kind
+        assert re.search(r"transform:|clip-path:", before), kind
+        assert "opacity: 1" in there, kind
+
+
 def test_there_is_one_bar():
     # Six kinds of them, each with its own height, colour and way to move; and a shine, a pulse and a flash that ran
     # beside the light and the springs the rest of the app has.

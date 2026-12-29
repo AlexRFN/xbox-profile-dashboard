@@ -70,6 +70,20 @@
     overflow: hidden;
     transition: border-color var(--dur-normal) var(--ease-effect), box-shadow var(--dur-normal) var(--ease-effect);
 }
+
+/* ========== Scroll-triggered Animations ========== */
+/* All durations/easings use design tokens from tokens.css.
+   --dir-x (set via .enter-forward / .enter-back on main) adds a horizontal
+   sweep to the starting position without creating a stacking context. */
+
+/* Blur Rise: stat cards, chart cards */
+.scroll-ready .anim-blur-rise {
+    opacity: 0;
+    transform: translateY(var(--rise-distance)) scale(var(--scale-rise));
+    transition: opacity var(--dur-slow) var(--ease-out),
+                transform var(--dur-slow) var(--ease-spring-soft);
+}
+
 .scroll-ready .anim-blur-rise.animate-in {
     opacity: 1;
     transform: none;
