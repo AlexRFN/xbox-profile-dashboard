@@ -969,3 +969,29 @@ def test_the_font_is_fetched_once_and_early(client):
     assert f"url('{url}')" in css and "url('/static/fonts/inter.woff2')" not in css, "or it is loaded twice"
     # Every picture comes through /img: connections to Xbox's own hosts were opened for nothing.
     assert 'rel="preconnect"' not in html and 'rel="dns-prefetch"' not in html
+
+
+def test_ancestors_are_asked_once_and_timing_is_only_there_when_asked_for():
+    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    # Timing changes what the device is, and with that what its shaders are kept under on disk.
+    assert "timed ? adapter.requestDevice({ requiredFeatures: ['timestamp-query'] }) : adapter.requestDevice()" in gpu
+    assert "localStorage.getItem('gpu-times') === '1' && adapter.features.has('timestamp-query')" in gpu
+    assert "var timer = timed ? gpuTimer() : null;" in gpu
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    held = "function _heldBy(anc) {" + gpu.split("function _heldBy(anc) {", 1)[1].split("\n    }\n", 1)[0] + "\n}"
+    script = """
+    let asked = 0;
+    const _held = new Map(), el = (position, parentElement) => ({ position, parentElement });
+    globalThis.getComputedStyle = (e) => { asked++; return e; };
+    const body = el('static', null);
+    globalThis.document = { body };
+    const main = el('relative', body), list = el('static', main), bar = el('fixed', body), row = el('static', bar), head = el('sticky', list);
+    const said = [_heldBy(list), _heldBy(list), _heldBy(main), _heldBy(row), _heldBy(row), _heldBy(el('static', head)), _heldBy(body)];
+    console.log(JSON.stringify([said, asked]));
+    """
+    done = subprocess.run([node, "-"], input=held + script, capture_output=True, encoding="utf-8", check=True)
+    assert json.loads(done.stdout) == [["", "", "", "fixed", "fixed", "sticky", ""], 6]
+    assert "_held.clear();" in gpu.split("function cacheElements() {", 1)[1].split("\n    }\n", 1)[0]
