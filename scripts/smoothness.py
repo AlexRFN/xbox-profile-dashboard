@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Smoothness check: tours the whole app in a browser and fails on wasted work.
 
-Usage (from the project folder; takes about a minute and opens a browser window):
+Usage (from the project folder; takes about two minutes and opens a browser window):
     python scripts/smoothness.py                 # everything
     python scripts/smoothness.py captures        # one stop: see STOPS
     python scripts/smoothness.py --cost          # and the work per frame while scrolling
@@ -26,7 +26,7 @@ import sys
 import time
 import urllib.request
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -45,6 +45,8 @@ MAX_RUNNING_AFTER_FLING = 60  # animations still going as a fast scroll ends
 MAX_RUNNING_AT_WALL = 100  # the profile's fling ends on the trophy wall: ~74 covers, all in sight, land once
 MAX_WAITING = 12  # cards in sight still coming in just after a fast scroll stops
 MAX_ENDLESS = 0  # endless animations in sight at rest: the page never goes idle
+MAX_AT_REST = 1  # frames asked for, or layouts, in a second nobody touches the page
+REST_WITHIN = 25  # seconds until such a second has to come: the background drifts on for a while
 
 GREEN, RED, YELLOW, DIM, RESET = "\033[92m", "\033[91m", "\033[93m", "\033[2m", "\033[0m"
 
@@ -348,6 +350,20 @@ CANVAS = """new Promise(r => {
 })"""
 
 
+def resized(b: Browser) -> Iterator[None]:
+    """Eight window sizes, a pixel apart; then the one it had."""
+    window = b.call("Browser.getWindowForTarget")
+    bounds = {k: window["bounds"][k] for k in ("width", "height")}
+    try:
+        for step in range(1, 9):
+            size = {"width": bounds["width"] - step, "height": bounds["height"] - step}
+            b.call("Browser.setWindowBounds", windowId=window["windowId"], bounds=size)
+            time.sleep(0.45)
+            yield
+    finally:
+        b.call("Browser.setWindowBounds", windowId=window["windowId"], bounds=bounds)
+
+
 def window_sizes(t: Tour) -> list[str]:
     """The glass canvas has exactly the pixels it covers, whatever the window's size.
 
@@ -356,20 +372,63 @@ def window_sizes(t: Tour) -> list[str]:
     """
     b = t.page
     t.load("/friends", 2.0)
-    window = b.call("Browser.getWindowForTarget")
-    bounds = {k: window["bounds"][k] for k in ("width", "height")}
     wrong = []
-    for step in range(1, 9):
-        size = {"width": bounds["width"] - step, "height": bounds["height"] - step}
-        b.call("Browser.setWindowBounds", windowId=window["windowId"], bounds=size)
-        time.sleep(0.45)
+    for _ in resized(b):
         got = b.js(CANVAS)
         if got is None:
             break  # no WebGPU here: nothing to compare
         if got[:2] != got[2:]:
             wrong.append(f"{got[0]}x{got[1]} drawn for {got[2]}x{got[3]} on screen")
-    b.call("Browser.setWindowBounds", windowId=window["windowId"], bounds=bounds)
     return [f"glass is stretched at {len(wrong)} of 8 window sizes ({wrong[0]})"] if wrong else []
+
+
+# ── A page nobody touches ─────────────────────────────────────────────────────
+def work_at_rest(b: Browser, hold: bool) -> str:
+    """What the page does in seconds without input, once it had time to settle; "" = nothing.
+
+    `hold` stops the background's drift, which otherwise goes on for some ten seconds by design.
+    """
+
+    def layouts() -> int:
+        return next(m["value"] for m in b.call("Performance.getMetrics")["metrics"] if m["name"] == "LayoutCount")
+
+    end = time.time() + REST_WITHIN
+    while True:
+        if hold:
+            b.js("window.holdAurora && holdAurora(true); 1")  # every time: the warm-up lets go of it as it ends
+        before = layouts()
+        second = b.js("__smooth.second()")
+        laid_out, asked = layouts() - before, sum(second["asked"].values())
+        if second["drawn"] and max(laid_out, asked) <= MAX_AT_REST:
+            return ""
+        if time.time() > end:
+            if not second["drawn"]:
+                return "the window draws no frames, so this can't be checked (is it minimised?)"
+            who = max(second["asked"], key=second["asked"].get, default="nobody, so the stylesheet or an observer")
+            return f"{asked:.0f} frames asked for and {laid_out:.0f} layouts a second, most by {who}"
+
+
+def comes_to_rest(t: Tour, stops: list[str]) -> list[str]:
+    """A page nobody touches does nothing at all.
+
+    The topbar's glass once built itself again in every frame for as long as the app was open. No
+    animation ran, so nothing here saw it, and only some window sizes had it: hence the eight.
+    """
+    b = t.page
+    b.call("Performance.enable")
+    t._mouse("mouseMoved", 640, 4)
+    wrong = []
+    for i, name in enumerate(stops):
+        t.load("/" + ("" if name == "profile" else name), 1.5)
+        # The first page also has to let the background drift out by itself.
+        if work := work_at_rest(b, hold=i > 0):
+            wrong.append(f"{name} never comes to rest: {work}")
+    if wrong:
+        return wrong  # the sizes would only say the same again, slowly
+    for step, _ in enumerate(resized(b), 1):
+        if work := work_at_rest(b, hold=True):
+            return [f"{stops[-1]} never comes to rest in a window {step} px smaller: {work}"]
+    return []
 
 
 # ── Work per frame while scrolling ────────────────────────────────────────────
@@ -469,6 +528,7 @@ def main() -> int:
                 faults.append(f"{name}: {e}")
         faults += tour.faults()
         faults += window_sizes(tour)
+        faults += comes_to_rest(tour, stops)
         for f in faults:
             print(f"{RED}FAIL{RESET} {f}")
 
