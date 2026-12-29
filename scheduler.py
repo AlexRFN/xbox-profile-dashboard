@@ -159,7 +159,10 @@ async def scheduled_capture_thumbs():
     """Make missing capture card thumbs. No Xbox API calls."""
     from sync import warm_capture_thumbs
 
-    await warm_capture_thumbs()
+    try:
+        await warm_capture_thumbs()
+    except asyncio.CancelledError:  # the app is closed: APScheduler logged it as a crash
+        log.info("Capture thumbs: stopped, the app is closing")
 
 
 def register_jobs():

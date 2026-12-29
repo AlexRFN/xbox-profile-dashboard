@@ -39,8 +39,7 @@
     background: transparent;
     border: 1px solid var(--glass-border);
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-16),
-                0 0 60px rgba(0, 210, 106, 0.06);
+    box-shadow: var(--shadow-16);
     overflow: hidden;
     animation: cmd-slide-in var(--dur-fast) var(--ease-enter);
     contain: layout style paint;

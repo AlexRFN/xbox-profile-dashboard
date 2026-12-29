@@ -761,6 +761,39 @@ def test_no_card_throws_a_shadow_under_the_pointer():
         assert not re.search(r":hover[^{}]*\{[^}]*(box-shadow|drop-shadow)", css), f
 
 
+def test_nothing_glows_by_the_stylesheet():
+    # Light is the renderer's. Soft glows round a full bar, a full score and a diamond had each a drawing program of
+    # their own, built the first time one came into sight.
+    root = Path(__file__).resolve().parent.parent / "static/css"
+    for f in sorted(root.glob("*.css")):
+        if f.name == "bundle.css":
+            continue
+        css = re.sub(r"/\*.*?\*/", "", f.read_text(encoding="utf-8"), flags=re.S)
+        for value in re.findall(r"(?:box-shadow|text-shadow|filter)\s*:([^;}]*)", css):
+            for one in re.split(r",(?![^(]*\))", value):
+                glow = re.match(r"(?:drop-shadow\()?0 0 (\d+)px (?!\d|-)", one.strip())
+                assert not glow or "inset" in one or int(glow[1]) < 3, (f.name, one.strip())
+
+
+def test_the_topbars_drop_is_practised_as_large_as_it_is():
+    act = (Path(__file__).resolve().parent.parent / "static/js/src/rehearse.js").read_text(encoding="utf-8")
+    lens = act.split("name: 'lens'", 1)[1].split("name: 'panel'", 1)[0]
+    assert "querySelectorAll('.nav-pill .nav-link')" in lens and "bar.height" in lens
+
+
+async def test_closing_the_app_is_no_crash(monkeypatch):
+    import asyncio
+
+    import scheduler
+    import sync
+
+    async def stopped():
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(sync, "warm_capture_thumbs", stopped)
+    await scheduler.scheduled_capture_thumbs()
+
+
 def test_a_picture_is_only_a_picture():
     # Glows, rings, blurred copies and a shadow of its own under the pointer, each in another way: the light
     # on a card is the renderer's (glass-light.js), and a picture has its corners and nothing else.

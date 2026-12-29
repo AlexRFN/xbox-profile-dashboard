@@ -73,7 +73,6 @@
 
 .friend-status-ring.online {
     background: var(--xbox-green);
-    box-shadow: 0 0 6px rgba(0, 210, 106, 0.4);
 }
 
 .friend-status-ring.online::after {

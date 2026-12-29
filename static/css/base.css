@@ -329,14 +329,14 @@ input[type="date"]:focus,
 textarea:focus {
     outline: none;
     border-color: var(--xbox-green);
-    box-shadow: 0 0 0 3px var(--xbox-green-subtle), 0 0 12px var(--xbox-green-glow);
+    box-shadow: 0 0 0 3px var(--xbox-green-subtle);
 }
 
 input[type="search"]:focus,
 select:focus {
     outline: none;
     border-color: var(--xbox-green);
-    box-shadow: 0 0 0 3px var(--xbox-green-subtle), 0 0 12px var(--xbox-green-glow);
+    box-shadow: 0 0 0 3px var(--xbox-green-subtle);
 }
 
 select {

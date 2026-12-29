@@ -42,7 +42,6 @@
 
 .friends-section-dot-online {
     background: var(--xbox-green);
-    box-shadow: 0 0 6px var(--xbox-green-glow);
 }
 
 /* Online friend cards — cinematic with avatar art background */

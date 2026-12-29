@@ -323,9 +323,6 @@
     color: var(--text-secondary);
 }
 
-.ach-grid-rarity-legendary .ach-gs {
-    text-shadow: 0 0 10px rgba(240, 192, 64, 0.3);
-}
 
 /* ========== Group Headers ========== */
 .ach-game-group,
@@ -426,17 +423,10 @@
 /* Specificity [0,3,0] beats the generic .anim-stagger > .anim-pop rule [0,2,0] */
 .achievements-grid.anim-stagger > .ach-card { transition-delay: calc(var(--i, 0) * 25ms); }
 
-.ach-unlocked .ach-icon {
-    box-shadow: 0 0 10px rgba(0, 210, 106, 0.3);
-}
-
 .ach-unlocked .ach-name {
     color: var(--text-primary);
 }
 
-.ach-unlocked .ach-gs {
-    text-shadow: 0 0 10px rgba(240, 192, 64, 0.3);
-}
 
 /* ========== Game detail achievement card extras ========== */
 

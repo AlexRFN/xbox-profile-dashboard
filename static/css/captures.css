@@ -558,7 +558,9 @@ html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the r
     background: rgba(255, 255, 255, 0.18);
 }
 
-/* Progressive blur bar — stacked layers with increasing blur */
+/* Progressive blur bar — stacked layers with increasing blur. In the window it lay over the scrim, which is
+   blurred by more than all of them: nothing to see, and a sixth of what the whole flight cost. */
+.lightbox:not(:fullscreen) > .lightbox-blur-bar > .blur-layer { display: none; }
 .lightbox-blur-bar {
     position: absolute;
     bottom: 0;

@@ -148,9 +148,15 @@ const Rehearse = (() => {
                 at(9, drop.leave);
                 return drop.destroy;
             };
+            // As large as the topbar's own: a drop's shadow is blurred by another program for every size of it, and
+            // with only a page's small switch practised, the first click on a tab built two.
+            const bar = document.querySelector('.nav-pill').getBoundingClientRect(), tabs = [...document.querySelectorAll('.nav-pill .nav-link')].slice(0, 2);
             const [real] = inSight('.view-toggle');
-            return real ? withCopies([real], ([g]) => fly(g)) : stage(
-                '<div class="view-toggle" style="position:absolute;left:30vw;top:30vh"><button type="button" class="view-btn active">Library</button><button type="button" class="view-btn">Achievements</button></div>', fly);
+            const large = stage(`<div class="view-toggle" style="position:absolute;left:${bar.x}px;top:${bar.y}px;height:${bar.height}px">${
+                tabs.map((t, i) => `<button type="button" class="view-btn${i ? '' : ' active'}" style="width:${t.offsetWidth}px;height:${t.offsetHeight}px">${t.textContent.trim()}</button>`).join('')}</div>`, fly);
+            if (!real) return large;
+            const small = withCopies([real], ([g]) => fly(g));
+            return () => { large(); small(); };
         } },
         // Filter menus, calendars
         { name: 'panel', here: '.filters-inline, .date-field, .calendar-dropdown', steps: 14, play: () => stage(
@@ -215,6 +221,9 @@ const Rehearse = (() => {
                 page.content.querySelectorAll('[id]:not(svg [id])').forEach((e) => e.removeAttribute('id'));
                 page.content.querySelectorAll(ANIM_SEL).forEach((e) => e.classList.add('animate-in'));
                 if (main.isConnected) main.append(page.content);
+                // As its cards come in, a little smaller than they are: a picture that is not on whole pixels is drawn by another program.
+                at(run.n + 2, () => { main.style.transform = 'scale(0.985)'; });
+                at(run.n + 5, () => { main.style.transform = ''; });
             }).catch(() => {}).then(() => { there = true; });
         }) })),
         // Into a game: the panel of its page grows out of a card or a row that is there, and the page

@@ -408,12 +408,6 @@ html:not(.glass-refract) #library-table-wrap {
 
 .gs-maxed {
     color: #fcd34d;
-    text-shadow: 0 0 10px rgba(240, 192, 64, 0.5);
-    transition: text-shadow var(--dur-fast) var(--ease-effect);
-}
-
-.gs-maxed:hover {
-    text-shadow: 0 0 16px rgba(240, 192, 64, 0.8), 0 0 4px rgba(240, 192, 64, 0.4);
 }
 
 .gs-total {
@@ -462,7 +456,6 @@ html:not(.glass-refract) #library-table-wrap {
 
 .progress-bar-complete {
     background: var(--xbox-green);
-    box-shadow: 0 0 10px rgba(0, 210, 106, 0.5), 0 0 4px rgba(0, 210, 106, 0.3);
     overflow: hidden;
     position: relative;
 }
