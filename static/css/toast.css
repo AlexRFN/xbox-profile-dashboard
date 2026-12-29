@@ -25,8 +25,8 @@
     font-size: 0.9rem;
     opacity: 0;
     transform: translateX(calc(100% + 2rem));
-    transition: transform var(--dur-normal) var(--ease-out),
-                opacity var(--dur-normal) var(--ease-out);
+    transition: transform var(--dur-spring) var(--ease-spring-soft),
+                opacity var(--dur-fast) var(--ease-out);
     pointer-events: none;
     max-width: 420px;
     border: 1px solid var(--glass-border);

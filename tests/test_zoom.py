@@ -45,7 +45,7 @@ def _play(*acts: list, reduced=False) -> list[dict]:
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node")
-    code = f"""{PAGE.replace("REDUCED", str(reduced).lower())}{_read("static/js/src/zoom.js")}
+    code = f"""{PAGE.replace("REDUCED", str(reduced).lower())}{_read("static/js/src/motion.js")}{_read("static/js/src/zoom.js")}
     const out = [];
     let arrived = 0, gone = 0;
     for (const [act, i, frames] of {json.dumps(acts)}) {{
@@ -99,8 +99,7 @@ def test_it_goes_back_into_the_card_and_nothing_is_left():
 
 def test_a_late_frame_is_not_made_up_for_in_one_leap():
     even = _play(["open", 0, 20])
-    code = _read("static/js/src/zoom.js")
-    assert "s.beat += (real - s.beat) * 0.2;" in code and "const dt = Math.min(real, s.beat)" in code
+    assert "Motion.beat(s, now, true)" in _read("static/js/src/zoom.js")  # tests/test_motion.py
     assert max(b["w"] - a["w"] for a, b in pairwise(even)) < 120, "its fastest frame"
 
 

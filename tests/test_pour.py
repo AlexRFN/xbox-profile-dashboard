@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-POUR = (ROOT / "static/js/src/pour.js").read_text(encoding="utf-8")
+POUR = "\n".join((ROOT / f"static/js/src/{n}.js").read_text(encoding="utf-8") for n in ("motion", "pour"))
 CSS = (ROOT / "static/css/filterbar.css").read_text(encoding="utf-8")
 BTN = {"left": 100, "top": 50, "width": 80, "height": 33}
 MENU = {"left": 100, "top": 50, "width": 200, "height": 230}

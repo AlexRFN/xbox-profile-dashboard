@@ -266,7 +266,7 @@ button.bm:not(.outline):not(.secondary) { --bm-fill: #fff; }
     box-shadow: inset 0 0.8px 0 color-mix(in srgb, var(--bm-fill) 45%, transparent);
     transform-origin: left center;
     transform: scaleX(var(--bm-p, 0));
-    transition: transform var(--dur-slow) var(--ease-spring-soft),
+    transition: transform var(--dur-spring-slow) var(--ease-spring-soft),
                 opacity var(--dur-fast) var(--ease-effect);
 }
 .bm-busy .bm-fill,

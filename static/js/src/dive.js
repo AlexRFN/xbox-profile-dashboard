@@ -16,11 +16,6 @@
 // globals: Dive (open, turn, back, leaving, pieces, parts, arrived, entered, show, still, align, stop, forget, holds, patch, renew, then, busy)
 
 const Dive = (() => {
-    // `for` s, with so much `bounce`: Apple's two numbers for a spring (theirs, if nothing else is said: 0.5 and 0.175).
-    // A capture opens on the same (zoom.js): it is the same movement. In 0.38 s every late frame was a leap; on a bounce of 0.2 it felt dead.
-    const spring = (time, bounce) => ({ w: 2 * Math.PI / time, z: 1 - bounce });
-    const OPEN = { size: spring(0.5, 0.28), x: spring(0.46, 0.28), y: spring(0.53, 0.3) };
-    const CLOSE = { size: spring(0.46, 0.26), x: spring(0.43, 0.32), y: spring(0.49, 0.34) };
     const PAST = 14;                // px it runs past its place or its size at most
     // ms until the page behind it is changed. Sooner, that fell in its fastest frames, and a late one is seen by how far it
     // leaps: at 110, half as much again. Going back there is less to change.
@@ -144,7 +139,7 @@ const Dive = (() => {
         let own = 1;
         if (card.matches('tr')) {
             // Shrunk near the edge of the window as the row itself is, or Chrome puts the two on other whole pixels.
-            own = new DOMMatrix(v.transform).a;
+            own = card.__edgeScaleQ || 1;
             copy.style.transform = `scale(${own})`;
             copy.style.gridTemplateColumns = v.gridTemplateColumns;
             copy.style.gap = v.gap;
@@ -243,10 +238,7 @@ const Dive = (() => {
         s.far = s.far || { size: Math.max(1, Math.abs(s.to.w - s.c.at.w), Math.abs(s.to.h - s.c.at.h), Math.abs(s.to.size / s.c.at.size - 1) * s.c.at.w, Math.abs(s.c.at.size / s.to.size - 1) * s.to.w), x: Math.max(1, Math.abs(s.to.left + s.to.w / 2 - s.c.at.x)), y: Math.max(1, Math.abs(s.to.top + s.to.h / 2 - s.c.at.y)) };
         // A late frame is not made up for in one step: it leapt by twice as much. It goes on from where it was seen, a
         // little later; a screen or a computer that is slow all the time still gets all of its time.
-        const real = Math.min(s.last ? (now - s.last) / 1000 : 1 / 60, 0.05);
-        s.beat += (real - s.beat) * 0.2;
-        const dt = Math.min(real, s.beat), n = Math.ceil(dt / 0.004), to = s.up ? 1 : 0;
-        s.last = now;
+        const dt = Motion.beat(s, now, true), to = s.up ? 1 : 0;
         for (const k of Object.keys(s.off)) s.off[k] *= Math.exp(-dt / EVEN);
         // Its slot is where it is now: a row may shrink near the edge of the window, or make room.
         if (!s.up && s.entered && s.c.card.isConnected) {
@@ -256,11 +248,7 @@ const Dive = (() => {
         }
         let speed0;
         const run = (at, name) => {
-            const { w, z } = (s.up ? OPEN : CLOSE)[name];
-            for (let i = 0; i < n; i++) {
-                s.v[name] += (w * w * (to - s[at]) - 2 * z * w * s.v[name]) * dt / n;
-                s[at] += s.v[name] * dt / n;
-            }
+            [s[at], s.v[name]] = Motion.at(s[at], s.v[name], to, (s.up ? Motion.OPEN : Motion.CLOSE)[name], dt);
             const off = Math.abs(s[at] - to) * s.far[name], speed = Math.abs(s.v[name]) * s.far[name];
             s.near = Math.max(s.near, off);
             speed0 = Math.max(speed0, speed);

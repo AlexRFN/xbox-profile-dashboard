@@ -12,7 +12,7 @@
 // globals: Materialize (show, hide, along, stop, nudge)
 
 const Materialize = (() => {
-    const SPRING = { w: 2 * Math.PI / 0.4, z: 0.77 };   // response 0.40s, bounce 0.23
+    const SPRING = Motion.spring(0.4, 0.23);
     const LARGER = 0.2, WIDER = 17.8;       // starts this much larger, but never more than this many px wider
     const SOFT = 8;                         // px of blur on what is on it
     const FORMED = 0.92, INK_IN = 0.35, INK_OUT = 0.45;     // the glass is there; its contents start; they are gone
@@ -42,13 +42,6 @@ const Materialize = (() => {
         st.lens.follow(true);
     }
 
-    function spring(st, x, v, to, dt) {
-        const n = Math.ceil(dt / 0.004), h = dt / n;
-        for (let i = 0; i < n; i++) {
-            st[v] += (SPRING.w * SPRING.w * (to - st[x]) - 2 * SPRING.z * SPRING.w * st[v]) * h;
-            st[x] += st[v] * h;
-        }
-    }
     // How much of the glass is there, and of what is on it. A turn half way runs the same way back.
     function channels(st) {
         const p = st.p;
@@ -62,14 +55,13 @@ const Materialize = (() => {
         if (!st.since) st.since = now;
         // Its first map is made in a worker: until then it would be the plain stand-in material.
         if (st.lens && !st.lens.live && now - st.since < WAIT) { go(st); return; }
-        const dt = Math.min(st.last ? (now - st.last) / 1000 : 1 / 60, 0.05);
-        st.last = now;
+        const dt = Motion.beat(st, now);
         if (dt > 0) {
             if (st.plain) st.p += Math.sign(st.to - st.p) * dt / FADE;
-            else if (st.p !== st.to) spring(st, 'p', 'v', st.to, dt);
+            else if (st.p !== st.to) Motion.step(st, 'p', 'v', st.to, SPRING, dt);
             // No visible bounce: it is there, or gone, the moment it gets there.
             if (st.to ? st.p >= 1 : st.p <= 0) { st.p = st.to; st.v = 0; }
-            spring(st, 'y', 'vy', 0, dt);
+            Motion.step(st, 'y', 'vy', 0, SPRING, dt);
             if (Math.abs(st.y) < 0.1 && Math.abs(st.vy) < 4) st.y = st.vy = 0;
         }
         if (st.p === st.to && !st.y) { end(st); return; }

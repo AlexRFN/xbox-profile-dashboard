@@ -95,7 +95,7 @@
 /* ---------- Coming in ----------
    With their panel (.animate-in, animations.js). Each is one or two layers that only move: the
    line is uncovered by two opposite slides, since redrawing it longer every frame would repaint. */
-.scroll-ready .pc.animate-in:not(.flown-past) .pc-bar > div { animation: pc-grow 900ms cubic-bezier(0.22, 0.8, 0.3, 1) 120ms both; }
+.scroll-ready .pc.animate-in:not(.flown-past) .pc-bar > div { animation: pc-grow 900ms var(--ease-out) 120ms both; }
 .scroll-ready .pc.animate-in:not(.flown-past) .pc-wipe { animation: pc-from-left 1300ms cubic-bezier(0.45, 0.1, 0.25, 1) 150ms both; }
 .scroll-ready .pc.animate-in:not(.flown-past) .pc-wipe > div { animation: pc-from-right 1300ms cubic-bezier(0.45, 0.1, 0.25, 1) 150ms both; }
 @keyframes pc-grow { from { transform: scaleX(0); } }

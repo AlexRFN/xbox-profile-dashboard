@@ -11,7 +11,7 @@
 // globals: Roll (to, arrive, read, play)
 
 const Roll = (() => {
-    const K = 110, Z = 0.78;        // softer than a rise: up to nine digits pass by
+    const TURN = Motion.stiff(110, 0.78), ROOM = Motion.stiff(110, 1);      // softer than a rise: up to nine digits pass by
     const LATER = 45;               // ms each column starts after the one on its right
     const NUMBER = /\d[\d,]*/g;
     const live = new WeakMap();     // element → [{ text, cols }] of the numbers in it, columns from the right
@@ -27,7 +27,7 @@ const Roll = (() => {
         const now = live.get(el);
         if (!now) return (el.textContent.match(NUMBER) || []).map(resting);
         return now.map((n) => (n.rest ? resting(n.text) : { text: n.text, moving: true,
-            cols: n.cols.map((c) => ({ turn: Hover.now(c.turn), room: c.room ? Hover.now(c.room) : [1, 0] })) }));
+            cols: n.cols.map((c) => ({ turn: Motion.now(c.turn), room: c.room ? Motion.now(c.room) : [1, 0] })) }));
     }
 
     // Where a column stands is a digit that is never wrapped (12.4 is on its way from 2 to 3), so it
@@ -36,16 +36,13 @@ const Roll = (() => {
         const from = up ? Math.ceil(at - 0.001) : Math.floor(at + 0.001);
         return up ? from + mod(digit - from) : from - mod(from - digit);
     }
-    // One spring on its way, that can be asked where it is (Hover.now).
-    function motion([x, v], to, z, near, late, el, frame) {
-        const { xs, vs } = Hover.curve(x, v, to, z, near, K);
-        return { to, xs, vs, anim: el.animate(xs.map(frame), { duration: Math.max(1, (xs.length - 1) * 1000 / 60), delay: late, fill: 'both' }) };
-    }
+    // One spring on its way, that can be asked where it is (Motion.now).
+    const motion = ([x, v], to, p, late, el, pose) => Motion.play(el, Motion.curve(x, v, to, p), pose, { delay: late, fill: 'both' });
 
     // `there`: it stays. `holds`: the digit that keeps its place and its line, so nothing shifts at the end.
     function column(was, to, there, holds, late, still) {
         const { turn } = was, room = still ? [1, 0] : was.room;
-        const { xs } = Hover.curve(...turn, to, Z, 0.01, K), hi = Math.ceil(Math.max(...xs)), lo = Math.floor(Math.min(...xs));
+        const { xs } = Motion.curve(...turn, to, TURN), hi = Math.ceil(Math.max(...xs)), lo = Math.floor(Math.min(...xs));
         const el = span('roll-col', holds), strip = span('roll-strip', '');
         for (let d = lo; d <= hi; d++) strip.appendChild(span('', mod(d)));
         el.appendChild(strip);
@@ -53,10 +50,10 @@ const Roll = (() => {
             const opens = room[0] !== 1 || !there, parts = opens ? [el, comma].filter(Boolean) : [];
             const rooms = parts.map((e) => [e, e.getBoundingClientRect().width]).map(([e, w]) => {
                 e.classList.add('roll-opens');
-                return motion(room, there ? 1 : 0, 1, 0.01, 0, e,
+                return motion(room, there ? 1 : 0, ROOM, 0, e,
                     (s) => ({ width: (Math.max(0, s) * w).toFixed(2) + 'px', opacity: Math.min(1, Math.max(0, s)).toFixed(3) }));
             });
-            return { room: rooms[0], rooms, turn: motion(turn, to, Z, 0.01, late, strip,
+            return { room: rooms[0], rooms, turn: motion(turn, to, TURN, late, strip,
                 (x) => ({ transform: `translateY(${((lo - x) * 100 / (hi - lo + 1)).toFixed(3)}%)` })) };
         } };
     }

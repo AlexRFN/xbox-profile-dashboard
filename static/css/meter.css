@@ -37,7 +37,7 @@
 .meter.up > i { min-height: 8px; border-radius: 4px; transform-origin: 50% 100%; }
 
 @media (prefers-reduced-motion: no-preference) {
-    .animate-in .meter.flows > i { animation: meter-in 900ms var(--ease-spring-soft) calc(60ms + 45ms * var(--n, 0)) backwards; }
+    .animate-in .meter.flows > i { animation: meter-in 730ms var(--ease-spring-soft) calc(60ms + 45ms * var(--n, 0)) backwards; }
     .animate-in .meter.up.flows > i { animation-name: meter-up; }
 }
 @keyframes meter-in { from { scale: 0 1; } }

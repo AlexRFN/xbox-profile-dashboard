@@ -1061,7 +1061,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         if (inside) for (var k = 0; k < inside.length; k++) { _animActive[inside[k]] = 1; _stillFor[inside[k]] = 0; }
     };
     function _onTransitionStart(e) {
-        if (e.propertyName === 'transform' || e.propertyName === 'translate' || e.propertyName === 'scale' || e.propertyName === '--row-size') {
+        if (e.propertyName === 'transform' || e.propertyName === 'translate' || e.propertyName === 'scale') {
             if (!e.pseudoElement) window.followGlass(e.target);
             return;
         }

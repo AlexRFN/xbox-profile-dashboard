@@ -69,8 +69,8 @@
    picks the moment and --d, the tile's place in it. Only transform and opacity move, so the GPU
    does it alone. */
 .scroll-ready .tw-tile:not(.tw-in, .tw-land) { opacity: 0; }
-.tw-cover.tw-land { animation: tw-land var(--dur-normal) var(--ease-spring) var(--d, 0ms) both; }
-.tw-year.tw-land { animation: tw-year 520ms var(--ease-out) var(--d, 0ms) both; }
+.tw-cover.tw-land { animation: tw-land var(--dur-spring) var(--ease-spring) var(--d, 0ms) both; }
+.tw-year.tw-land { animation: tw-year var(--dur-spring) var(--ease-spring-soft) var(--d, 0ms) both; }
 
 @keyframes tw-land { from { opacity: 0; transform: scale(var(--scale-pop)); } }
 @keyframes tw-year { from { opacity: 0; transform: translateX(-14px); } }

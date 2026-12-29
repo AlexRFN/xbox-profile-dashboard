@@ -36,7 +36,7 @@ def _play(*acts: tuple[str, int], width=44, reduced=False) -> list[dict]:
     if not node:
         pytest.skip("needs Node")
     page = PAGE.replace("WIDTH", str(width)).replace("REDUCED", str(reduced).lower())
-    code = f"""{page}{_read("static/js/src/materialize.js")}
+    code = f"""{page}{_read("static/js/src/motion.js")}{_read("static/js/src/materialize.js")}
     const out = [];
     let gone = 0;
     for (const [act, frames] of {json.dumps(acts)}) {{
@@ -116,7 +116,7 @@ def test_the_blur_round_a_sheet_comes_and_goes_with_its_glass():
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node")
-    code = f"""{PAGE.replace("WIDTH", "420").replace("REDUCED", "false")}{_read("static/js/src/materialize.js")}
+    code = f"""{PAGE.replace("WIDTH", "420").replace("REDUCED", "false")}{_read("static/js/src/motion.js")}{_read("static/js/src/materialize.js")}
     const heard = [];
     const run = (n) => {{ for (let f = 0; f < n; f++) {{ clock += 1000 / 60; const q = queue; queue = []; q.forEach((fn) => fn(clock)); }} }};
     for (const act of ['show', 'hide']) {{

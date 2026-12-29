@@ -5,15 +5,12 @@
 // last and go first. Springs carry it, so a turn half way keeps its speed: one for its size, and one
 // each for sideways and up and down, a little apart, so it swings along a curve. It arrives a little
 // too large. Going back it runs past its slot, is squeezed there and springs back: the catch.
-// The springs are a game's (dive.js): it is the same movement.
+// The springs are a game's (motion.js OPEN and CLOSE): it is the same movement.
 // Into fullscreen and out of it, it flies the same way from where it was on the screen.
 // Tests run the real motion (tests/test_zoom.py).
 // globals: Zoom (open, close, full, place, step, stop)
 
 const Zoom = (() => {
-    const spring = (time, bounce) => ({ w: 2 * Math.PI / time, z: 1 - bounce });
-    const OPEN = { size: spring(0.5, 0.28), x: spring(0.46, 0.28), y: spring(0.53, 0.3) };
-    const CLOSE = { size: spring(0.46, 0.26), x: spring(0.43, 0.32), y: spring(0.49, 0.34) };
     const PAST = 22, CATCH = 16;    // px it runs past its place at most: in the viewer, in the grid
     const SQUEEZE = 0.045;          // of its size, in its slot
     const UI = 0.6;                 // of the way: the controls start to come
@@ -86,22 +83,14 @@ const Zoom = (() => {
         s.raf = 0;
         if (s.hold && waiting(s, now)) { go(s); return; }
         s.hold = null;
-        // A late frame is not made up for in one step (dive.js).
-        const real = Math.min(s.last ? (now - s.last) / 1000 : 1 / 60, 0.05);
-        s.beat += (real - s.beat) * 0.2;
-        const dt = Math.min(real, s.beat), n = Math.ceil(dt / 0.004), to = s.up ? 1 : 0;
-        s.last = now;
+        const dt = Motion.beat(s, now, true), to = s.up ? 1 : 0;       // a late frame is no leap (motion.js)
         if (!s.plain && !s.near && !s.card.isConnected) s.plain = true;
         if (s.plain) {
             s.p = clamp(s.p + (s.up ? dt : -dt) / FADE);
             if (s.p === to) { end(s); return; }
         } else {
             const run = (at, name) => {
-                const { w, z } = (s.up ? OPEN : CLOSE)[name];
-                for (let i = 0; i < n; i++) {
-                    s.v[name] += (w * w * (to - s[at]) - 2 * z * w * s.v[name]) * dt / n;
-                    s[at] += s.v[name] * dt / n;
-                }
+                [s[at], s.v[name]] = Motion.at(s[at], s.v[name], to, (s.up ? Motion.OPEN : Motion.CLOSE)[name], dt);
                 return Math.abs(s[at] - to) < 0.0003 && Math.abs(s.v[name]) < 0.01;
             };
             const still = [run('p', 'size'), run('x', 'x'), run('y', 'y')];

@@ -27,25 +27,12 @@ const Morph = (() => {
     const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const state = new WeakMap();
 
-    // Critically-damped-ish spring baked to 60Hz keyframes (integrated at 120Hz).
-    function bake(from, to, k, z, v0, eps) {
-        const dt = 1 / 120, c = 2 * Math.sqrt(k) * z;
-        let x = from, v = v0, t = 0;
-        const out = [x];
-        while (t < 1.5) {
-            for (let i = 0; i < 2; i++) { v += (k * (to - x) - c * v) * dt; x += v * dt; }
-            t += 2 * dt;
-            out.push(x);
-            if (Math.abs(x - to) < eps && Math.abs(v) < eps * 10) break;
-        }
-        out[out.length - 1] = to;
-        return { values: out, duration: Math.round(t * 1000) };
-    }
+    const WIDE = Motion.stiff(260, 0.74), SWELL = Motion.stiff(300, 0.6), BUD = Motion.stiff(280, 0.78), SHRINK = Motion.stiff(420, 1);
 
     function st(btn) {
         let s = state.get(btn);
         if (s) return s;
-        s = { idle: null, cur: null, widthAnim: null, fixed: false, floor: 0, timer: 0, gen: 0 };
+        s = { idle: null, cur: null, wide: null, fixed: false, floor: 0, timer: 0, gen: 0 };
         // Wrap the current contents (text, or icon + text) as the first label.
         const label = document.createElement('span');
         label.className = 'bm-label';
@@ -102,21 +89,18 @@ const Morph = (() => {
 
     // Spring the width from w0 to the button's natural width (or the grow-only
     // floor while busy). Leaves an explicit width while busy, none when idle.
-    function springWidth(btn, s, w0) {
+    function springWidth(btn, s, w0, v0 = 0) {
         btn.style.width = '';
         let w1 = btn.offsetWidth;
         if (s.fixed) { w1 = Math.max(w1, s.floor); s.floor = w1; }
         const settle = () => { btn.style.width = s.fixed ? w1 + 'px' : ''; };
         if (Math.abs(w1 - w0) < 0.5 || reduced()) { settle(); return; }
         btn.style.width = w1 + 'px';
-        const sp = bake(w0, w1, 260, 0.74, 0, 0.25);
-        const anim = btn.animate({ width: sp.values.map(v => v.toFixed(2) + 'px') },
-            { duration: sp.duration, easing: 'linear' });
-        s.widthAnim = anim;
+        const wide = s.wide = Motion.play(btn, Motion.curve(w0, v0, w1, WIDE, 0.25), (w) => ({ width: w.toFixed(2) + 'px' })), { anim } = wide;
         rowMoving(btn, true);
         let ended = false;
         const end = () => { if (!ended) { ended = true; rowMoving(btn, false); } };
-        anim.onfinish = () => { end(); if (s.widthAnim === anim) { s.widthAnim = null; settle(); } };
+        anim.onfinish = () => { end(); if (s.wide === wide) { s.wide = null; settle(); } };
         anim.oncancel = end;
     }
 
@@ -158,15 +142,15 @@ const Morph = (() => {
             if (isHtml) cur.innerHTML = html; else cur.textContent = text;
             cur._said = saying(cur);
             if (cur._said.text.length !== said.text.length) {
-                if (s.widthAnim) { s.widthAnim.cancel(); s.widthAnim = null; }
+                if (s.wide) { s.wide.anim.cancel(); s.wide = null; }
                 springWidth(btn, s, w0);
             }
             Roll.play(cur, numbers, { still: true });
             return;
         }
 
-        const w0 = btn.offsetWidth;   // includes any width spring in flight
-        if (s.widthAnim) { s.widthAnim.cancel(); s.widthAnim = null; }
+        const [w0, v0] = s.wide ? Motion.now(s.wide) : [btn.offsetWidth, 0];    // on its way already: it goes on from there
+        if (s.wide) { s.wide.anim.cancel(); s.wide = null; }
 
         const next = document.createElement('span');
         next.className = 'bm-label';
@@ -178,7 +162,7 @@ const Morph = (() => {
         cur.setAttribute('aria-hidden', 'true');
         btn.appendChild(next);
         s.cur = next;
-        springWidth(btn, s, w0);
+        springWidth(btn, s, w0, v0);
 
         if (reduced()) { cur.remove(); return; }
         const out = cur.animate(OUT, { duration: 190, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
@@ -214,10 +198,8 @@ const Morph = (() => {
 
     function swell(btn) {
         if (reduced() || typeof btn.animate !== 'function') return;
-        const sp = bake(1, 1, 300, 0.5, 0.85, 0.0004);
         if (window.trackGlassMotion) window.trackGlassMotion(btn, true);
-        const anim = btn.animate({ scale: sp.values.map(v => v.toFixed(4)) },
-            { duration: sp.duration, easing: 'linear', composite: 'replace' });
+        const { anim } = Motion.play(btn, Motion.curve(1, 0.95, 1, SWELL, 0.0008), (k) => ({ scale: k.toFixed(4) }));
         const done = () => { if (window.trackGlassMotion) window.trackGlassMotion(btn, false); };
         anim.onfinish = done;
         anim.oncancel = done;
@@ -295,10 +277,10 @@ const Morph = (() => {
         const m0 = mOn - foot;
         // A hide ends at 1% (a critically damped tail spends ~200ms within a
         // pixel of zero, holding up whatever waits on the removal).
-        const sp = on ? bake(0, 1, 280, 0.78, 0, 0.002) : bake(1, 0, 420, 1, 0, 0.01);
+        const sp = on ? Motion.curve(0, 0, 1, BUD, 0.004) : Motion.curve(1, 0, 0, SHRINK, 0.01);
         const P = X ? ['width', 'paddingLeft', 'paddingRight', startSide ? 'marginLeft' : 'marginRight']
                     : ['height', 'paddingTop', 'paddingBottom', startSide ? 'marginTop' : 'marginBottom'];
-        const frames = sp.values.map((p) => {
+        const pose = (p) => {
             const q = Math.max(0, p);
             const f = {
                 [P[0]]: (size * q).toFixed(2) + 'px',
@@ -311,14 +293,14 @@ const Morph = (() => {
             // column just unrolls (scaling it reads as a zoom).
             if (X) f.scale = (0.72 + 0.28 * p).toFixed(4);
             return f;
-        });
+        };
         // Inline styles held for the run; saved once, so an interrupted run
         // doesn't save the previous run's temporary values as the originals.
         if (!prev) saved.set(el, { overflow: el.style.overflow, ws: el.style.whiteSpace });
         el.style.overflow = 'clip';
         if (X) el.style.whiteSpace = 'nowrap';
         rowMoving(el, true);
-        const anim = el.animate(frames, { duration: sp.duration, easing: 'linear', fill: 'forwards' });
+        const { anim } = Motion.play(el, sp, pose, { fill: 'forwards' });
         running.set(el, anim);
         let settled = false;
         return new Promise((resolve) => {

@@ -1548,9 +1548,9 @@ const LiquidGlass = (() => {
         };
         const tgt = { x: t.left, y: t.top, w: t.width, h: t.height, r: opts.toRadius };
         // Width leads height: the glass widens first, then pours downward.
-        const K = { x: 420, w: 420, y: 300, h: 300, r: 340 };
-        const Z = { x: 0.84, w: 0.82, y: 0.86, h: 0.84, r: 0.95 };
-        let raf = 0, last = 0, settled = false, handle = null, resolve;
+        const { stiff } = Motion, HOW = { x: stiff(420, 0.84), w: stiff(420, 0.82), y: stiff(300, 0.86), h: stiff(300, 0.84), r: stiff(340, 0.95) };
+        const clock = {};
+        let raf = 0, settled = false, handle = null, resolve;
         const done = new Promise((res) => { resolve = res; });
 
         // Which end is the control and which the sheet.
@@ -1588,16 +1588,11 @@ const LiquidGlass = (() => {
             }
         }
         function tick(now) {
-            const dt = Math.max(0, Math.min(0.05, last ? (now - last) / 1000 : 1 / 60));
-            last = now;
-            const steps = Math.max(1, Math.ceil(dt / 0.004)), hs = dt / steps;
+            const dt = Motion.beat(clock, now);
             let moving = false;
-            for (const k of ['x', 'y', 'w', 'h', 'r']) {
-                const vk = 'v' + k, kk = K[k], c = 2 * Math.sqrt(kk) * Z[k];
-                for (let i = 0; i < steps; i++) {
-                    st[vk] += (kk * (tgt[k] - st[k]) - c * st[vk]) * hs;
-                    st[k] += st[vk] * hs;
-                }
+            for (const k in HOW) {
+                const vk = 'v' + k;
+                Motion.step(st, k, vk, tgt[k], HOW[k], dt);
                 if (Math.abs(tgt[k] - st[k]) > 0.25 || Math.abs(st[vk]) > 2) moving = true;
             }
             if (!moving) { for (const k in tgt) st[k] = tgt[k]; settled = true; }
@@ -1637,8 +1632,8 @@ window.LiquidGlass = LiquidGlass;
 
 const LiquidMotion = {
     // The next frame of a motion on `el`. A rehearsal has a clock of its own (rehearse.js).
-    frame(el, f) { const s = el.closest('[data-rehearsal]'); return s ? Rehearse.frame(f) : requestAnimationFrame(f); },
-    unframe(id) { if (id < 0) Rehearse.unframe(id); else cancelAnimationFrame(id); },
+    frame(el, f) { const s = el.closest('[data-rehearsal]'); return s ? Rehearse.frame(f) : Motion.frame(f); },
+    unframe(id) { if (id < 0) Rehearse.unframe(id); else Motion.unframe(id); },
     reduced: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
 };
 window.LiquidMotion = LiquidMotion;

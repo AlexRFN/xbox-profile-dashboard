@@ -29,11 +29,10 @@ const Drop = (() => {
     const reduced = () => LiquidMotion.reduced();
 
     // ------------------------------------------------------------------ tuning
-    // Springs as Apple writes them: response (s) and damping ratio.
-    const spring = (response, damping) => { const w = 2 * Math.PI / response; return { k: w * w, c: 2 * damping * w }; };
-    const TAP = spring(0.37, 0.90), DRAG = spring(0.20, 0.90), RELEASE = spring(0.41, 0.88);
-    const LIFT_IN = spring(0.27, 0.85), LIFT_OUT = spring(0.38, 0.90);
-    const FLEX = spring(0.455, 0.63);
+    const { spring } = Motion;
+    const TAP = spring(0.37, 0.10), DRAG = spring(0.20, 0.10), RELEASE = spring(0.41, 0.12);
+    const LIFT_IN = spring(0.27, 0.15), LIFT_OUT = spring(0.38, 0.10);
+    const FLEX = spring(0.455, 0.37);
     const MIN_LIFT = 220;           // ms a tap keeps it lifted
     // Flex follows the change of speed, not the speed: at a steady pace it keeps its shape.
     const ACC_FULL = 2100;          // px/s2 for a full flex
@@ -435,17 +434,16 @@ const Drop = (() => {
     }
 
     // ------------------------------------------------------------------ motion
-    // Substeps of at most 4ms that add up to the real frame time: the same feel at 60 and
-    // 144Hz. Every target can change in flight, and the speed carries over.
+    // Every target can change in flight, and the speed carries over. In substeps of at most 4ms that add up
+    // to the real frame time: what flexes it is the change of its speed, which is only known step by step.
     function step(st, dt) {
-        const run = (s, x, v, to, p) => { s[v] += (p.k * (to - s[x]) - p.c * s[v]) * dt; s[x] += s[v] * dt; };
-        run(st, 'c', 'vc', st.tc, st.travel);
-        run(st, 'w', 'vw', st.tw, st.travel);
-        run(st, 'lift', 'vlift', st.up ? 1 : 0, st.up ? LIFT_IN : LIFT_OUT);
+        Motion.step(st, 'c', 'vc', st.tc, st.travel, dt);
+        Motion.step(st, 'w', 'vw', st.tw, st.travel, dt);
+        Motion.step(st, 'lift', 'vlift', st.up ? 1 : 0, st.up ? LIFT_IN : LIFT_OUT, dt);
         const q = 1 - Math.pow(0.7, dt * 120), was = Math.abs(st.speed);
         st.speed += (st.vc - st.speed) * q;
         st.acc += ((Math.abs(st.speed) - was) / dt - st.acc) * q;
-        run(st, 'flex', 'vflex', Math.abs(st.acc) < 60 ? 0 : Math.tanh(st.acc / ACC_FULL), FLEX);
+        Motion.step(st, 'flex', 'vflex', Math.abs(st.acc) < 60 ? 0 : Math.tanh(st.acc / ACC_FULL), FLEX, dt);
     }
     const near = (x, to, v, dx, dv) => Math.abs(to - x) < dx && Math.abs(v) < dv;
     function settled(st) {
@@ -460,8 +458,7 @@ const Drop = (() => {
         st.raf = 0;
         if (st.dead) return;
         if (st.up && !st.pressed && performance.now() >= st.holdUntil) st.up = false;
-        const dt = clamp(st.last ? (t - st.last) / 1000 : 1 / 60, 0, 0.05), n = Math.ceil(dt / 0.004);
-        st.last = t;
+        const dt = Motion.beat(st, t), n = Math.ceil(dt / 0.004);
         for (let i = 0; i < n; i++) step(st, dt / n);
         const still = settled(st);
         if (still) rest(st);

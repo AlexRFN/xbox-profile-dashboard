@@ -208,7 +208,7 @@
 
 .tl-toggle svg {
     display: block;
-    transition: rotate 0.45s var(--ease-spring-soft);
+    transition: rotate 0.36s var(--ease-spring-soft);
 }
 
 .open .tl-toggle svg {

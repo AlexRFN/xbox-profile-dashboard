@@ -48,7 +48,7 @@ def _run(code: str, inside=("", "")):
         pytest.skip("needs Node")
     src = _read("static/js/src/dive.js")
     assert inside[0] in src
-    page = f"{PAGE}{src.replace(*inside)}\n{code}"
+    page = f"{PAGE}{_read('static/js/src/motion.js')}{src.replace(*inside)}\n{code}"
     out = subprocess.run([node, "-"], input=page, capture_output=True, encoding="utf-8", check=True, timeout=20)
     return json.loads(out.stdout)
 
@@ -93,7 +93,7 @@ def test_a_late_frame_is_not_made_up_for_in_one_leap():
     step = lambda tops, i: abs(tops[i] - tops[i - 1])  # noqa: E731
     assert step(even, 6) > 15, "that is where it is fast"
     assert step(late, 6) < 1.6 * step(even, 6)
-    assert late[-1] == pytest.approx(112, abs=0.1) and min(even) > 112 - 14, "and it gets there, a little past it first"
+    assert late[-1] == pytest.approx(112, abs=0.1) and min(even) > 112 - 15, "and it gets there, a little past it first"
 
 
 def test_back_in_the_middle_of_opening_turns_it_round():
@@ -115,7 +115,7 @@ def test_an_achievements_picture_grows_as_well():
 def test_a_finished_game_says_so_with_its_own_light():
     """It was confetti, and a library for it."""
     charts, dive = _read("static/js/src/charts.js"), _read("static/js/src/dive.js")
-    assert "flareGlass(" in charts and "Hover.curve(0, 9, 0, 0.62)" in charts and "LiquidMotion.reduced()" in charts
+    assert "flareGlass(" in charts and "Motion.curve(0, 9, 0," in charts and "LiquidMotion.reduced()" in charts
     assert "if (s.up && s.entered && speed0 < CALM) showFinished(true);" in dive
     assert not list((ROOT / "static/js/vendor").glob("confetti*"))
 

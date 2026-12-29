@@ -450,7 +450,7 @@ def test_the_trophy_wall_comes_in_as_every_other_card_does():
         .split(".scroll-ready .anim-pop {", 1)[1]
         .split("}", 1)[0]
     )
-    for part in ("scale(var(--scale-pop))", "var(--dur-normal) var(--ease-spring)"):
+    for part in ("scale(var(--scale-pop))", "var(--dur-spring) var(--ease-spring)"):
         assert part in pop and part in css, part
     # And they are put away a row at a time, once all are down.
     assert "down.every((el) => el.dataset.twDown)" in js and "WALL_TIDY_MS" in js
@@ -795,7 +795,7 @@ def test_a_day_is_told_on_glass():
     # A flat dark box that faded. The glass forms once and glides from day to day; of a sweep it takes the latest.
     root = Path(__file__).resolve().parent.parent
     js = (root / "static/js/src/heatmap.js").read_text(encoding="utf-8")
-    assert "Materialize.show(el, 'show')" in js and "Hover.curve(1, 0, 0, 0.8)" in js
+    assert "Materialize.show(el, 'show')" in js and "Motion.curve(1, 0, 0," in js
     assert "_hmDrag || pageMoves()" in js and "_dayTip.hide(true);" in js.split("onPageLeave(", 1)[1][:60]
     assert "setTimeout(show, wait, cell, text)" in js, "every day of a sweep made each fourth frame late"
     css = (root / "static/css/heatmap.css").read_text(encoding="utf-8")

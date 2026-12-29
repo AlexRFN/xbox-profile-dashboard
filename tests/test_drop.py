@@ -11,7 +11,7 @@ import pytest
 import helpers
 
 ROOT = Path(__file__).resolve().parent.parent
-DROP = (ROOT / "static/js/src/drop.js").read_text(encoding="utf-8")
+DROP = "\n".join((ROOT / f"static/js/src/{n}.js").read_text(encoding="utf-8") for n in ("motion", "drop"))
 
 
 def _run(code: str):

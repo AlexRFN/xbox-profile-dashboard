@@ -509,8 +509,8 @@ html:not(.glass-refract) #library-table-wrap {
     isolation: isolate;
     background: transparent;
     border: 1px solid var(--glass-border);
-    transition: opacity var(--dur-slow) var(--ease-out) var(--stagger-delay, 0ms),
-                transform var(--dur-slow) var(--ease-spring-soft) var(--stagger-delay, 0ms);
+    transition: opacity var(--dur-fast) var(--ease-out) var(--stagger-delay, 0ms),
+                transform var(--dur-spring-slow) var(--ease-spring-soft) var(--stagger-delay, 0ms);
     contain: layout style paint;
 }
 
@@ -618,7 +618,7 @@ html:not(.glass-refract) #library-table-wrap {
     border-radius: var(--corner);
     text-decoration: none;
     color: inherit;
-    transition: box-shadow var(--dur-fast) var(--ease-spatial),
+    transition: box-shadow var(--dur-fast) var(--ease-effect),
                 border-color var(--dur-fast) var(--ease-effect);
     contain: layout style paint;
     content-visibility: auto;

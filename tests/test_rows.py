@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # 200 rows of 70px, 300px down the page, in a window of 900. Their place never has a slide in it.
 PAGE = """
 let _cachedNavH = 56, _cachedTheadH = 35, _scrollRevealTopExit = 151, fast = false;
-const ROW_REENTER_MS = 420, ROW_EXIT_MS = 240, _scrollingFast = () => fast, _getMain = () => null, heard = {};
+const ROW_REENTER_MS = 340, ROW_EXIT_MS = 240, _scrollingFast = () => fast, _getMain = () => null, heard = {};
 globalThis.window = globalThis;
 Object.assign(globalThis, { innerHeight: 900, scrollY: 0, __rowMutationQueue: [], ResizeObserver: class { observe() {} disconnect() {} } });
 window.addEventListener = (t, f) => { heard[t] = f; };
@@ -107,19 +107,18 @@ def test_the_first_cascade_is_left_alone():
     ), "a row that has not had its turn waits for it"
 
 
-def test_nothing_else_moves_a_row_by_its_transform():
-    """Its size follows the scroll, so `transform` has no transition: an older rule that set it as a row left at the
-    top threw the row 48px up at once."""
+def test_a_rows_size_and_its_entrance_keep_apart():
+    """Its size follows the scroll, its entrance takes its own time. Both on `transform`, each step of the scroll started
+    the entrance over; the entrance on custom properties, the page restyled every row in every frame."""
     css = (ROOT / "static/css/animations.css").read_text(encoding="utf-8").replace("\r\n", "\n")
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    assert ".scroll-ready .game-row { scale: var(--edge-scale); }" in css
+    for rule in re.findall(r"[^{}]*\{[^{}]*\}", css):
+        assert "transform" not in rule or "--edge-scale" not in rule, rule
+        assert not re.search(r"transition[^;]*--(row|edge)-", rule), rule
+    assert "@property --row-" not in css
+    # An older rule set the place it leaves to as a row left at the top, and threw it 48px up at once.
     assert not re.search(r"(?<!\.game-row)\.anim-blur-rise\.reveal-top", css)
-    rows = css.split("@media (prefers-reduced-motion: no-preference) {", 1)[1].split("\n}\n", 1)[0]
-    moves = rows.split("transition: ", 1)[1].split(";", 1)[0]
-    for part in ("--row-x", "--row-y", "--row-size"):
-        assert part in moves and f"@property {part}" in css, part
-    assert "transform" not in moves
-    gpu = (ROOT / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
-    assert "e.propertyName === '--row-size'" in gpu, "or the glass stays where the row was"
 
 
 def test_a_press_stops_the_glide_and_so_does_a_new_page():
