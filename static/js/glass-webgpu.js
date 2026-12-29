@@ -715,7 +715,8 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         viewAurora = texAurora.createView();
         texFlow = createRT(Math.max(halfW >> 1, 1), Math.max(halfH >> 1, 1));
         viewFlow = texFlow.createView();
-        texField = createRT(halfW, halfH);
+        // Two thirds of that will do for the light. At half, the small glow round a friend's picture showed it.
+        texField = createRT(Math.max(Math.round(halfW / 1.5), 1), Math.max(Math.round(halfH / 1.5), 1));
         viewField = texField.createView();
         _fieldDirty = true;
         upscaleBindGroup = device.createBindGroup({
@@ -1810,7 +1811,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             }
         }
 
-        // The covers' light, a quarter of the size: redrawn when a lit card moved or changed.
+        // The covers' light, a sixth of the size: redrawn when a lit card moved or changed.
         if (lightOn && (_fieldDirty || _coversNew || !_fieldShown || frameScrollY !== _fieldScrollY)) {
             var fieldPass = encoder.beginRenderPass({
                 label: 'light',
