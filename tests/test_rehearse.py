@@ -26,6 +26,8 @@ globalThis.setTimeout = (f, ms, ...a) => { timers.push([now + (ms || 0), f, a]);
 globalThis.clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1][1] = null; };
 const cls = new Set(), kept = {};
 Object.defineProperty(globalThis, 'sessionStorage', { value: { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } } });
+let tab = null; const told = [];
+globalThis.BroadcastChannel = class { constructor() { tab = this; } postMessage(m) { told.push(m); } };
 globalThis.document = { hidden: false, querySelector: (s) => s === 'body', getAnimations: () => [], documentElement: { classList: {
     toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), contains: (c) => cls.has(c) } } };
 globalThis.window = { LiquidGlass, holdAurora: (on) => log.push('aurora ' + (on ? 'rests' : 'flows')),
@@ -107,9 +109,39 @@ def test_real_input_wins_and_what_it_cut_short_is_played_again():
 
 def test_a_reload_need_not_rehearse_again():
     log = _run("""
-        kept.rehearsed = JSON.stringify([Date.now(), ['press', 'panel']]);
+        kept.rehearsed = JSON.stringify([Date.now(), ['press', 'panel'], '1']);
         Rehearse.open(); Rehearse.schedule();
         for (let i = 0; i < 40; i++) await tick(16);
         console.log(JSON.stringify(log));
     """)
     assert not [entry for entry in log if entry.endswith(" on")] and "aurora rests" not in log
+
+
+def test_another_tab_that_answers_has_done_it():
+    log, asked, said = _run("""
+        Rehearse.open(); Rehearse.schedule();
+        const asked = told.splice(0);
+        tab.onmessage({ data: ['2', ['press', 'panel']] });         // on a screen of another scale: no use
+        tab.onmessage({ data: ['1', ['press']] });
+        for (let i = 0; i < 80; i++) await tick(16);
+        tab.onmessage({ data: ['1'] });                             // and now one asks here
+        tab.onmessage({ data: ['2'] });
+        console.log(JSON.stringify([log.filter((l) => l.endsWith(' on')), asked, told]));
+    """)
+    assert log == ["panel on"]
+    assert asked == [["1"]] and len(said) == 1 and sorted(said[0][1]) == ["/library", "panel", "press"]
+
+
+def test_after_a_zoom_it_is_all_to_be_built_again():
+    log = _run("""
+        Rehearse.open(); Rehearse.schedule();
+        for (let i = 0; i < 80; i++) await tick(16);
+        heard.resize[0]();                                          // another size, the same scale
+        for (let i = 0; i < 40; i++) await tick(16);
+        const once = log.filter((l) => l.endsWith(' on')).length;
+        window.devicePixelRatio = 1.25;
+        heard.resize[0]();
+        for (let i = 0; i < 80; i++) await tick(16);
+        console.log(JSON.stringify([once, log.filter((l) => l.endsWith(' on')).length]));
+    """)
+    assert log == [2, 4]

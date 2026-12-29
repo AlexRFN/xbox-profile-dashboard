@@ -23,6 +23,9 @@ const Rehearse = (() => {
     const UNSEEN = '0.004';     // drawn, but below one 8-bit level; 0 is skipped
     const INPUT = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart'];
     const FLAG = 'rehearsed';
+    // A blur's program goes by its size in the screen's own pixels, and a wide-gamut screen adds steps to
+    // every filter: after a zoom, or on another screen, it is all to be built again.
+    const screenNow = () => (window.devicePixelRatio || 1) + (window.matchMedia && matchMedia('(color-gamut: p3)').matches ? ' p3' : '');
     // In the order they are likely to be needed. What covers the whole window (HEAVY) takes
     // 100-280MB of graphics memory, which the browser gives back 2s later. One after another they
     // took 950MB, and graphics without memory of their own spilled over into the computer's.
@@ -412,11 +415,29 @@ const Rehearse = (() => {
             [...INPUT, 'popstate'].forEach((t) => window.addEventListener(t, seen, { capture: true, passive: true }));
             // A reload in the same browser: the driver has it all.
             try {
-                const [when, names] = JSON.parse(sessionStorage.getItem(FLAG)) || [0, []];
-                if (Date.now() - when < FRESH) names.forEach((n) => done.add(n));
+                const [when, names, on] = JSON.parse(sessionStorage.getItem(FLAG)) || [0, []];
+                if (Date.now() - when < FRESH && on === screenNow()) names.forEach((n) => done.add(n));
             } catch (_) { /* storage blocked */ }
             window.addEventListener('pagehide', () => {
-                try { sessionStorage.setItem(FLAG, JSON.stringify([Date.now(), [...done]])); } catch (_) { /* storage blocked */ }
+                try { sessionStorage.setItem(FLAG, JSON.stringify([Date.now(), [...done], screenNow()])); } catch (_) { /* storage blocked */ }
+            });
+            // So it has with another tab open: all of them are drawn by one process. A tab that
+            // answers is the proof; a note kept somewhere would outlive the browser.
+            if (typeof BroadcastChannel !== 'undefined') {
+                const tabs = new BroadcastChannel(FLAG);
+                tabs.onmessage = ({ data: [on, names] }) => {
+                    if (on !== screenNow()) return;
+                    if (names) names.forEach((n) => done.add(n));
+                    else if (done.size) tabs.postMessage([on, [...done]]);
+                };
+                if (due().length) tabs.postMessage([screenNow()]);
+            }
+            let shownOn = screenNow();
+            window.addEventListener('resize', () => {
+                if (screenNow() === shownOn) return;
+                shownOn = screenNow();
+                done.clear();
+                this.schedule();
             });
             if (due().length) still(true);
         },
