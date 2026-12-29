@@ -1372,7 +1372,10 @@ const LiquidGlass = (() => {
         const g = {
             layer, els,
             draws: (el) => drawn.has(el),
-            refresh() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; g.build(); }); },
+            // What build() writes to its members is no reason to build again. Chrome keeps places in
+            // 1/64 px, so a member put on the grid could land a step beside it, be put back, and so on:
+            // the topbar was laid out every frame for as long as the page was open.
+            refresh() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; g.build(); mo.takeRecords(); }); },
             build() {
                 const box = container.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
                 const px = (v) => Math.round(v * dpr) / dpr;

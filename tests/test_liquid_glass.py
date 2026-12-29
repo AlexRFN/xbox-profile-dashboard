@@ -6,8 +6,13 @@ glass systems stack on one element). Pure-logic optics are left to the browser;
 these are cheap source/markup checks in the spirit of test_perf_guards.py.
 """
 
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 import helpers
 from database.cache import _cache_clear_all
@@ -929,6 +934,56 @@ def test_a_pressed_button_does_not_jump_when_it_comes_to_rest():
     # At rest its box, icon and text start on whole screen pixels.
     assert "onGrid(el, dpr);" in liquid
     assert "LiquidGlass.edgeOffset(" in _read("static/js/src/drop.js"), "the held pill is scaled too"
+
+
+def test_the_topbars_glass_comes_to_rest():
+    """Putting a button on whole pixels was seen as a change of that button, and Chrome's 1/64 px steps kept it
+    from ever landing: the topbar was laid out every frame, also on a page nobody touched."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    liquid = _read("static/js/src/liquid.js")
+    group = "function group(" + liquid.split("    function group(", 1)[1].split("\n    }\n", 1)[0] + "\n}"
+    page = """
+    let frames = [], observers = [], builds = 0;
+    globalThis.requestAnimationFrame = (f) => frames.push(f);
+    globalThis.window = { devicePixelRatio: 1, addEventListener() {} };
+    globalThis.ResizeObserver = class { observe() {} };
+    globalThis.MutationObserver = class {
+        constructor(f) { this.f = f; this.seen = []; observers.push(this); }
+        observe() {}
+        takeRecords() { return this.seen.splice(0); }
+    };
+    globalThis.getComputedStyle = () => ({ opacity: '1', transform: 'none' });
+    const element = (at) => {
+        const style = new Proxy({}, { set(o, k, v) { o[k] = v; if (at) observers.forEach((m) => m.seen.push(k)); return true; } });
+        const left = () => at + Math.trunc((parseFloat(style.left) || 0) * 64) / 64;     // as Chrome lays it out
+        return { style, isConnected: true, classList: { contains: () => false }, addEventListener() {}, setAttribute() {}, insertBefore() {},
+            getBoundingClientRect: () => ({ left: left(), right: left() + 80, top: 10, bottom: 50, width: 80, height: 40 }) };
+    };
+    globalThis.document = { createElement: () => element(0) };
+    const supported = true, presetFor = () => ({}), _groupOf = new WeakMap(), _handles = new Map(); let _seq = 0;
+    const buildFilter = () => ({ f: [], disp: element(0), ref: 'url(#x)' });
+    const bar = element(0), button = element(100 + 23 / 64);
+    _handles.set(button, { live: true, cssRadius: 20, tiles: { x: '', y: '', scale: 1 }, wear() {} });
+    """
+    run = """
+    const g = group(bar, [button], 'capsule'), build = g.build;
+    g.build = () => { builds++; build(); };
+    const turn = () => { for (const f of frames.splice(0)) f(); for (const m of observers) if (m.takeRecords().length) m.f(); };
+    for (let i = 0; i < 50; i++) turn();
+    const atRest = builds;
+    button.style.scale = '1.05';        // a press: that one is seen
+    for (let i = 0; i < 50; i++) turn();
+    console.log(JSON.stringify([atRest, builds, Math.abs(button.getBoundingClientRect().left - 100)]));
+    """
+    done = subprocess.run(
+        [node, "-"], input=page + group + run, capture_output=True, encoding="utf-8", check=True, timeout=20
+    )
+    at_rest, after_press, beside = json.loads(done.stdout)
+    assert at_rest == 1, "the group builds again because of what it wrote itself"
+    assert after_press == 2, "a change from outside no longer reaches the group"
+    assert beside <= 1 / 64
 
 
 def test_a_new_size_draws_the_background_even_at_rest():
