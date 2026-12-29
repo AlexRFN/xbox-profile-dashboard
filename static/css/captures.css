@@ -232,14 +232,13 @@ body.select-mode main {
     white-space: nowrap;
     /* Hidden resting state — slides up + fades in when .is-open is added.
        translateX(-50%) is baked into both states so X-centering survives the
-       transition. Exit uses --ease-exit (emphasized accel) at --dur-fast for a
-       quick dismiss; entrance uses --ease-spring-soft at --dur-normal for the
-       gentle floating-pill bounce. */
+       transition. It goes without a bounce, and comes with
+       a gentle one. */
     opacity: 0;
     transform: translate(-50%, calc(100% + 1.5rem));
     pointer-events: none;
-    transition: opacity var(--dur-fast) var(--ease-exit),
-                transform var(--dur-fast) var(--ease-exit);
+    transition: opacity var(--dur-fast) var(--ease-out),
+                transform var(--dur-fast) var(--ease-out);
 }
 
 .captures-select-bar.is-open {
@@ -462,7 +461,7 @@ html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the r
 .lightbox:fullscreen.controls-hidden :is(button, .lightbox-info, .blur-layer, .blur-gradient) {
     opacity: 0;
     pointer-events: none;
-    transition: opacity var(--dur-normal) var(--ease-exit), transform var(--dur-normal) var(--ease-exit);
+    transition: opacity var(--dur-normal) var(--ease-out), transform var(--dur-normal) var(--ease-out);
 }
 .lightbox:fullscreen.controls-hidden .lightbox-info { transform: translateY(100%); }
 

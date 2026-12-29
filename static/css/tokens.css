@@ -177,7 +177,6 @@ table { border-collapse: collapse; width: 100%; }
        of the way in its first frame, and beyond 1 for most of its time, where there is nothing to see. */
     --ease-out: linear(0, 0.0241, 0.0827, 0.1602, 0.2459, 0.3329, 0.4168, 0.495, 0.5663, 0.6299, 0.6861, 0.735, 0.7773, 0.8135, 0.8444, 0.8706, 0.8926, 0.9111, 0.9266, 0.9395, 0.9503, 0.9591, 0.9665, 0.9726, 0.9776, 0.9817, 0.9851, 0.9878, 0.9901, 0.992, 0.9935, 0.9947, 1);
     --ease-effect: cubic-bezier(0.28, 0.84, 0.30, 1.00);     /* colours, borders, shadows: these answer at once */
-    --ease-exit: cubic-bezier(0.40, 0, 0.82, 0.10);          /* Emphasized accelerate — leave    */
 
     /* Motion — durations */
     --dur-micro: 180ms;

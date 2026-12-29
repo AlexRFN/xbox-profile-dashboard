@@ -10,7 +10,7 @@
     overflow: hidden;
     pointer-events: none;
     border-radius: var(--radius-btn);
-    transition: opacity 160ms ease-out;
+    transition: opacity 160ms var(--ease-out);
     /* A hairline outlines the lifted glass on any page; next to no shadow, as on the iPhone. */
     box-shadow:
         0 0 0 0.6px rgba(0, 0, 0, calc(0.42 * var(--drop-lift, 0))),

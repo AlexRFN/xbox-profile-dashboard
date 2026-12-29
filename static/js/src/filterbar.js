@@ -511,7 +511,7 @@ const FilterBar = (() => {
             // again in the same frame ("ResizeObserver loop" error).
             let raf = 0;
             st.ro = new ResizeObserver(() => {
-                if (!raf) raf = requestAnimationFrame(() => { raf = 0; checkFit(st); });
+                if (!raf) raf = Motion.frame(() => { raf = 0; checkFit(st); });
             });
             st.ro.observe(root);
         }

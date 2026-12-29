@@ -119,7 +119,7 @@ const Press = (() => {
         if (cs.position === 'static') { restorePos = el.style.position; el.style.position = 'relative'; }
         el.appendChild(clip);
         dot.animate([{ opacity: 0, scale: 0.35 }, { opacity: 1, scale: 1 }],
-            { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' });
+            { duration: 280, easing: Motion.OUT, fill: 'forwards' });
         return { clip, dot, restorePos, x, y, tx: x, ty: y };
     }
     // Ease the light toward where the pointer is now (called from the press tick).
@@ -136,7 +136,7 @@ const Press = (() => {
         const a = dot.animate([
             { opacity: cs.opacity, scale: cs.scale === 'none' ? 1 : cs.scale },
             { opacity: 0, scale: 1.35 },
-        ], { duration: 520, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)', fill: 'forwards' });
+        ], { duration: 520, easing: Motion.OUT, fill: 'forwards' });
         a.onfinish = () => {
             clip.remove();
             if (restorePos !== null && !el.querySelector('.press-light')) el.style.position = restorePos;

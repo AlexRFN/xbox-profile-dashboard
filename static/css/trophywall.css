@@ -25,7 +25,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition: opacity 160ms ease-out, transform 220ms var(--ease-out);
+    transition: opacity 160ms var(--ease-out), transform 220ms var(--ease-out);
 }
 .tw-now b { font-weight: inherit; }
 .tw-now i { margin-left: 0.6rem; font-style: normal; color: var(--gold); font-variant-numeric: tabular-nums; }

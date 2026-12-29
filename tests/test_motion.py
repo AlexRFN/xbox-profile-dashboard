@@ -132,6 +132,25 @@ def test_nothing_has_a_spring_of_its_own():
         )
         assert not re.search(r"v\w*(\[\w+\])? \+= \([^;]*\* \(to - ", src), f.name
         assert "requestAnimationFrame(tick" not in src, f"{f.name}: a clock of its own"
+        # What is worked out once a frame is in the page's loop as well. (frame.js measures the frames themselves.)
+        own = re.findall(r"if \(!\w+(?:\.\w+)*\)[^;]*= requestAnimationFrame", src)
+        assert not own or f.name == "frame.js", (f.name, own)
+
+
+def test_there_are_two_curves_beside_the_springs():
+    """One for what fades, itself a spring that never goes past, and one for colours. There were eleven."""
+    assert _run("say(Motion.OUT);") in _read("static/css/tokens.css")
+    endless = "waiting.css"  # the light that sweeps through what waits: it goes round, it arrives nowhere
+    for f in helpers._CSS_FILES:
+        css = re.sub(r"/\*.*?\*/", "", _read(f"static/{f}"), flags=re.S)
+        if "vendor" in f or f.endswith(endless):
+            continue
+        found = re.findall(r"cubic-bezier\([^)]*\)", css)
+        assert len(found) == (1 if f.endswith("tokens.css") else 0), (f, found)
+        for value in re.findall(r"(?:transition|animation)[a-z-]*:([^;}]*)", css):
+            assert not re.search(r"(?<![-\w])ease(-in|-out|-in-out)?(?![-\w])", value), (f, value)
+    for f in sorted(SRC.glob("*.js")):
+        assert not re.search(r"cubic-bezier|easing: '(ease|linear)", f.read_text(encoding="utf-8")), f.name
 
 
 @pytest.mark.parametrize(

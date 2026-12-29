@@ -165,10 +165,10 @@ const Morph = (() => {
         springWidth(btn, s, w0, v0);
 
         if (reduced()) { cur.remove(); return; }
-        const out = cur.animate(OUT, { duration: 190, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
+        const out = cur.animate(OUT, { duration: 190, easing: Motion.OUT, fill: 'forwards' });
         out.onfinish = () => cur.remove();
         out.oncancel = () => cur.remove();
-        next.animate(IN, { duration: 340, delay: 60, easing: 'cubic-bezier(0.2, 0.9, 0.25, 1)', fill: 'backwards' });
+        next.animate(IN, { duration: 340, delay: 60, easing: Motion.OUT, fill: 'backwards' });
     }
 
     function busy(btn, on) {

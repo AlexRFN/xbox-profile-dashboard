@@ -533,7 +533,7 @@ const Drop = (() => {
         if (st.shining) st.shining.cancel();
         const a = st.shining = st.light.animate(
             on ? [{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1 }] : [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 3 }],
-            { duration: on ? 110 : 520, easing: 'ease-out', fill: on ? 'forwards' : 'none' });
+            { duration: on ? 110 : 520, easing: Motion.OUT, fill: on ? 'forwards' : 'none' });
         if (!on) a.onfinish = () => { st.shining = null; };
     }
     function down(st, e) {

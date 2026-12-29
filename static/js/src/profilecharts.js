@@ -61,13 +61,13 @@ function _yearChart(card) {
     plot.addEventListener('pointerenter', () => { left = plot.getBoundingClientRect().left; });
     plot.addEventListener('pointermove', (e) => {
         x = e.clientX;
-        if (!frame) frame = requestAnimationFrame(() => {
+        if (!frame) frame = Motion.frame(() => {
             frame = 0;
             const i = Math.round((x - left) / width * (months.length - 1));
             show(Math.max(0, Math.min(months.length - 1, i)));
         });
     }, { passive: true });
-    plot.addEventListener('pointerleave', () => { cancelAnimationFrame(frame); frame = 0; show(best); });
+    plot.addEventListener('pointerleave', () => { Motion.unframe(frame); frame = 0; show(best); });
     plot.addEventListener('keydown', (e) => {
         const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
         if (!step) return;

@@ -1376,7 +1376,7 @@ const LiquidGlass = (() => {
             // What build() writes to its members is no reason to build again. Chrome keeps places in
             // 1/64 px, so a member put on the grid could land a step beside it, be put back, and so on:
             // the topbar was laid out every frame for as long as the page was open.
-            refresh() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; g.build(); mo.takeRecords(); }); },
+            refresh() { if (!raf) raf = Motion.frame(() => { raf = 0; g.build(); mo.takeRecords(); }); },
             build() {
                 const box = container.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
                 const px = (v) => Math.round(v * dpr) / dpr;
@@ -1494,7 +1494,7 @@ const LiquidGlass = (() => {
     let _resizeRaf = 0;
     window.addEventListener('resize', () => {
         if (_resizeRaf) return;
-        _resizeRaf = requestAnimationFrame(() => {
+        _resizeRaf = Motion.frame(() => {
             _resizeRaf = 0;
             for (const h of _handles.values()) {
                 h.refreshRadius();
@@ -1680,7 +1680,7 @@ function initScrollEdgeHoles() {
             holes += '<rect x="' + (r.left - box.left).toFixed(1) + '" y="' + (r.top - box.top).toFixed(1) +
                 '" width="' + r.width.toFixed(1) + '" height="' + r.height.toFixed(1) + '" rx="' + rad.toFixed(1) + '" fill="black"/>';
         }
-        if (near && performance.now() < burstUntil) raf = requestAnimationFrame(build);
+        if (near && performance.now() < burstUntil) raf = Motion.frame(build);
         // The nav is fixed: its capsules only move when they resize.
         const measured = capHoles === null;
         if (measured) capHoles = '';
@@ -1703,7 +1703,7 @@ function initScrollEdgeHoles() {
         last = svg;
         edge.style.setProperty('--edge-holes', 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")');
     };
-    const queue = () => { if (!raf) raf = requestAnimationFrame(build); };
+    const queue = () => { if (!raf) raf = Motion.frame(build); };
     const remeasure = () => { capHoles = null; queue(); };
     // Re-measure every frame for a while: page entrances / exits move headers
     // without scrolling. Only while one is near enough to get into the strip that way
