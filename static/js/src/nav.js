@@ -547,7 +547,7 @@ function _enterMain(main) {
         () => initRevealHighlight(main),
         initClickableRows,
         animateCountUp,
-        fireCompletionConfetti,
+        showFinished,
         initHeatmapTooltip,
         () => initProfileCharts(main),
         Rehearse.schedule,      // after the entrance

@@ -1,6 +1,6 @@
 // === charts.js ===
-// Stat tiles' numbers, confetti. (The charts: profilecharts.js.)
-// globals: animateCountUp, fireCompletionConfetti
+// Stat tiles' numbers, a finished game. (The charts: profilecharts.js.)
+// globals: animateCountUp, showFinished
 
 // --- Stat tiles: their numbers turn up to themselves as the tile comes in (roll.js) ---
 function animateCountUp() {
@@ -19,34 +19,16 @@ function animateCountUp() {
     });
 }
 
-// --- Confetti burst for 100% completed games ---
-const _confettiFired = new Set();
-
-function fireCompletionConfetti() {
-    if (typeof confetti === 'undefined') return;
-    if (!document.body.classList.contains('page-game-detail')) return;
-    const diamond = document.querySelector('.completion-diamond-lg');
-    if (!diamond || Dive.busy) return;      // it is still on its way there
-
-    const titleId = location.pathname.split('/game/')[1];
-    if (!titleId || _confettiFired.has(titleId)) return;
-    _confettiFired.add(titleId);
-
-    const rect = diamond.getBoundingClientRect();
-    const x = (rect.left + rect.width / 2) / window.innerWidth;
-    const y = (rect.top + rect.height / 2) / window.innerHeight;
-
-    const colors = ['#107c10', '#06b6d4', '#67e8f9', '#fbbf24', '#a78bfa', '#f472b6'];
-    const shared = { colors, disableForReducedMotion: true, ticks: 150, gravity: 1.2, scalar: 0.85 };
-
-    confetti({ ...shared, particleCount: 100, spread: 80, origin: { x, y }, startVelocity: 35 });
-    setTimeout(() => {
-        confetti({ ...shared, particleCount: 60, spread: 50, origin: { x, y }, startVelocity: 30, angle: 135 });
-    }, 80);
-    setTimeout(() => {
-        confetti({ ...shared, particleCount: 60, spread: 50, origin: { x, y }, startVelocity: 30, angle: 45 });
-    }, 80);
-    setTimeout(() => {
-        confetti({ ...shared, particleCount: 80, spread: 120, origin: { x, y }, startVelocity: 25, scalar: 0.6, gravity: 1.4 });
-    }, 200);
+// --- A finished game ---
+// Its diamond gives a kick, and from it a light runs out in the glass: the one that follows the pointer
+// (glass-touch.js). Once for each game, when it lies there.
+const _finishedShown = new Set();
+function showFinished(there) {
+    const diamond = document.body.classList.contains('page-game-detail') && document.querySelector('.game-hero .completion-diamond-lg');
+    if (!diamond || (Dive.busy && !there) || _finishedShown.has(location.pathname)) return;     // busy: it is still on its way, and says so itself
+    _finishedShown.add(location.pathname);
+    if (LiquidMotion.reduced()) return;
+    const { xs } = Hover.curve(0, 9, 0, 0.62), r = diamond.getBoundingClientRect();
+    diamond.animate(xs.map((x) => ({ scale: (1 + x).toFixed(4) })), (xs.length - 1) * 1000 / 60);
+    if (window.flareGlass) flareGlass(r.left + r.width / 2, r.top + r.height / 2);
 }

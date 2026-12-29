@@ -208,10 +208,6 @@
 .profile-np {
     transition: border-color 220ms ease;
 }
-.profile-np:hover {
-    border-color: rgba(0, 210, 106, 0.25);
-}
-
 .profile-np-head {
     display: flex;
     align-items: center;
@@ -379,10 +375,6 @@
     transition: background-color 200ms ease;
 }
 
-.profile-rare-row:hover {
-    background: rgba(255, 255, 255, 0.04);
-}
-
 .profile-rare-icon {
     width: 24px;
     height: 24px;
@@ -452,10 +444,6 @@
     transition: border-color 200ms ease;
 }
 
-.profile-kpi:hover {
-    border-color: rgba(0, 210, 106, 0.18);
-}
-
 .profile-kpi-ic {
     flex-shrink: 0;
     color: var(--muted-color, #a0a0a0);
@@ -504,12 +492,6 @@
     color: #62e397;
     text-decoration: none;
     letter-spacing: 0.01em;
-    transition: opacity 200ms ease, transform 200ms ease;
-}
-
-.profile-tl-more:hover {
-    transform: translateX(2px);
-    opacity: 0.85;
 }
 
 .profile-tl-preview .timeline-events {

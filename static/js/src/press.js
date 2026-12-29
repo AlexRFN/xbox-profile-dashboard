@@ -447,6 +447,12 @@ const Press = (() => {
 
     // takes: is there something to press here, or elsewhere in this panel? Only then does the light in the
     // glass flare: as on Apple's, a panel with buttons answers all over, one that only tells you something doesn't.
-    return { init, cancel, tap, down, up, takes: (t, panel) => !!(pressable(t) || panel.querySelector(SEL)), _live };
+    // The same light, fainter, for as long as something is pointed at (hover.js). From (x, y) in the element.
+    function shine(el, strength, x, y) {
+        const r = el.getBoundingClientRect(), light = makeLight(el, { light: strength }, x, y, r.width, r.height);
+        return light && { move(tx, ty) { light.dot.style.translate = tx.toFixed(1) + 'px ' + ty.toFixed(1) + 'px'; }, off() { dropLight(el, light); } };
+    }
+
+    return { init, shine, cancel, tap, down, up, takes: (t, panel) => !!(pressable(t) || panel.querySelector(SEL)), _live };
 })();
 window.Press = Press;

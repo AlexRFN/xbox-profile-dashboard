@@ -51,7 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     whenSettled(() => requestAnimationFrame(() => {
         initRevealHighlight();
-        fireCompletionConfetti();
+        showFinished();
 
         Rehearse.schedule();     // after the entrance
         animateCountUp();

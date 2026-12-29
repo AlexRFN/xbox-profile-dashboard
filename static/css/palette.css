@@ -223,11 +223,7 @@
     transition: color var(--dur-micro) var(--ease-effect), background var(--dur-micro) var(--ease-effect), border-color var(--dur-micro) var(--ease-effect);
 }
 
-.nav-search-btn:hover {
-    color: var(--text-secondary);
-    background: var(--surface-elevated);
-    border-color: var(--border-default);
-}
+.nav-search-btn:hover { color: var(--text-primary); }
 
 .nav-search-hint {
     font-size: var(--text-2xs);

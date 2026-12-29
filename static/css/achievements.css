@@ -149,10 +149,6 @@
     contain: layout style paint;
 }
 
-.near-completion-row:hover {
-    background: var(--surface-card-hover);
-}
-
 .near-completion-img {
     width: 32px;
     height: 32px;
@@ -203,10 +199,6 @@
     content-visibility: auto;
     contain-intrinsic-block-size: auto 107px;
     contain: layout style paint;
-}
-
-.ach-grid-card:hover {
-    background: var(--surface-card);
 }
 
 /* Dense grid — 25ms step keeps the cascade snappy even with many cards visible.
@@ -322,7 +314,6 @@
     color: var(--text-secondary);
 }
 
-
 /* ========== Group Headers ========== */
 .ach-game-group,
 .ach-rarity-group {
@@ -381,10 +372,6 @@
     color: inherit;
 }
 
-.ach-card:hover {
-    background: var(--surface-card);
-}
-
 .ach-icon {
     /* Source icons are 1920x1080 (16:9) — keep that aspect, derive width. */
     height: 48px;
@@ -425,7 +412,6 @@
 .ach-unlocked .ach-name {
     color: var(--text-primary);
 }
-
 
 /* ========== Game detail achievement card extras ========== */
 

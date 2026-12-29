@@ -120,10 +120,7 @@
     transition: color var(--dur-micro) var(--ease-effect), border-color var(--dur-micro) var(--ease-effect);
 }
 
-.calendar-toggle-btn:hover {
-    color: var(--text-primary);
-    border-color: var(--text-tertiary);
-}
+.calendar-toggle-btn:hover { color: var(--text-primary); }
 
 .calendar-dropdown {
     display: none;
@@ -168,10 +165,7 @@
     line-height: 1;
 }
 
-.cal-nav:hover {
-    color: var(--text-primary);
-    border-color: var(--text-tertiary);
-}
+.cal-nav:hover { color: var(--text-primary); }
 
 .cal-weekdays {
     display: grid;
@@ -287,11 +281,7 @@
     opacity: 0.7;
 }
 
-.cal-cancel-range:hover {
-    opacity: 1;
-    background: var(--surface-card-hover);
-}
-
+.cal-cancel-range:hover { opacity: 1; }
 
 /* ========== Game Table ========== */
 /* Container sits behind GPU-glass rows/cards — no CSS backdrop-filter here.
@@ -309,7 +299,6 @@ html:not(.glass-refract) #library-table-wrap {
     backdrop-filter: blur(var(--glass-blur-substrate)) var(--satf-substrate, saturate(var(--glass-sat-substrate))) brightness(var(--glass-brightness));
     -webkit-backdrop-filter: blur(var(--glass-blur-substrate)) var(--satf-substrate, saturate(var(--glass-sat-substrate))) brightness(var(--glass-brightness));
 }
-
 
 .game-table thead th:first-child { border-radius: var(--radius-lg) 0 0 0; }
 .game-table thead th:last-child  { border-radius: 0 var(--radius-lg) 0 0; }
@@ -357,10 +346,6 @@ html:not(.glass-refract) #library-table-wrap {
     contain-intrinsic-size: auto 68px;
 }
 
-.game-row:hover .game-name {
-    color: var(--xbox-green);
-}
-
 .game-thumb {
     width: 56px;
     height: 56px;
@@ -386,12 +371,6 @@ html:not(.glass-refract) #library-table-wrap {
     font-weight: 600;
     text-decoration: none;
     color: var(--text-primary);
-    transition: color var(--dur-fast) var(--ease-effect);       /* gently: a row may land under the pointer. No glow: a shadow that fades has the page laid out in every frame */
-}
-
-.game-name:hover {
-    text-decoration: underline;
-    color: var(--xbox-green);
 }
 
 .device-tags {
@@ -497,7 +476,6 @@ html:not(.glass-refract) #library-table-wrap {
     grid-template-columns: 64px 1fr 120px 140px 100px 110px 90px;
     gap: 0 0.5rem;
 }
-
 
 /* Strip wrapper background in grid mode — each row is its own card.
    Also remove paint containment so rows can animate outside bounds. */
@@ -614,7 +592,6 @@ html:not(.glass-refract) #library-table-wrap {
     vertical-align: middle;
     cursor: help;
 }
-
 
 /* ========== Library Grid View ========== */
 .lib-grid {

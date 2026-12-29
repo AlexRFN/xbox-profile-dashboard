@@ -13,7 +13,6 @@ from helpers import (
     group_events_by_month,
     is_spa_nav,
     page_ctx,
-    static_url,
     stream_shell_response,
     templates,
     timeline_active_preset,
@@ -151,7 +150,6 @@ async def game_detail(request: Request, title_id: str):
         data_factory=fetch_ctx,
         overlay_template="captures_overlay.html",
         body_class="page-game-detail",
-        head_extra=f'<script defer src="{static_url("js/vendor/confetti.browser.min.js")}"></script>',
     )
 
 

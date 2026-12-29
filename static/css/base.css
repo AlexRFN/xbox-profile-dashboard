@@ -96,7 +96,6 @@ hr {
     position: relative;
 }
 
-
 /* Responsive grid — collapses to 1-col when children would be < 360px */
 .grid {
     display: grid;
@@ -150,7 +149,6 @@ article:has(.grid-rows) {
 
 /* ========== Glass Accent Border — gradient mask technique ========== */
 
-
 /* ========== Accessibility: Reduced Motion ========== */
 @media (prefers-reduced-motion: reduce) {
     article {
@@ -198,11 +196,6 @@ button.lamp:hover {
 .cal-cancel-range {
     box-shadow: none;
 }
-.cal-nav:hover,  .calendar-toggle-btn:hover,
-.cal-cancel-range:hover {
-    background: transparent;
-    border-color: var(--text-tertiary);
-}
 .cal-nav:active,  .calendar-toggle-btn:active,
 .cal-cancel-range:active {
     transform: none;
@@ -224,19 +217,7 @@ button.secondary, [role="button"].secondary {
     contain: layout style paint;
 }
 
-button.outline:hover, [role="button"].outline:hover {
-    color: var(--xbox-green);
-    background: var(--xbox-green-subtle);
-}
-
-button.secondary:hover, [role="button"].secondary:hover {
-    background: var(--surface-elevated);
-}
-
-button.outline.secondary:hover, [role="button"].outline.secondary:hover {
-    color: var(--text-primary);
-    background: var(--surface-elevated);
-}
+button.outline:hover, [role="button"].outline:hover { color: var(--text-primary); }
 
 /* ---------- Morphing buttons (morph.js) ----------
    Busy state is a fill and a passing light (waiting.css) inside the capsule. */
@@ -377,7 +358,6 @@ th {
     background: var(--surface-elevated);
 }
 
-
 /* ========== Scrollbar ========== */
 ::-webkit-scrollbar {
     width: 6px;
@@ -441,9 +421,7 @@ th {
     transition: color var(--dur-fast) var(--ease-effect);
 }
 
-.view-btn:hover {
-    color: var(--text-secondary);
-}
+.seg > button:not(.active):hover, .view-btn:not(.active):hover { color: var(--text-primary); }
 
 .view-btn.active {
     color: #fff;
@@ -456,7 +434,6 @@ th {
     font-size: 0.85rem;
     color: var(--text-tertiary);
 }
-
 
 /* ========== Segmented controls (segmented.js) ========== */
 /* One control, one thumb: the main nav, the library/captures view switches, the timeline
@@ -491,9 +468,6 @@ th {
    the thumb's edge as it slides. */
 .seg > button.active {
     color: var(--seg-off, inherit) !important;
-}
-.seg > button:not(.active):hover {
-    filter: brightness(1.3);
 }
 /* Real labels are cut away under the thumb (drop.js sets the window per
    frame) — inside it only the green copy shows, so a word never reads twice.

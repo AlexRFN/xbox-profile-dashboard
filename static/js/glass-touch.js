@@ -27,6 +27,14 @@
         var api = {
             x: 0, y: 0, on: 0, reach: NEAR, lift: 0,    // for the shader
             busy: false,
+            // A light of its own, not under the pointer: it comes up at (x, y), spreads, and goes.
+            flare: function (x, y) {
+                if (held > 0) return;           // somebody presses
+                tx = api.x = x;
+                ty = api.y = y;
+                held = 0.32;
+                hooks.wake();
+            },
             // Once a frame.
             step: function (dt) {
                 if (held > 0) held -= dt;

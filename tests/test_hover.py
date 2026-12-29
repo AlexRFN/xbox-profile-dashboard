@@ -241,6 +241,34 @@ def test_a_finger_or_less_motion_moves_nothing():
     )
 
 
+def test_pointed_at_a_thing_lights_up_and_rises_and_no_more():
+    """The stylesheet answered the pointer as well: green text, green and blue borders, grey fills, a brightness, a
+    background that went. What is on gets its colour; what is pointed at gets light, and its text turns white."""
+    ours = r"status-pill:is|scrollbar|lamp|fchip-x|cmd-item|cal-day|inf-retry|star-rating|glass-refract\) |captures-game-header:hover, html"
+    for f in sorted((ROOT / "static/css").glob("*.css")):
+        if f.name == "bundle.css":
+            continue
+        css = re.sub(r"/\*.*?\*/", "", f.read_text(encoding="utf-8"), flags=re.S)
+        for sel, body in re.findall(r"([^{}]*:hover[^{}]*)\{([^{}]*)\}", css):
+            if re.search(ours, " ".join(sel.split())) or re.search(r":not\([^)]*:hover", sel):
+                continue
+            for prop, value in re.findall(r"([\w-]+)\s*:\s*([^;]+)", body):
+                if prop in (
+                    "background",
+                    "background-color",
+                    "background-image",
+                    "border",
+                    "border-color",
+                    "box-shadow",
+                    "filter",
+                ):
+                    assert re.match(r"(none|transparent)", value.strip()), (f.name, " ".join(sel.split()), prop)
+                if prop == "color":
+                    assert "green" not in value and "dropped" not in value, (f.name, " ".join(sel.split()))
+    js = _read("static/js/src/hover.js")
+    assert """'[data-liquid="capsule"]:not(.nav-pill-glass)""" in js and "Press.shine(el, light," in js
+
+
 def test_one_place_decides_what_rises():
     # Fourteen :hover rules had seven durations and six curves, and half of them never applied.
     js = _read("static/js/src/hover.js")

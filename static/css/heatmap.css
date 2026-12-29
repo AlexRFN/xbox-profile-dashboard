@@ -159,12 +159,9 @@
     border-radius: 20%;   /* of its size: 26px on the profile, 10px beside the timeline */
     cursor: pointer;
     box-shadow: inset 0 0 0 0.5px rgba(255,255,255,0.06);
-    transition: box-shadow var(--dur-micro) var(--ease-effect);
 }
 
-.hm-cell:hover {
-    box-shadow: inset 0 0 0 1px var(--text-secondary);
-}
+.hm-cell:hover { position: relative; z-index: 1; }
 
 .hm-cell.hm-hidden {
     visibility: hidden;
@@ -213,10 +210,6 @@
     height: 11px;
     cursor: default;
     aspect-ratio: auto;
-}
-
-.hm-legend-cell:hover {
-    outline-color: rgba(255, 255, 255, 0.03);
 }
 
 .heatmap-tooltip {

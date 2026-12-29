@@ -311,10 +311,6 @@ body.select-mode main {
     transition: background var(--transition-fast), border-color var(--transition-fast);
 }
 
-.captures-game-header:hover {
-    background: transparent;
-}
-
 .captures-game-icon {
     width: 40px;
     height: 40px;
@@ -359,9 +355,7 @@ body.select-mode main {
     font-weight: 500;
 }
 
-.view-all-link:hover {
-    text-decoration: underline;
-}
+.view-all-link:hover, .profile-tl-more:hover { color: var(--text-primary); text-decoration: none; }
 
 /* Lightbox */
 .lightbox {
@@ -398,7 +392,6 @@ body.select-mode main {
    only the open viewer may take the pointer, or that click is lost. */
 .lightbox:not(.active),
 .lightbox:not(.active) * { pointer-events: none; }
-
 
 .lightbox-content {
     display: flex;
@@ -514,10 +507,6 @@ html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the r
     padding: 0;
 }
 
-.lightbox-tool-btn:hover {
-    background: rgba(255, 255, 255, 0.18);
-}
-
 .lightbox button svg {
     display: block;
     fill: none;
@@ -552,11 +541,6 @@ html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the r
 
 .lightbox-prev { left: 1rem; }
 .lightbox-next { right: 1rem; }
-
-.lightbox-prev:hover,
-.lightbox-next:hover {
-    background: rgba(255, 255, 255, 0.18);
-}
 
 /* Progressive blur bar — stacked layers with increasing blur. In the window it lay over the scrim, which is
    blurred by more than all of them: nothing to see, and a sixth of what the whole flight cost. */
@@ -647,7 +631,6 @@ html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the r
     z-index: 2;
 }
 
-
 /* Responsive */
 @media (max-width: 600px) {
     .captures-grid {
@@ -657,7 +640,6 @@ html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the r
     .captures-preview-grid {
         grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
     }
-
 
     .lightbox-content {
         padding: 3rem 1rem;

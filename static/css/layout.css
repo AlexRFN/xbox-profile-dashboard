@@ -117,7 +117,6 @@
     background: transparent;
 }
 
-
 /* Right zone: Utilities */
 .nav-right {
     display: flex;
@@ -144,10 +143,7 @@
     opacity: 0.5;
 }
 
-.rate-limit-badge:hover {
-    color: var(--text-secondary);
-    border-color: var(--border-default);
-}
+.rate-limit-badge:hover { color: var(--text-primary); }
 
 /* Profile chip */
 .nav-profile-chip {
@@ -160,11 +156,6 @@
     border: 1px solid var(--glass-border);
     background: var(--glass-bg);
     transition: background var(--dur-fast) var(--ease-effect), border-color var(--dur-fast) var(--ease-effect), box-shadow var(--dur-fast) var(--ease-effect);
-}
-
-.nav-profile-chip:hover {
-    background: var(--surface-card-hover);
-    border-color: var(--border-default);
 }
 
 .nav-avatar {
@@ -301,7 +292,6 @@ tr.inf-retry > td {
     transform: translateY(0);
     pointer-events: auto;
 }
-.back-to-top:hover { background: rgba(32, 35, 44, 0.92); }
 @media (prefers-reduced-motion: reduce) {
     .back-to-top,
     .back-to-top.visible { transform: none; transition: opacity var(--dur-normal) linear; }
@@ -322,5 +312,4 @@ footer {
 .page-header p {
     color: var(--text-tertiary);
 }
-
 

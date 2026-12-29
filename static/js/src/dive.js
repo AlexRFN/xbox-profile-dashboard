@@ -166,23 +166,6 @@ const Dive = (() => {
         Object.assign(face, { ix: (i.left + i.width / 2 - r.left - r.width / 2) / z + w / 2 + fx, iy: (i.top + i.height / 2 - r.top - r.height / 2) / z + h / 2 + fy, size: Math.min(i.width, i.height) / z });
         return face;
     }
-    // A name is green under the pointer (library.css). It flew in green if it had been clicked, turned white as the
-    // page came, and green again as it lay there. So on its way back it has the colour it is going to have.
-    function tint(c, face) {
-        const { x, y } = Hover.at, name = face && face.querySelector('.game-name');
-        if (!name) return;
-        c.under = Math.abs(x - c.at.x) < c.at.w / 2 && Math.abs(y - c.at.y) < c.at.h / 2;
-        name.style.color = c.under ? 'var(--xbox-green)' : 'var(--text-primary)';
-    }
-    // There the page finds the pointer on it, a moment later, and would fade it in from white.
-    function keepTint(c) {
-        const name = c.under && c.card.querySelector('.game-name');
-        if (!name) return;
-        Object.assign(name.style, { transition: 'none', color: 'var(--xbox-green)' });
-        void name.offsetWidth;
-        name.style.transition = '';
-        setTimeout(() => { name.style.color = ''; }, 250);
-    }
     function wear(s, face) {
         if (s.face) s.face.remove();
         s.face = face;
@@ -291,6 +274,7 @@ const Dive = (() => {
         speed0 = 0;
         const still = [run('p', 'size'), run('x', 'x'), run('y', 'y')].every(Boolean) && Object.values(s.off).every((v) => Math.abs(v) < 0.05);
         s.speed = speed0;
+        if (s.up && s.entered && speed0 < CALM) showFinished(true);     // as its bar is full
         // Let go where it lies. Half a pixel sooner, its text jumped by up to 0.8px, each word by another amount.
         if (still && s.entered) finish(s); else draw(s);
     }
@@ -374,10 +358,8 @@ const Dive = (() => {
             if (s.fill) s.fill.style.scale = '';
             if (s.wrapStyle === null) s.wrap.removeAttribute('style'); else s.wrap.setAttribute('style', s.wrapStyle);
             s.space.replaceWith(hero);
-            fireCompletionConfetti();
         } else {
             if (s.c.lit && s.c.card.isConnected && window.handGlassLight) handGlassLight(hero, s.c.card);
-            keepTint(s.c);
             slot(s.c, false);
         }
         s.layer.remove();
@@ -573,7 +555,6 @@ const Dive = (() => {
         _spaNavInFlight = false;
         _spaNavGen++;
         const zoom = new DOMMatrix(main.style.transform || 'none').a, seen = main.style.opacity === '' ? 1 : +main.style.opacity;
-        tint(st.c, st.c.face);
         behind(main, st.c.at, [seen, 1], [zoom, 1], 260, () => _clearExitState(main));
         glide(st, () => { st.up = st.live = false; st.entered = true; st.scroll = scrollY; });
         return true;
@@ -594,7 +575,6 @@ const Dive = (() => {
                 // Scrolled far down, it comes from just above the window.
                 to.top = Math.max(to.top, -to.h - 40);
                 hero.replaceWith(space);
-                tint(k.c, k.c.face);
                 begin(hero, k.c, to, space, 1);
             }
         }
@@ -632,7 +612,6 @@ const Dive = (() => {
             if (!seen(card.getBoundingClientRect())) card.scrollIntoView({ block: 'center', behavior: 'instant' });
             glide(s, () => { s.c.at = placeOf(card, img); s.scroll = scrollY; });
             wear(s, s.c.face = faceOf(s.c));     // its status may be another one now
-            tint(s.c, s.c.face);
             draw(s);        // this frame's move may have been: it lay there for one, wherever it was put
         }
     }

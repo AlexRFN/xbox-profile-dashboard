@@ -1,9 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ game.name }} - Xbox{% endblock %}
 {% block body_class %}page-game-detail{% endblock %}
-{% block head %}
-<script defer src="{{ static_url('js/vendor/confetti.browser.min.js') }}"></script>
-{% endblock %}
 
 {% block content %}
 {% include "game_detail_content.html" %}

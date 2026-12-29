@@ -73,9 +73,6 @@
     background-color: color-mix(in srgb, var(--xbox-green) 14%, transparent);
     border-color: color-mix(in srgb, var(--xbox-green) 42%, transparent);
 }
-.filters-inline .fchip.is-set:hover {
-    background-color: color-mix(in srgb, var(--xbox-green) 20%, transparent);
-}
 .fchip .fchip-x {
     margin-right: -0.2rem;
     padding: 2px;

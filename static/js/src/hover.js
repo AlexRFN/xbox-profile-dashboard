@@ -34,6 +34,13 @@ const Hover = (() => {
         ['.near-completion-row', { y: 1.5, grow: 0.006 }, '.near-completion-img', 0.12],
         ['.timeline-event-card', { y: 1.5, grow: 0.006 }, '.timeline-event-img', 0.1],
         ['.playing-game-card', null, '.playing-game-img', 0.06],
+        ['.profile-np', { y: 2, grow: 0.008 }, '.profile-np-art', 0.06],
+        ['.ms-row', null, '.ms-pic', 0.1],
+        ['.profile-rare-row', null, '.profile-rare-icon', 0.2],
+        ['.hm-cell[data-date]', { y: 0, grow: 0.4 }],
+        ['.tl-toggle, .toast-close, .date-clear, .star-clear', { y: 0, grow: 0.2 }],
+        // A lens (liquid.js) and what is on one: there is no glass of the renderer's for its light to shine in.
+        ['[data-liquid="capsule"]:not(.nav-pill-glass), .lightbox [data-liquid], [data-liquid] :is(button.outline, button.secondary, .cal-nav)', null, null, 0, 0.16],
     ];
     const ALL = RISE.map(([s]) => s).join(',');
     // Stiffness and damping: 0.34s and a bounce of 0.35, as an iPhone lets go of what was pressed. A press
@@ -111,13 +118,14 @@ const Hover = (() => {
     }
 
     function rise(el) {
-        const [, how, inner, grow] = RISE.find(([s]) => el.matches(s)), part = inner && el.querySelector(inner);
+        const [, how, inner, grow, light] = RISE.find(([s]) => el.matches(s)), part = inner && el.querySelector(inner);
         const r = el.getBoundingClientRect();
         if (how) send(el, 1, how);
         if (part) send(part, 1, { y: 0, grow });
-        return { el, part, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
+        return { el, part, light: light && Press.shine(el, light, px - r.left, py - r.top), x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
     }
-    function fall({ el, part }) {
+    function fall({ el, part, light }) {
+        if (light) light.off();
         if (el.classList.contains('is-lifted')) return;     // its menu is open (lift.js)
         send(el, 0);
         if (part) send(part, 0);
@@ -148,6 +156,7 @@ const Hover = (() => {
         // With nothing up, only another element under the pointer can change that.
         } else if (e.type === 'pointermove' && !on.length) return;
         point(e.target, e.pageX, e.pageY);
+        for (const o of on) if (o.light) o.light.move(e.pageX - o.x, e.pageY - o.y);
     }
     function wait() {
         if (on.length) point(null);
@@ -168,7 +177,6 @@ const Hover = (() => {
         stop() { point(null); },
         // Something has just come to lie under the pointer: it rises once the pointer is really moved.
         hush() { still = { x: px, y: py }; },
-        get at() { return { x: px, y: py }; },      // the pointer
         rise, fall,     // for the rehearsal's copies (rehearse.js)
         curve, now,     // the spring itself (unfold.js, roll.js)
     };

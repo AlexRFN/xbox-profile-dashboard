@@ -408,7 +408,6 @@ def stream_shell_response(
     content_template: str,
     data_factory: Callable[[], Awaitable[dict]],
     body_class: str = "",
-    head_extra: str = "",
     overlay_template: str | None = None,
     extra_scripts_template: str | None = None,
     status_code: int = 200,
@@ -427,10 +426,6 @@ def stream_shell_response(
     _shell_main_close.html with the awaited context. overlay_template and
     extra_scripts_template (if set) are rendered with the same ctx and
     injected into the shell close.
-
-    `head_extra` is a pre-rendered string (no ctx access) flushed in phase 1.
-    Use it for static preload/script tags that don't depend on DB data —
-    e.g. `<script defer src="{static_url('js/vendor/confetti.browser.min.js')}"></script>`.
 
     Callers MUST check `is_spa_nav(request)` first and return a conventional
     TemplateResponse for SPA partials — streaming has no benefit on an inner
@@ -454,7 +449,6 @@ def stream_shell_response(
             "request": request,
             "page_title": title,
             "body_class_html": body_class,
-            "head_html": head_extra,
         }
         yield head_template.render(head_ctx).encode("utf-8")
 

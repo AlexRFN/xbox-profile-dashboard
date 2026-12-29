@@ -170,7 +170,7 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
         ├── glass-flow.js    # Page background in the colours of a game's cover
         ├── glass-light.js   # Covers light the page and glass around them (data-light)
         ├── glass-webgpu.js  # WebGPU renderer (primary)
-        └── vendor/          # Vendored libs (htmx, lenis, minisearch, hotkeys, confetti)
+        └── vendor/          # Vendored libs (htmx, lenis, minisearch, hotkeys)
 ```
 
 ## Database Schema

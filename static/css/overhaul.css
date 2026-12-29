@@ -146,9 +146,7 @@ html:not(.glass-refract) .tracking-form input[type="date"] {
    When WebGL glass is active, strip pseudo-elements and hover backgrounds
    that would conflict with WebGL-rendered glass material. */
 .glass-refract article::before,
-.glass-refract article::after,
-/* The CSS hover highlight (animations.css) is for the fallback glass. */
-.glass-refract .reveal-item:hover {
+.glass-refract article::after {
     box-shadow: none;
 }
 
@@ -206,12 +204,12 @@ html:not(.glass-refract) .tracking-form input[type="date"] {
 .glass-refract :is(article, .sidebar-widget) :is(.view-toggle, .hm-seg, button.outline, textarea, select, input[type="date"]) {
     --glass-border: rgba(255, 255, 255, 0.16);
 }
-.glass-refract :is(article, .sidebar-widget) :is(.view-toggle, .hm-seg, button.outline, textarea, select, input[type="date"]):not(:hover, :focus) {
+.glass-refract :is(article, .sidebar-widget) :is(.view-toggle, .hm-seg, button.outline, textarea, select, input[type="date"]):not(:focus) {
     background-color: rgba(8, 8, 14, 0.24);
 }
 
 /* Two panes tint theirs outright (one with !important); the light the edge catches does that job now. */
-.glass-refract :is(.friend-card, .showcase-card):not(:hover, :focus-within) { border-color: transparent !important; }
+.glass-refract :is(.friend-card, .showcase-card):not(:focus-within) { border-color: transparent !important; }
 
 /* ── Text on the glass ──
    One scale. The page takes its colours from a game's cover and the glass lets them through,

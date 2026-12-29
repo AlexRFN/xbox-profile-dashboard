@@ -12,9 +12,7 @@
     transition: color var(--dur-fast) var(--ease-effect);
 }
 
-.back-link:hover {
-    color: var(--xbox-green);
-}
+.back-link:hover { color: var(--text-primary); }
 
 .game-hero {
     padding: 2rem;
@@ -147,7 +145,7 @@ article.track-card { overflow: visible; contain: layout style; }
     line-height: 0;
 }
 .date-field.is-set .date-clear { display: block; }
-.date-field .date-clear:hover { color: var(--status-dropped); }
+.date-field .date-clear:hover { color: var(--text-primary); }
 .date-field .calendar-dropdown { top: 0; left: 0; right: auto; }
 .date-field .cal-navs { display: flex; gap: 0.15rem; }
 .date-field .cal-nav { justify-content: center; width: 30px; height: 30px; padding: 0; }      /* it fits the corner; at 33px "September 2026" broke in two */
@@ -227,12 +225,7 @@ article.track-card { overflow: visible; contain: layout style; }
     min-width: auto;
 }
 
-.star-clear:hover {
-    color: var(--status-dropped);
-    background: none !important;
-    border: none !important;
-    box-shadow: none !important;
-}
+.star-clear:hover { color: var(--text-primary); background: none !important; border: none !important; box-shadow: none !important; }
 
 /* ========== Completion Diamond ========== */
 .completion-diamond {

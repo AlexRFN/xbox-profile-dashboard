@@ -17,7 +17,7 @@ def _read(path: str) -> str:
 PAGE = """
 const heard = {}, glass = [];
 globalThis.window = globalThis;
-Object.assign(globalThis, { innerWidth: 1500, innerHeight: 800, scrollY: 0, devicePixelRatio: 1.25, glassMovers: new Set(), Watch: { note() {} }, wakeFrames() {}, haltScroll() {}, fireCompletionConfetti() {},
+Object.assign(globalThis, { innerWidth: 1500, innerHeight: 800, scrollY: 0, devicePixelRatio: 1.25, glassMovers: new Set(), Watch: { note() {} }, wakeFrames() {}, haltScroll() {}, showFinished() {},
     location: { pathname: '/library', search: '?q=halo', href: 'http://x/library' }, PAGE_BODY_CLASSES: [], _pendingSpaNavTimer: 0, _spaNavGen: 0,
     LiquidMotion: { reduced: () => false }, LiquidGlass: { supported: false }, addEventListener: (t, f) => { (heard[t] ||= []).push(f); },
     trackGlassMotion: (el, on) => glass.push(on), __glassCore: { GLASS_SEL: '.card', getTierName: () => 'x', getTierValues: () => ({ sat: 1 }) } });
@@ -110,6 +110,14 @@ def test_an_achievements_picture_grows_as_well():
     """Only the game's own cover did: the month card's rarest achievement and the profile's opened as pages used to."""
     source = _read("static/js/src/dive.js").split("function sourceOf(", 1)[1].split("\n    }\n", 1)[0]
     assert "other ? { card: other, img: other, same: false } : null" in source and ".profile-rare-icon" in source
+
+
+def test_a_finished_game_says_so_with_its_own_light():
+    """It was confetti, and a library for it."""
+    charts, dive = _read("static/js/src/charts.js"), _read("static/js/src/dive.js")
+    assert "flareGlass(" in charts and "Hover.curve(0, 9, 0, 0.62)" in charts and "LiquidMotion.reduced()" in charts
+    assert "if (s.up && s.entered && speed0 < CALM) showFinished(true);" in dive
+    assert not list((ROOT / "static/js/vendor").glob("confetti*"))
 
 
 def test_its_bar_fills_as_it_grows():
