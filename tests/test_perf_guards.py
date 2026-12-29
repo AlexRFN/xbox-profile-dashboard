@@ -1149,12 +1149,17 @@ def test_the_background_rests_under_an_open_capture():
     # It lies under a blur as large as the window there, which was worked out anew 200 times in the 10s after a key.
     gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8").replace("\r\n", "\n")
     viewer = (BASE_DIR / "static/js/src/lightbox.js").read_text(encoding="utf-8")
-    assert viewer.count("_restBackground(true);") == 1 and viewer.count("_restBackground(false);") == 2
+    assert viewer.count("_restBackground(true);") == 1 and viewer.count("_restBackground(false);") == 3
     assert "holdAurora(on, 'viewer')" in viewer
     opens = viewer.split("lb.classList.add('active');", 1)[1].split("Zoom.open(", 1)[0]
     assert "_restBackground(true);" in opens, "before it flies"
     back = viewer.split("function _lightboxBack(", 1)[1].split("\n}", 1)[0]
     assert back.index("Zoom.close(") < back.index("_restBackground(false)"), "and until it is back in its card"
+
+    left = viewer.split("addEventListener('fullscreenchange'", 1)[1]
+    assert "else if (!viewer.classList.contains('active')) { Zoom.stop(); _restBackground(false); }" in left, (
+        "closed as it still grew into fullscreen, it rested for good"
+    )
 
     node = shutil.which("node")
     if not node:
