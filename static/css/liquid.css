@@ -342,6 +342,7 @@
 }
 
 .liquid-glass .toast[data-liquid],
+.liquid-glass .hm-tip[data-liquid],
 .liquid-glass .captures-select-bar[data-liquid] {
     background-color: rgba(14, 15, 21, calc(0.24 * var(--formed, 1)));
     box-shadow: var(--lg-side), 0 14px 34px -16px rgba(0, 0, 0, calc(0.28 * var(--formed, 1)));
@@ -361,19 +362,6 @@
     transition: none;
 }
 .liquid-glass .captures-select-bar.forming > button:disabled { --ink-rest: 0.4; }
-/* Countdown: a fine rounded line inside the glass, clear of the corner curves
-   and lifted off the rim. Full-width at the very bottom, the corner radius cut
-   its ends and it read as a flat stripe pasted across the glass's edge. */
-.liquid-glass .toast[data-liquid]::after {
-    left: 24px;
-    right: 24px;
-    width: auto;
-    bottom: 6px;
-    height: 2px;
-    border-radius: 1px;
-    opacity: 0.75;
-    --ink-rest: 0.75;
-}
 /* ---------- Calendar dropdown, shortcuts overlay ---------- */
 /* The calendar used a near-opaque scrim (0.72) for legibility; the panel
    preset's frost + tone carries legibility now, so the fill can drop and let the

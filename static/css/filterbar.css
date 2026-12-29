@@ -303,13 +303,6 @@
     background: rgba(255, 255, 255, 0.08);
 }
 
-/* Results a filter request will replace: dim in place (library.js). */
-.fb-loading {
-    opacity: 0.45;
-    pointer-events: none;
-    transition: opacity var(--dur-micro) var(--ease-effect);
-}
-
 /* ========== Right-click: a card or row lifted off the page, and its menu (lift.js) ========== */
 .lift { position: fixed; inset: 0; z-index: 900; }
 /* The dim is the shadow of a hole in the card's shape, and the card's own shadow lies in it. */

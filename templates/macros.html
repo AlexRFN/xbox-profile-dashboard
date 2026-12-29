@@ -21,7 +21,7 @@
 {%- if has_more -%}
 <{{ tag }} id="{{ dom_id }}" class="inf-sentinel" aria-hidden="true" hx-get="{{ endpoint }}?page={{ page + 1 }}" hx-trigger="inf-load once" hx-swap="outerHTML"{% if include %} hx-include="{{ include }}"{% endif %} hx-sync="this:drop">{% if colspan %}<td colspan="{{ colspan }}"></td>{% endif %}</{{ tag }}>
 {%- elif page > 1 -%}
-{% if colspan %}<tr class="inf-end"><td colspan="{{ colspan }}"><span>{{ end_label }}</span></td></tr>{% else %}<div class="inf-end"><span>{{ end_label }}</span></div>{% endif %}
+{% if colspan %}<tr class="inf-end anim-blur-rise"><td colspan="{{ colspan }}"><span>{{ end_label }}</span></td></tr>{% else %}<div class="inf-end anim-blur-rise"><span>{{ end_label }}</span></div>{% endif %}
 {%- endif -%}
 {%- endmacro %}
 

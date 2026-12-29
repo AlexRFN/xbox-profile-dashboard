@@ -229,18 +229,10 @@
     }
 }
 
-/* ========== Off-screen animation pause ========== */
 /* ========== Loading States ========== */
 /* What was clicked waits for its answer: not twice. (That it waits shows in the topbar, waiting.css.) */
 [hx-target].htmx-request:not(.hm-tab, .hm-year-btn, .cal-nav, .calendar-toggle-btn, .nav-link, .nav-brand, .nav-profile-chip) {
     pointer-events: none;
-}
-
-/* Table loading fade — applied to tbody during htmx requests */
-.table-loading {
-    opacity: 0.3;
-    pointer-events: none;
-    transition: opacity 0.15s ease-out;
 }
 
 /* ========== Press light (press.js) ========== */

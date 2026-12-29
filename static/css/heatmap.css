@@ -212,22 +212,20 @@
     aspect-ratio: auto;
 }
 
-.heatmap-tooltip {
-    position: absolute;
-    padding: 0.4rem 0.65rem;
-    background: var(--surface-elevated);
-    border: 1px solid var(--border-subtle);
-    border-radius: 6px;
-    font-size: var(--text-xs);
-    color: var(--text-primary);
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity var(--dur-micro) var(--ease-effect);
+.hm-tip {
+    position: fixed;
     z-index: 100;
-    white-space: nowrap;
-    box-shadow: var(--shadow-16);
+    display: grid;
+    place-items: center;
+    width: 268px;
+    height: 34px;
+    border-radius: 17px;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-primary);
+    background: var(--surface-elevated);
+    pointer-events: none;
+    visibility: hidden;
+    contain: layout style;
 }
-
-.heatmap-tooltip.visible {
-    opacity: 1;
-}
+.hm-tip.show, .hm-tip.forming { visibility: visible; }

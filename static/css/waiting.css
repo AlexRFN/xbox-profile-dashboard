@@ -1,8 +1,7 @@
 /* ========== Waiting ==========
    One look for all of it: a light passes through the glass of what you are waiting for. In a button
    that works (morph.js), across a picture that is on its way (the viewer), and in the topbar while
-   the page or a part of it is (waiting.js). Lists that will be replaced dim as well (.fb-loading,
-   .table-loading). A .sweep lies inside what it lights and takes its corners. */
+   the page or a part of it is (waiting.js). A list that will be replaced stays as it is meanwhile. A .sweep lies inside what it lights and takes its corners. */
 .sweep {
     position: absolute;
     inset: 0;

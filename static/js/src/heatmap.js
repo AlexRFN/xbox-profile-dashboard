@@ -1,5 +1,5 @@
 // === heatmap.js ===
-// Heatmap tooltip and drag-to-range selection.
+// What a day brought, on a small glass above it; and drag-to-range selection.
 // Delegated on .heatmap-card — survives htmx content swaps.
 // globals: initHeatmapTooltip
 
@@ -8,7 +8,57 @@ let _hmObsRef = null;
 let _hmFinishDrag = null;   // the current card's; the page's one mouseup listener below calls it
 document.addEventListener('mouseup', () => { if (_hmDrag) _hmFinishDrag(); });
 
+// It forms over the first day and glides along from day to day. One width for all it says: another would be another
+// map for its glass, at every day.
+const _dayTip = (() => {
+    const REST = 90;                    // ms at one day at least: chasing each of a sweep made every fourth frame late
+    let el = null, x = 0, y = 0, going = 0, next = 0, moved = 0;
+    function make() {
+        el = document.createElement('div');
+        el.className = 'hm-tip';
+        el.setAttribute('role', 'status');
+        el.appendChild(document.createElement('span'));
+        document.body.appendChild(el);
+        if (window.LiquidGlass && LiquidGlass.supported) {
+            el.setAttribute('data-liquid', 'bar');
+            LiquidGlass.attach(el, 'bar');
+        }
+    }
+    function show(cell, text) {
+        clearTimeout(going);
+        clearTimeout(next);
+        if (!cell.isConnected) return;      // the year was changed meanwhile
+        if (!el) make();
+        const wait = moved + REST - performance.now();
+        if (wait > 0 && el.classList.contains('show')) { next = setTimeout(show, wait, cell, text); return; }
+        moved = performance.now();
+        el.firstChild.textContent = text;
+        const r = cell.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, was = el.classList.contains('show');
+        const nx = Math.round(Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)));
+        const ny = Math.round(r.top - h - 12 < 56 ? r.bottom + 12 : r.top - h - 12);
+        if (was && !LiquidMotion.reduced()) {
+            const [sx, sy] = (getComputedStyle(el).translate.match(/-?[\d.]+/g) || [0, 0]).map(Number), dx = x - nx + sx, dy = y - ny + (sy || 0);
+            const { xs } = Hover.curve(1, 0, 0, 0.8);
+            el.getAnimations().forEach((a) => a.cancel());
+            el.animate(xs.map((k) => ({ translate: `${(dx * k).toFixed(2)}px ${(dy * k).toFixed(2)}px` })), (xs.length - 1) * 1000 / 60);
+        }
+        x = nx;
+        y = ny;
+        Object.assign(el.style, { left: x + 'px', top: y + 'px' });
+        if (!was) Materialize.show(el, 'show');
+    }
+    // `now`: the page moves, or a day is held. Else a moment later: between two days there is a gap.
+    function hide(now) {
+        clearTimeout(going);
+        clearTimeout(next);
+        if (el && el.classList.contains('show')) going = setTimeout(() => Materialize.hide(el, 'show'), now ? 0 : 90);
+    }
+    window.addEventListener('scroll', () => hide(true), { passive: true });
+    return { show, hide };
+})();
+
 onPageLeave(() => {
+    _dayTip.hide(true);
     if (_hmObsRef) _hmObsRef.disconnect();
     _hmObsRef = _hmFinishDrag = _hmDrag = null;
 });
@@ -24,37 +74,16 @@ function initHeatmapTooltip() {
 
     // --- Tooltip ---
     card.addEventListener('mouseover', (e) => {
-        if (_hmDrag) return;
+        if (_hmDrag || pageMoves()) return;
         const cell = getCell(e.target);
         if (!cell || !cell.dataset.date) return;
-        const tooltip = card.querySelector('.heatmap-tooltip');
-        if (!tooltip) return;
         const count = parseInt(cell.dataset.count, 10) || 0;
-        const d = new Date(cell.dataset.date + 'T00:00:00');
-        const formatted = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-        // Batch writes-then-reads to take exactly one layout flush per hover.
-        // Old order interleaved (textContent → rects → classList → offsets) and
-        // forced two synchronous layouts per mouseover.
-        tooltip.textContent = count === 0
-            ? `No achievements on ${formatted}`
-            : `${count} achievement${count !== 1 ? 's' : ''} on ${formatted}`;
-        tooltip.classList.add('visible');
-        const cardRect = card.getBoundingClientRect();
-        const cellRect = cell.getBoundingClientRect();
-        const tipW = tooltip.offsetWidth;
-        const tipH = tooltip.offsetHeight;
-        let left = cellRect.left - cardRect.left + cellRect.width / 2 - tipW / 2;
-        left = Math.max(4, Math.min(left, cardRect.width - tipW - 4));
-        let top = cellRect.top - cardRect.top - tipH - 6;
-        if (top < 0) top = cellRect.bottom - cardRect.top + 6;
-        tooltip.style.left = left + 'px';
-        tooltip.style.top = top + 'px';
+        const day = new Date(cell.dataset.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+        _dayTip.show(cell, `${count || 'No'} achievement${count === 1 ? '' : 's'} on ${day}`);
     }, { passive: true });
 
     card.addEventListener('mouseout', (e) => {
-        if (!e.target.closest('.hm-cell')) return;
-        const tooltip = card.querySelector('.heatmap-tooltip');
-        if (tooltip) tooltip.classList.remove('visible');
+        if (e.target.closest('.hm-cell')) _dayTip.hide();
     }, { passive: true });
 
     // --- Drag selection helpers ---
@@ -104,8 +133,7 @@ function initHeatmapTooltip() {
         const cell = getCell(e.target) || (e.target.closest('.heatmap-grid') && getCell(document.elementFromPoint(e.clientX - 2, e.clientY - 2)));
         if (!cell) return;
         e.preventDefault();
-        const tooltip = card.querySelector('.heatmap-tooltip');
-        if (tooltip) tooltip.classList.remove('visible');
+        _dayTip.hide(true);
         _hmDrag = { start: cell.dataset.date, end: cell.dataset.date };
         card.classList.add('hm-dragging');
         highlightRange(cell.dataset.date, cell.dataset.date);

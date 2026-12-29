@@ -211,8 +211,7 @@ tr.inf-sentinel > td {
 }
 
 /* End-of-list cap — emitted by the inf_sentinel macro in place of the sentinel
-   once a multi-page list is exhausted. Self-contained opacity entrance (no
-   reliance on the JS reveal observer, which the append path may not reach). */
+   once a multi-page list is exhausted. It comes in like the cards before it (infinite.js revealAppended). */
 .lib-grid > .inf-end,
 .captures-grid > .inf-end,
 .ach-grid > .inf-end {
@@ -224,15 +223,7 @@ tr.inf-end > td {
     text-align: center;
     padding: 2.5rem 1rem;
 }
-.inf-end span {
-    font-size: 0.8rem;
-    opacity: 0.4;
-}
-.inf-end span::before { content: "\00b7\00a0\00a0"; }
-.inf-end span::after  { content: "\00a0\00a0\00b7"; }
-.inf-end { animation: inf-end-in 0.5s var(--ease-effect) both; }
-@keyframes inf-end-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .inf-end { animation: none; } }
+.inf-end span { font-size: 0.8rem; color: var(--text-tertiary); }
 
 /* Append-failure retry — swapped in by infinite.js after a second consecutive
    failed append. */

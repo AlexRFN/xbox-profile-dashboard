@@ -789,6 +789,27 @@ def test_everything_that_comes_in_has_somewhere_to_come_from():
         assert "opacity: 1" in there, kind
 
 
+def test_a_day_is_told_on_glass():
+    # A flat dark box that faded. The glass forms once and glides from day to day; of a sweep it takes the latest.
+    root = Path(__file__).resolve().parent.parent
+    js = (root / "static/js/src/heatmap.js").read_text(encoding="utf-8")
+    assert "Materialize.show(el, 'show')" in js and "Hover.curve(1, 0, 0, 0.8)" in js
+    assert "_hmDrag || pageMoves()" in js and "_dayTip.hide(true);" in js.split("onPageLeave(", 1)[1][:60]
+    assert "setTimeout(show, wait, cell, text)" in js, "every day of a sweep made each fourth frame late"
+    css = (root / "static/css/heatmap.css").read_text(encoding="utf-8")
+    assert "width: 268px;" in css.split(".hm-tip {", 1)[1].split("}", 1)[0], (
+        "another width is another map for its glass"
+    )
+
+
+def test_a_list_that_waits_stays_as_it_is():
+    # That it waits shows in the topbar (waiting.js). It went grey as well, and all the glass on the page stood still.
+    root = Path(__file__).resolve().parent.parent
+    src = "".join(f.read_text(encoding="utf-8") for f in (root / "static/js/src").glob("*.js"))
+    assert "table-loading" not in src and "fb-loading" not in src
+    assert "htmx:beforeSend" in (root / "static/js/src/waiting.js").read_text(encoding="utf-8")
+
+
 def test_there_is_one_bar():
     # Six kinds of them, each with its own height, colour and way to move; and a shine, a pulse and a flash that ran
     # beside the light and the springs the rest of the app has.

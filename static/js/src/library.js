@@ -341,39 +341,6 @@ function _revealFilterRowIfNeeded(target) {
     else window.scrollTo({ top: y, behavior: 'smooth' });
 }
 
-// Results that a filter request is about to replace dim in place (the old
-// Timeline skeleton cards targeted an element that no longer exists). Their GPU
-// glass pauses while dimmed, as the library table's does (table-loading): the
-// renderer doesn't follow a wrapper's opacity, so a live glass layer would stay
-// bright under dimmed content.
-// Dim and pause only once the chip that started the request has settled: the
-// pick springs the chip's label width and grows Clear all (~280ms), and a paused
-// renderer froze their glass mid-spring, then snapped it. A fast response
-// (most of them) swaps before this and never dims.
-const _FB_LOADING_TARGETS = new Set(['library-grid-wrap', 'ach-grid-wrap', 'timeline']);
-const _FB_LOADING_DELAY_MS = 280;
-function _fbLoadingStart(target, cls = 'fb-loading') {
-    clearTimeout(target._fbTimer);
-    target._fbTimer = setTimeout(() => {
-        target._fbTimer = 0;
-        if (!target.isConnected) return;
-        if (window.pauseGlass) window.pauseGlass();
-        target.classList.add(cls);
-    }, _FB_LOADING_DELAY_MS);
-}
-function _fbLoadingEnd(target, cls = 'fb-loading') {
-    clearTimeout(target._fbTimer);
-    target._fbTimer = 0;
-    if (!target.classList.contains(cls)) return;
-    target.classList.remove(cls);
-    _resumeLibraryGlassAfterTableSwap();
-}
-
-function _handleLibraryTableBeforeRequest(target) {
-    if (_viewToggleSwap) return;
-    _fbLoadingStart(target, 'table-loading');   // same settle delay as the grid
-}
-
 function _showCachedGridView(gridWrap) {
     _resetAnimations(gridWrap, () => {
         if (_currentLibView !== 'grid' || !gridWrap.isConnected || gridWrap.style.display === 'none') return;
@@ -402,9 +369,6 @@ function _showCachedTableView(tableWrap) {
 }
 
 function _handleLibraryTableSwap(target) {
-    clearTimeout(target._fbTimer);
-    target._fbTimer = 0;
-    target.classList.remove('table-loading');
     _tableDirty = false;
     if (!_viewToggleSwap) _gridDirty = true; // filter change → grid is now stale
     initClickableRows();
@@ -419,7 +383,6 @@ function _handleLibraryTableSwap(target) {
 }
 
 function _handleLibraryGridSwap(target) {
-    _fbLoadingEnd(target);
     if (!_viewToggleSwap) _revealFilterRowIfNeeded(target);
     _gridDirty = false;
     _syncLibraryResultCount(target);
@@ -461,36 +424,10 @@ document.body.addEventListener('htmx:sendError', (evt) => {
     showToast('Network error — check your connection', true);
 });
 
-// Skeleton loading states + library/timeline before-request handlers
-document.body.addEventListener('htmx:beforeRequest', (evt) => {
-    const target = evt.detail.target;
-    if (!target) return;
-    // Library table: pause glass and fade existing rows as loading indicator.
-    // Skip during view toggles — filters/buttons stay on screen, no need to pause glass.
-    if (target.id === 'game-table-body' && !_viewToggleSwap) {
-        _handleLibraryTableBeforeRequest(target);
-    }
-    // Grid / achievements / timeline filter requests: dim in place. Not for
-    // infinite-scroll appends (their element is the sentinel) or view toggles.
-    const elt = evt.detail.elt;
-    if (_FB_LOADING_TARGETS.has(target.id) && !_viewToggleSwap
-            && !(elt && elt.classList && elt.classList.contains('inf-sentinel'))) {
-        _fbLoadingStart(target);
-    }
-});
-
-// A failed request leaves no swap to clear the dim.
-document.body.addEventListener('htmx:afterRequest', (evt) => {
-    const target = evt.detail.target;
-    if (!target || evt.detail.successful) return;
-    if (_FB_LOADING_TARGETS.has(target.id)) _fbLoadingEnd(target);
-    else if (target.id === 'game-table-body') _fbLoadingEnd(target, 'table-loading');
-});
-
 // Re-init modules after an infinite-scroll append. The sentinel swapped ITSELF
 // (outerHTML) for the new items, so evt.detail.target is the detached sentinel,
 // not the list container — which conveniently keeps appends out of the filter-
-// swap handlers below (no scroll-to-top, no table-loading fade, no dirty-flag
+// swap handlers below (no scroll-to-top, no dirty-flag
 // flips).
 //
 // Appends land mid-scroll, so the budget is one frame: only revealAppended
@@ -615,7 +552,6 @@ document.body.addEventListener('htmx:afterSwap', (evt) => {
     }
     // Achievements/timeline filter swaps replace glass panel content
     if (evt.detail.target.id === 'ach-grid-wrap' || evt.detail.target.id === 'timeline') {
-        _fbLoadingEnd(evt.detail.target);
         _revealFilterRowIfNeeded(evt.detail.target);
         requestGlassPanelsUpdate();
     }
