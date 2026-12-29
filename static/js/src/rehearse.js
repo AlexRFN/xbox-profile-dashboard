@@ -193,7 +193,7 @@ const Rehearse = (() => {
                 + '<div class="profile-hero-milestone"><div class="meter"><i style="width:100%"></i></div></div></div></div></article>'
                 // A finished game's bar and its rare achievements, and a row's cover growing under the pointer
                 + '<div class="meter" style="width:200px"><i style="width:100%"></i></div>'
-                + `<div style="width:60px"><img class="game-thumb" src="${src}" width="40" height="40" alt=""></div>`
+                + `<div style="width:60px"><span class="pic game-thumb"><img src="${src}" width="40" height="40" alt=""></span></div>`
                 + card('ach-grid-card ach-grid-locked', 'ach-grid-icon ach-grid-icon-locked') + card('ach-grid-card ach-grid-unlocked ach-grid-rarity-legendary', 'ach-grid-icon')
                 + card('ach-grid-card ach-grid-unlocked ach-grid-rarity-epic', 'ach-grid-icon')
                 + `<div class="capture-card" style="width:240px"><div class="capture-thumb"><img src="${src}" alt=""></div></div>`

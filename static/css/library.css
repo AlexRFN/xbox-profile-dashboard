@@ -350,7 +350,8 @@ html:not(.glass-refract) #library-table-wrap {
     width: 56px;
     height: 56px;
     object-fit: cover;
-    border-radius: var(--radius-md);
+    --g2: var(--radius-md);
+    border-radius: var(--g2);
     display: block;
 }
 
@@ -555,7 +556,8 @@ html:not(.glass-refract) #library-table-wrap {
 .grid-rows .game-thumb {
     width: 52px;
     height: 52px;
-    border-radius: calc(var(--radius-md) - 1px - var(--inset));
+    --g2: calc(var(--radius-md) - 1px - var(--inset));
+    border-radius: var(--g2);
 }
 
 /* Last row rounding (not needed — each row has its own radius) */

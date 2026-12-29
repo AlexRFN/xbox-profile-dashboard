@@ -314,7 +314,8 @@ body.select-mode main {
 .captures-game-icon {
     width: 40px;
     height: 40px;
-    border-radius: calc(var(--radius-md) - 1px - 0.5rem);   /* the header's, less its border and padding */
+    --g2: calc(var(--radius-md) - 1px - 0.5rem);
+    border-radius: var(--g2);   /* the header's, less its border and padding */
     object-fit: cover;
 }
 

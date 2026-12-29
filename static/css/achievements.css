@@ -152,7 +152,8 @@
 .near-completion-img {
     width: 32px;
     height: 32px;
-    border-radius: calc(var(--radius-md) - var(--inset));
+    --g2: calc(var(--radius-md) - var(--inset));
+    border-radius: var(--g2);
     flex-shrink: 0;
 }
 
@@ -333,7 +334,8 @@
 .ach-group-img {
     width: 32px;
     height: 32px;
-    border-radius: var(--radius-pic);
+    --g2: var(--radius-pic);
+    border-radius: var(--g2);
     flex-shrink: 0;
 }
 

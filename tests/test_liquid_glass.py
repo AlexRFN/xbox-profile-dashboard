@@ -570,11 +570,11 @@ def test_covers_light_their_panels_instead_of_a_blurred_copy():
     # A cover blown up and blurred behind its own card looked like a stretched photo next to
     # the rest, and arrived after the page: it was loaded, blurred and uploaded for that.
     for f, at in (
-        ("_profile_now_row", 'class="profile-np-art" data-light'),
+        ("_profile_now_row", 'class="pic profile-np-art" data-light'),
         ("game_detail_content", 'class="hero-image-wrap" data-light'),
         ("achievements_content", 'class="showcase-icon" data-light'),
         ("friends", 'class="friend-avatar"{% if has_art %} data-light{% endif %}'),
-        ("macros", 'class="timeline-event-img"{% if big %} data-light{% endif %}'),
+        ("macros", 'class="pic timeline-event-img"{% if big %} data-light{% endif %}'),
     ):
         html = _read(f"templates/{f}.html")
         assert at in html, f
@@ -853,7 +853,7 @@ def test_corners_inside_cards_run_parallel_to_the_card():
     art = rule(library, ".lib-grid-art")
     assert "margin: var(--inset) var(--inset) 0;" in art
     assert "border-radius: calc(var(--corner) - var(--inset));" in art
-    inner = "border-radius: calc(var(--radius-md) - 1px - var(--inset));"
+    inner = "--g2: calc(var(--radius-md) - 1px - var(--inset));"
     assert inner in rule(library, ".grid-rows .game-thumb")
     assert "calc(var(--radius-md) - var(--inset))" in rule(_read("static/css/achievements.css"), ".near-completion-img")
 
@@ -866,7 +866,7 @@ def test_what_lies_in_a_corner_shares_its_middle():
     assert "border-radius: var(--radius-lg);" in article and "padding: 1.25rem;" in article
     for f, n in (("profilecharts", 1), ("corners", 1), ("game-detail", 1), ("profile-hero", 2)):
         assert _read(f"static/css/{f}.css").count("var(--radius-in)") == n, f
-    assert "border-radius: calc(var(--radius-md) - 1px - var(--inset));" in css["timeline"]
+    assert "--g2: calc(var(--radius-md) - 1px - var(--inset));" in css["timeline"]
     # Round ones: the gap is the outer radius less their own. A menu's row is 34px high, a calendar's day 32.
     menu = css["filterbar"].split("\n.fmenu {", 1)[1].split("}", 1)[0]
     assert "padding: 10px;" in menu and "border-radius: 28px;" in menu

@@ -56,9 +56,9 @@
         <a href="/game/{{ game.title_id }}" class="playing-game-card anim-pop" style="--i: {{ loop.index0 }}"
            hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
            hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-            <img src="{{ game.display_image|thumb(240) }}" alt="{{ game.name }}" class="playing-game-img"
+            <span class="pic playing-game-img"><img src="{{ game.display_image|thumb(240) }}" alt="{{ game.name }}"
                  {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
-                 loading="lazy" decoding="async" width="231" height="231">
+                 loading="lazy" decoding="async" width="231" height="231"></span>
             <div class="playing-game-info">
                 <div class="playing-game-name">{{ game.name }}</div>
                 <div class="playing-game-meta">

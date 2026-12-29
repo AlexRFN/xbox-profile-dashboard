@@ -21,7 +21,8 @@ def test_pictures_have_the_corner_of_the_glass():
     )
     assert f"var(--g2) * {reach}" in css
     images = [
-        Image.open(io.BytesIO(base64.b64decode(b))).getchannel("A") for b in re.findall(r"base64,([\w+/=]+)\)", css)
+        Image.open(io.BytesIO(base64.b64decode(b))).getchannel("A")
+        for b in re.findall(r"image/png;base64,([\w+/=]+)\)", css)
     ]
     assert len(images) == 4
     w = images[0].width
@@ -38,6 +39,26 @@ def test_pictures_have_the_corner_of_the_glass():
         assert len(set(cut)) > 30, "smooth: many shades along the edge"
     # The first layer is the whole picture, the other four are cut out of it together.
     assert "mask-composite: subtract, add, add, add, add;" in css
+
+
+def test_the_light_at_the_edge_of_a_picture_is_an_iphones():
+    # Its shape is measured on an iOS 27 icon: a line on top, two thirds of it at the bottom, none at the sides.
+    css = _read("static/css/corners.css")
+    rims = re.findall(r"--rim-(\w+): url\(data:image/webp;base64,([\w+/=]+)\);", css)
+    assert [name for name, _ in rims] == ["s", "m", "l", "xl"]
+    for name, data in rims:
+        im = Image.open(io.BytesIO(base64.b64decode(data))).convert("RGBA")
+        assert im.size == (130, 130), "64 px a corner: border-image cuts it there"
+        line = lambda spots: max((im.getpixel(at) for at in spots), key=lambda c: c[3])  # noqa: E731, B023
+        top, bottom, side = (
+            line((65, d) for d in range(20)),
+            line((65, 129 - d) for d in range(20)),
+            line((d, 65) for d in range(20)),
+        )
+        assert abs(top[3] / 255 - 0.42) < 0.02 and abs(bottom[3] / 255 - 0.28) < 0.02 and side[3] == 0, name
+        assert im.getpixel((65, 65))[3] == 0 and im.getpixel((0, 0))[3] == 0, "nothing in the middle or outside"
+    # White laid over a black picture was a grey haze: the light only brings out what is there, and only in the picture.
+    assert "mix-blend-mode: overlay;" in css and "{ isolation: isolate; }" in css
 
 
 def test_nothing_shows_between_a_picture_and_its_edge():

@@ -8,9 +8,9 @@
    per-row reveal pass. #}
 <tr class="game-row anim-blur-rise reveal-item" style="--i: {{ loop.index0 }}" data-href="/game/{{ game.title_id }}">
     <td>
-        <img src="{{ game.display_image|thumb(48) }}" alt="{{ game.name }}" class="game-thumb"
+        <span class="pic game-thumb"><img src="{{ game.display_image|thumb(48) }}" alt="{{ game.name }}"
              {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
-             loading="lazy" decoding="async" width="40" height="40">
+             loading="lazy" decoding="async" width="40" height="40"></span>
     </td>
     <td>
         <div class="game-cell">

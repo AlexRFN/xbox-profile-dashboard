@@ -110,7 +110,8 @@ const Dive = (() => {
     // Its slot is empty while it is away.
     function slot(c, empty) {
         if (!c) return;
-        (c.at.whole ? c.card : c.img).style.visibility = empty ? 'hidden' : '';
+        const el = c.at.whole ? c.card : c.img;
+        (el.closest('.pic') || el).style.visibility = empty ? 'hidden' : '';      // with the light at its edge (corners.css)
         if (c.at.glass) { if (empty) c.card._glassFade = 0; else delete c.card._glassFade; }
         if (window.invalidateGlassRects) invalidateGlassRects();
     }

@@ -133,7 +133,7 @@
         <a href="/game/{{ game.title_id }}" class="near-completion-row anim-blur-rise" style="--i: {{ loop.index0 }}"
            hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
            hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-            <img src="{{ game.display_image|thumb(48) }}" alt="" class="near-completion-img" loading="lazy" decoding="async" width="32" height="32">
+            <span class="pic near-completion-img"><img src="{{ game.display_image|thumb(48) }}" alt="" loading="lazy" decoding="async" width="32" height="32"></span>
             <span class="near-completion-name">{{ game.name }}</span>
             <div class="near-completion-progress progress-cell">
                 {{ progress_bar(game.progress_percentage) }}

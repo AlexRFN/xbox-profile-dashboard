@@ -147,7 +147,8 @@
     display: block;
     width: var(--cover);
     height: var(--cover);
-    border-radius: calc(var(--radius-md) - 1px - var(--inset));
+    --g2: calc(var(--radius-md) - 1px - var(--inset));
+    border-radius: var(--g2);
     object-fit: cover;
 }
 
@@ -369,7 +370,8 @@ img[data-late] {
 }
 
 .tl-big .timeline-event-img {
-    border-radius: var(--radius-pic);       /* further in than the card's curve */
+    --g2: var(--radius-pic);
+    border-radius: var(--g2);       /* further in than the card's curve */
 }
 
 .tl-big .tl-game {
@@ -491,7 +493,8 @@ img[data-late] {
     place-items: center;
     width: 44px;
     height: 44px;
-    border-radius: var(--radius-pic);
+    --g2: var(--radius-pic);
+    border-radius: var(--g2);
     object-fit: cover;
 }
 

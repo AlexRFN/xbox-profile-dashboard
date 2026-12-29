@@ -16,10 +16,9 @@
             <span class="muted">· {{ np.last_played | timeago }}</span>
         </div>
         <div class="profile-np-body">
-            <img src="{{ np.display_image|thumb(160) }}" alt="{{ np.name }}"
-                 class="profile-np-art" data-light
+            <span class="pic profile-np-art" data-light><img src="{{ np.display_image|thumb(160) }}" alt="{{ np.name }}"
                  {% if np.blurhash %}data-blurhash="{{ np.blurhash }}"{% endif %}
-                 loading="eager" decoding="async" width="96" height="96">
+                 loading="eager" decoding="async" width="96" height="96"></span>
             <div class="profile-np-info">
                 <div class="profile-np-title">{{ np.name }}</div>
                 <div class="profile-np-row">
@@ -71,7 +70,7 @@
         <a class="profile-week-last" href="/game/{{ last.title_id }}"
            hx-get="/game/{{ last.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
            hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-            <img src="{{ last.game_image|thumb(48) }}" alt="" width="44" height="44" loading="eager" decoding="async">
+            <span class="pic"><img src="{{ last.game_image|thumb(48) }}" alt="" width="44" height="44" loading="eager" decoding="async"></span>
             <span><b>{{ last.name }}</b><small>{{ last.game_name }}</small><small>Last unlock, {{ last.time_unlocked | shortdate }}</small></span>
         </a>
         {% endif %}
