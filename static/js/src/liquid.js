@@ -1263,6 +1263,9 @@ const LiquidGlass = (() => {
             },
         };
         _handles.set(el, h);
+        // Known before the layout: a map that is kept from last time lands in it, and the glass is worn there and then.
+        const showCls = el.getAttribute('data-liquid-show');
+        if (showCls) h.shown = el.classList.contains(showCls);
         const rect = el.getBoundingClientRect();
         h.layout(el.offsetWidth || rect.width, el.offsetHeight || rect.height);
         if (!_ro) {
@@ -1300,9 +1303,7 @@ const LiquidGlass = (() => {
         // opacity 0 like any other — the hidden selection bar alone measured
         // ~4.5ms of compositor time per frame on the captures page. On hide the
         // filter stays through the exit fade (≤ 250ms in liquid.css/layout.css).
-        const showCls = el.getAttribute('data-liquid-show');
         if (showCls) {
-            h.shown = el.classList.contains(showCls);
             if (!_mo) {
                 _mo = new MutationObserver((recs) => {
                     for (const r of recs) {
