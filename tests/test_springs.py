@@ -22,7 +22,7 @@ def test_a_game_and_a_capture_open_on_the_same_calm_springs():
         found = re.findall(r"spring\(([\d.]+), ([\d.]+)\)", re.findall(rf"const {way} = (.*?);", src)[0])
         assert len(found) == 3
         for time, bounce in found:
-            assert 0.4 <= float(time) <= 0.55 and 0.15 <= float(bounce) <= 0.25, way
+            assert 0.4 <= float(time) <= 0.55 and 0.25 <= float(bounce) <= 0.35, way
 
 
 def test_nothing_bounces_more_than_apple_advises():

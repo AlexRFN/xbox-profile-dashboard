@@ -678,8 +678,15 @@ document.addEventListener('click', (e) => {
     const link = e.target.closest('a[href]');
     if (!link || link.target || link.hasAttribute('download') ||
         link.getAttribute('href').startsWith('#') ||
-        link.getAttribute('href').startsWith('javascript') ||
-        link.hasAttribute('hx-get') || link.hasAttribute('hx-post')) return;
+        link.getAttribute('href').startsWith('javascript')) return;
+    // htmx has not taken this one: it connects a link a moment after it is put in, and never if it was moved meanwhile,
+    // like the days that go on with a month (infinite.js). Over half the games of a scrolled Timeline loaded a new page.
+    if (link.hasAttribute('hx-get') && link.getAttribute('hx-target') === '#main') {
+        e.preventDefault();
+        startSpaNav(link.getAttribute('hx-get'));
+        return;
+    }
+    if (link.hasAttribute('hx-get') || link.hasAttribute('hx-post')) return;
     const href = link.getAttribute('href');
     if (!href.startsWith('/')) return;
     e.preventDefault();

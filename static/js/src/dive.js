@@ -17,10 +17,10 @@
 
 const Dive = (() => {
     // `for` s, with so much `bounce`: Apple's two numbers for a spring (theirs, if nothing else is said: 0.5 and 0.175).
-    // A capture opens on the same (zoom.js): it is the same movement. It was 0.38 and 0.26: much for a panel as wide as the window.
+    // A capture opens on the same (zoom.js): it is the same movement. In 0.38 s every late frame was a leap; on a bounce of 0.2 it felt dead.
     const spring = (time, bounce) => ({ w: 2 * Math.PI / time, z: 1 - bounce });
-    const OPEN = { size: spring(0.5, 0.2), x: spring(0.46, 0.2), y: spring(0.53, 0.2) };
-    const CLOSE = { size: spring(0.46, 0.2), x: spring(0.43, 0.22), y: spring(0.49, 0.22) };
+    const OPEN = { size: spring(0.5, 0.28), x: spring(0.46, 0.28), y: spring(0.53, 0.3) };
+    const CLOSE = { size: spring(0.46, 0.26), x: spring(0.43, 0.32), y: spring(0.49, 0.34) };
     const PAST = 14;                // px it runs past its place or its size at most
     // ms until the page behind it is changed. Sooner, that fell in its fastest frames, and a late one is seen by how far it
     // leaps: at 110, half as much again. Going back there is less to change.
@@ -84,8 +84,9 @@ const Dive = (() => {
             const on = [...card.querySelectorAll('img')], img = on.find(fits) || on.find((i) => Math.min(i.offsetWidth, i.offsetHeight) >= 24);
             if (img) return { card, img, same: fits(img) };
         }
-        const img = all.find(fits);
-        return img ? { card: link, img, same: true } : null;
+        const img = all.find(fits), other = [...all, ...link.querySelectorAll('.profile-rare-icon')].find((i) => Math.min(i.offsetWidth, i.offsetHeight) >= 24 && seen(i.getBoundingClientRect()));
+        // Another picture, of an achievement, or the star it has instead: that one grows, and fades into the game's.
+        return img ? { card: link, img, same: true } : other ? { card: other, img: other, same: false } : null;
     }
     // Where the layout has it in the window, whatever it is doing at the moment.
     function topOf(el) {

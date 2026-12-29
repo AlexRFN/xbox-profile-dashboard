@@ -12,8 +12,8 @@
 
 const Zoom = (() => {
     const spring = (time, bounce) => ({ w: 2 * Math.PI / time, z: 1 - bounce });
-    const OPEN = { size: spring(0.5, 0.2), x: spring(0.46, 0.2), y: spring(0.53, 0.2) };
-    const CLOSE = { size: spring(0.46, 0.2), x: spring(0.43, 0.22), y: spring(0.49, 0.22) };
+    const OPEN = { size: spring(0.5, 0.28), x: spring(0.46, 0.28), y: spring(0.53, 0.3) };
+    const CLOSE = { size: spring(0.46, 0.26), x: spring(0.43, 0.32), y: spring(0.49, 0.34) };
     const PAST = 22, CATCH = 16;    // px it runs past its place at most: in the viewer, in the grid
     const SQUEEZE = 0.045;          // of its size, in its slot
     const UI = 0.6;                 // of the way: the controls start to come

@@ -78,7 +78,7 @@ def test_it_grows_out_of_the_card_and_arrives():
     assert first["w"] == pytest.approx(240, abs=45) and first["corner"] == pytest.approx(16, abs=1)
     assert all(b["w"] >= a["w"] for a, b in pairwise(f for f in frames if f["ms"] < 200))
     # Alive: a little too large at first, and past its place, but never by much.
-    assert 1120 * 1.005 < max(f["w"] for f in frames) < 1120 * 1.025
+    assert 1120 * 1.005 < max(f["w"] for f in frames) < 1120 * 1.035
     assert 761 < max(f["x"] for f in frames) < 782
     # The page darkens with it, the controls come at the end.
     assert all(f["ui"] == 0 for f in frames if f["scrim"] < 0.6)
@@ -109,7 +109,7 @@ def test_its_slot_catches_it():
     past, tight = min(back, key=lambda f: f["x"]), min(back, key=lambda f: f["w"])
     assert 520 - 16.5 < past["x"] < 520 - 3 and past["ms"] < 370, "it comes from the right and runs on to the left"
     assert 0.955 < tight["w"] / 240 < 0.985 and tight["h"] / tight["w"] == pytest.approx(136 / 240, abs=0.01)
-    assert all(f["scrim"] == 0 for f in back if f["ms"] > past["ms"] + 50), "the page is there already"
+    assert all(f["scrim"] < 0.01 for f in back if f["ms"] > past["ms"] + 50), "the page is there already"
 
 
 def test_it_swings_along_a_curve():

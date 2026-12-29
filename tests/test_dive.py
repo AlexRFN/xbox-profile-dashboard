@@ -106,6 +106,12 @@ def test_back_in_the_middle_of_opening_turns_it_round():
     assert "if (Dive.turn(url) || Dive.back(url)) return;" in pre
 
 
+def test_an_achievements_picture_grows_as_well():
+    """Only the game's own cover did: the month card's rarest achievement and the profile's opened as pages used to."""
+    source = _read("static/js/src/dive.js").split("function sourceOf(", 1)[1].split("\n    }\n", 1)[0]
+    assert "other ? { card: other, img: other, same: false } : null" in source and ".profile-rare-icon" in source
+
+
 def test_its_text_is_at_rest_before_it_lies_there():
     """Chrome puts text at rest on whole pixels. All of it snapped as the copy gave way to the real row, by up to
     0.8 px, each word by another amount."""

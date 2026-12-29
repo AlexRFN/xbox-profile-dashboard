@@ -297,6 +297,28 @@ def test_clicking_a_result_goes_the_way_enter_does():
 
 
 @needs_node
+def test_a_link_that_htmx_has_not_connected_opens_in_the_app():
+    """The days that go on with a month are moved into it, and htmx never connected them: 140 of 270 games of a
+    scrolled Timeline opened as a whole new page."""
+    _run(
+        ["utils", "nav"],
+        r"""
+        const calls = [];
+        startFullNav = (href) => calls.push('full ' + href);
+        startSpaNav = (href) => calls.push('app ' + href);
+        const link = (target) => ({ target: '', matches: () => true, hasAttribute: (k) => k === 'hx-get', getAttribute: (k) => (k === 'hx-target' ? target : '/game/1') });
+        const click = (el, o) => { const e = event({ target: { closest: () => el }, stopPropagation() {}, ...o }); document.fire('click', e); return e.defaultPrevented; };
+        assert.strictEqual(click(link('#main')), true);
+        assert.deepStrictEqual(calls, ['app /game/1']);
+        click(link('#main'), { ctrlKey: true });
+        click(link('#main'), { defaultPrevented: true });
+        assert.strictEqual(click(link('#list')), false, 'part of a page is not for this');
+        assert.strictEqual(calls.length, 1, 'nor one that htmx or the browser has');
+        """,
+    )
+
+
+@needs_node
 def test_a_link_clicked_with_a_key_held_is_left_to_the_browser():
     _run(
         ["utils", "nav"],
