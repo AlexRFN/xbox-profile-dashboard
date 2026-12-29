@@ -1648,12 +1648,13 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     //   gpuTimes()                                the average and the worst since the last time, ms
     // Chrome rounds to 0.1 ms, so passes that belong together are timed together. A card with little to
     // do runs slower: compare the same scroll with the same scroll, and nothing with a page at rest.
-    var GROUPS = ['background', 'light', 'screen'];
+    var GROUPS = ['background', 'light', 'screen', 'pointer'];
     var timer = timed ? gpuTimer() : null;
     function gpuTimer() {
         var set = device.createQuerySet({ type: 'timestamp', count: GROUPS.length * 2 });
         var stamps = device.createBuffer({ size: GROUPS.length * 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
-        var free = [0, 1, 2].map(function () { return device.createBuffer({ size: GROUPS.length * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }); });
+        // Two a frame when the glass and the pointer's canvas are both drawn, and they come back some frames later.
+        var free = [0, 1, 2, 3, 4, 5].map(function () { return device.createBuffer({ size: GROUPS.length * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }); });
         var sums, since, drew = [], out = null;
         function reset() { sums = GROUPS.map(function () { return { n: 0, ms: 0, worst: 0 }; }); since = performance.now(); }
         reset();
@@ -1900,15 +1901,19 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         _spotLast.set(u);
         device.queue.writeBuffer(spotUniformBuf, 0, u);
         var encoder = device.createCommandEncoder({ label: 'spot' });
+        if (timer) timer.begin();
         var pass = encoder.beginRenderPass({
             label: 'spot',
+            timestampWrites: timer ? timer.pass('pointer', true, true) : undefined,
             colorAttachments: [{ view: spotCtx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }]
         });
         pass.setPipeline(spotPipeline);
         pass.setBindGroup(0, spotBindGroup);
         pass.draw(4, panelCount);
         pass.end();
+        if (timer) timer.copy(encoder);
         device.queue.submit([encoder.finish()]);
+        if (timer) timer.read();
         if (left !== _spotLeft || top !== _spotTop) {
             _spotLeft = left; _spotTop = top;
             spotCanvas.style.transform = 'translate(' + left + 'px, ' + top + 'px)';

@@ -1102,6 +1102,62 @@ def test_ancestors_are_asked_once_and_timing_is_only_there_when_asked_for():
     assert "_held.clear();" in gpu.split("function cacheElements() {", 1)[1].split("\n    }\n", 1)[0]
 
 
+def test_the_pointers_canvas_is_timed_apart_from_the_glass():
+    # It is drawn on its own. Left out, the glass seemed to cost less than it does while the pointer moves.
+    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    spot = gpu.split("function drawSpot(scrollY) {", 1)[1].split("\n    }\n", 1)[0]
+    steps = [
+        "if (same) return;",
+        "timer.begin()",
+        "timer.pass('pointer', true, true)",
+        "timer.copy(encoder)",
+        "queue.submit(",
+        "timer.read()",
+    ]
+    at = [spot.index(step) for step in steps]
+    assert at == sorted(at)
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    timer = "var GROUPS = " + gpu.split("var GROUPS = ", 1)[1].split(";", 1)[0] + ";\n"
+    timer += "function gpuTimer() {" + gpu.split("function gpuTimer() {", 1)[1].split("\n    }\n", 1)[0] + "\n}"
+    script = """
+    globalThis.window = globalThis;
+    globalThis.GPUBufferUsage = {}; globalThis.GPUMapMode = {};
+    console.table = undefined;
+    // A card whose passes take what they are told to, and whose answers come only at the end.
+    const waiting = [], device = {
+        createQuerySet: ({ count }) => new BigInt64Array(count),
+        createBuffer: ({ size }) => ({
+            data: new BigInt64Array(size / 8), unmap() {}, getMappedRange() { return this.data.buffer; },
+            mapAsync() { return new Promise((done) => waiting.push(done)); },
+        }),
+    };
+    const encoder = {
+        resolveQuerySet: (set, from, n, to) => to.data.set(set),
+        copyBufferToBuffer: (from, a, to) => to.data.set(from.data),
+    };
+    const timer = gpuTimer();
+    const draw = (name, ms) => {
+        timer.begin();
+        const at = timer.pass(name, true, true);
+        if (at) { at.querySet[at.beginningOfPassWriteIndex] = 0n; at.querySet[at.endOfPassWriteIndex] = BigInt(ms * 1e6); }
+        timer.copy(encoder);
+        timer.read();
+    };
+    for (let i = 0; i < 3; i++) { draw('screen', 4); draw('pointer', 1); }     // three frames before the first answer
+    const asked = waiting.length;
+    waiting.forEach((done) => done());
+    setTimeout(() => {
+        const said = gpuTimes();
+        console.log(JSON.stringify([asked, said.screen['average ms'], said.pointer['average ms'], said.background['average ms']]));
+    });
+    """
+    done = subprocess.run([node, "-"], input=timer + script, capture_output=True, encoding="utf-8", check=True)
+    assert json.loads(done.stdout) == [6, 4, 1, 0]
+
+
 def test_sync_is_rehearsed_before_what_is_rarely_opened():
     # It is pressed within seconds of opening the app; its turn came after 19s, and it froze for up to 550ms.
     src = (BASE_DIR / "static/js/src/rehearse.js").read_text(encoding="utf-8")
