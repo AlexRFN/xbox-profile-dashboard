@@ -17,7 +17,7 @@
 
 const Dive = (() => {
     // `for` s, with so much `bounce`: Apple's two numbers for a spring (theirs, if nothing else is said: 0.5 and 0.175).
-    // It was 0.38 and 0.26, as a capture still has it (zoom.js): much for a panel as wide as the window.
+    // A capture opens on the same (zoom.js): it is the same movement. It was 0.38 and 0.26: much for a panel as wide as the window.
     const spring = (time, bounce) => ({ w: 2 * Math.PI / time, z: 1 - bounce });
     const OPEN = { size: spring(0.5, 0.2), x: spring(0.46, 0.2), y: spring(0.53, 0.2) };
     const CLOSE = { size: spring(0.46, 0.2), x: spring(0.43, 0.22), y: spring(0.49, 0.22) };

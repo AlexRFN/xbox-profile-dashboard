@@ -7,17 +7,18 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+BOUNCE = ("dive.js", "zoom.js")
 
 
 def _read(path: str) -> str:
     return (ROOT / path).read_text(encoding="utf-8").replace("\r\n", "\n")
 
 
-def test_a_game_opens_more_calmly_than_a_capture():
-    # The panel is as wide as the window: on a capture's spring (0.38 s, bounce 0.26) every late frame was a leap.
-    # Apple's own is 0.5 s and 0.175.
-    src = _read("static/js/src/dive.js")
+def test_a_game_and_a_capture_open_on_the_same_calm_springs():
+    # As wide as the window, on 0.38 s and a bounce of 0.26 every late frame was a leap. Apple's own is 0.5 and 0.175.
+    src, zoom = _read("static/js/src/dive.js"), _read("static/js/src/zoom.js")
     for way in ("OPEN", "CLOSE"):
+        assert re.findall(rf"const {way} = (.*?);", src) == re.findall(rf"const {way} = (.*?);", zoom), way
         found = re.findall(r"spring\(([\d.]+), ([\d.]+)\)", re.findall(rf"const {way} = (.*?);", src)[0])
         assert len(found) == 3
         for time, bounce in found:
@@ -29,9 +30,9 @@ def test_nothing_bounces_more_than_apple_advises():
     for f in sorted((ROOT / "static/js/src").glob("*.js")):
         src = f.read_text(encoding="utf-8")
         found = re.findall(r"\b(?:z|relZ|pressZ|Z)(?: = |: )(0\.\d+)", src) + re.findall(
-            r"spring\([\d.]+, (0\.\d+)\)", src if f.name != "dive.js" else ""
+            r"spring\([\d.]+, (0\.\d+)\)", src if f.name not in BOUNCE else ""
         )
-        if f.name == "dive.js":  # it speaks of bounce, not of damping
+        if f.name in BOUNCE:  # it speaks of bounce, not of damping
             found += [str(1 - float(b)) for b in re.findall(r"spring\([\d.]+, (0\.\d+)\)", src)]
         assert all(float(z) >= 0.6 for z in found), (f.name, found)
 

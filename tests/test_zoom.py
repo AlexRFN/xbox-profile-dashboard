@@ -78,13 +78,13 @@ def test_it_grows_out_of_the_card_and_arrives():
     assert first["w"] == pytest.approx(240, abs=45) and first["corner"] == pytest.approx(16, abs=1)
     assert all(b["w"] >= a["w"] for a, b in pairwise(f for f in frames if f["ms"] < 200))
     # Alive: a little too large at first, and past its place, but never by much.
-    assert 1120 * 1.015 < max(f["w"] for f in frames) < 1120 * 1.04
-    assert 762 < max(f["x"] for f in frames) < 782
+    assert 1120 * 1.005 < max(f["w"] for f in frames) < 1120 * 1.025
+    assert 761 < max(f["x"] for f in frames) < 782
     # The page darkens with it, the controls come at the end.
     assert all(f["ui"] == 0 for f in frames if f["scrim"] < 0.6)
     assert last["arrived"] == 1 and last["awake"] == 0 and last["left"] == 0 and last["away"] == 0
     # The sharp picture may come once it is as good as there, not when the last bit has settled.
-    assert next(f["ms"] for f in frames if f["arrived"]) < 300
+    assert next(f["ms"] for f in frames if f["arrived"]) < 320
 
 
 def test_it_goes_back_into_the_card_and_nothing_is_left():
@@ -97,10 +97,17 @@ def test_it_goes_back_into_the_card_and_nothing_is_left():
     assert (end["gone"], end["away"], end["left"], end["awake"]) == (1, -1, 0, 0)
 
 
+def test_a_late_frame_is_not_made_up_for_in_one_leap():
+    even = _play(["open", 0, 20])
+    code = _read("static/js/src/zoom.js")
+    assert "s.beat += (real - s.beat) * 0.2;" in code and "const dt = Math.min(real, s.beat)" in code
+    assert max(b["w"] - a["w"] for a, b in pairwise(even)) < 120, "its fastest frame"
+
+
 def test_its_slot_catches_it():
     back = [f for f in _play(["open", 0, 70], ["close", 0, 70]) if f["act"] == "close" and f["flying"]]
     past, tight = min(back, key=lambda f: f["x"]), min(back, key=lambda f: f["w"])
-    assert 520 - 16.5 < past["x"] < 520 - 5 and past["ms"] < 330, "it comes from the right and runs on to the left"
+    assert 520 - 16.5 < past["x"] < 520 - 3 and past["ms"] < 370, "it comes from the right and runs on to the left"
     assert 0.955 < tight["w"] / 240 < 0.985 and tight["h"] / tight["w"] == pytest.approx(136 / 240, abs=0.01)
     assert all(f["scrim"] == 0 for f in back if f["ms"] > past["ms"] + 50), "the page is there already"
 
