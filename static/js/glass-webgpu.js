@@ -941,13 +941,13 @@ ${core.buildGlassFSBody()}
     function _markAnim(target, val) {
         if (val) wakeFrames();
         var idx = _elIndex.get(target);
+        var arr = _ancestorToIdx.get(target);
         if (idx !== undefined) {
             _animActive[idx] = val;
             if (val) { _fullyOpaque[idx] = 0; _anyAnimating = true; }
             else _fullyOpaque[idx] = 1;
-            return;
+            if (!arr) return;       // or a card with fields in it (the notes of a game): they go with it
         }
-        var arr = _ancestorToIdx.get(target);
         if (arr) {
             for (var ai = 0; ai < arr.length; ai++) {
                 _animActive[arr[ai]] = val;
@@ -1207,7 +1207,6 @@ ${core.buildGlassFSBody()}
                     if (ti !== undefined) {
                         _animActive[ti] = 1;
                         _fullyOpaque[ti] = 0;
-                        continue;
                     }
                     var alist2 = _ancestorToIdx.get(tgt);
                     if (alist2) {
@@ -2174,7 +2173,7 @@ ${core.buildGlassFSBody()}
             _jsMoving.delete(el);
             var i = _elIndex.get(el);
             if (i !== undefined) _rectFresh[i] = 0;
-            else if (el && typeof el.contains === 'function') {
+            if (el && typeof el.contains === 'function' && (i === undefined || _ancestorToIdx.has(el))) {
                 for (var k = 0; k < _cachedEls.length; k++) if (el.contains(_cachedEls[k])) _rectFresh[k] = 0;
             }
             _forceFrames = 2;   // draw the resting position
