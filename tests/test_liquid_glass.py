@@ -355,6 +355,10 @@ def test_invisible_glass_wears_no_filter(client):
     assert "data-liquid-show" in src
     assert 'data-liquid-show="visible"' in client.get("/").text
     assert 'data-liquid-show="is-open"' in _read("templates/captures_content.html")
+    # From the second load on the maps are kept, and the glass is worn during the first layout: whether it
+    # shows has to be known by then. It was not, and both wore their filter unseen on every page.
+    attach = src.split("_handles.set(el, h);", 1)[1]
+    assert attach.index("h.shown = el.classList.contains(showCls)") < attach.index("h.layout(")
     pal = _read("static/js/src/cmd-palette.js")
     assert "window.holdAurora(true)" in pal and "window.holdAurora = function" in _read("static/js/glass-webgpu.js")
 
