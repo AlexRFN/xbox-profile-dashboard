@@ -349,7 +349,7 @@ img[data-late] {
 
 .open .tl-ach-text {
     opacity: 1;
-    visibility: visible;
+    visibility: inherit;     /* not `visible`: its card is hidden while it flies (dive.js), and the text stayed */
     transition: opacity 0.25s 0.08s var(--ease-effect), visibility 0s;
 }
 

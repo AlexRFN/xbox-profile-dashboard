@@ -872,6 +872,18 @@ def test_a_picture_is_only_a_picture():
                 assert not old.search(body) or "tw-land" in one, (f.name, one.strip(), old.search(body)[0])
 
 
+def test_nothing_on_a_card_stays_behind_when_it_flies():
+    # A card is hidden while its copy flies (dive.js). What is `visible` by itself is not hidden with it: the
+    # texts of an unfolded Timeline card were seen twice on the way back.
+    root = Path(__file__).resolve().parent.parent
+    for f in sorted((root / "static/css").glob("*.css")):
+        if f.name == "bundle.css":
+            continue
+        css = re.sub(r"/\*.*?\*/", "", f.read_text(encoding="utf-8"), flags=re.S)
+        for sel, _ in re.findall(r"([^{}]+)\{[^{}]*visibility:\s*(visible)", css):
+            assert re.search(r"\.(lightbox|hm-tip)\b", sel), (f.name, sel.strip())  # these lie on no card
+
+
 def test_no_page_is_held_once_it_is_gone():
     # One element in a variable keeps its whole page: after two rounds through the app 35,000 nodes were in
     # memory, for a page of 1,500. Each of these held one: the viewer two thirds, the renderer, the calendars.
