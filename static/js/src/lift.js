@@ -89,6 +89,7 @@ const Lift = (() => {
         if (LiquidGlass.supported) { menu.setAttribute('data-liquid', 'panel'); lens = LiquidGlass.attach(menu, 'panel'); lens.follow(true); }
         const was = el.getAttribute('style');
         el.style.transition = 'none';
+        if (window.Hover) Hover.meet(el);       // it may still be rising
         el.classList.add('is-lifted');      // it stays as it is under the pointer, wherever that goes (hover.js)
         dim.style.borderRadius = getComputedStyle(el).borderTopLeftRadius;
         if (window.trackGlassMotion) trackGlassMotion(el, true);

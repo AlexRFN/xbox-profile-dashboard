@@ -23,6 +23,7 @@ const heard = {}, still = { closest: () => null };
 globalThis.scrollX = globalThis.scrollY = 0;
 globalThis.window = globalThis;
 globalThis.LiquidMotion = { reduced: () => reduced };
+const pressed = new Set(); globalThis.Press = { on: (e) => pressed.has(e) };
 globalThis.document = { addEventListener: (t, f) => { heard[t] = f; }, body: { classList: { contains: () => false } }, elementFromPoint: () => globalThis.below, documentElement: { addEventListener() {} } };
 globalThis.pageMoves = () => !!globalThis.scrolling;
 window.addEventListener = (t, f) => { heard['window ' + t] = f; };
@@ -30,7 +31,7 @@ const el = (cls, box) => ({ cls, box, isConnected: true, anims: [], style: {}, m
     get classList() { return { contains: (c) => this.marks.has(c) }; }, matches(s) { return s.split(',').some((x) => x.trim() === '.' + cls); },
     closest(s) { return this.matches(s) ? this : null; }, querySelector() { return this.part || null; },
     getBoundingClientRect() { return { left: box[0], top: box[1], width: box[2], height: box[3] }; },
-    animate(frames, o) { const at = clock, a = { frames, o, off: false, get currentTime() { return Math.min(clock - at, o.duration); }, cancel() { this.off = true; } }; this.anims.push(a); return a; } });
+    animate(frames, o) { const at = clock, a = { frames, o, off: false, effect: { composite: o.composite, setKeyframes(f) { a.frames = f; } }, get currentTime() { return Math.min(clock - at, o.duration); }, cancel() { this.off = true; } }; this.anims.push(a); return a; } });
 // What its own style and the stylesheet (`e.sheet`) make of its transform: what is on is on properties of its own.
 globalThis.DOMMatrix = class { constructor(t) { this.isIdentity = t === 'none'; } };
 globalThis.getComputedStyle = (e) => ({ transform: e.style.transform || e.sheet || 'none' });
@@ -119,7 +120,26 @@ def test_it_springs_up_and_down_and_nothing_is_left():
     assert up[0] == 0 and up[-1] == 4 and 4.2 < max(up) < 4.9, "past its height, then to it"
     assert down[0] == 4 and down[-1] == 0 and min(down) > -0.6
     assert 20 < len(up) < 50 and part == 2, "a third of a second to 0.8s, and the picture in it goes along"
-    assert left and kept == ["add", "forwards"]
+    assert left and kept == ["replace", "forwards"], "Chrome's compositor takes none that adds"
+
+
+def test_a_rise_adds_only_while_something_else_moves_the_card():
+    """`add` keeps it on the page's own thread, drawn anew in every frame: 567ms of drawing for four cards, now 12.
+    Without it a press in the middle of a rise would not be seen at all."""
+    alone, met, again, during, held = _run("""
+        const row = el('game-row', [0, 0, 1000, 70]), of = (a, i) => [a.effect.composite, a.frames.at(i).scale];
+        point(row, 200, 30);
+        const up = row.anims[0], alone = of(up, -1);
+        clock = 100; const met = [Hover.meet(row), ...of(up, -1)], again = Hover.meet(row);
+        pressed.add(row); clock = 150; point(still, 900, 700);
+        const during = of(row.anims[1], -1);
+        pressed.clear(); clock = 5000; row.anims[1].onfinish();
+        point(card, 200, 150); clock = 9000; card.anims[0].onfinish();
+        console.log(JSON.stringify([alone, met, again, during, Hover.meet(card)]));
+    """)
+    assert alone == ["replace", "calc(var(--edge-scale) * 1.00600)"], "with the size a row has near the window's edge"
+    assert met == [True, "add", "1.00600"] and again is True, "which is there already when it adds"
+    assert during == ["add", "1.00000"] and held is False
 
 
 def test_moving_on_half_way_keeps_its_speed():
