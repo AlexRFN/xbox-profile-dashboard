@@ -55,7 +55,14 @@ def _build_bundle(files: list[str], out_path: Path, file_header: str) -> str:
     for f in files:
         p = static_dir / f
         if p.exists():
-            parts.append(file_header.format(f) + "\n" + p.read_text(encoding="utf-8"))
+            text = p.read_text(encoding="utf-8")
+            # What a stylesheet names gets its version too: without one the font was asked for again on every
+            # load, and the one preloaded (_shell_head.html) would have been another file.
+            for name in re.findall(r"url\('/static/([^'?]+)'\)", text):
+                text = text.replace(f"url('/static/{name}')", f"url('{static_url(name)}')")
+                if (static_dir / name).exists():
+                    max_mtime = max(max_mtime, int((static_dir / name).stat().st_mtime))
+            parts.append(file_header.format(f) + "\n" + text)
             max_mtime = max(max_mtime, int(p.stat().st_mtime))
     body = "\n".join(parts)
     url = f"/static/{out_path.relative_to(static_dir).as_posix()}?v={max_mtime}"

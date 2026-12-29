@@ -51,6 +51,18 @@ const Watch = (() => {
         }, BEAT);
     }
 
+    // A frame that took too long, and on what: scripts before it, scripts in it (requestAnimationFrame), then
+    // style, layout and paint. What is missing from the sum of a late frame was the graphics card's.
+    // "(layout 40ms)" behind a script: it asked for a place or a size and had the page laid out for that.
+    function slowFrame(f, warmup) {
+        const end = f.startTime + f.duration, draw = f.renderStart || end, style = f.styleAndLayoutStart || end;
+        const ms = (v) => Math.max(0, Math.round(v));
+        return { ms: ms(f.duration), at: ms(f.startTime), warmup,
+            before: ms(Math.min(draw, end) - f.startTime), inside: ms(style - draw), style: ms(end - style),
+            scripts: f.scripts.slice().sort((a, b) => b.duration - a.duration).slice(0, 3).map((s) => `${s.sourceFunctionName || s.invoker || '?'} ${ms(s.duration)}ms`
+                + (s.forcedStyleAndLayoutDuration >= 1 ? ` (layout ${ms(s.forcedStyleAndLayoutDuration)}ms)` : '')) };
+    }
+
     let worker = null, slow = [], worst = 0, long = 0, quiet = 0;
     const spans = [];
     const by = new Map();       // script → ms in the frames of these beats
@@ -79,8 +91,7 @@ const Watch = (() => {
                 long += f.duration;
                 f.scripts.forEach((s) => { const k = `${s.sourceFunctionName || '?'} (${s.invoker || s.invokerType})`.replace(/https?:\/\/[^/]+|\?[^\s)]*/g, ''); by.set(k, (by.get(k) || 0) + s.duration); });
                 if (f.duration < SLOW || document.hidden) return;
-                slow.push({ ms: Math.round(f.duration), at: Math.round(f.startTime), warmup: typeof Rehearse !== 'undefined' && Rehearse.playing(),
-                    scripts: f.scripts.slice().sort((a, b) => b.duration - a.duration).slice(0, 3).map((s) => `${s.sourceFunctionName || s.invoker || '?'} ${Math.round(s.duration)}ms`) });
+                slow.push(slowFrame(f, typeof Rehearse !== 'undefined' && Rehearse.playing()));
             })).observe({ type: 'long-animation-frame', buffered: true });
         }
         setInterval(() => {
