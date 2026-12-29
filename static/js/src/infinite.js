@@ -149,10 +149,7 @@ function revealAppended(container, added) {
         if (el.classList.contains('animate-in') || _appendRevealSeen.has(el)) continue;
         _appendRevealSeen.add(el);
         if (el.classList.contains('game-row')) {
-            // Library rows use the dual row observers (initRowScrollReveal) for
-            // persistent reveal/unreveal — mirror initScrollAnimations' below-fold
-            // row handling: mark revealed, and initEdgeScale has the entry observer watch it
-            // once it is near, which adds animate-in.
+            // A row of the library comes in by its place in the window, once it is marked (initEdgeScale).
             el.dataset.revealed = '1';
         } else {
             arriving.push(el);

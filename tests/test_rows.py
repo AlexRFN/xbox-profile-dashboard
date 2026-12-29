@@ -1,0 +1,106 @@
+"""Rows of the library come and go at the edges of the window (initEdgeScale): the real rule, run in Node."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# 200 rows of 70px, 300px down the page, in a window of 900. Their place never has a slide in it.
+PAGE = """
+let _cachedNavH = 56, _cachedTheadH = 35, _scrollRevealTopExit = 151, fast = false;
+const ROW_REENTER_MS = 420, ROW_EXIT_MS = 240, _scrollingFast = () => fast, _getMain = () => null, heard = {};
+globalThis.window = globalThis;
+Object.assign(globalThis, { innerHeight: 900, scrollY: 0, __rowMutationQueue: [], ResizeObserver: class { observe() {} disconnect() {} } });
+window.addEventListener = (t, f) => { heard[t] = f; };
+window.removeEventListener = () => {};
+const list = { offsetTop: 300, offsetParent: null, isConnected: true };
+const row = (i) => { const has = new Set(['game-row']); return { i, has, offsetTop: i * 70, offsetHeight: 70, offsetParent: list, dataset: { revealed: '1' }, style: { setProperty() {} },
+    classList: { contains: (c) => has.has(c), toggle: (c, on) => (on ? has.add(c) : has.delete(c)), remove: (...c) => c.forEach((x) => has.delete(x)) } }; };
+const rows = Array.from({ length: 200 }, (_, i) => row(i));
+rows.forEach((r, i) => { r.nextElementSibling = rows[i + 1]; });
+Object.assign(list, { children: rows, querySelector: () => rows[0] });
+globalThis.document = { getElementById: (id) => (id === 'game-table-body' ? list : { style: {} }) };
+const frame = () => __rowMutationQueue.splice(0).forEach((f) => f());
+const to = (y) => { scrollY = y; heard.scroll(); frame(); };
+const shown = () => rows.filter((r) => r.has.has('animate-in')).map((r) => r.i);
+// Those with a place well inside the window that are not there, and those far outside it that are.
+const wrong = () => rows.filter((r) => { const top = 300 + r.offsetTop - scrollY, bottom = top + 70, on = r.has.has('animate-in');
+    return (bottom > 151 && top < 840 && !on) || ((bottom < -450 || top > 1350) && on); }).map((r) => r.i);
+"""
+
+
+def _run(code: str):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    js = (ROOT / "static/js/src/animations.js").read_text(encoding="utf-8").replace("\r\n", "\n")
+    rule = (
+        "let _edgeScaleCleanup = null;" + js.split("let _edgeScaleCleanup = null;", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+    )
+    out = subprocess.run(
+        [node, "-"], input=PAGE + rule + code, capture_output=True, encoding="utf-8", check=True, timeout=20
+    )
+    return json.loads(out.stdout)
+
+
+def test_no_row_is_missing_however_the_page_moves():
+    """Two observers used to tell, once and late: after a jump, or on the way to the top, rows stayed away."""
+    wrong = _run("""
+        initEdgeScale(); frame();
+        const bad = [];
+        let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+        for (let i = 0; i < 3000; i++) {
+            const far = rnd() < .1, y = far ? rnd() * 13000 : scrollY + (rnd() - .5) * 400;
+            to(Math.max(0, Math.min(13000, y)));
+            if (wrong().length) bad.push([i, Math.round(scrollY), wrong()]);
+        }
+        console.log(JSON.stringify(bad.slice(0, 3)));
+    """)
+    assert wrong == []
+
+
+def test_a_row_comes_and_goes_at_the_edges():
+    out = _run("""
+        initEdgeScale(); frame(); to(2000); to(2000);
+        const last = shown().at(-1), first = shown()[0], out = [];
+        to(2060); out.push(shown().at(-1) > last, shown()[0] > first);          // down: in below, out above
+        const down = rows[shown()[0] - 1];
+        out.push(down.style.transitionDuration, down.has.has('reveal-top'));    // it leaves quickly, upwards
+        fast = true; to(2400); out.push(rows[shown().at(-1)].style.transitionDuration);
+        console.log(JSON.stringify(out));
+    """)
+    assert out == [True, True, "240ms", True, "0ms"]
+
+
+def test_a_row_comes_in_once_however_the_scroll_slows_down():
+    """Looking ahead by the speed, a row at the edge came, went and came again as the speed fell."""
+    flips = _run("""
+        initEdgeScale(); frame();
+        let most = 0;
+        for (const way of [-1, 1]) for (let from = 3000; from < 3070; from += 3) {
+            to(from + 40 * way); to(from);
+            const was = new Map(rows.map((r) => [r, r.has.has('animate-in')])), n = new Map();
+            for (let v = 60, y = from, late = 1; v > .2; v *= .82, late = 1.3 - late) {      // frames are uneven
+                y += way * v * late; to(y);
+                for (const r of rows) { const on = r.has.has('animate-in'); if (on !== was.get(r)) { was.set(r, on); n.set(r, (n.get(r) || 0) + 1); } }
+            }
+            most = Math.max(most, ...n.values());
+        }
+        console.log(JSON.stringify(most));
+    """)
+    assert flips == 1
+
+
+def test_the_first_cascade_is_left_alone():
+    assert (
+        _run("""
+        rows.forEach((r) => { r.dataset = {}; });
+        initEdgeScale(); frame();
+        console.log(JSON.stringify(shown()));
+    """)
+        == []
+    ), "a row that has not had its turn waits for it"

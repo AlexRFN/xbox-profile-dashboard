@@ -531,3 +531,5 @@ th {
 /* The page behind a game on its way in or out (dive.js). */
 /* Not `opacity` too: at the press already, the glass of the page's header went blind. */
 main.is-behind { will-change: transform; }
+/* A page that comes back, before its cards (dive.js parts; the same list as GUESSED there). */
+main.is-staged :is(.game-row, .lib-grid-card, .timeline-event-card, .ach-grid-card, .ach-card, .friends-grid):not(.is-here) { content-visibility: hidden; }

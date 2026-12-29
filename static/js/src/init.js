@@ -62,7 +62,6 @@ document.addEventListener('DOMContentLoaded', () => {
         initOffscreenAnimationPause();
 
         setTimeout(() => idle(() => {
-            initRowScrollReveal();
             initEdgeScale();
             initTimelineCalendar();
             if (typeof prewarmCapturesOffView === 'function') prewarmCapturesOffView();

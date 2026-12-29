@@ -282,7 +282,7 @@ function setCapturesView(view) {
         requestAnimationFrame(() => {
             if (view === 'by-game') initCaptureGroupAnimations(showWrap);
             else {
-                if (enter) _tabEnterClass = enter;
+                if (enter) { _tabEnterClass = enter; _enterWithin = 240; }
                 initScrollAnimations(showWrap, true);
             }
             requestGlassPanelsUpdate();

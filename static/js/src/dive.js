@@ -13,7 +13,7 @@
 // The page left behind is kept: its elements, not a copy (keep, back). One page, until another game
 // is opened, or a sync has new numbers (forget).
 // Tests run the real motion (tests/test_dive.py).
-// globals: Dive (open, back, leaving, pieces, arrived, entered, show, still, align, stop, forget, holds, patch, renew, then, busy)
+// globals: Dive (open, back, leaving, pieces, parts, arrived, entered, show, still, align, stop, forget, holds, patch, renew, then, busy)
 
 const Dive = (() => {
     // rad/s, damping. A capture opens on the same (zoom.js): it is the same movement.
@@ -476,13 +476,22 @@ const Dive = (() => {
         if (!left || left.to !== to || left.url.startsWith('/game/')) { left = null; return; }
         kept = { ...left, at: Date.now(), nodes: document.createDocumentFragment(), over: document.createDocumentFragment() };
         left = null;
-        stopRowReveal();
         holdHeights(main);
         main.querySelectorAll('.row-click').forEach((row) => row.classList.remove('row-click'));
         kept.nodes.append(...main.childNodes);
         const over = document.getElementById('spa-overlay-container');
         if (over) kept.over.append(...over.childNodes);
     });
+    // A kept page put back took 25ms for its style alone, in the middle of the flight: it comes without its cards
+    // (is-staged, base.css), and those near the window follow, a few a frame, the one it flies to first.
+    function parts(main) {
+        const near = [...main.querySelectorAll(GUESSED)].filter((el) => { const r = el.getBoundingClientRect(); return r.width && r.bottom > -150 && r.top < innerHeight + 150; });
+        const to = st && !st.up && st.c.card.closest(GUESSED), steps = [];
+        if (near.includes(to)) near.unshift(...near.splice(near.indexOf(to), 1));
+        while (near.length) { const some = near.splice(0, 7); steps.push(() => some.forEach((el) => el.classList.add('is-here'))); }
+        steps.push(() => { main.classList.remove('is-staged'); main.querySelectorAll('.is-here').forEach((el) => el.classList.remove('is-here')); });
+        return steps;
+    }
     // Outside the window a long list's parts have a guessed height (content-visibility), and one they had is
     // forgotten once they leave the page. It came back up to 500px longer, and every step nearer changed it
     // again. So each keeps the height it has now as its guess.
@@ -562,7 +571,7 @@ const Dive = (() => {
     function entered() { if (st && there(st)) st.entered = true; }
 
     return {
-        open, back, leaving, pieces, arrived, entered, show, still,
+        open, back, leaving, pieces, parts, arrived, entered, show, still,
         // For the rehearsal (rehearse.js): a flight out of `card` into `hero`, on a stage of its own.
         // Returns what puts it `p` of the way.
         model(box, card, hero) {

@@ -838,14 +838,9 @@ def test_glass_rows_are_not_striped():
 
 
 def test_a_sliding_row_does_not_blink_when_new_rows_load():
-    # Loading restarts the row watchers, which see a row where it is drawn, not where it
-    # belongs. Offsets, not rects: a rect has the slide in it.
-    js = _read("static/js/src/animations.js")
-    place = js.split("const placeOf = (el) => {", 1)[1].split("};", 1)[0]
-    assert "offsetTop" in place and "getBoundingClientRect" not in place
-    # Nor does the last row in the window vanish a second after arriving at the page.
-    assert "cl.contains('animate-in') && !(still && inWindow(el))" in js
-    assert "!cl.contains('animate-in') && goneAtTop(el)" in js
+    # Where a row is drawn has its slide in it: it has to go by where it belongs. Offsets, not rects.
+    rows = _read("static/js/src/animations.js").split("function initEdgeScale() {", 1)[1].split("\n}\n", 1)[0]
+    assert "row.offsetTop" in rows and "getBoundingClientRect()" not in rows
 
 
 def test_corners_inside_cards_run_parallel_to_the_card():

@@ -533,7 +533,7 @@ def test_fast_scroll_starts_no_row_or_hover_transitions():
     # One library flick started ~3100 transitions, each restyled on every frame it ran.
     root = Path(__file__).resolve().parent.parent
     src = (root / "static/js/src/animations.js").read_text(encoding="utf-8")
-    assert "const v = (_scrollingFast() ? 0 : ms) + 'ms';" in src
+    assert "dur = (_scrollingFast() ? 0 : ms) + 'ms';" in src
     assert "_hoverShield.style.display = 'none'" in src, "the pointer must come back once the scroll slows"
     assert ".hover-shield {" in (root / "static/css/animations.css").read_text(encoding="utf-8")
 
@@ -655,17 +655,14 @@ def test_work_after_an_append_is_split_glass_first():
 
 def test_long_lists_do_not_cost_more_the_deeper_you_scroll():
     # The browser checks every observed element on every frame. 517 library rows in three
-    # observers and 713 waiting captures in one took 1-2ms of each frame.
+    # observers (none now: initEdgeScale looks up the few near the window) and 713 waiting captures in one took 1-2ms of each frame.
     src = Path(__file__).resolve().parent.parent / "static/js/src"
     js = (src / "animations.js").read_text(encoding="utf-8")
-    assert js.count("_rowEntryObs.observe(") == 1 and js.count("_rowExitObs.observe(") == 1, "only in _watchRow"
     edge = js.split("function initEdgeScale() {", 1)[1].split("\n}\n", 1)[0]
-    assert "near.forEach((_, row) => _watchRow(row));" in edge
-    assert "_rowEntryObs.unobserve(row);" in edge and "_rowExitObs.unobserve(row);" in edge
     assert "IntersectionObserver(" not in edge and "querySelectorAll" not in edge
     # Nor does loading more rows start over with all of them.
     append = (src / "library.js").read_text(encoding="utf-8").split("function _handleInfiniteAppend(", 1)[1]
-    assert "initRowScrollReveal" not in append.split("\n}\n", 1)[0]
+    assert "initEdgeScale();" not in append.split("\n}\n", 1)[0]
     assert "firsts.observe(batch[0]);" in (src / "captures.js").read_text(encoding="utf-8")
 
 
@@ -733,7 +730,8 @@ def test_the_library_lets_go_of_its_list():
     # The whole table stayed in memory for as long as the app was open.
     js = (Path(__file__).resolve().parent.parent / "static/js/src/animations.js").read_text(encoding="utf-8")
     cleanup = js.split("_edgeScaleCleanup = () => {", 1)[1].split("};", 1)[0]
-    assert "_lookAtRows = _noRows;" in cleanup, "a function made there holds the list as well"
+    for held in ("moved.disconnect();", "'scroll', look)", "'resize', look)", "lenis.off('scroll', look)"):
+        assert held in cleanup, held
 
 
 def test_a_page_put_back_makes_no_entrance():

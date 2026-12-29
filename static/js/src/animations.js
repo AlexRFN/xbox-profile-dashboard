@@ -1,7 +1,7 @@
 // === animations.js ===
 // Scroll-triggered animations, row scroll-reveal, edge scale, capture group animations,
 // and directional page entrance. Depends on: utils.js (_cssDur).
-// globals: initScrollAnimations, initRowScrollReveal, initEdgeScale,
+// globals: initScrollAnimations, initEdgeScale,
 //          initCaptureGroupAnimations, _resetAnimations, _reapplyEntranceDir, leaveView, enterFrom
 
 // ─── Shared selector ──────────────────────────────────────────────────────────
@@ -15,6 +15,7 @@ const ANIM_SEL = '.anim-blur-rise, .anim-blur-scale, .anim-slide-blur, .anim-dro
 // Scroll-revealed elements never receive this — they always animate vertically.
 let _tabEnterClass = null;
 let _lastTabEnterClass = null;
+let _enterWithin = 0;            // ms: all of the next cascade has begun by then (a view switch; a page takes its time)
 
 // Re-apply the saved entrance direction for async content (e.g. grid fetched after SPA nav).
 // Passes keepGen=true so the global _scrollAnimGen is NOT incremented — this prevents
@@ -346,8 +347,8 @@ function _cascadeAboveFold(aboveFold, unit, isFirstPaint, gen) {
     const stale = (el) => _scrollAnimGen !== gen && !el.isConnected;
 
     // Leaders: stagger sequentially in DOM order, compressed to fit MAX_CASCADE when many.
-    const leaderUnit = leaders.length <= 8
-        ? Math.max(unit, 80)
+    const leaderUnit = _enterWithin ? Math.min(40, _enterWithin / leaders.length)
+        : leaders.length <= 8 ? Math.max(unit, 80)
         : Math.max(Math.floor(MAX_CASCADE / leaders.length), 12);
 
     // Snap leaders to the directional entry position before re-enabling transitions.
@@ -395,23 +396,17 @@ function _cascadeAboveFold(aboveFold, unit, isFirstPaint, gen) {
         startLeaders();
     }
 
+    _enterWithin = 0;
     _tabEnterClass = null; // consumed — only the first initScrollAnimations call per nav uses it
 }
 
-// ─── Row scroll-reveal ────────────────────────────────────────────────────────
-// Dual IntersectionObserver for persistent scroll-reveal on game rows:
-//   Entry observer — fires when a row enters the visible area → animate-in
-//   Exit observer  — fires 60px before the edge → removes animate-in (visible fade-out)
-// _scrollRevealTopExit is also consumed by initScrollAnimations for the initial cascade.
-//
-// viewMid is computed inside each observer callback from live _cachedNav* values so that
-// resize events (which update the cache) are reflected without recreating the observers.
+// ─── Rows of the library ──────────────────────────────────────────────────────
+// They come in and go out at the edges of the window, and shrink towards them. Both go by one thing: where the
+// layout has a row, in this very frame (initEdgeScale). Two observers used to say when; they went by where a row
+// is drawn, which the slide itself changes, and spoke late, and once: a row that slid just then stayed away for
+// good, and on the way to the top the first four rows were missing.
+// _scrollRevealTopExit is also used by initScrollAnimations for the first cascade.
 
-let _rowEntryObs = null;
-let _rowExitObs = null;
-const _watchedRows = new Set();   // only the rows near the window (initEdgeScale picks them)
-const _noRows = () => {};
-let _lookAtRows = _noRows;        // has initEdgeScale look again next frame
 let _cachedNavH = 56;
 let _cachedTheadH = 35;
 let _scrollRevealTopExit = _cachedNavH + _cachedTheadH + 60;
@@ -441,148 +436,10 @@ document.addEventListener('DOMContentLoaded', () => {
 const ROW_REENTER_MS = 420;
 const ROW_EXIT_MS = 240;
 
-function _watchRow(row) {
-    if (_watchedRows.has(row)) return;
-    _watchedRows.add(row);
-    _rowEntryObs.observe(row);
-    _rowExitObs.observe(row);
-}
-
-// Rows taken off the page to be kept (dive.js) would be hidden as gone from the window.
-function stopRowReveal() {
-    if (_rowEntryObs) { _rowEntryObs.disconnect(); _rowEntryObs = null; }
-    if (_rowExitObs)  { _rowExitObs.disconnect();  _rowExitObs  = null; }
-    _watchedRows.clear();
-}
-
-function initRowScrollReveal(scope) {
-    // Stop before the early return so stale observers don't hold library DOM
-    // nodes alive when navigating away from the library to a non-library page.
-    stopRowReveal();
-
-    const container = scope || document;
-    if (!container.querySelector('.game-row')) return;
-
-    const topInset = _cachedNavH + _cachedTheadH;
-
-    // viewMid is read from the cache inside each callback rather than captured here —
-    // this keeps it current after window resizes without recreating the observers.
-    // Guard every mutation so only real state transitions schedule invalidation.
-    const setRevealTop = (el, wantTop) => {
-        const has = el.classList.contains('reveal-top');
-        if (wantTop && !has) el.classList.add('reveal-top');
-        else if (!wantTop && has) el.classList.remove('reveal-top');
-    };
-
-    // Defer row class/style mutations out of the between-frames window and into
-    // the post-lenis phase of the next rAF. IntersectionObserver callbacks fire
-    // between frames (after layout, before next rAF); any DOM writes they perform
-    // leave invalidations pending when lenis.raf runs, which then force a
-    // synchronous style recalc via scrollTo. Queueing the mutations and draining
-    // them AFTER lenis.raf in the page's frame loop (_shell_main_close.html)
-    // lets the invalidations flush during the browser's natural post-rAF layout
-    // phase instead — no forced reflow.
-    const queue = (window.__rowMutationQueue = window.__rowMutationQueue || []);
-
-    // Re-reveals are quicker than a row's first entrance, and the hide on exit
-    // quicker still (the row is leaving under the header or the bottom fade).
-    // Every running CSS transition is re-applied on the main thread each frame,
-    // even composited ones, and each costs a restyle of its row: at the
-    // default 820ms a fast scroll deep in the library kept ~27 rows in flight,
-    // ~10ms of style recalc per frame — 91 of 191 frames dropped.
-    const setRevealDur = (el, ms) => {
-        // Flying past, a row has a few frames on screen: it is simply there or not.
-        const v = (_scrollingFast() ? 0 : ms) + 'ms';
-        if (el.style.transitionDuration !== v) el.style.transitionDuration = v;
-    };
-
-    // The observers go by where a row is drawn, and one that is sliding in or out is drawn up to
-    // --rise-distance away from its place. That matters at their first look, on arriving at the
-    // page and again whenever a row comes near: a row caught mid-slide was taken for gone, or for
-    // back at the top, and blinked. The bottom also has a strip where a row counts as arrived
-    // but not yet as inside: the last row in the window came in and was hidden a second later.
-    // So a row whose place is in the window is never hidden at the first look, nor while the
-    // page has not scrolled since the last one (its shrink near the edge can tip it over).
-    // (Only read for rows about to change; layout is clean in here.)
-    const placeOf = (el) => {
-        let top = -window.scrollY;
-        for (let cur = el; cur; cur = cur.offsetParent) top += cur.offsetTop;
-        return [top, top + el.offsetHeight];
-    };
-    const lookedAt = new WeakMap();   // row → scroll position at its last look
-    const inWindow = (el) => {
-        const [top, bottom] = placeOf(el);
-        return top < window.innerHeight && bottom > topInset;
-    };
-    const goneAtTop = (el) => placeOf(el)[1] < _scrollRevealTopExit - 12;
-
-    _rowEntryObs = new IntersectionObserver((entries) => {
-        // Read the viewport-dependent midpoint now (the entry has the rect already),
-        // but defer all writes. Capture rect locally since entry pools get reused.
-        const viewMid = (_cachedNavH + _cachedTheadH + window.innerHeight) / 2;
-        for (const entry of entries) {
-            const el = entry.target;
-            if (!entry.isIntersecting || !el.dataset.revealed) continue;
-            const wantTop = entry.boundingClientRect.top < viewMid;
-            // Skip the queue push when the closure would be a pure no-op —
-            // observer re-fires around stable states shouldn't add drain work.
-            const cl = el.classList;
-            if (cl.contains('animate-in') &&
-                cl.contains('reveal-top') === wantTop &&
-                el.style.transitionDelay === '0ms') continue;
-            if (!cl.contains('animate-in') && goneAtTop(el)) continue;
-            queue.push(() => {
-                if (el.style.transitionDelay !== '0ms') el.style.transitionDelay = '0ms';
-                setRevealTop(el, wantTop);
-                if (!el.classList.contains('animate-in')) { setRevealDur(el, ROW_REENTER_MS); el.classList.add('animate-in'); }
-            });
-        }
-    }, { threshold: 0.05, rootMargin: `-${topInset}px 0px 0px 0px` });
-
-    _rowExitObs = new IntersectionObserver((entries) => {
-        const viewMid = (_cachedNavH + _cachedTheadH + window.innerHeight) / 2;
-        for (const entry of entries) {
-            const el = entry.target;
-            const wantTop = entry.boundingClientRect.top < viewMid;
-            const cl = el.classList;
-            const still = !lookedAt.has(el) || lookedAt.get(el) === window.scrollY;
-            lookedAt.set(el, window.scrollY);
-            if (entry.isIntersecting) {
-                if (el.dataset.revealed && !cl.contains('animate-in')) {
-                    // Push guard mirrors entry observer — the re-add branch runs
-                    // exactly when animate-in is missing, so no further coalescing.
-                    queue.push(() => {
-                        if (el.style.transitionDelay !== '0ms') el.style.transitionDelay = '0ms';
-                        setRevealTop(el, wantTop);
-                        if (!el.classList.contains('animate-in')) { setRevealDur(el, ROW_REENTER_MS); el.classList.add('animate-in'); }
-                    });
-                }
-            } else if (cl.contains('animate-in') && !(still && inWindow(el))) {
-                queue.push(() => {
-                    const cl = el.classList;
-                    if (cl.contains('tab-enter-forward') || cl.contains('tab-enter-back')) {
-                        cl.remove('tab-enter-forward', 'tab-enter-back');
-                    }
-                    if (el.dataset.revealed !== '1') el.dataset.revealed = '1';
-                    setRevealTop(el, wantTop);
-                    setRevealDur(el, ROW_EXIT_MS);
-                    cl.remove('animate-in');
-                });
-            }
-        }
-        _lookAtRows();   // the page can move without a scroll (a filter's chips, new rows settling)
-    }, { threshold: 0.05, rootMargin: `-${_scrollRevealTopExit}px 0px -60px 0px` });
-
-    // Shown already, and maybe scrolled away before this ran: those still have to hide.
-    container.querySelectorAll('.game-row.animate-in').forEach(_watchRow);
-}
-
-// ─── Edge proximity scale ─────────────────────────────────────────────────────
 // Continuously scales game rows down as they approach the top/bottom viewport edges.
 // Each scroll frame finds the rows near the window by halving the list, so the cost does
 // not grow with its length, and rows added later need no setup. --edge-scale is written
-// to a row only when the value changes. The same rows are the ones the reveal observers
-// watch: every watched row costs time on every frame, however far away it is.
+// to a row only when the value changes.
 
 let _edgeScaleCleanup = null;
 
@@ -600,51 +457,68 @@ function initEdgeScale() {
     const MIN_SCALE = 0.96;
     const ACTIVE_MARGIN = 220;
 
-    let ticking = false;
+    const STRIP = 60;               // px at the edge in which a row comes and goes
+    let ticking = false, lastY = window.scrollY, were = new Set();
 
+    // Quicker than a first entrance: every running transition costs a restyle of its row in every frame. Flying
+    // past, a row has a few frames on screen: it is simply there or not.
+    function put(row, shown, atTop, ms) {
+        const { classList: c, style } = row, dur = (_scrollingFast() ? 0 : ms) + 'ms';
+        if (style.transitionDelay !== '0ms') style.transitionDelay = '0ms';
+        if (style.transitionDuration !== dur) style.transitionDuration = dur;
+        c.toggle('reveal-top', atTop);      // the way it slides
+        c.toggle('animate-in', shown);
+        if (!shown) { c.remove('tab-enter-forward', 'tab-enter-back'); row.dataset.revealed = '1'; }
+    }
+
+    // After Lenis has moved the page, and before the glass is drawn (__rowMutationQueue, _shell_main_close.html).
     function update() {
         ticking = false;
         if (!tbody.isConnected || tableWrap.style.display === 'none') return;
         const first = tbody.querySelector('.game-row');
         if (!first) return;
 
-        const vpH = window.innerHeight;
-        const botBound = vpH - 60;
+        const vpH = window.innerHeight, y = window.scrollY, dy = y - lastY;
+        const ahead = Math.max(-400, Math.min(400, dy * 2));     // a jump is not a speed
+        const botBound = vpH - 60, topOut = _scrollRevealTopExit;
+        lastY = y;
 
         // offsetTop is the LAYOUT position: getBoundingClientRect has the entrance slide
         // and the shrink itself in it. The rows share their offsetParent chain (the list
         // and everything above it), so walk it once. Reads first, then writes.
-        let listTop = -window.scrollY;
+        let listTop = -y;
         for (let cur = first.offsetParent; cur; cur = cur.offsetParent) listTop += cur.offsetTop;
-        const all = tbody.children;
+        const all = tbody.children, margin = ACTIVE_MARGIN + Math.abs(ahead);
         let lo = 0, hi = all.length;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
-            if (listTop + all[mid].offsetTop + all[mid].offsetHeight < -ACTIVE_MARGIN) lo = mid + 1;
+            if (listTop + all[mid].offsetTop + all[mid].offsetHeight < -margin) lo = mid + 1;
             else hi = mid;
         }
-        const near = new Map();   // row → its middle, from the top of the window
+        const near = new Map();   // row → [top, bottom] in the window
         for (let row = all[lo]; row; row = row.nextElementSibling) {
             const top = listTop + row.offsetTop;
-            if (top > vpH + ACTIVE_MARGIN) break;
-            if (row.classList.contains('game-row')) near.set(row, top + row.offsetHeight * 0.5);
+            if (top > vpH + margin) break;
+            if (row.classList.contains('game-row')) near.set(row, [top, top + row.offsetHeight]);
         }
 
-        if (_rowEntryObs) {
-            near.forEach((_, row) => _watchRow(row));
-            for (const row of _watchedRows) {
-                // One still shown is let go only once the exit observer has hidden it.
-                if (near.has(row) || row.classList.contains('animate-in')) continue;
-                _watchedRows.delete(row);
-                _rowEntryObs.unobserve(row);
-                _rowExitObs.unobserve(row);
-            }
+        for (const [row, [top, bottom]] of near) {
+            const shown = row.classList.contains('animate-in');
+            let show = shown;
+            if (bottom > topOut && top < vpH - STRIP) show = true;
+            // At an edge it depends on the way: what comes in is there (two frames early), what leaves goes. Once in
+            // it stays in: the look ahead shrinks as the scroll slows down, and a row went on, off and on again.
+            else if (dy > 0) show = bottom > topOut && (shown || top < vpH + ahead);
+            else if (dy < 0) show = top < vpH - STRIP && (shown || bottom > topOut - 12 + ahead);
+            else if (bottom < _cachedNavH || top > vpH) show = false;
+            // One that has not been shown yet has its turn in the first cascade.
+            if (show !== shown && (shown || row.dataset.revealed)) put(row, show, (top + bottom) / 2 < (topBound + vpH) / 2, show ? ROW_REENTER_MS : ROW_EXIT_MS);
         }
+        for (const row of were) if (!near.has(row) && row.classList.contains('animate-in')) put(row, false, false, 0);
+        were = new Set(near.keys());
 
-        for (const [row, rowMid] of near) {
-            const distFromTop = rowMid - topBound;
-            const distFromBot = botBound - rowMid;
-            const closest = Math.min(distFromTop, distFromBot);
+        for (const [row, [top, bottom]] of near) {
+            const mid = (top + bottom) / 2, closest = Math.min(mid - topBound, botBound - mid);
 
             let s;
             if (closest >= FADE_ZONE) {
@@ -670,19 +544,23 @@ function initEdgeScale() {
         }
     }
 
-    function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
+    function look() { if (!ticking) { ticking = true; window.__rowMutationQueue.push(update); } }
 
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-    _lookAtRows = onScroll;
-    onScroll();   // the rows in the window now
+    // The page also moves without a scroll: a filter's chips take a second line, new rows arrive.
+    const main = _getMain(), moved = new ResizeObserver(look);
+    if (main) moved.observe(main);
+    window.addEventListener('scroll', look, { passive: true });
+    window.addEventListener('resize', look, { passive: true });
+    if (window.lenis) lenis.on('scroll', look);     // in the frame it moves the page, not in the next
+    look();         // the rows in the window now
 
+    // Or it keeps its list in memory long after the page is gone. So would any function made in here.
     _edgeScaleCleanup = () => {
-        window.removeEventListener('scroll', onScroll);
-        window.removeEventListener('resize', onScroll);
+        moved.disconnect();
+        window.removeEventListener('scroll', look);
+        window.removeEventListener('resize', look);
+        if (window.lenis) lenis.off('scroll', look);
         _edgeScaleCleanup = null;
-        // Or it keeps its list in memory long after the page is gone. So would any function made in here.
-        _lookAtRows = _noRows;
     };
 }
 

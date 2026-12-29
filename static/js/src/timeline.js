@@ -215,6 +215,7 @@ document.addEventListener('DOMContentLoaded', () => _askWhere(false));
 // list and the calendar waited behind. Four at a time, the nearest first, and none while the list flies by.
 const _late = { busy: 0, timer: 0 };
 function _fetchLate() {
+    if (Dive.busy) { _askLate(); return; }          // not beside a game that opens or closes
     const mid = innerHeight / 2, far = (el) => { const r = el.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - mid); };
     const next = [...document.querySelectorAll('#main img[data-late]')].filter((el) => el.offsetWidth && far(el) < innerHeight * 1.5).sort((a, b) => far(a) - far(b));
     for (const img of next.slice(0, 4 - _late.busy)) {

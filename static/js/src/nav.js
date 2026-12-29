@@ -558,7 +558,6 @@ function _enterMain(main) {
     // mid-cascade pause — "1-3 tiles appear, freeze, then the rest animate".
     const CASCADE_WAIT = 680;
     setTimeout(() => Frame.add([
-        initRowScrollReveal,
         initEdgeScale,
         initTimelineCalendar,
         restoreLibraryView,
@@ -578,6 +577,7 @@ function _restoreMain(main, kept) {
     _restTopBlur(false);        // it comes back scrolled
     main.classList.remove(...ALL_EXIT_CLASSES);
     Object.assign(main.style, { transition: 'none', opacity: '0', transform: '', transformOrigin: '' });
+    main.classList.add('is-staged');
     Dive.then(() => { document.title = kept.title; });
     _applyBodyClasses(kept.body);
     _updateNavActive(location.pathname, true);
@@ -592,7 +592,6 @@ function _restoreMain(main, kept) {
     if (window.lenis) window.lenis.resize();
     window.scrollTo(0, kept.y);
     Dive.align(kept);
-    initRowScrollReveal();
     initEdgeScale();
 
     // Parts of a long page have a guessed height in their first frame (content-visibility): aligned again.
@@ -600,7 +599,8 @@ function _restoreMain(main, kept) {
         Dive.align(kept);
         if (window.resumeGlass) window.resumeGlass();
         if (window.prewarmGlassPanels) window.prewarmGlassPanels();
-        inFrame(() => {
+        const parts = Dive.parts(main), next = () => {
+            if (parts.length) { parts.shift()(); inFrame(next); return; }
             if (_spaNavInFlight) return;
             Dive.align(kept);
             Dive.arrived();
@@ -612,7 +612,8 @@ function _restoreMain(main, kept) {
             initTimelineCalendar();
             initOffscreenAnimationPause(main);
             Rehearse.schedule();
-        });
+        };
+        inFrame(next);
     });
 }
 

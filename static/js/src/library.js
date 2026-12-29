@@ -62,6 +62,13 @@ function _syncLibraryRequestBindings(view, filtersEl) {
     });
 }
 
+// The header comes in with its rows, just before the first.
+function _headComesIn(tableWrap, enter) {
+    const head = tableWrap.querySelector('thead .anim-drop');
+    head.classList.remove('animate-in', 'tab-enter-forward', 'tab-enter-back');
+    enterFrom([head], enter);
+    requestAnimationFrame(() => requestAnimationFrame(() => _ensureLibraryTableHeadVisible(tableWrap)));
+}
 function _ensureLibraryTableHeadVisible(tableWrap) {
     const thead = tableWrap?.querySelector('thead .anim-drop');
     if (thead && !thead.classList.contains('animate-in')) {
@@ -221,12 +228,14 @@ function setLibraryView(view) {
     _syncLibraryRequestBindings(view, filtersEl);
 
     const grid = view === 'grid';
+    // Up while the old view leaves: done with the new one there, its rows came in on a page that still moved.
+    if (window.lenis) lenis.scrollTo(0, { duration: 0.25 });
     leaveView(grid ? tableWrap : gridWrap, grid ? gridWrap : tableWrap, grid, (enter) => {
         if (grid) {
             tableWrap.style.display = 'none';
             if (!_gridDirty && gridWrap.children.length > 0) {
                 gridWrap.style.display = '';
-                if (enter) _lastTabEnterClass = enter;
+                if (enter) { _lastTabEnterClass = enter; _enterWithin = 240; }
                 _showCachedGridView(gridWrap);
             } else {
                 _viewToggleSwap = true;
@@ -236,8 +245,7 @@ function setLibraryView(view) {
             gridWrap.style.display = 'none';
             if (!_tableDirty && document.querySelector('#game-table-body .game-row')) {
                 tableWrap.style.display = '';
-                _ensureLibraryTableHeadVisible(tableWrap);
-                if (enter) _tabEnterClass = enter;
+                if (enter) { _tabEnterClass = enter; _enterWithin = 240; _headComesIn(tableWrap, enter); } else _ensureLibraryTableHeadVisible(tableWrap);
                 _showCachedTableView(tableWrap);
             } else {
                 _viewToggleSwap = true;
@@ -321,14 +329,6 @@ function _resumeLibraryGlassAfterTableSwap() {
     }));
 }
 
-function _scrollToTopAfterLibrarySwap() {
-    if (window.lenis) {
-        window.lenis.scrollTo(0);
-    } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-}
-
 // Filter swaps settle in place (filter-row design): only when the results' top
 // edge has scrolled above the viewport does the page move — just far enough to
 // show the filter row again, never all the way to the top.
@@ -394,12 +394,10 @@ function _showCachedTableView(tableWrap) {
         if (_currentLibView !== 'table' || !tbody.isConnected || tableWrap.style.display === 'none') return;
         initClickableRows();
         initScrollAnimations(tbody, true);
-        initRowScrollReveal(tbody);
         initEdgeScale();
         _syncLibraryResultCount(tbody);
         updateExportLinks();
         if (window.invalidateGlassRects) window.invalidateGlassRects();
-        _scrollToTopAfterLibrarySwap();
         initRevealHighlight(tbody);
         initBlurhash(tbody);
     });
@@ -415,7 +413,6 @@ function _handleLibraryTableSwap(target) {
     // View toggle (_viewToggleSwap=true): forceStagger so rows cascade in like a fresh load.
     // Filter/page change (_viewToggleSwap=false): no stagger — all rows swap simultaneously.
     initScrollAnimations(target, _viewToggleSwap);
-    initRowScrollReveal(target);
     initEdgeScale();
     _syncLibraryResultCount(target);
     updateExportLinks();
