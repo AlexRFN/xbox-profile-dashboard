@@ -17,6 +17,12 @@
 
 const Dive = (() => {
     const PAST = 14;                // px it runs past its place or its size at most
+    // Past its end all of it breathes as one, by this share of the spring, however far a size has come: out of the grid the
+    // panel sprang by 14px and its cover by 1; back in a row the last column by 67 and the row by 8.
+    const BREATH = 0.9, DEEP = 390;     // and as if it had come so many px at most
+    const EASE = 0.012;             // of the way: so long it goes on as fast as it arrives. What hardly changes was pushed all at once
+                                    // otherwise, and what comes from far hit a wall
+    const FOLLOW = 1.3;             // what is on the glass gives as much as it does, a frame or two later
     // ms until the page behind it is changed. Sooner, that fell in its fastest frames, and a late one is seen by how far it
     // leaps: at 110, half as much again. Going back there is less to change.
     const SWAP = 210, SWAP_BACK = 160;
@@ -33,10 +39,11 @@ const Dive = (() => {
     // light grows as evenly as the panel: with a curve on a curve it went out in two frames.
     const unsoft = (v) => 0.5 - Math.sin(Math.asin(1 - 2 * clamp(v)) / 3);
     const soft = (t) => { const v = clamp(t); return v * v * (3 - 2 * v); };
-    // From a to b, and softly held back beyond them.
-    function swing(a, b, t) {
-        const over = t < 0 ? t : t > 1 ? t - 1 : 0;
-        return lerp(a, b, clamp(t)) + PAST * Math.tanh((b - a) * over / PAST);
+    // From a to b, and softly held back beyond them: at first with the speed it has there, then as all the others do.
+    function swing(a, b, t, breath = 0) {
+        const over = t < 0 ? t : t > 1 ? t - 1 : 0, way = b - a, least = Math.min(breath * (over < 0 ? a : b), DEEP);
+        const as = Math.abs(way) < least ? least : Math.max(-DEEP, Math.min(DEEP, way)), still = EASE / (EASE + Math.abs(over));
+        return lerp(a, b, clamp(t)) + PAST * Math.tanh((as + (way - as) * still) * over / PAST);
     }
     // The glass of a row is a little brighter than a panel's (glass-core.js TIER_VALUES).
     const blend = (a, b, t) => Object.fromEntries(Object.keys(a).map((k) => [k, typeof a[k] === 'number' ? lerp(a[k], b[k], t) : a[k]]));
@@ -159,7 +166,8 @@ const Dive = (() => {
         // Its picture's middle and size in it, at its own scale.
         const r = card.getBoundingClientRect(), i = img.getBoundingClientRect(), z = r.width / w / own, fx = rest(r.left + r.width / 2 - w / 2), fy = rest(r.top + r.height / 2 - h / 2);
         face.style.padding = `${px(fy)} 0 0 ${px(fx)}`;
-        Object.assign(face, { ix: (i.left + i.width / 2 - r.left - r.width / 2) / z + w / 2 + fx, iy: (i.top + i.height / 2 - r.top - r.height / 2) / z + h / 2 + fy, size: Math.min(i.width, i.height) / z });
+        const frame = img.closest('.pic, .lib-grid-art') || img;
+        Object.assign(face, { pic: frame === card ? null : its[all.indexOf(frame)], ix: (i.left + i.width / 2 - r.left - r.width / 2) / z + w / 2 + fx, iy: (i.top + i.height / 2 - r.top - r.height / 2) / z + h / 2 + fy, size: Math.min(i.width, i.height) / z });
         return face;
     }
     function wear(s, face) {
@@ -235,7 +243,7 @@ const Dive = (() => {
 
     function tick(s, now) {
         // (What is written on it is scaled around the cover: at the far end of a row that is 20 times as much.)
-        s.far = s.far || { size: Math.max(1, Math.abs(s.to.w - s.c.at.w), Math.abs(s.to.h - s.c.at.h), Math.abs(s.to.size / s.c.at.size - 1) * s.c.at.w, Math.abs(s.c.at.size / s.to.size - 1) * s.to.w), x: Math.max(1, Math.abs(s.to.left + s.to.w / 2 - s.c.at.x)), y: Math.max(1, Math.abs(s.to.top + s.to.h / 2 - s.c.at.y)) };
+        s.far = s.far || { size: Math.max(DEEP, Math.abs(s.to.w - s.c.at.w), Math.abs(s.to.h - s.c.at.h), Math.abs(s.to.size / s.c.at.size - 1) * s.c.at.w, Math.abs(s.c.at.size / s.to.size - 1) * s.to.w), x: Math.max(1, Math.abs(s.to.left + s.to.w / 2 - s.c.at.x)), y: Math.max(1, Math.abs(s.to.top + s.to.h / 2 - s.c.at.y)) };
         // A late frame is not made up for in one step: it leapt by twice as much. It goes on from where it was seen, a
         // little later; a screen or a computer that is slow all the time still gets all of its time.
         const dt = Motion.beat(s, now, true), to = s.up ? 1 : 0;
@@ -274,9 +282,14 @@ const Dive = (() => {
         // The page may be scrolled while it flies: its place there moves along. (Going in, only once that is the
         // new page: how far the old one was scrolled says nothing about it.)
         const down = s.up && s.space.isConnected ? scrollY : 0;
-        return { w: swing(a.w, to.w, p), h: swing(a.h, to.h, p), size: swing(a.size, to.size, p),
+        const w = swing(a.w, to.w, p, BREATH), h = swing(a.h, to.h, p, BREATH), of = lerp(a.size, to.size, on);
+        // The glass gives first, and what is on it follows, in its place on it. The cover breathes by its own size, at least as
+        // much as that; one that is all of its card is that card.
+        const far = Math.abs(p - on), alone = p < 0 && a.w - a.size < 4, glass = w / lerp(a.w, to.w, on);
+        const wide = alone ? glass : 1 + (glass - 1) * FOLLOW * far / (far + EASE), own = swing(a.size, to.size, p, BREATH) / of;
+        return { w, h, size: of * (alone || Math.abs(own - 1) < Math.abs(wide - 1) ? wide : own), field: of * wide,
             x: swing(a.x, to.left + to.w / 2, s.x), y: swing(a.y - by, to.top + to.h / 2 - down, s.y),
-            cx: lerp(a.px, to.cx - to.w / 2, on), cy: lerp(a.py, to.cy - to.h / 2, on), round: lerp(a.round, to.round, on), corner: lerp(a.corner, to.corner, on) };
+            cx: lerp(a.px, to.cx - to.w / 2, on) * wide, cy: lerp(a.py, to.cy - to.h / 2, on) * h / lerp(a.h, to.h, on), round: lerp(a.round, to.round, on), corner: lerp(a.corner, to.corner, on) };
     }
     // `change` moves one of its ends: a card had been measured under the pointer and pressed, and lies there at rest
     // when the page is back. It goes on from where it is seen; it used to jump by the difference.
@@ -290,20 +303,23 @@ const Dive = (() => {
     function draw(s) {
         const { to, hero, c } = s, a = c.at, p = s.p, on = clamp(p), at = pose(s);
         for (const k of Object.keys(s.off)) at[k] += s.off[k];
-        const w = Math.max(8, at.w), h = Math.max(8, at.h), size = Math.max(4, at.size), k = size / to.size, { x, y } = at;
+        const w = Math.max(8, at.w), h = Math.max(8, at.h), size = Math.max(4, at.size), field = Math.max(4, at.field), k = field / to.size, { x, y } = at;
         // The element lies on whole pixels of the screen, or Chrome rounds its place for the layers in it. The
         // glass has the exact one.
         const d = devicePixelRatio || 1, l = Math.floor((x - w / 2) * d) / d, t = Math.floor((y - h / 2) * d) / d;
         const cx = at.cx + w / 2, cy = at.cy + h / 2, ox = cx + x - w / 2 - l, oy = cy + y - h / 2 - t, round = Math.min(at.round, h / 2);
         Object.assign(hero.style, { left: px(l), top: px(t), width: px(Math.ceil((x + w / 2 - l) * d) / d), height: px(Math.ceil((y + h / 2 - t) * d) / d), borderRadius: round.toFixed(2) + 'px' });
         s.grid.style.transform = `translate(${(ox - (to.cx - to.gx + s.fx) * k).toFixed(3)}px, ${(oy - (to.cy - to.gy + s.fy) * k).toFixed(3)}px) scale(${k.toFixed(6)})`;
-        const corner = (at.corner / k).toFixed(2) + 'px';
+        const corner = (at.corner / k).toFixed(2) + 'px', more = Math.abs(size / field - 1) < 1e-4 ? '' : `scale(${(size / field).toFixed(5)})`;
+        // Each breathes where it is. On one scale round the cover, what is far from it swung by ten times as much.
+        for (const el of [s.wrap, ...s.text]) el.style.transform = more;
+        if (s.face && s.face.pic) s.face.pic.style.transform = more;
         s.wrap.style.setProperty('--g2', corner);
         s.wrap.style.borderRadius = s.shot.style.borderRadius = corner;
         if (s.face) {
             // Chrome puts text at rest on whole pixels, and not in a layer that is being scaled: at its place it all
             // snapped. So it is drawn as at rest a little sooner, while its last half pixel still hides that.
-            const there = !s.up && s.entered && s.near < 0.5, f = there ? 1 : size / s.face.size, seen = there ? 1 : clamp(1 - p / FACE);
+            const there = !s.up && s.entered && s.near < 0.5, f = there ? 1 : field / s.face.size, seen = there ? 1 : clamp(1 - p / FACE);
             s.face.style.willChange = there ? 'auto' : '';
             s.face.style.opacity = seen.toFixed(3);
             s.face.style.transform = `translate(${(ox - s.face.ix * f).toFixed(3)}px, ${(oy - s.face.iy * f).toFixed(3)}px) scale(${f.toFixed(6)})`;
@@ -343,7 +359,7 @@ const Dive = (() => {
             hero.removeAttribute('style');
             s.grid.removeAttribute('style');
             s.shot.style.borderRadius = '';
-            s.text.forEach((el) => { el.style.opacity = ''; });
+            s.text.forEach((el) => { el.style.opacity = el.style.transform = ''; });
             if (s.fill) s.fill.style.scale = '';
             if (s.wrapStyle === null) s.wrap.removeAttribute('style'); else s.wrap.setAttribute('style', s.wrapStyle);
             s.space.replaceWith(hero);

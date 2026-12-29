@@ -30,6 +30,7 @@ class El {
     getBoundingClientRect() { const [left, top, width, height] = this.box; return { left, top, width, height, right: left + width, bottom: top + height }; }
     getAttribute(k) { return this[k] ?? null; } setAttribute() {} removeAttribute() {} addEventListener() {} insertAdjacentHTML() {}
     matches(s) { return s.split(',').some((x) => x.trim().startsWith('.') && this.classList.contains(x.trim().slice(1))); }
+    closest() { return null; }
     querySelector(s) { return this.parts[s] || null; } querySelectorAll(s) { return s === 'img' && this.parts.img ? [this.parts.img] : []; }
     cloneNode() { return new El(this.cls, this.box, this.parts); } append(...k) { this.kids.push(...k); } appendChild(k) { this.kids.push(k); return k; } remove() {} replaceWith() {}
 }
@@ -71,6 +72,39 @@ def test_the_panel_starts_as_the_card_and_ends_as_the_page_has_it():
     assert 193 < half[2] < 1235 and past[2] < 1235 + 15, "it runs past its size, but not out of the page"
     for pose in poses:
         assert pose[6] == pytest.approx(round(pose[6]), abs=0.01), "its box lies on whole pixels: text jumped otherwise"
+
+
+def test_all_of_it_breathes_as_one():
+    """Out of the grid the glass sprang by 14 px and the cover by 1; back in its row the last column by 67, the row by 8."""
+    code = """
+        const img = new El('', COVER); img.src = '/img?u=cover&w=480'; img.parentElement = new El();
+        const card = new El('card', CARD, { img });
+        const cover = new El('', [145, 144, 200, 200]), grid = new El('', [145, 144, 1171, 200]), wrap = new El();
+        cover.parentElement = wrap;
+        const hero = new El('game-hero', [113, 112, 1235, 262], { '.game-hero-grid': grid, '.hero-image-wrap': wrap, '.hero-image': cover });
+        const pose = Dive.model(new El(), card, hero), size = (el) => +(/scale\\((.*)\\)/.exec(el.style.transform) || [0, 1])[1];
+        const at = (p) => { pose(p); return [hero._glassRect.width, hero._glassRect.height, size(grid), size(grid) * size(wrap)]; };
+        const share = (p, rest) => { const a = at(p), b = at(rest); return a.map((v, i) => v / b[i] - 1); };
+        console.log(JSON.stringify([share(1.038, 1), share(-0.035, 0)]));
+    """
+    for card, cover in (
+        ("[600, 200, 193, 260]", "[608, 208, 177, 177]"),
+        ("[113, 536, 1235, 72]", "[122, 545, 52, 52]"),
+    ):
+        past, caught = _run(code.replace("COVER", cover).replace("CARD", card))
+        for way, (wide, high, text, picture) in ((1, past), (-1, caught)):
+            assert all(0.005 < way * v < 0.12 for v in (wide, high, text, picture)), (card, way, "each of them")
+            assert 0.7 < text / wide < 1.05, "what is written goes with the glass"
+            assert way * picture >= way * text - 0.0005, "the cover at least as much as that"
+
+
+def test_it_goes_past_its_end_with_the_speed_it_arrives_with():
+    """What hardly changes on its way was pushed all at once at its end, and what comes from far hit a wall there."""
+    code = "const s = 1e-5; console.log(JSON.stringify([[213, 1235], [259, 262], [177, 200], [1211, 193]].map(([a, b]) => ['swing(a, b, 1 + s, 0.9) - b', 'b - swing(a, b, 1 - s, 0.9)'].map((c) => eval(c.replace('swing', 'Dive.swing')) / s))));"
+    for past, before in _run(
+        code, ("        model(box, card, hero) {", "        swing,\n        model(box, card, hero) {")
+    ):
+        assert past == pytest.approx(before, abs=2), "px for all of the way"
 
 
 def test_a_late_frame_is_not_made_up_for_in_one_leap():
@@ -138,7 +172,7 @@ def test_its_text_is_at_rest_before_it_lies_there():
     """Chrome puts text at rest on whole pixels. All of it snapped as the copy gave way to the real row, by up to
     0.8 px, each word by another amount."""
     src = _read("static/js/src/dive.js")
-    assert "s.near < 0.5, f = there ? 1 : size / s.face.size" in src and "willChange = there ? 'auto' : ''" in src
+    assert "s.near < 0.5, f = there ? 1 : field / s.face.size" in src and "willChange = there ? 'auto' : ''" in src
     assert "copy.style.transform = `scale(${own})`" in src, "shrunk as the row is, near the edge of the window"
     assert "off < 0.06" in src
     back = _read("static/js/src/nav.js").split("Dive.parts(main)", 1)[1].split("Dive.arrived();", 1)[0]
