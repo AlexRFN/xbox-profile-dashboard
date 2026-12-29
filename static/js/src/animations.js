@@ -624,6 +624,7 @@ function initEdgeScale() {
             if (row.__edgeScaleQ !== quant) {
                 row.__edgeScaleQ = quant;
                 row.style.setProperty('--edge-scale', quant.toFixed(4));
+                if (window.followGlass) followGlass(row);
             }
         }
     }
