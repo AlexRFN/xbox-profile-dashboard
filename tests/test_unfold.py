@@ -32,6 +32,8 @@ class El {
 }
 globalThis.NodeFilter = {};
 const words = (n) => n instanceof Text ? [n] : n.kids.flatMap(words);
+globalThis.window ||= globalThis;
+globalThis.addEventListener ||= () => {};
 globalThis.document = { addEventListener() {}, documentElement: { addEventListener() {} }, getElementById: () => ({}), createElement: () => new El(),
     createTreeWalker: (el) => { const all = words(el); let i = -1; return { nextNode: () => ++i < all.length, get currentNode() { return all[i]; } }; } };
 // The drums of a number, from the left; and all that moves in an element.

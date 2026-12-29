@@ -505,7 +505,7 @@ ${core.buildGlassFSBody()}
         },
         wake: function () { if (_forceFrames < 2) _forceFrames = 2; wakeFrames(); }
     });
-    var touch = window.__glassTouch.create({ glass: core.GLASS_SEL, wake: function () { if (_forceFrames < 1) _forceFrames = 1; wakeFrames(); } });
+    var touch = window.__glassTouch.create({ glass: core.GLASS_SEL, passing: function () { return document.documentElement.classList.contains('lenis-scrolling'); }, wake: function () { if (_forceFrames < 1) _forceFrames = 1; wakeFrames(); } });
     var _litCount = 0;           // lit panels drawn this frame
     var _coversNew = false;      // a cover's colours have changed since the last frame drawn
     var _inksMoved = false;      // a cover's colour in the background has, and that is not drawn yet

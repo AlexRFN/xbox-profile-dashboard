@@ -7,6 +7,8 @@
 // rules, so no card had moved for a long time. It moves `translate` and `scale`, on top of a press
 // (press.js), and never `transform`: that is where things come in, leave, and shrink near the edge, by
 // transitions, and Chrome shows none of a transition while anything animates the same property.
+// While the page scrolls or a game opens or closes, nothing under the pointer rises: things pass below it, and
+// are being moved already. What it is on by then rises once the page rests.
 // Tests run the real motion (tests/test_hover.py).
 // globals: Hover (settle, stop, hush, rise, fall, curve, now)
 
@@ -41,6 +43,9 @@ const Hover = (() => {
     const moving = new WeakMap();           // element → its motion
     let on = [];                            // what is up now, the innermost first
     let px = 0, py = 0, still = null;       // the pointer in the window; where it was when all was to keep still
+    let rests = 0;                          // timer: the page may have come to rest
+    const RESTS = 120;                      // ms
+    const underWay = () => document.documentElement.classList.contains('lenis-scrolling') || (typeof Dive !== 'undefined' && Dive.busy);
 
     // From `x` at speed `v` to `to`, as it will be at every keyframe; `near`: close enough to be there.
     function curve(x, v, to, z, near = 0.004, k = K) {
@@ -136,6 +141,7 @@ const Hover = (() => {
         if (e.pointerType !== 'mouse' || LiquidMotion.reduced()) return;
         px = e.clientX;
         py = e.clientY;
+        if (underWay()) { wait(); return; }
         if (still) {
             if (Math.hypot(px - still.x, py - still.y) < 3) return;
             still = null;
@@ -143,6 +149,15 @@ const Hover = (() => {
         } else if (e.type === 'pointermove' && !on.length) return;
         point(e.target, e.pageX, e.pageY);
     }
+    function wait() {
+        if (on.length) point(null);
+        clearTimeout(rests);
+        rests = setTimeout(() => {
+            if (underWay()) wait();
+            else if (!still) { const at = document.elementFromPoint(px, py); if (at) point(at, px + scrollX, py + scrollY); }
+        }, RESTS);
+    }
+    window.addEventListener('scroll', () => { if (on.length && underWay()) wait(); }, { passive: true });
     document.addEventListener('pointerover', moved, { passive: true });
     document.addEventListener('pointermove', moved, { passive: true });
     document.documentElement.addEventListener('pointerleave', () => point(null));

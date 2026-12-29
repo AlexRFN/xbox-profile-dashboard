@@ -359,7 +359,6 @@ html:not(.glass-refract) #library-table-wrap {
 
 .game-row:hover .game-name {
     color: var(--xbox-green);
-    text-shadow: 0 0 15px var(--xbox-green-glow);
 }
 
 .game-thumb {
@@ -387,7 +386,7 @@ html:not(.glass-refract) #library-table-wrap {
     font-weight: 600;
     text-decoration: none;
     color: var(--text-primary);
-    transition: color var(--dur-micro) var(--ease-effect), text-shadow var(--dur-micro) var(--ease-effect);
+    transition: color var(--dur-micro) var(--ease-effect);      /* no glow: a shadow that fades has the page laid out in every frame */
 }
 
 .game-name:hover {
@@ -643,12 +642,6 @@ html:not(.glass-refract) #library-table-wrap {
 .grid-rows .status-cell,
 .grid-rows .date-cell {
     justify-content: center;
-}
-
-/* Keep the name glow on hover */
-.grid-rows .game-row:hover .game-name {
-    color: var(--xbox-green);
-    text-shadow: 0 0 15px var(--xbox-green-glow);
 }
 
 /* Thumbnail adjustments */

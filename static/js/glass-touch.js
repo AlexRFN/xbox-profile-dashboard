@@ -20,7 +20,8 @@
         return Math.abs(to - n) < eps ? to : n;
     }
 
-    // hooks: glass (selector of what has GPU glass), wake() - ask for frames
+    // hooks: glass (selector of what has GPU glass), wake() - ask for frames, passing() - the page scrolls: what is
+    // under the pointer only passes by
     function create(hooks) {
         var tx = 0, ty = 0, over = false, held = 0;
         var api = {
@@ -29,7 +30,7 @@
             // Once a frame.
             step: function (dt) {
                 if (held > 0) held -= dt;
-                var down = held > 0, to = down ? PRESS : over ? POINT : 0;
+                var down = held > 0, to = down ? PRESS : over && !hooks.passing() ? POINT : 0;
                 api.x = toward(api.x, tx, dt, FOLLOW_S, 0.2);
                 api.y = toward(api.y, ty, dt, FOLLOW_S, 0.2);
                 api.on = toward(api.on, to, dt, down ? FLARE_S : to > api.on ? ON_S : OFF_S, 0.004);

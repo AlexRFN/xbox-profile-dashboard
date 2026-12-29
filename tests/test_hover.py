@@ -23,7 +23,8 @@ const heard = {}, still = { closest: () => null };
 globalThis.scrollX = globalThis.scrollY = 0;
 globalThis.window = globalThis;
 globalThis.LiquidMotion = { reduced: () => reduced };
-globalThis.document = { addEventListener: (t, f) => { heard[t] = f; }, body: { classList: { contains: () => false } }, documentElement: { addEventListener() {} } };
+globalThis.document = { addEventListener: (t, f) => { heard[t] = f; }, body: { classList: { contains: () => false } }, elementFromPoint: () => globalThis.below, documentElement: { addEventListener() {}, classList: { contains: (c) => c === 'lenis-scrolling' && !!globalThis.scrolling } } };
+window.addEventListener = (t, f) => { heard['window ' + t] = f; };
 const el = (cls, box) => ({ cls, box, isConnected: true, anims: [], style: {}, marks: new Set(), parentElement: null,
     get classList() { return { contains: (c) => this.marks.has(c) }; }, matches(s) { return s.split(',').some((x) => x.trim() === '.' + cls); },
     closest(s) { return this.matches(s) ? this : null; }, querySelector() { return this.part || null; },
@@ -210,6 +211,22 @@ def test_what_comes_to_lie_under_the_pointer_waits_until_it_is_moved():
         console.log(JSON.stringify(out));
     """)
     assert up == [0, 0, 1], "and then without having to leave it first"
+
+
+def test_what_passes_under_the_pointer_does_not_rise_until_the_page_rests():
+    """Every row that scrolled by below the pointer went up and down: three times the layouts of the scroll alone."""
+    counts = _run("""
+        const timers = []; globalThis.setTimeout = (f) => timers.push(f); globalThis.clearTimeout = (n) => { timers[n - 1] = null; };
+        const rest = () => timers.splice(0).forEach((f) => f && f());
+        globalThis.below = card; globalThis.scrolling = true;
+        const out = [];
+        heard.pointermove({ type: 'pointermove', pointerType: 'mouse', target: card, pageX: 200, pageY: 150, clientX: 200, clientY: 150 });
+        point(card, 200, 150); out.push(card.anims.length);
+        rest(); out.push(card.anims.length);
+        scrolling = false; rest(); out.push(card.anims.length);
+        console.log(JSON.stringify(out));
+    """)
+    assert counts == [0, 0, 1], "and then it does, without the pointer having to move"
 
 
 def test_a_finger_or_less_motion_moves_nothing():

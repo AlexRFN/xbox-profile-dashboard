@@ -23,7 +23,7 @@ def _run(code: str):
     if not node:
         pytest.skip("needs Node")
     js = (ROOT / "static/js/glass-touch.js").read_text(encoding="utf-8")
-    make = "const l = __glassTouch.create({ glass: '.row', wake() {} }); const run = (n) => { for (let i = 0; i < n; i++) l.step(1 / 60); };"
+    make = "const l = __glassTouch.create({ glass: '.row', wake() {}, passing: () => false }); const run = (n) => { for (let i = 0; i < n; i++) l.step(1 / 60); };"
     out = subprocess.run(
         [node, "-"], input=f"{PAGE}{js}\n{make}\n{code}", capture_output=True, encoding="utf-8", check=True, timeout=20
     )

@@ -31,7 +31,7 @@ const Rehearse = (() => {
     // 100-280MB of graphics memory, which the browser gives back 2s later. One after another they
     // took 950MB, and graphics without memory of their own spilled over into the computer's.
     const PAGES = ['/', '/timeline', '/library', '/achievements', '/captures', '/friends'];
-    const TURNS = [['press', 'lens'], ['dive'], ['game'], ['label'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['/library', '/achievements'], ['/captures', '/friends'], ['palette'], ['lift'], ['sheet'], ['toast', 'select', 'top'], ['tap', 'hover', 'light']];
+    const TURNS = [['press', 'lens'], ['hover'], ['dive'], ['game'], ['label'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['/library', '/achievements'], ['/captures', '/friends'], ['palette'], ['lift'], ['sheet'], ['toast', 'select', 'top'], ['tap', 'light']];
     const HEAVY = ['palette', 'lift', 'sheet', 'toast'], GIVEN = 2200;    // ms. The viewer comes early enough to have room
     const done = new Set();
     let timer = 0, last = 0, run = null, ids = 0, wakes = 0, free = 0;
@@ -112,9 +112,10 @@ const Rehearse = (() => {
             at(6, () => Press.up(held));
             at(12, () => Press.tap(tapped));
         }) },
-        // A small card or cover rising under the pointer
-        { name: 'hover', here: '.lib-grid-card, .capture-card, .friend-card, .showcase-card, .tw-cover', steps: 24, step: FINE, play: () => withCopies(
-            inSight('.lib-grid-card, .capture-card, .friend-card, .showcase-card, .tw-cover').slice(0, 2), (all) => {
+        // A card, a cover or a row rising under the pointer. Early: the pointer is always on the move, and the first
+        // thing it lifted held a frame for up to 147ms.
+        { name: 'hover', here: '.lib-grid-card, .capture-card, .friend-card, .showcase-card, .tw-cover, .game-row[data-href], .tl-card', steps: 24, step: FINE, play: () => withCopies(
+            inSight('.lib-grid-card, .capture-card, .friend-card, .showcase-card, .tw-cover, .game-row[data-href], .tl-card').slice(0, 2), (all) => {
                 let up = [];
                 at(0, () => { up = all.map(Hover.rise); });
                 at(14, () => up.forEach(Hover.fall));
