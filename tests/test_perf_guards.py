@@ -903,3 +903,15 @@ def test_the_same_picture_is_not_drawn_twice():
     done = subprocess.run([node, "-"], input=news + script, capture_output=True, encoding="utf-8", check=True)
     same, *changed = json.loads(done.stdout)
     assert same is False and all(changed)
+
+
+def test_the_css_glass_comes_back_when_the_gpus_cannot():
+    # It was switched off before the shaders were there. One that would not build left cards with neither.
+    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    back = gpu.split("function handBack(reason, err) {", 1)[1].split("\n    }\n", 1)[0]
+    assert "_lost = true;" in back and "classList.remove('glass-refract')" in back
+    failed = gpu.split("window.__glassFrame = function (t) {", 1)[1].split(".catch(function (err) {", 1)[1]
+    assert "handBack('shaders failed', err);" in failed.split("\n    });", 1)[0]
+    assert "handBack('device lost: '" in gpu
+    # Nor may a window that gets wide again bring the class back without the glass.
+    assert "} else if (!_lost) {" in gpu.split("function handleMobile(mq) {", 1)[1].split("\n    }\n", 1)[0]

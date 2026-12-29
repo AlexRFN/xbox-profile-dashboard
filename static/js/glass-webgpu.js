@@ -67,13 +67,16 @@
     // to the CSS glass (the canvas would otherwise sit there frozen) until the next load.
     var _lost = false;
     var _under = document.querySelector('.aurora');
-    device.lost.then(function (info) {
-        if (info && info.reason === 'destroyed') return;
+    function handBack(reason, err) {
         _lost = true;
         canvas.style.opacity = '0';
         if (_under) _under.style.visibility = '';
         document.documentElement.classList.remove('glass-refract');
-        useCssFallback('device lost: ' + ((info && info.message) || 'unknown'));
+        useCssFallback(reason, err);
+    }
+    device.lost.then(function (info) {
+        if (info && info.reason === 'destroyed') return;
+        handBack('device lost: ' + ((info && info.message) || 'unknown'));
     });
 
     document.documentElement.classList.add('glass-refract');
@@ -1972,8 +1975,8 @@ ${core.buildGlassFSBody()}
             wakeFrames();
         }); });
     }).catch(function (err) {
-        console.error('[glass-webgpu] pipeline compilation failed:', err);
-        // CSS aurora background remains visible — page is still usable without glass
+        // Cards would be left with neither glass: the CSS one was switched off for this one.
+        handBack('shaders failed', err);
     });
 
     // ====================================================================
@@ -2112,7 +2115,7 @@ ${core.buildGlassFSBody()}
         if (_isMobile) {
             document.documentElement.classList.remove('glass-refract');
             _cachedEls = []; panelCount = 0;
-        } else {
+        } else if (!_lost) {        // or a wider window brought the class back, and no glass
             document.documentElement.classList.add('glass-refract');
         }
         _layoutDirty = true;
