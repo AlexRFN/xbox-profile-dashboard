@@ -457,8 +457,25 @@ function initEdgeScale() {
     const MIN_SCALE = 0.96;
     const ACTIVE_MARGIN = 220;
 
+    const RESTED = 150;             // ms without a step: the scroll is over
     const STRIP = 60, SEEN = 48;    // px at the edge in which a row goes; and that are to be seen of it as it comes
     let ticking = false, lastY = window.scrollY, were = new Set();
+
+    // While its size changes a row keeps the pixels it has: Chrome drew all of it anew at every step, most of what a
+    // scroll had it draw. At rest it is drawn at the size it has. Only one that lies there: what was still small as it
+    // came in went on with those pixels, and its text was soft.
+    const kept = new Set(), came = new WeakMap();       // row → when it came or went last
+    let rests = 0;
+    function keep(row) {
+        if (!row.classList.contains('animate-in') || performance.now() - (came.get(row) || 0) < ROW_REENTER_MS + 60) return;
+        if (!kept.has(row)) { kept.add(row); row.style.willChange = 'scale'; }
+        clearTimeout(rests);
+        rests = setTimeout(() => kept.forEach(letGo), RESTED);
+    }
+    function letGo(row) {
+        kept.delete(row);
+        row.style.willChange = '';
+    }
 
     // Quicker than a first entrance: every running transition costs a restyle of its row in every frame. Flying
     // past, a row has a few frames on screen: it is simply there or not.
@@ -468,6 +485,7 @@ function initEdgeScale() {
         if (style.transitionDuration !== dur) style.transitionDuration = dur;
         c.toggle('reveal-top', atTop);      // the way it slides
         c.toggle('animate-in', shown);
+        came.set(row, performance.now());
         if (!shown) { c.remove('tab-enter-forward', 'tab-enter-back'); row.dataset.revealed = '1'; }
     }
 
@@ -515,6 +533,7 @@ function initEdgeScale() {
             if (show !== shown && (shown || row.dataset.revealed)) put(row, show, (top + bottom) / 2 < (topBound + vpH) / 2, show ? ROW_REENTER_MS : ROW_EXIT_MS);
         }
         for (const row of were) if (!near.has(row) && row.classList.contains('animate-in')) put(row, false, false, 0);
+        for (const row of kept) if (!near.has(row)) letGo(row);
         were = new Set(near.keys());
 
         for (const [row, [top, bottom]] of near) {
@@ -533,8 +552,10 @@ function initEdgeScale() {
             // In steps of a third of a pixel at either end: nothing smooths them, and coarser ones are seen.
             const quant = Math.round(s * 2000) / 2000;
             if (row.__edgeScaleQ !== quant) {
+                const lay = row.__edgeScaleQ !== undefined;      // or it has just been put there
                 row.__edgeScaleQ = quant;
                 row.style.setProperty('--edge-scale', quant.toFixed(4));
+                if (lay) keep(row);
                 if (window.followGlass) followGlass(row);
             }
         }
@@ -553,6 +574,7 @@ function initEdgeScale() {
     // Or it keeps its list in memory long after the page is gone. So would any function made in here.
     _edgeScaleCleanup = () => {
         moved.disconnect();
+        clearTimeout(rests);
         window.removeEventListener('scroll', look);
         window.removeEventListener('resize', look);
         if (window.lenis) lenis.off('scroll', look);
