@@ -14,6 +14,18 @@
         : realFetch(url, opts);
     addEventListener('error', (e) => { if (e.message) errors.push(e.message); });
 
+    // Frames the page asks for, and who asked: a page at rest asks for none. This probe's own don't count.
+    const realFrame = window.requestAnimationFrame.bind(window);
+    let asking = null;
+    window.requestAnimationFrame = (f) => {
+        if (asking) {
+            const who = (new Error().stack || '').split('\n').slice(2, 4)
+                .map((l) => l.trim().replace(/^at /, '').replace(/https?:\/\/[^/]+\/(static\/js\/)?|\?v=\w+/g, '')).join(' < ');
+            asking[who] = (asking[who] || 0) + 1;
+        }
+        return realFrame(f);
+    };
+
     const inSight = (el) => {
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0 && r.bottom > -NEAR && r.top < innerHeight + NEAR && r.right > -NEAR && r.left < innerWidth + NEAR;
@@ -52,7 +64,7 @@
             if (!inSight(a.effect.target)) { const n = nameOf(a); unseen[n] = (unseen[n] || 0) + 1; }
         }
         if (++tick % 4 === 0) lookForCovers();
-        requestAnimationFrame(frame);
+        realFrame(frame);
     }
 
     window.__smooth = {
@@ -79,7 +91,13 @@
             elements: document.getElementsByTagName('*').length,
         }),
         faults: () => ({ errors, covers }),
+        // One second of doing nothing: the frames that were drawn, and the ones the page asked for.
+        second: () => new Promise((done) => {
+            const from = tick;
+            asking = {};
+            setTimeout(() => { const asked = asking; asking = null; done({ drawn: tick - from, asked }); }, 1000);
+        }),
     };
     reset();
-    requestAnimationFrame(frame);
+    realFrame(frame);
 })();

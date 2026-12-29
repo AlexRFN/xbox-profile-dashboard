@@ -229,7 +229,7 @@ The tests cover the sync orchestrator, change-detection logic, database layer, J
 # Smoke test against a running server
 python scripts/smoke_test.py                  # defaults to http://localhost:8000
 python scripts/smoke_test.py https://myhost   # against a remote host
-python scripts/smoothness.py                  # tours the app in Chrome: fails on wasted animations, blank cards, lost clicks
+python scripts/smoothness.py                  # tours the app in Chrome: fails on wasted animations, blank cards, lost clicks, work at rest
 python scripts/smoothness.py captures         # one page only; --cost adds the work per frame
 ```
 
