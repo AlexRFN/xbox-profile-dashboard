@@ -107,6 +107,24 @@ def test_the_first_cascade_is_left_alone():
     ), "a row that has not had its turn waits for it"
 
 
+def test_a_row_keeps_its_pixels_while_its_size_changes():
+    """Chrome drew every row near the edge anew at each step of the scroll: 750 to 820ms of drawing in one, now under 200.
+    Kept for ever, its text would be soft."""
+    moving, others, rest = _run("""
+        const later = []; globalThis.setTimeout = (f) => later.push(f); globalThis.clearTimeout = () => { later.length = 0; };
+        let clock = 0; globalThis.performance = { now: () => clock };
+        initEdgeScale(); frame();
+        const kept = () => rows.filter((r) => r.style.willChange).map((r) => r.i);
+        to(2000); clock = 100; to(2040); const coming = kept();
+        clock = 3000; to(2080); to(2120); const moving = kept();
+        clock = 6000; to(9000); const others = kept().filter((i) => moving.includes(i));
+        later.splice(0).forEach((f) => f());
+        console.log(JSON.stringify([[coming, moving], others, kept()]));
+    """)
+    assert moving[0] == [], "one that still comes in is small: it would go on with those pixels"
+    assert 2 <= len(moving[1]) < 30 and others == [] and rest == []
+
+
 def test_a_rows_size_and_its_entrance_keep_apart():
     """Its size follows the scroll, its entrance takes its own time. Both on `transform`, each step of the scroll started
     the entrance over; the entrance on custom properties, the page restyled every row in every frame."""
