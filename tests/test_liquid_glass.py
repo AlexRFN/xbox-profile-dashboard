@@ -192,6 +192,8 @@ def test_aurora_rests_when_idle():
     # an untouched page (~830ms/s GPU). It must ease to rest without input.
     src = _read("static/js/glass-webgpu.js")
     assert "AURORA_AWAKE_MS" in src and "auroraLive = _drift > 0 || _flowMix < 1 || _flowVel !== 0" in src
+    # Its last steps are too small to see, and each one draws the whole window.
+    assert "if (!awake && _drift < 0.02) _drift = 0;" in src
 
 
 def test_profile_content_cards_have_no_ungated_backdrop_blur():
