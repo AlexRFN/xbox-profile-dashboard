@@ -1102,6 +1102,49 @@ def test_ancestors_are_asked_once_and_timing_is_only_there_when_asked_for():
     assert "_held.clear();" in gpu.split("function cacheElements() {", 1)[1].split("\n    }\n", 1)[0]
 
 
+@pytest.mark.parametrize("hz", [60, 120, 144])
+def test_a_glow_alone_is_drawn_sixty_times_a_second_on_a_fast_screen(hz):
+    # A 144Hz screen had the whole window's glass drawn 144 times a second for a cover's light fading.
+    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    loop = gpu.split("    function frame(t) {", 1)[1].split("\n    }\n", 1)[0]
+    waits = "if (!doAurora && glowWaits(t, frameScrollY)) { _heldDt += _frameDt; return; }"
+    assert loop.index("touch.step(_frameDt);") < loop.index(waits) < loop.index("_frameDt += _heldDt;")
+    assert loop.index("_frameDt += _heldDt;") < loop.index("collectPanels(frameScrollY);"), "the fade would take longer"
+    assert loop.rstrip().endswith("_drawnAt = t;")
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    asks = "function glowWaits(" + gpu.split("function glowWaits(", 1)[1].split("\n    }\n", 1)[0] + "\n}"
+    script = """
+    const INK_INTERVAL_MS = 1000 / 60, lights = { busy: true }, touch = { busy: false }, _jsMoving = new Set();
+    let _drawnAt = -1e9, _inksMoved = false, _lastRenderScrollY = 0, _anyAnimating = false, _forceFrames = 0;
+    let _layoutDirty = false, _rectValid = true;
+    const second = () => {
+        let drawn = 0;
+        _drawnAt = -1e9;
+        for (let i = 0; i < HZ; i++) { const t = i * 1000 / HZ; if (!glowWaits(t, 0)) { drawn++; _drawnAt = t; } }
+        return drawn;
+    };
+    const glow = second(), all = [];
+    // Whatever moves, or has to be measured again, goes at the screen's own pace.
+    _jsMoving.add(1); all.push(second()); _jsMoving.clear();
+    touch.busy = true; all.push(second()); touch.busy = false;
+    _anyAnimating = true; all.push(second()); _anyAnimating = false;
+    _forceFrames = 2; all.push(second()); _forceFrames = 0;
+    _layoutDirty = true; all.push(second()); _layoutDirty = false;
+    _rectValid = false; all.push(second()); _rectValid = true;
+    _lastRenderScrollY = 5; all.push(second()); _lastRenderScrollY = 0;
+    lights.busy = false; all.push(second());
+    console.log(JSON.stringify([glow, all]));
+    """
+    done = subprocess.run(
+        [node, "-"], input=f"const HZ = {hz};" + asks + script, capture_output=True, encoding="utf-8", check=True
+    )
+    glow, everything_else = json.loads(done.stdout)
+    assert 55 <= glow <= 75 and everything_else == [hz] * 8
+
+
 def test_the_pointers_canvas_is_timed_apart_from_the_glass():
     # It is drawn on its own. Left out, the glass seemed to cost less than it does while the pointer moves.
     gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
