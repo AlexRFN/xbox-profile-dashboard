@@ -20,61 +20,6 @@
     contain: layout style paint;
 }
 
-/* Liquid light sweep across nav */
-.xbox-nav::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-        90deg,
-        transparent 0%,
-        var(--liquid-sweep-color) 45%,
-        rgba(255, 255, 255, 0.03) 50%,
-        var(--liquid-sweep-color) 55%,
-        transparent 100%
-    );
-    background-size: 200% 100%;
-    animation: nav-liquid-sweep 12s ease-in-out infinite;
-    pointer-events: none;
-    z-index: 0;
-    opacity: 0;
-    transition: opacity var(--dur-normal) var(--ease-effect);
-}
-
-.xbox-nav.scrolled::before {
-    opacity: 1;
-}
-
-@keyframes nav-liquid-sweep {
-    0%   { background-position: 200% 0; }
-    40%  { background-position: -100% 0; }
-    100% { background-position: -100% 0; }
-}
-
-/* Edge light — glowing bottom line */
-.nav-edge-light {
-    position: absolute;
-    bottom: -1px;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: linear-gradient(
-        90deg,
-        transparent 5%,
-        var(--xbox-green-glow) 30%,
-        var(--xbox-green) 50%,
-        var(--xbox-green-glow) 70%,
-        transparent 95%
-    );
-    opacity: 0;
-    transition: opacity var(--dur-normal) var(--ease-effect);
-    z-index: 2;
-}
-
-.xbox-nav.scrolled .nav-edge-light {
-    opacity: 0.6;
-}
-
 /* Progressive blur below nav — tall multi-layer falloff like lightbox blur bar */
 .nav-blur-down {
     position: absolute;

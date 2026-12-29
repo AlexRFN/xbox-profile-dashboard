@@ -40,7 +40,7 @@
             </h1>
             {{ device_tags(game.devices, game.is_gamepass, "Game Pass") }}
             <div class="profile-hero-milestone">
-                <div class="profile-hero-milestone-bar" role="progressbar" aria-label="Completion"
+                <div class="meter" role="progressbar" aria-label="Completion"
                      aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}"><i style="width: {{ pct }}%"></i></div>
                 <div class="profile-hero-milestone-label">
                     {% if game.total_gamerscore %}

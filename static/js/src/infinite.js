@@ -109,7 +109,7 @@ document.addEventListener('DOMContentLoaded', () => initInfiniteScroll(document)
 
 // Drop observations for sentinels about to be removed by a swap — the IO holds
 // strong refs to its targets, which would keep the detached subtree alive
-// (same pattern as initOffscreenAnimationPause's beforeSwap hook).
+
 document.body.addEventListener('htmx:beforeSwap', (evt) => {
     if (!_infObs) return;
     const target = evt.target;

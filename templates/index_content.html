@@ -65,9 +65,7 @@
                     <div class="playing-progress">
                         {% set pct = [game.progress_percentage, 100] | min %}
                         {% set pct_class = 'complete' if pct == 100 else 'high' if pct > 50 else 'low' if pct > 0 else 'zero' %}
-                        <div class="progress-bar-track" style="width: 60px">
-                            <div class="progress-bar-fill progress-bar-{{ pct_class }}" style="width: {{ pct }}%"></div>
-                        </div>
+                        <div class="meter" style="width: 60px"><i style="width: {{ pct }}%"></i></div>
                         <span class="pct-{{ pct_class }}" style="font-size: 0.8rem">{{ game.progress_percentage }}%</span>
                     </div>
                     {% if game.minutes_played %}

@@ -271,7 +271,6 @@ function initClickableRows() {
         const row = e.target.closest('.game-row[data-href]');
         if (!row) return;
         if (e.target.closest('select') || e.target.closest('a') || e.target.closest('button')) return;
-        row.classList.add('row-click');
         startSpaNav(row.dataset.href);
     });
     document.body.addEventListener('keydown', (e) => {
@@ -279,7 +278,6 @@ function initClickableRows() {
         const row = e.target.closest('.game-row[data-href]');
         if (!row) return;
         e.preventDefault();
-        row.classList.add('row-click');
         startSpaNav(row.dataset.href);
     });
 }
@@ -531,16 +529,14 @@ function _handleInfiniteAppend(sentinelId) {
             () => requestGlassPanelsUpdate(),
             () => initClickableRows(),
             () => initEdgeScale(),   // new rows in sight already, with no scroll to notice them
-            () => initBlurhash(tbody),
-            () => initOffscreenAnimationPause(tbody));
+            () => initBlurhash(tbody));
     } else if (sentinelId === 'library-grid-sentinel') {
         const wrap = document.getElementById('library-grid-wrap');
         if (!wrap) return;
         revealAppended(wrap);
         _appendSteps(wrap,
             () => requestGlassPanelsUpdate(),
-            () => initBlurhash(wrap),
-            () => initOffscreenAnimationPause(wrap));
+            () => initBlurhash(wrap));
     } else if (sentinelId === 'captures-sentinel') {
         const grid = document.getElementById('captures-grid');
         if (!grid) return;
@@ -557,8 +553,7 @@ function _handleInfiniteAppend(sentinelId) {
         revealAppended(wrap);
         _appendSteps(wrap,
             () => requestGlassPanelsUpdate(),
-            () => initBlurhash(wrap),
-            () => initOffscreenAnimationPause(wrap));
+            () => initBlurhash(wrap));
     } else if (sentinelId === 'timeline-sentinel') {
         const timeline = document.getElementById('timeline');
         if (!timeline) return;
@@ -639,8 +634,6 @@ document.body.addEventListener('htmx:afterSwap', (evt) => {
     }
     // Re-init reveal highlight, scroll animations, and blurhash on swapped content
     initRevealHighlight(evt.detail.target);
-    // Re-observe new long-list rows for off-screen animation pause
-    initOffscreenAnimationPause(evt.detail.target);
     if (evt.detail.target.id === 'library-grid-wrap') {
         const _gridTarget = evt.detail.target;
         if (_lastTabEnterClass && !_viewToggleSwap) {

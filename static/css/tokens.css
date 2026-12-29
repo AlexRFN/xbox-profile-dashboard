@@ -217,7 +217,6 @@ table { border-collapse: collapse; width: 100%; }
 
     /* Liquid Glass — specular + edge lighting (visible, not just tinting) */
     --liquid-inner-glow: rgba(0, 210, 106, 0.06);
-    --liquid-sweep-color: rgba(255, 255, 255, 0.03);
 }
 
 /* Dark mode: dim aurora */

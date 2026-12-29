@@ -114,6 +114,7 @@ _CSS_FILES = [
     "css/responsive.css",
     "css/overhaul.css",
     "css/labels.css",
+    "css/meter.css",
     "css/liquid.css",
     "css/drop.css",
     "css/filterbar.css",

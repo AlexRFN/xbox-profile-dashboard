@@ -29,7 +29,7 @@
                     <span>{{ stats.today_unlocks }} unlocked today</span>
                     {% endif %}
                 </div>
-                <div class="profile-np-bar">
+                <div class="meter flows">
                     <i style="width: {{ [np.progress_percentage or 0, 100] | min }}%"></i>
                 </div>
                 <div class="profile-np-foot">
@@ -61,7 +61,7 @@
         <div class="profile-week-spark" aria-hidden="true">
             {% for d in stats.week_spark %}
             {% set h = (d.gs / spark_max * 100) if spark_max > 0 else 0 %}
-            <i style="height: {{ [h, 6] | max }}%" data-gs="{{ d.gs }}"></i>
+            <span class="meter up flows" style="--n: {{ loop.index0 }}"><i style="height: {{ h | round(1) }}%"></i></span>
             {% endfor %}
         </div>
         {% endif %}

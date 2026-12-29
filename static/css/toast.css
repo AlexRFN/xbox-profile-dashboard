@@ -77,52 +77,14 @@
     color: var(--toast-color);
 }
 
-/* Toast progress bar (::after) */
-.toast::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    height: 3px;
-    width: 100%;
-    transform-origin: left;
-    animation-play-state: paused;
-}
-.toast.show::after {
-    animation-play-state: running;
-}
-
 /* Type: info (default) */
 .toast.info { --toast-color: var(--color-sky); }
-.toast.info::after {
-    background: var(--toast-color);
-    animation: toast-progress 4s linear forwards;
-}
 
 /* Type: success */
 .toast.success { --toast-color: var(--xbox-green); }
-.toast.success::after {
-    background: var(--toast-color);
-    animation: toast-progress 4s linear forwards;
-}
 
 /* Type: warning */
 .toast.warning { --toast-color: var(--rarity-legendary); }
-.toast.warning::after {
-    background: var(--toast-color);
-    animation: toast-progress 8s linear forwards;
-}
 
 /* Type: error */
 .toast.error { --toast-color: var(--status-dropped); }
-.toast.error::after {
-    background: var(--toast-color);
-    animation: toast-progress 8s linear forwards;
-}
-
-@keyframes toast-progress {
-    from { transform: scaleX(1); }
-    to   { transform: scaleX(0); }
-}
-
-

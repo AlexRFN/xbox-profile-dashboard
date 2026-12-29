@@ -1,0 +1,44 @@
+/* ========== The one bar ==========
+   How far something is: a fine groove in the glass, and light standing in it. A game's completion, the gamerscore's
+   next milestone, how rare the unlocked ones are, the days of a week (`.up`). There were six, each with its own
+   height, colour and way to move.
+   `.flows`: it fills as its card comes in, on the spring the numbers beside it turn on (roll.js). For a bar that
+   stands by itself; not in a list, where a layer for each row's was half the late frames of a fling.
+   On the panel a game opens into it fills as that grows (dive.js). It does not travel there from the card: one thing
+   does, the cover, and the bar shot 600px across the row in three frames. */
+.meter {
+    display: flex;
+    gap: 2px;
+    width: 100%;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.24);
+    box-shadow: inset 0 0.8px 0 rgba(0, 0, 0, 0.28), inset 0 -0.8px 0 rgba(255, 255, 255, 0.12);
+}
+.meter > i {
+    --ink: var(--xbox-green);
+    flex-shrink: 0;
+    min-width: 6px;         /* a little is a drop, not a splinter */
+    border-radius: 3px;
+    background: var(--ink);
+    /* Lit from above, like the edges of the glass it lies in. */
+    box-shadow: inset 0 0.8px 0 rgba(255, 255, 255, 0.42), inset 0 -0.8px 0 rgba(0, 0, 0, 0.12);
+    transform-origin: 0 50%;
+}
+.meter > i:is([style^="width: 0%"], [style^="height: 0%"], [style^="height: 0.0%"]) { display: none; }
+.meter.up {
+    flex-direction: column;
+    justify-content: flex-end;
+    width: 8px;
+    height: 100%;
+    border-radius: 4px;
+}
+.meter.up > i { min-height: 8px; border-radius: 4px; transform-origin: 50% 100%; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .animate-in .meter.flows > i { animation: meter-in 900ms var(--ease-spring-soft) calc(60ms + 45ms * var(--n, 0)) backwards; }
+    .animate-in .meter.up.flows > i { animation-name: meter-up; }
+}
+@keyframes meter-in { from { scale: 0 1; } }
+@keyframes meter-up { from { scale: 1 0; } }

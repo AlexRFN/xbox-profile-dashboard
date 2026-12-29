@@ -437,72 +437,8 @@ html:not(.glass-refract) #library-table-wrap {
     font-variant-numeric: tabular-nums;
 }
 
-/* Progress bars */
-.progress-bar-track {
-    width: 80px;
-    height: 6px;
-    background: var(--border-subtle);
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    position: relative;
-}
-
-.progress-bar-fill {
-    height: 100%;
-    border-radius: var(--radius-sm);
-    transition: width var(--dur-slow) var(--ease-effect);
-    position: relative;
-}
-
-.progress-bar-complete {
-    background: var(--xbox-green);
-    overflow: hidden;
-    position: relative;
-}
-
-.progress-bar-complete::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
-    /* Once on arrival, then again only while its row/card is hovered: an
-       endless shine kept the page compositing 60 frames a second at rest —
-       every frame re-running the liquid glass passes and the GPU glass. */
-    animation: bar-shine 3s ease-in-out 1;
-    transform: translateX(-100%);
-}
-/* It waits until the first use of everything has been rehearsed (rehearse.js). */
-.rehearsing .progress-bar-complete::after { animation-play-state: paused; }
-.game-row:hover .progress-bar-complete::after,
-.lib-grid-card:hover .progress-bar-complete::after,
-.near-completion-row:hover .progress-bar-complete::after {
-    animation-iteration-count: infinite;
-}
-
-/* Revealed at speed (animations.js _applyReveal): dozens of these at once, each its own
-   layer for 3s, were half the late frames of a first fling through the grid. */
-.flown-past:not(:hover) .progress-bar-complete::after { animation: none; }
-
-@keyframes bar-shine {
-    0%   { transform: translateX(-100%); }
-    40%  { transform: translateX(100%); }
-    100% { transform: translateX(100%); }
-}
-
-.progress-bar-high {
-    background: rgba(0, 210, 106, 0.5);
-}
-
-.progress-bar-low {
-    background: rgba(0, 210, 106, 0.3);
-}
-
-.progress-bar-zero {
-    background: transparent;
-}
+/* The bar itself: meter.css */
+.game-table .meter { width: 80px; flex: none; }
 
 .pct-complete { color: var(--xbox-green); font-weight: 600; font-variant-numeric: tabular-nums; }
 .pct-high { color: #3b82f6; font-variant-numeric: tabular-nums; }
@@ -790,10 +726,7 @@ html:not(.glass-refract) #library-table-wrap {
     min-width: 0;
 }
 
-.lib-grid-progress .progress-bar-track {
-    flex: 1;
-    height: 4px;
-}
+.lib-grid-progress .meter { flex: 1; }
 
 .lib-grid-progress span {
     font-size: 0.72rem;

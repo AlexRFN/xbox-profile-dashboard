@@ -425,7 +425,6 @@ def test_first_use_effects_are_rehearsed():
     assert "|| moving();" in src and "holdAurora(on)" in src
     gpu = (root / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
     assert "var _auroraHeld = document.documentElement.classList.contains('rehearsing');" in gpu
-    assert ".rehearsing .progress-bar-complete::after" in (root / "static/css/library.css").read_text(encoding="utf-8")
 
 
 def test_the_drop_does_not_hold_the_page_back():
@@ -773,6 +772,23 @@ def test_nothing_glows_by_the_stylesheet():
             for one in re.split(r",(?![^(]*\))", value):
                 glow = re.match(r"(?:drop-shadow\()?0 0 (\d+)px (?!\d|-)", one.strip())
                 assert not glow or "inset" in one or int(glow[1]) < 3, (f.name, one.strip())
+
+
+def test_there_is_one_bar():
+    # Six kinds of them, each with its own height, colour and way to move; and a shine, a pulse and a flash that ran
+    # beside the light and the springs the rest of the app has.
+    root = Path(__file__).resolve().parent.parent
+    pages = "".join(f.read_text(encoding="utf-8") for f in (root / "templates").glob("*.html"))
+    for old in ("progress-bar-", "milestone-bar", "profile-np-bar", 'class="rarity-bar"'):
+        assert old not in pages, old
+    css = {f.name: f.read_text(encoding="utf-8") for f in (root / "static/css").glob("*.css") if f.name != "bundle.css"}
+    for old in ("bar-shine", "online-pulse", "row-flash", "btn-press", "toast-progress", "nav-liquid-sweep"):
+        assert not any(old in text for text in css.values()), old
+    bar = css["meter.css"]
+    assert ".animate-in .meter.flows > i" in bar, "it fills as its card comes in"
+    for name in ("library_table", "library_grid", "macros"):
+        rows = (root / f"templates/{name}.html").read_text(encoding="utf-8")
+        assert "meter flows" not in rows, "a layer for every row's bar was half the late frames of a fling"
 
 
 def test_the_topbars_drop_is_practised_as_large_as_it_is():

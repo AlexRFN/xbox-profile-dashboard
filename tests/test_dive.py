@@ -112,6 +112,20 @@ def test_an_achievements_picture_grows_as_well():
     assert "other ? { card: other, img: other, same: false } : null" in source and ".profile-rare-icon" in source
 
 
+def test_its_bar_fills_as_it_grows():
+    scale = _run("""
+        const img = new El('', [130, 548, 52, 52]); img.src = '/img?u=cover&w=48'; img.parentElement = new El();
+        const card = new El('card', [113, 536, 1235, 76], { img });
+        const cover = new El('', [145, 144, 200, 200]), grid = new El('', [145, 144, 1171, 200]), wrap = new El(), fill = new El();
+        cover.parentElement = wrap;
+        const hero = new El('game-hero', [113, 112, 1235, 262], { '.game-hero-grid': grid, '.hero-image-wrap': wrap, '.hero-image': cover, '.meter > i': fill });
+        const pose = Dive.model(new El(), card, hero);
+        console.log(JSON.stringify([0, 0.2, 0.65, 1, 1.02].map((p) => { pose(p); return parseFloat(fill.style.scale); })));
+    """)
+    assert scale[:2] == [0, 0], "not before there is anything of the text to be seen"
+    assert scale[2:] == pytest.approx([0.5, 1, 1.03], abs=0.01)
+
+
 def test_its_text_is_at_rest_before_it_lies_there():
     """Chrome puts text at rest on whole pixels. All of it snapped as the copy gave way to the real row, by up to
     0.8 px, each word by another amount."""

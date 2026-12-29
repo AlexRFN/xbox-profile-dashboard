@@ -16,6 +16,7 @@
 
 const Rehearse = (() => {
     const QUIET = 250;          // ms without input before one may start
+    const AFTER = 2000;             // ms more, once a game has opened or closed
     const STEP = 50, FINE = 25; // ms of a motion per frame: the most its springs take in one go, and half
     const PATIENCE = 9000;      // ms the background rests at most
     const FRESH = 10 * 60000;   // ms after which a browser may have been started anew
@@ -190,9 +191,9 @@ const Rehearse = (() => {
                 + `<article class="game-hero"><div class="game-hero-grid">`
                 + `<div class="hero-image-wrap" style="background:url('${src}') center/cover"><img class="hero-image" src="${src}" alt=""></div><div class="game-hero-info"><h1>Game <span class="completion-diamond completion-diamond-lg">`
                 + '<svg viewBox="0 0 24 24" width="28" height="28"><defs><linearGradient id="rh-dg" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#67e8f9"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs><path d="M12 2L2 9l10 13L22 9z" fill="url(#rh-dg)"/></svg></span></h1>'
-                + '<div class="profile-hero-milestone"><div class="profile-hero-milestone-bar"><i style="width:100%"></i></div></div></div></div></article>'
+                + '<div class="profile-hero-milestone"><div class="meter"><i style="width:100%"></i></div></div></div></div></article>'
                 // A finished game's bar and its rare achievements, and a row's cover growing under the pointer
-                + '<div class="progress-bar-track" style="width:200px"><div class="progress-bar-fill progress-bar-complete" style="width:100%"></div></div>'
+                + '<div class="meter" style="width:200px"><i style="width:100%"></i></div>'
                 + `<div style="width:60px"><img class="game-thumb" src="${src}" width="40" height="40" alt=""></div>`
                 + card('ach-grid-card ach-grid-locked', 'ach-grid-icon ach-grid-icon-locked') + card('ach-grid-card ach-grid-unlocked ach-grid-rarity-legendary', 'ach-grid-icon')
                 + card('ach-grid-card ach-grid-unlocked ach-grid-rarity-epic', 'ach-grid-icon')
@@ -234,7 +235,7 @@ const Rehearse = (() => {
                 .sort((a, b) => !!b.querySelector('[class*="diamond"]') - !!a.querySelector('[class*="diamond"]'));     // a finished game's has more to draw
             box.innerHTML = '<div style="position:absolute;inset:0"></div><div style="position:absolute;left:7vw;top:12vh;width:80vw">'
                 + `<article class="game-hero"><div class="game-hero-grid"><div class="hero-image-wrap" style="background:url('${src}') center/cover"><img class="hero-image" src="${src}" alt=""></div>`
-                + '<div class="game-hero-info"><h1>Game</h1><div class="device-tags"><span class="tag">PC</span></div><div class="profile-hero-milestone"><div class="profile-hero-milestone-bar"><i style="width:60%"></i></div><div class="profile-hero-milestone-label"><span>600G</span></div></div></div>'
+                + '<div class="game-hero-info"><h1>Game</h1><div class="device-tags"><span class="tag">PC</span></div><div class="profile-hero-milestone"><div class="meter"><i style="width:60%"></i></div><div class="profile-hero-milestone-label"><span>600G</span></div></div></div>'
                 + '<div class="profile-hero-stats game-hero-stats"><div class="profile-hero-stat"><div class="v gold">60%</div><div class="l">Complete</div></div></div></div></article></div>';
             const [behind] = box.children, pose = all[0] && Dive.model(box, all[0], box.querySelector('.game-hero'));
             if (!pose) return undefined;
@@ -402,6 +403,8 @@ const Rehearse = (() => {
         const acts = nextTurn();
         if (run) return;
         if (!acts.length) { still(false); return; }       // until a page brings something new (schedule)
+        // Somebody who has just come back looks at the page, and goes on: not in the first moments after a flight.
+        if (Dive.busy) last = performance.now() + AFTER;
         const busy = performance.now() - last < QUIET || document.hidden || Dive.busy || glassMovers.size > 0 || Frame.busy
             || pageMoves()
             || document.querySelector('.lightbox.active:not([data-rehearsal] *), .lightbox.is-flying:not([data-rehearsal] *)') || moving();

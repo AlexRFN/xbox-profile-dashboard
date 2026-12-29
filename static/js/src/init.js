@@ -59,7 +59,6 @@ document.addEventListener('DOMContentLoaded', () => {
         initProfileCharts();
         initClickableRows();
         initBlurhash();
-        initOffscreenAnimationPause();
 
         setTimeout(() => idle(() => {
             initEdgeScale();

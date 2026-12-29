@@ -238,13 +238,3 @@
 .heatmap-tooltip.visible {
     opacity: 1;
 }
-
-/* --- Reduced motion: disable infinite animations for accessibility & perf --- */
-@media (prefers-reduced-motion: reduce) {
-    .progress-bar-complete::after { animation: none; }
-    .friend-status-ring.online::after { animation: none; }
-    .completion-diamond:hover { animation: none; }
-    .xbox-nav::before { animation: none; }
-    .nav-link.active { animation: none; }
-}
-

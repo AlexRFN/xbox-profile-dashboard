@@ -34,10 +34,6 @@
     contain: none;
 }
 
-.liquid-glass .xbox-nav::before,
-.liquid-glass .nav-edge-light {
-    display: none;
-}
 
 /* Scroll-edge effect: a true *progressive* blur — two stacked backdrop-blur
    layers, the stronger one only at the very top, each masked to fade out lower

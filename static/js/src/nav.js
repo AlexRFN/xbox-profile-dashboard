@@ -550,8 +550,6 @@ function _enterMain(main) {
         fireCompletionConfetti,
         initHeatmapTooltip,
         () => initProfileCharts(main),
-        // Pause infinite decorative animations when off-screen (idempotent, scoped).
-        () => initOffscreenAnimationPause(main),
         Rehearse.schedule,      // after the entrance
     ], { rank: 1, alive });
 
@@ -617,7 +615,6 @@ function _restoreMain(main, kept) {
             initTrophyWall(main);
             initHeatmapTooltip();
             initTimelineCalendar();
-            initOffscreenAnimationPause(main);
             Rehearse.schedule();
         };
         inFrame(next);
@@ -795,45 +792,11 @@ function initScrollNav() {
     // synchronously at init time forces layout if styles are dirty.
     requestAnimationFrame(() => check(window.scrollY));
 
-    // Scroll-idle gate for always-visible nav animations (nav-liquid-sweep; the old nav-glow-pulse is now a static glow).
-    // Adds is-scrolling on the nav while scrolling; removes after 200ms idle. CSS pauses
-    // the persistent loops while present — the user's eye is on scrolling content, not the nav.
-    // The class goes on the nav element, NOT <html>: a root class change invalidates
-    // style for the entire document (measured ~4ms full-page recalc per toggle on a
-    // 50-row library), and every scroll stop/start pays the toggle twice.
-    //
-    // Deadline-based instead of clearTimeout+setTimeout per event: Lenis emits 'scroll'
-    // every animation frame for the whole smooth-scroll ease (~120/s on high-Hz displays),
-    // so per-event timer churn was ~2 timer syscalls per frame for the entire scroll.
-    // Here each event is two property writes; the single timer re-arms itself until the
-    // deadline passes. Same observable behavior (class drops SCROLL_IDLE_MS after the
-    // last scroll event, within timer precision).
-    let scrollIdleTimer = 0;
-    let scrollIdleDeadline = 0;
-    let isScrolling = false;
-    const SCROLL_IDLE_MS = 200;
-    function onScrollIdleTimer() {
-        const remaining = scrollIdleDeadline - performance.now();
-        if (remaining > 0) {
-            scrollIdleTimer = setTimeout(onScrollIdleTimer, remaining);
-            return;
-        }
-        scrollIdleTimer = 0;
-        isScrolling = false;
-        nav.classList.remove('is-scrolling');
-    }
-    function bumpScrollIdle() {
-        if (!isScrolling) { isScrolling = true; nav.classList.add('is-scrolling'); }
-        scrollIdleDeadline = performance.now() + SCROLL_IDLE_MS;
-        if (!scrollIdleTimer) scrollIdleTimer = setTimeout(onScrollIdleTimer, SCROLL_IDLE_MS);
-    }
-
     if (window.lenis) {
-        window.lenis.on('scroll', ({ scroll }) => { check(scroll); bumpScrollIdle(); });
+        window.lenis.on('scroll', ({ scroll }) => check(scroll));
     } else {
         let scrollRaf = false;
         window.addEventListener('scroll', () => {
-            bumpScrollIdle();
             if (!scrollRaf) {
                 scrollRaf = true;
                 requestAnimationFrame(() => { scrollRaf = false; check(window.scrollY); });

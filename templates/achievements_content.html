@@ -57,9 +57,9 @@
 <!-- Rarity Breakdown Bar -->
 {% if stats.rarity_breakdown %}
 <article class="rarity-panel anim-blur-rise">
-    <div class="rarity-bar" aria-hidden="true">
+    <div class="meter flows rarity-meter" aria-hidden="true">
         {% for r in stats.rarity_breakdown %}
-        <i class="rarity-bar-{{ r.category | lower }}" style="flex-grow: {{ r.count }}"></i>
+        <i class="rarity-bar-{{ r.category | lower }}" style="flex-grow: {{ r.count }}; --n: {{ loop.index0 }}"></i>
         {% endfor %}
     </div>
     <ul class="rarity-legend">

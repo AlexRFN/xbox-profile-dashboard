@@ -52,12 +52,6 @@ function _shotsHeight(grid, n) {
     return Math.min(rows * (grid.firstElementChild.offsetHeight + gap) - gap, Math.max(window.innerHeight - r.top, 0));
 }
 
-function _pressBtn(btn) {
-    if (!btn) return;
-    btn.classList.add('btn-press');
-    btn.addEventListener('animationend', () => btn.classList.remove('btn-press'), { once: true });
-}
-
 // --- Captures game expand/collapse ---
 // A game can have hundreds of captures. Inserted together, 713 cards froze the page for
 // 300ms and kept it busy for 11s. Now they are fetched in pages, wait in grid._more.rest
@@ -158,7 +152,6 @@ function _openShots(grid, titleId) {
 async function expandCaptureGame(titleId, btn) {
     const grid = document.getElementById(`game-captures-${titleId}`);
     if (!grid || grid._more || grid.dataset.collapsing) return;
-    _pressBtn(btn);
     const from = grid.offsetHeight;
     const more = _openShots(grid, titleId);
     try {
@@ -182,7 +175,6 @@ async function expandCaptureGame(titleId, btn) {
 function collapseCaptureGame(titleId, btn) {
     const grid = document.getElementById(`game-captures-${titleId}`);
     if (!grid || grid.dataset.collapsing) return;
-    _pressBtn(btn);
     const fromTop = btn ? btn.getBoundingClientRect().top : null;
     if (grid._more) grid._more.close();
     _lightboxDirty = true;

@@ -224,7 +224,7 @@ const Dive = (() => {
         hero.classList.add('animate-in', 'is-diving');
         hero.style.transition = 'none';
         const s = { hero, c, to, space, layer, p: at, x: at, y: at, v: { size: 0, x: 0, y: 0 }, up: !at, off: {}, move: null, far: null, parts: [], last: 0, beat: 1 / 60, near: 1, speed: Infinity, scroll: 0, entered: false,
-            grid: hero.querySelector('.game-hero-grid'), wrap: hero.querySelector('.hero-image-wrap'), shot: hero.querySelector('.hero-image'), text: hero.querySelectorAll('.game-hero-info, .game-hero-stats') };
+            grid: hero.querySelector('.game-hero-grid'), wrap: hero.querySelector('.hero-image-wrap'), shot: hero.querySelector('.hero-image'), fill: hero.querySelector('.meter > i'), text: hero.querySelectorAll('.game-hero-info, .game-hero-stats') };
         s.wrapStyle = s.wrap.getAttribute('style');
         s.tier = c.at.tier && __glassCore.getTierValues(__glassCore.getTierName(hero));
         s.fx = rest(to.left + to.gx);
@@ -337,6 +337,8 @@ const Dive = (() => {
         }
         const text = clamp((p - TEXT[0]) / (TEXT[1] - TEXT[0])).toFixed(3);
         s.text.forEach((el) => { el.style.opacity = text; });
+        // How far the game is: the bar fills as the panel grows, and runs a little past it with it (meter.css).
+        if (s.fill) s.fill.style.scale = Math.max(0, (p - TEXT[0]) / (1 - TEXT[0])).toFixed(4) + ' 1';
         // For the renderer: its corner, how much of it there is, and where in it the cover is.
         hero._glassRect = { left: x - w / 2, top: y - h / 2, width: w, height: h };
         hero._glassRadius = round;
@@ -369,6 +371,7 @@ const Dive = (() => {
             s.grid.removeAttribute('style');
             s.shot.style.borderRadius = '';
             s.text.forEach((el) => { el.style.opacity = ''; });
+            if (s.fill) s.fill.style.scale = '';
             if (s.wrapStyle === null) s.wrap.removeAttribute('style'); else s.wrap.setAttribute('style', s.wrapStyle);
             s.space.replaceWith(hero);
             fireCompletionConfetti();
@@ -527,7 +530,6 @@ const Dive = (() => {
         kept = { ...left, at: Date.now(), nodes: document.createDocumentFragment(), over: document.createDocumentFragment() };
         left = null;
         holdHeights(main);
-        main.querySelectorAll('.row-click').forEach((row) => row.classList.remove('row-click'));
         kept.nodes.append(...main.childNodes);
         const over = document.getElementById('spa-overlay-container');
         if (over) kept.over.append(...over.childNodes);

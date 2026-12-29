@@ -47,7 +47,7 @@ function _makeToast(message, type) {
     const close = document.createElement('button');
     close.className = 'toast-close';
     close.setAttribute('aria-label', 'Dismiss');
-    close.textContent = '\u00D7';
+    close.innerHTML = '<svg class="icon" width="16" height="16" aria-hidden="true"><use href="/static/img/icons.svg#icon-x"/></svg>';
     close.onclick = () => _dismissToast(toast);
     toast.appendChild(close);
     return toast;
