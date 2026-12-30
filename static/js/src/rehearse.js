@@ -32,7 +32,7 @@ const Rehearse = (() => {
     // 100-280MB of graphics memory, which the browser gives back 2s later. One after another they
     // took 950MB, and graphics without memory of their own spilled over into the computer's.
     const PAGES = ['/', '/timeline', '/library', '/achievements', '/captures', '/friends'];
-    const TURNS = [['press', 'lens'], ['hover'], ['dive'], ['game'], ['label'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['/library', '/achievements'], ['/captures', '/friends'], ['palette'], ['lift'], ['sheet'], ['toast', 'select', 'top'], ['tap', 'light']];
+    const TURNS = [['press', 'lens'], ['hover'], ['top'], ['charts'], ['dive'], ['game'], ['label'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['/library', '/achievements'], ['/captures', '/friends'], ['palette'], ['lift'], ['sheet'], ['toast', 'select'], ['tap', 'light']];
     const HEAVY = ['palette', 'lift', 'sheet', 'toast'], GIVEN = 2200;    // ms. The viewer comes early enough to have room
     // They push out of that memory what a flight has there: a capture opened up to 3s after one lost 60-250ms. So they
     // wait until the pointer has rested so long (ms), and four times as long on something that opens.
@@ -124,6 +124,28 @@ const Rehearse = (() => {
                 at(0, () => { up = all.map(Hover.rise); });
                 at(14, () => up.forEach(Hover.fall));
             }, 'hovering') },
+        // The profile below its first screen, the charts and the wall of finished games: all in it was new at once as it came
+        // in (the curve that is uncovered, wide panels rising, large digits that roll, covers landing in a wave).
+        // Not to be told from the back to top button, which forms at the same place in the scroll ('top') and held it longer.
+        { name: 'charts', here: '.pc-year', steps: 26, play: () => stage('<div></div>', (box) => {
+            const real = document.querySelector('.pc-grid:not([data-rehearsal] *)'), r = real.getBoundingClientRect(), wall = document.querySelector('.tw:not([data-rehearsal] *)');
+            // As wide as they are, and each in the window: what lies outside is not drawn. (They may lie over each other.)
+            const all = [[real.querySelector('.pc-year'), 40], [wall, 460], [real.querySelector('.pc:not(.pc-year)'), 300]].filter(([e]) => e).map(([e, top]) => {
+                const c = e.cloneNode(true);
+                c.classList.remove('animate-in', 'flown-past');
+                Object.assign(c.style, { position: 'absolute', margin: 0, left: r.x + 'px', top: top + 'px', width: e.offsetWidth + 'px', transitionDelay: '0ms' });
+                c.querySelectorAll('.pc-cross').forEach((x) => x.classList.remove('on'));
+                [...c.querySelectorAll('.tw-tile')].forEach((t, n) => { if (n > 21) t.remove(); else t.classList.remove('tw-in', 'tw-land'); });
+                c.querySelectorAll('img').forEach((m) => { m.loading = 'eager'; });
+                return c;
+            });
+            box.append(...all);
+            at(1, () => all.forEach((c) => [c, ...c.querySelectorAll('.anim-drop')].forEach((e) => e.classList.add('animate-in'))));
+            at(3, () => box.querySelectorAll('[data-countup], [data-tw-count]').forEach((n) => Roll.arrive(n)));
+            at(5, () => box.querySelectorAll('.tw-tile').forEach((t, n) => { t.style.setProperty('--d', n * 20 + 'ms'); t.classList.add('tw-land'); }));
+            at(12, () => box.querySelectorAll('.pc-cross').forEach((e) => e.classList.add('on')));
+            return undefined;
+        }) },
         // The light that passes through the topbar while something is on its way
         { name: 'light', here: '.nav-pill', steps: 32, step: FINE, play() {
             const r = document.querySelector('.nav-pill').getBoundingClientRect();
