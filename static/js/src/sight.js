@@ -22,7 +22,7 @@
 // left alone.
 // globals: Sight (look, now, rect, show, all, laid)
 // depends on: utils.js (onSwapBatch, onPageLeave), animations.js (_scrollingFast, unwatchReveal), infinite.js
-// (_appendRevealObserver), blurhash.js (watchBlurhash), glass-webgpu.js (glassSight)
+// (_appendRevealObserver), blurhash.js (watchBlurhash), glass-webgpu.js (glassSight), dive.js (holdHeights)
 
 const Sight = (() => {
     // Every list that grows, and what it is made of. The outer one first.
@@ -30,6 +30,7 @@ const Sight = (() => {
         ['#game-table-body', 'game-row'],
         ['#library-grid-wrap', 'lib-grid-card'],
         ['.ach-grid', 'ach-grid-card'],
+        ['#timeline', 'timeline-month'],
         ['.timeline-month', 'tl-day'],
         ['#captures-by-game-wrap', 'captures-game-group'],
         ['.captures-grid, .captures-preview-grid', 'capture-card'],
@@ -61,7 +62,7 @@ const Sight = (() => {
     const sized = new ResizeObserver((entries) => {
         for (const { target, contentRect } of entries) {
             const rec = target._sight;
-            if (rec && Math.abs(contentRect.height - rec.tall) > DRIFT) { rec.spots = null; rec.tall = contentRect.height; }
+            if (rec && contentRect.height && Math.abs(contentRect.height - rec.tall) > DRIFT) { rec.spots = null; rec.tall = contentRect.height; }
         }
         look();
     });
@@ -71,6 +72,8 @@ const Sight = (() => {
 
     // Everyone who watches single cards.
     function watch(items, on) {
+        // A month comes back with days in it that stay away.
+        if (on) items = items.flatMap((item) => (item.querySelector('.put-away') ? [...item.querySelectorAll('.timeline-month-header, .captures-game-header, .tl-day:not(.put-away), .capture-card:not(.put-away)')] : [item]));
         if (window.glassSight) glassSight(items, on);
         for (const item of items) {
             watchBlurhash(item, on);
@@ -93,6 +96,7 @@ const Sight = (() => {
             const b = el.getBoundingClientRect(), y = el.offsetTop - items[0].offsetTop;
             return [el, [Math.abs(b.top - first - y) > 1 ? y : b.top - first, el.offsetHeight]];      // or it is just sliding in
         }));
+        Dive.holdHeights(items, true);
         const room = part.room = document.createElement(list.tagName === 'TBODY' ? 'tr' : 'div');
         room.className = 'sight-room';
         room.setAttribute('aria-hidden', 'true');
@@ -187,12 +191,14 @@ const Sight = (() => {
         }
         // The nearest first; what is not needed soon comes one by one.
         back.sort((a, b) => a[0] - b[0]);
-        let n = 0;
+        let n = 0, inside = false;
         for (const [far, part] of back) {
             if (far > SOON && n) { requestAnimationFrame(look); break; }
             putBack(part);
             n++;
+            if (part.items.some((el) => el.querySelector('.sight-room'))) inside = true;
         }
+        if (inside) { asked = true; now(); return; }        // a month is back: its days too, in this very frame
         if (!away.length) return;
         // Not while the page moves: that is no time for what can wait.
         const moving = _scrollingFast() || pageMoves();
@@ -223,6 +229,8 @@ const Sight = (() => {
     function rect(el) {
         const h = holder(el);
         if (!h) return el.getBoundingClientRect();
+        // In something that is away itself (a day, in its month): where that is.
+        if (h[0].room.closest('.put-away')) return rect(h[0].room);
         const room = h[0].room.getBoundingClientRect(), [y, height] = h[0].at.get(h[1]), top = room.top + y;
         return { top, bottom: top + height, height, left: room.left, right: room.right, width: room.width };
     }

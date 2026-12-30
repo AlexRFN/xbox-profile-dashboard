@@ -25,13 +25,13 @@ const settle = () => { for (let i = 0; i < 80; i++) frame(); };
 Object.assign(globalThis, { addEventListener: (k, f) => { on[k] = f; }, requestAnimationFrame: (f) => frames.push(f), pageMoves: () => moving, _scrollingFast: () => flying, setTimeout: (f) => { waiting = f; }, clearTimeout() {},
     onSwapBatch: (f) => { swapped = f; }, onPageLeave: (f) => { left = f; }, ANIM_SEL: '.anim-pop',
     _appendRevealObserver: () => ({ observe: (el) => observed.push(el) }), ResizeObserver: class { constructor(f) { resized = f; this.f = f; } observe(el) { if (el === list) grown = this.f; } unobserve() {} disconnect() {} },
-    unwatchReveal: (el) => dropped.push(el), watchBlurhash() {}, glassSight: (items, on) => glass.push([items, on]) });
+    unwatchReveal: (el) => dropped.push(el), watchBlurhash() {}, glassSight: (items, on) => glass.push([items, on]), Dive: { holdHeights() {} } });
 let moving = false, flying = false, waiting;
 class El {
     constructor(cls = '', h = 0) { this.names = new Set(cls.split(' ')); this.h = h; this.kids = []; this.style = {}; this.dataset = {}; this.tagName = 'DIV'; const n = this.names;
         this.classList = { add: (c) => n.add(c), remove: (c) => n.delete(c), contains: (c) => n.has(c) }; }
     set className(c) { this.names.clear(); c.split(' ').forEach((k) => this.names.add(k)); }
-    setAttribute() {} querySelectorAll() { return []; }
+    setAttribute() {} querySelectorAll() { return []; } querySelector() { return null; }
     matches(s) { return this.names.has(s.slice(1)); }
     closest(s) { return this.matches(s) ? this : this.parent ? this.parent.closest(s) : null; }
     contains(el) { return !!el && (el === this || this.contains(el.parent)); }
@@ -205,7 +205,16 @@ def test_every_list_that_grows_is_looked_after():
     lists = (SRC / "sight.js").read_text(encoding="utf-8").split("const LISTS = [", 1)[1].split("];", 1)[0]
     pages = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "templates").glob("*.html"))
     items = re.findall(r"', '([\w-]+)'\]", lists)
-    assert items == ["game-row", "lib-grid-card", "ach-grid-card", "tl-day", "captures-game-group", "capture-card"]
+    assert items == [
+        "game-row",
+        "lib-grid-card",
+        "ach-grid-card",
+        "timeline-month",
+        "tl-day",
+        "captures-game-group",
+        "capture-card",
+    ]
+    assert lists.index("timeline-month") < lists.index("tl-day"), "the outer one first"
     for name in items + re.findall(r"[#.]([\w-]+)", lists):
         assert name in pages, f"{name} is on no page any more"
     css = (ROOT / "static/css/base.css").read_text(encoding="utf-8")
@@ -272,3 +281,19 @@ def test_rooms_are_right_though_rows_are_still_sliding_in():
     """)
     assert got[0] < 0.1
     assert got[1]
+
+
+def test_a_card_keeps_its_own_height_while_it_is_away():
+    """Out of a game and back, each card of a day that was away came with the height of its day as its guess, and the
+    timeline jumped by up to 1000px as it scrolled up."""
+    away = (SRC / "sight.js").read_text(encoding="utf-8").split("    function putAway(", 1)[1].split("\n    }\n", 1)[0]
+    assert away.index("Dive.holdHeights(items, true)") < away.index("classList.add('put-away')")
+    hold = (
+        (SRC / "dive.js").read_text(encoding="utf-8").split("    function holdHeights(", 1)[1].split("\n    }\n", 1)[0]
+    )
+    assert "if (!el.offsetHeight) continue;" in hold and "Sight." not in hold
+    # A far month is away whole, and with it the header the calendar's jump measures by.
+    timeline = (SRC / "timeline.js").read_text(encoding="utf-8")
+    pin = timeline.split("const _tlPin", 1)[1].split("\n", 1)[0]
+    assert "find((h) => h.offsetHeight)" in pin and "_tlHead ||=" in pin, "looked for once, not in every frame"
+    assert timeline.index("Sight.show(days[i]);") < timeline.index("days[i].getBoundingClientRect().top - _tlPin()")

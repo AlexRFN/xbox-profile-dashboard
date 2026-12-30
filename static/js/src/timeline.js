@@ -172,7 +172,10 @@ function _setUntil(day) {
 // --- Where the list is, and going to a day ---
 // The calendar beside the list marks the days in sight, and the card under it tells about their month.
 // No observers: the days are in order, so a few looks find the first and the last one in sight.
-const _tlPin = () => (document.querySelector('.timeline-month-header')?.offsetHeight || 42) + 80;     // px the header takes at the top
+// Of a header that is there: far months are put away. Kept, or the whole page was searched for one in every frame.
+let _tlHead = 0;
+const _tlPin = () => (_tlHead ||= [...document.querySelectorAll('.timeline-month-header')].find((h) => h.offsetHeight)?.offsetHeight || 0) + (_tlHead ? 0 : 42) + 80;     // px the header takes at the top
+window.addEventListener('resize', () => { _tlHead = 0; }, { passive: true });
 const _tlDays = () => document.getElementById('timeline')?.getElementsByClassName('tl-day') || [];
 const _tlDate = (day) => day.firstElementChild.dateTime;
 // The first of `list` for which `is` holds; it holds for all after it too.
@@ -183,7 +186,7 @@ function _firstOf(list, is) {
 }
 
 const _here = { cells: null, grid: null, from: '', to: '', raf: 0, timer: 0 };
-onPageLeave(() => { clearTimeout(_here.timer); Object.assign(_here, { cells: null, grid: null, from: '', to: '' }); });
+onPageLeave(() => { _tlHead = 0; clearTimeout(_here.timer); Object.assign(_here, { cells: null, grid: null, from: '', to: '' }); });
 
 function _followTimeline(scrolled) {
     _here.raf = 0;
@@ -274,7 +277,8 @@ function timelineGoTo(day) {
     const inside = !dates[0] || (day >= dates[0] && day <= dates[1]);
     // It is in the list that is there, or newer than anything.
     if (inside && i < days.length && (i > 0 || !until || day <= until)) {
-        lenis.scrollTo(Math.max(0, scrollY + Sight.rect(days[i]).top - _tlPin() - 8), { duration: 0.9 });
+        Sight.show(days[i]);
+        lenis.scrollTo(Math.max(0, scrollY + days[i].getBoundingClientRect().top - _tlPin() - 8), { duration: 0.9 });
         return;
     }
     _setUntil(day);

@@ -544,7 +544,7 @@ const Dive = (() => {
         if (!left || left.to !== to || left.url.startsWith('/game/')) { left = null; return; }
         kept = { ...left, at: Date.now(), nodes: document.createDocumentFragment(), over: document.createDocumentFragment() };
         left = null;
-        holdHeights(main);
+        holdHeights([main]);
         kept.nodes.append(...main.childNodes);
         const over = document.getElementById('spa-overlay-container');
         if (over) kept.over.append(...over.childNodes);
@@ -561,18 +561,24 @@ const Dive = (() => {
     }
     // Outside the window a long list's parts have a guessed height (content-visibility), and one they had is
     // forgotten once they leave the page. It came back up to 500px longer, and every step nearer changed it
-    // again. So each keeps the height it has now as its guess.
+    // again. So each keeps the height it has now as its guess. What is put away (sight.js) has none to ask for: it is
+    // held as it goes, or a card came back with the height of its day, and the list jumped by up to 1000px.
     const GUESSED = '.game-row, .lib-grid-card, .timeline-event-card, .ach-grid-card, .ach-card, .friends-grid';
-    function holdHeights(main) {
+    // `exact`: to the fraction of a pixel, for what comes back above what is being read. (Not in a flight: it asks each.)
+    function holdHeights(roots, exact) {
         const frames = new Map(), sizes = [];
-        for (const el of main.querySelectorAll(GUESSED)) {
+        for (const el of roots.flatMap((root) => [...(root.matches(GUESSED) ? [root] : []), ...root.querySelectorAll(GUESSED)])) {
+            if (!el.offsetHeight) continue;
             let f = frames.get(el.className);
             if (f === undefined) {
                 const v = getComputedStyle(el), n = (k) => parseFloat(v[k]) || 0;
                 f = v.contentVisibility === 'auto' ? n('paddingTop') + n('paddingBottom') + n('borderTopWidth') + n('borderBottomWidth') : null;
                 frames.set(el.className, f);
             }
-            if (f !== null) sizes.push([el, (el.offsetHeight || Sight.rect(el).height) - f]);        // or it is put away
+            if (f !== null) {
+                const v = exact && getComputedStyle(el);
+                sizes.push([el, v ? parseFloat(v.height) - (v.boxSizing === 'border-box' ? f : 0) : el.offsetHeight - f]);
+            }
         }
         for (const [el, h] of sizes) if (h > 0) el.style.containIntrinsicBlockSize = `auto ${h.toFixed(2)}px`;
     }
@@ -653,7 +659,7 @@ const Dive = (() => {
     function entered() { if (st && there(st)) st.entered = true; }
 
     return {
-        open, turn, back, leaving, pieces, parts, arrived, entered, show, still,
+        open, turn, back, leaving, pieces, parts, arrived, entered, show, still, holdHeights,
         // For the rehearsal (rehearse.js): a flight out of `card` into `hero`, on a stage of its own.
         // Returns what puts it `p` of the way.
         model(box, card, hero) {
