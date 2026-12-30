@@ -168,3 +168,10 @@ def test_a_number_changed_while_it_turns_goes_on_from_there():
         console.log(JSON.stringify([was, shows(cols(el).at(-1), 0)]));
     """)
     assert 1 < first < 8 and abs(first - second) < 0.1
+
+
+def test_a_timeline_cards_pictures_are_not_cut_as_they_swing():
+    # They go up to 12px past their column (8 for a list of five), and the list hid that: a straight edge beside the cover.
+    src = (Path(__file__).resolve().parent.parent / "static/js/src/timeline.js").read_text(encoding="utf-8")
+    toggle = src.split("function _toggleTimelineCard(card) {", 1)[1].split("\n}\n", 1)[0]
+    assert "overflow: 'visible clip'" in toggle, "open at the sides, shut below: the next card is there"

@@ -323,7 +323,8 @@ function _toggleTimelineCard(card) {
     });
     list.style.setProperty('--w', list.clientWidth + 'px');
     card.querySelector('.tl-toggle').setAttribute('aria-expanded', String(open));
-    Unfold.slide(list, () => card.classList.toggle('open', open));
+    // Open at the sides: the pictures swing up to 12px past their column, and its edge cut them beside the cover.
+    Unfold.slide(list, () => card.classList.toggle('open', open), { overflow: 'visible clip' });
     _askLate();                 // the pictures behind "+26"
     if (LiquidMotion.reduced()) return;
     items.forEach((el, i) => {
