@@ -350,12 +350,6 @@
 .ach-group-rarity-common .rarity { font-size: var(--text-sm); }
 
 /* ========== Legacy achievement card (used by profile page showcase sections) ========== */
-.achievements-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
 .ach-card {
     display: flex;
     gap: 1rem;
@@ -409,7 +403,6 @@
 }
 
 /* Specificity [0,3,0] beats the generic .anim-stagger > .anim-pop rule [0,2,0] */
-.achievements-grid.anim-stagger > .ach-card { transition-delay: calc(var(--i, 0) * 25ms); }
 
 .ach-unlocked .ach-name {
     color: var(--text-primary);

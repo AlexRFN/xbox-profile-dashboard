@@ -82,7 +82,6 @@ table { border-collapse: collapse; width: 100%; }
     --xbox-green: #00d26a;
     --xbox-green-hover: #00b85c;
     --xbox-green-subtle: rgba(0, 210, 106, 0.10);
-    --xbox-green-glow: rgba(0, 210, 106, 0.25);
 
     /* Cinematic dark palette */
     --surface-abyss: #050508;
@@ -138,7 +137,6 @@ table { border-collapse: collapse; width: 100%; }
 
     /* Borders */
     --border-subtle: rgba(255, 255, 255, 0.06);
-    --border-default: rgba(255, 255, 255, 0.10);
 
     /* Accents */
     --gold: #f0c040;
@@ -185,7 +183,6 @@ table { border-collapse: collapse; width: 100%; }
     --dur-spring: 445ms;       /* cards, chips, headers */
     --dur-spring-slow: 660ms;  /* the large ones */
     --dur-normal: 550ms;
-    --dur-slow: 820ms;
 
     /* Motion — composites */
     --transition-fast: var(--dur-micro) var(--ease-effect);
@@ -210,7 +207,6 @@ table { border-collapse: collapse; width: 100%; }
 
     /* Rarity */
     --rarity-common: #9ca3af;
-    --rarity-rare: #3b82f6;
     --rarity-epic: #8b5cf6;
     --rarity-legendary: #f59e0b;
     --rarity-diamond: #22d3ee;
