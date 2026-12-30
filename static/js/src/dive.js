@@ -150,9 +150,10 @@ const Dive = (() => {
             el.style.transition = 'none';
         });
         const v = getComputedStyle(card), w = parseFloat(v.width), h = parseFloat(v.height);
-        // What its place in the page gives it, and the copy's does not.
+        // What its place in the page gives it, and the copy's does not. (Never narrower than it is: as the panel gives, it is
+        // smaller than a picture for a moment, which was squeezed to it, and the game's cover stood out beside it.)
         for (const k of ['display', 'flexDirection', 'justifyContent', 'alignItems', 'gap', 'padding', 'fontSize', 'textAlign']) copy.style[k] = v[k];
-        Object.assign(copy.style, { visibility: '', transform: 'none', opacity: 1, translate: 'none', scale: 'none', margin: 0, width: px(w), height: px(h), background: 'none', boxShadow: 'none', border: '0 solid transparent', borderWidth: v.borderWidth });
+        Object.assign(copy.style, { visibility: '', transform: 'none', opacity: 1, translate: 'none', scale: 'none', margin: 0, width: px(w), maxWidth: 'none', height: px(h), background: 'none', boxShadow: 'none', border: '0 solid transparent', borderWidth: v.borderWidth });
         let own = 1;
         if (card.matches('tr')) {
             // Shrunk near the edge of the window as the row itself is, or Chrome puts the two on other whole pixels.
@@ -350,6 +351,7 @@ const Dive = (() => {
             const there = !s.up && s.entered && s.near < 0.5, f = there ? 1 : field / s.face.size, seen = there ? 1 : clamp(1 - p / FACE);
             s.face.style.willChange = there ? 'auto' : '';
             s.face.style.opacity = seen.toFixed(3);
+            if (!c.same) s.wrap.style.opacity = seen === 1 ? 0 : 1;      // the game's cover, under another picture
             s.face.style.transform = `translate(${(ox - s.face.ix * f).toFixed(3)}px, ${(oy - s.face.iy * f).toFixed(3)}px) scale(${f.toFixed(6)})`;
         }
         const text = clamp((p - TEXT[0]) / (TEXT[1] - TEXT[0])).toFixed(3);

@@ -396,3 +396,12 @@ def test_a_picture_and_the_light_at_its_edge_stay_one_size():
     lit = re.search(r"^:is\(([^\n]*)\)::after \{", _read("static/css/corners.css"), re.M)[1]
     lit = {re.match(r"\.[\w-]+", part)[0] for part in lit.split(", ")}
     assert lit - set(frames) == {".capture-thumb", ".hero-image-wrap", ".lightbox-crop"}, "these never fly in a card"
+
+
+def test_a_game_opened_from_an_achievement_leaves_no_cover_beside_its_picture():
+    # On the way back the panel is a moment narrower than the picture: that was squeezed to 36.5px of 39.8, and the
+    # game's cover under it stood out at the side.
+    src = (Path(__file__).resolve().parent.parent / "static/js/src/dive.js").read_text(encoding="utf-8")
+    face = src.split("function faceOf(c) {", 1)[1].split("\n    }\n", 1)[0]
+    assert "width: px(w), maxWidth: 'none'" in face
+    assert "if (!c.same) s.wrap.style.opacity = seen === 1 ? 0 : 1;" in src, "and it is not there under another picture"
