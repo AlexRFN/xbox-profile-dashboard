@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from urllib.parse import quote, urlparse
@@ -8,7 +9,7 @@ from starlette.background import BackgroundTask
 
 import database as db
 from config import CAPTURES_PAGE_SIZE
-from helpers import templates
+from helpers import group_captures, templates
 
 from . import img
 
@@ -17,13 +18,15 @@ router = APIRouter()
 
 
 @router.get("/api/captures/grid", response_class=HTMLResponse)
-async def captures_grid(request: Request, page: int = 1):
-    screenshots, _, has_more = await db.get_all_screenshots(page, CAPTURES_PAGE_SIZE)
+async def captures_grid(request: Request, page: int = 1, game: str = "", month: str = "", sort: str = "date_desc"):
+    (screenshots, _, has_more), months = await asyncio.gather(
+        db.get_all_screenshots(page, CAPTURES_PAGE_SIZE, game, month, sort), db.get_capture_months(game)
+    )
     return templates.TemplateResponse(
         request,
         "captures_grid.html",
         {
-            "screenshots": screenshots,
+            "months": group_captures(screenshots, months),
             "has_more": has_more,
             "page": page,
         },

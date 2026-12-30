@@ -477,6 +477,7 @@ function _handleInfiniteAppend(sentinelId) {
     } else if (sentinelId === 'captures-sentinel') {
         const grid = document.getElementById('captures-grid');
         if (!grid) return;
+        _mergeCaptureMonths(grid);
         revealAppended(grid);
         _lightboxDirty = true;
         _appendSteps(grid,
@@ -551,7 +552,8 @@ document.body.addEventListener('htmx:afterSwap', (evt) => {
         _handleLibraryGridSwap(evt.detail.target);
     }
     // Achievements/timeline filter swaps replace glass panel content
-    if (evt.detail.target.id === 'ach-grid-wrap' || evt.detail.target.id === 'timeline') {
+    if (evt.detail.target.id === 'ach-grid-wrap' || evt.detail.target.id === 'timeline' || evt.detail.target.id === 'captures-grid') {
+        _lightboxDirty = true;
         _revealFilterRowIfNeeded(evt.detail.target);
         requestGlassPanelsUpdate();
     }
@@ -594,7 +596,6 @@ document.body.addEventListener('htmx:afterSwap', (evt) => {
         }
         initBlurhash(_gridTarget);
     } else if (evt.detail.target.id !== 'game-table-body'
-            && evt.detail.target.id !== 'captures-grid'
             && evt.detail.target.id !== 'heatmap-content') {
         // initScrollAnimations() is destructive: it disconnects the global scroll
         // observer + bumps _scrollAnimGen, invalidating any in-flight reveal timers.

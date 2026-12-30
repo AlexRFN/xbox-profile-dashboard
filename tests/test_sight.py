@@ -255,6 +255,7 @@ def test_every_list_that_grows_is_looked_after():
         "timeline-month",
         "tl-day",
         "captures-game-group",
+        "captures-month",
         "capture-card",
     ]
     assert lists.index("timeline-month") < lists.index("tl-day"), "the outer one first"

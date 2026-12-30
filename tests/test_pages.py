@@ -538,3 +538,46 @@ async def test_a_run_of_one_game_is_one_pane(client):
     # In any other order every achievement stands for itself; on a game's own page there is nothing to group.
     assert "ach-group" not in client.get("/api/achievements/grid?sort=gs_desc").text
     assert "ach-group" not in client.get("/api/achievements/grid?game=R1&in_game=1").text
+
+
+async def _seed_captures(rows):
+    """[(id, title_id, "2026-06-03T12:00")] with their games."""
+    await db.upsert_games_bulk([{"title_id": t, "name": f"Game {t}"} for t in {r[1] for r in rows}])
+    await db.upsert_screenshots(
+        [
+            {
+                "screenshotId": i,
+                "titleId": t,
+                "titleName": f"Game {t}",
+                "dateTaken": f"{when}:00Z",
+                "screenshotUris": [{"uriType": 2, "uri": f"https://x.media.xboxlive.com/{i}.png"}],
+            }
+            for i, t, when in rows
+        ]
+    )
+
+
+@pytest.mark.asyncio
+async def test_captures_come_by_month_and_in_it_by_game(client):
+    await _seed_captures(
+        [
+            ("a", "1", "2026-06-20T12:00"),
+            ("b", "2", "2026-06-12T12:00"),
+            ("c", "1", "2026-06-03T12:00"),
+            ("d", "2", "2026-05-09T12:00"),
+        ]
+    )
+
+    def shown(html):
+        return re.findall(r'(?:data-month|data-run|data-content-id)="([^"]+)"', html)
+
+    page = client.get("/captures").text
+    # A game's tile, then its pictures of that month: "c" is older than "b", and stands with "a".
+    assert shown(page) == ["2026-06", "1", "a", "c", "2", "b", "2026-05", "2", "d"]
+    assert "Jun 3 to 20 &middot; 2" in page and "<span>3 captures</span>" in page and "<span>2 games</span>" in page
+    assert '<option value="2026-05">May 2026 (1)</option>' in page
+    grid = "/api/captures/grid?"
+    assert shown(client.get(grid + "sort=date_asc").text) == ["2026-05", "2", "d", "2026-06", "1", "c", "a", "2", "b"]
+    assert shown(client.get(grid + "game=2").text) == ["2026-06", "2", "b", "2026-05", "2", "d"]
+    assert shown(client.get(grid + "month=2026-05").text) == ["2026-05", "2", "d"]
+    assert "No captures match" in client.get(grid + "game=2&month=2026-01").text

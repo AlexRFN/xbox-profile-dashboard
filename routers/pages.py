@@ -11,9 +11,11 @@ from helpers import (
     build_heatmap_grid,
     friends_view,
     get_filters,
+    group_captures,
     group_events_by_day,
     group_events_by_month,
     is_spa_nav,
+    month_label,
     page_ctx,
     stream_shell_response,
     templates,
@@ -312,13 +314,17 @@ async def achievements_grid(
 @router.get("/captures", response_class=HTMLResponse)
 async def captures_page(request: Request):
     async def fetch_ctx() -> dict:
-        (screenshots, total, has_more), ctx = await asyncio.gather(
+        (screenshots, total, has_more), months, games, ctx = await asyncio.gather(
             db.get_all_screenshots(1, CAPTURES_PAGE_SIZE),
+            db.get_capture_months(),
+            db.get_capture_games(),
             page_ctx(request),
         )
         ctx.update(
             {
-                "screenshots": screenshots,
+                "months": group_captures(screenshots, months),
+                "capture_games": games,
+                "all_months": [{**m, "label": month_label(m["month"])} for m in months],
                 "total_screenshots": total,
                 "has_more": has_more,
                 "view": "all",

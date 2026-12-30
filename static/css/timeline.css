@@ -25,14 +25,14 @@
     font-family: inherit;
 }
 
-/* ========== Months ========== */
-.timeline {
+/* ========== Months ========== (the captures' too) */
+.timeline, .captures-list {
     --tl-rail: 64px;                /* the dates' column */
     --tl-pin: calc(var(--nav-height, 56px) + 8px);
     --tl-head: 42px;
 }
 
-.timeline-month {
+:is(.timeline-month, .captures-month) {
     margin-bottom: 1.75rem;
 }
 

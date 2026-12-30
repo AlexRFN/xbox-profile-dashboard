@@ -91,26 +91,73 @@ async def get_existing_screenshot_ids() -> set[str]:
     return {r["content_id"] for r in rows}
 
 
-async def get_all_screenshots(page: int = 1, per_page: int = 50) -> tuple[list[dict], int, bool]:
+# The day it was here, as the timeline counts days.
+_DAY = "DATE(s.capture_date, 'localtime')"
+
+
+async def get_all_screenshots(
+    page: int = 1, per_page: int = 50, game: str = "", month: str = "", sort: str = "date_desc"
+) -> tuple[list[dict], int, bool]:
+    """(a page of captures, how many there are, whether more follow). `month`: "2026-06".
+
+    Month by month, and in a month game by game, the one with the last capture first. Each knows its `day`, and
+    how many its game has in that month (`of_game`) from which day (`first_day`) to which (`last_day`)."""
     conn = await get_read_connection()
-    cursor = await conn.execute("SELECT COUNT(*) as cnt FROM screenshots")
-    total_row = await cursor.fetchone()
-    total = total_row["cnt"]
-    offset = (page - 1) * per_page
+    where, params = "1=1", []
+    if game:
+        where += " AND s.title_id = ?"
+        params.append(game)
+    if month:
+        where += f" AND substr({_DAY}, 1, 7) = ?"
+        params.append(month)
+    cursor = await conn.execute(f"SELECT COUNT(*) as cnt FROM screenshots s WHERE {where}", params)
+    total = (await cursor.fetchone())["cnt"]
+    way, edge = ("ASC", "first_day") if sort == "date_asc" else ("DESC", "last_day")
     cursor = await conn.execute(
-        """
-        SELECT s.*, g.display_image as game_image
-        FROM screenshots s
+        f"""
+        -- Counted and put in order by the few columns that takes; the page's rows are read whole after that.
+        WITH shots AS (
+            SELECT content_id, title_id, capture_date, {_DAY} as day FROM screenshots s WHERE {where}
+        ), placed AS (
+            SELECT content_id, day, substr(day, 1, 7) as month, COUNT(*) OVER game as of_game,
+                   MIN(day) OVER game as first_day, MAX(day) OVER game as last_day
+            FROM shots WINDOW game AS (PARTITION BY substr(day, 1, 7), title_id)
+            ORDER BY month {way}, {edge} {way}, title_id, capture_date {way}, content_id
+            LIMIT ? OFFSET ?
+        )
+        SELECT s.*, p.*, g.display_image as game_image
+        FROM placed p
+        JOIN screenshots s ON s.content_id = p.content_id
         LEFT JOIN games g ON s.title_id = g.title_id
-        ORDER BY s.capture_date DESC
-        LIMIT ? OFFSET ?
+        ORDER BY p.month {way}, p.{edge} {way}, s.title_id, s.capture_date {way}, s.content_id
     """,
-        (per_page + 1, offset),
+        [*params, per_page + 1, (page - 1) * per_page],
     )
     rows = await cursor.fetchall()
-    items = [dict(r) for r in rows[:per_page]]
-    has_more = len(rows) > per_page
-    return items, total, has_more
+    return [dict(r) for r in rows[:per_page]], total, len(rows) > per_page
+
+
+async def get_capture_months(game: str = "") -> list[dict]:
+    """[{month, count, games}], the newest first: a page of captures may hold only a part of a month."""
+    conn = await get_read_connection()
+    cursor = await conn.execute(
+        f"""
+        SELECT substr({_DAY}, 1, 7) as month, COUNT(*) as count, COUNT(DISTINCT title_id) as games
+        FROM screenshots s WHERE ? IN ('', title_id) GROUP BY month ORDER BY month DESC
+    """,
+        (game,),
+    )
+    return [dict(r) for r in await cursor.fetchall()]
+
+
+async def get_capture_games() -> list[dict]:
+    """[{title_id, name, count}] for the filter."""
+    conn = await get_read_connection()
+    cursor = await conn.execute("""
+        SELECT title_id, MAX(title_name) as name, COUNT(*) as count
+        FROM screenshots GROUP BY title_id ORDER BY name COLLATE NOCASE
+    """)
+    return [dict(r) for r in await cursor.fetchall()]
 
 
 async def get_screenshots_by_game() -> list[dict]:

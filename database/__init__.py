@@ -35,6 +35,8 @@ from .rate_limit import (
 )
 from .screenshots import (
     get_all_screenshots,
+    get_capture_games,
+    get_capture_months,
     get_capture_thumb_urls,
     get_existing_screenshot_ids,
     get_newest_capture_urls,
@@ -79,6 +81,8 @@ __all__ = [
     "get_all_games",
     "get_all_screenshots",
     "get_api_calls_last_hour",
+    "get_capture_games",
+    "get_capture_months",
     "get_capture_thumb_urls",
     # connection
     "get_connection",

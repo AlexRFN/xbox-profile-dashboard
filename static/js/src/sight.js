@@ -34,6 +34,7 @@ const Sight = (() => {
         ['#timeline', 'timeline-month'],
         ['.timeline-month', 'tl-day'],
         ['#captures-by-game-wrap', 'captures-game-group'],
+        ['#captures-grid', 'captures-month'],
         ['.captures-grid, .captures-preview-grid', 'capture-card'],
     ];
     // Screens above and below: what is nearer is there, what is further goes. The browser fills a card in at 1.5.
@@ -74,7 +75,7 @@ const Sight = (() => {
     // Everyone who watches single cards.
     function watch(items, on) {
         // A month comes back with days in it that stay away.
-        if (on) items = items.flatMap((item) => (item.querySelector('.put-away') ? [...item.querySelectorAll('.timeline-month-header, .captures-game-header, .tl-day:not(.put-away), .capture-card:not(.put-away)')] : [item]));
+        if (on) items = items.flatMap((item) => (item.querySelector('.put-away') ? [...item.querySelectorAll('.timeline-month-header, .captures-game-header, .tl-day:not(.put-away), .captures-run:not(.put-away), .capture-card:not(.put-away)')] : [item]));
         if (window.glassSight) glassSight(items, on);
         for (const item of items) {
             watchBlurhash(item, on);
@@ -147,7 +148,7 @@ const Sight = (() => {
         let el = last ? last.items[last.items.length - 1].nextElementSibling : list.firstElementChild;
         let items = [], top = 0, row = 0;
         for (; el; el = el.nextElementSibling) {
-            if (!el.classList.contains(rec.item)) continue;
+            if (!el.classList.contains(rec.item) && !el.classList.contains('captures-run')) continue;       // a heading goes with the pictures under it
             const y = el.offsetTop;
             if (!items.length) top = y;
             else if (y !== row && y - top >= PART) {

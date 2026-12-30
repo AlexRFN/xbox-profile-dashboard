@@ -1,9 +1,10 @@
-{% from "macros.html" import capture_card, inf_sentinel %}
+{% from "macros.html" import capture_months, inf_sentinel %}
 {% filter tight %}
-{% for s in screenshots %}
-    {{ capture_card(s, eager_count=0) }}
-{% endfor %}
+{{ capture_months(months) }}
+{% if not months %}
+<div class="empty-state"><p>No captures match your filters.</p></div>
+{% endif %}
 
 {# Sentinel self-replace (outerHTML) / end cap. #}
-{{ inf_sentinel('/api/captures/grid', page, has_more, 'captures-sentinel') }}
+{{ inf_sentinel('/api/captures/grid', page, has_more, 'captures-sentinel', include='#cap-filters') }}
 {% endfilter %}

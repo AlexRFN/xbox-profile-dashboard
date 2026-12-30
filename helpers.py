@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
-from itertools import groupby
+from itertools import count, groupby
 from pathlib import Path
 from urllib.parse import quote
 
@@ -683,6 +683,27 @@ def group_events_by_month(events: list[dict], month_counts: dict, summaries: dic
             )
         months[-1]["days"].append(day)
     return months
+
+
+def group_captures(shots: list[dict], months: list[dict]) -> list[dict]:
+    """[{month, label, count, games, runs}] in the order of `shots`, `count` and `games` from
+    `db.get_capture_months()`; a run is what one game has in that month: {days, shots}."""
+    totals = {m["month"]: m for m in months}
+    at = count()  # which of the page it is: the first are fetched at once
+    out = []
+    for key, of_month in groupby(shots, lambda s: s["month"]):
+        runs = []
+        for _, run in groupby(of_month, lambda s: s["title_id"]):
+            run = [{**s, "at": next(at)} for s in run]
+            first, last = (date.fromisoformat(run[0][k]) for k in ("first_day", "last_day"))
+            days = f"{last:%b} {last.day}" if first == last else f"{first:%b} {first.day} to {last.day}"
+            runs.append({"days": days, "shots": run})
+        out.append({**totals.get(key, {}), "month": key, "label": month_label(key), "runs": runs})
+    return out
+
+
+def month_label(key: str) -> str:
+    return date.fromisoformat(key + "-01").strftime("%B %Y")
 
 
 def sse_response(async_gen):

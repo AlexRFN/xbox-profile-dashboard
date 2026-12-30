@@ -14,7 +14,7 @@
 // Sentinels inside a display:none view (library table/grid toggle) have no
 // layout box, so the observer never reports them intersecting; they arm
 // automatically when their view becomes visible.
-// globals: initInfiniteScroll, revealAppended, _mergeAchGroupContinuations, _mergeTimelineMonths
+// globals: initInfiniteScroll, revealAppended, _mergeAchGroupContinuations, _mergeTimelineMonths, _mergeCaptureMonths
 // depends on: animations.js (ANIM_SEL, _revealTogether, _arriveFinished)
 
 const _INF_MARGIN = '1200px 0px';
@@ -255,6 +255,18 @@ function _mergeTimelineMonths(timeline) {
         const prev = cur.previousElementSibling;
         if (!prev || prev.dataset.month !== cur.dataset.month) continue;
         prev.append(...cur.querySelectorAll(':scope > .tl-day'));
+        cur.remove();
+    }
+}
+
+// The same for captures: a month may go on, and in it the run of one game's day.
+function _mergeCaptureMonths(list) {
+    for (const cur of list.querySelectorAll(':scope > .captures-month')) {
+        const prev = cur.previousElementSibling;
+        if (!prev || prev.dataset.month !== cur.dataset.month) continue;
+        const grid = prev.lastElementChild, more = cur.lastElementChild, run = more.firstElementChild;
+        if ([...grid.querySelectorAll(':scope > .captures-run')].at(-1).dataset.run === run.dataset.run) run.remove();
+        grid.append(...more.children);
         cur.remove();
     }
 }

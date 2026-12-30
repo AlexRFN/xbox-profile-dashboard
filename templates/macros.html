@@ -225,6 +225,34 @@ href="/game/{{ id }}" hx-get="/game/{{ id }}" hx-target="#main" hx-swap="innerHT
 {% endif %}
 {% endmacro %}
 
+{# The captures of a page by month, and in a month by game (helpers.py group_captures). A game has a tile of its own
+   before its pictures, as the years have on the trophy wall: one with a single picture leaves no empty row.
+   `eager`: so many are fetched at once. #}
+{% macro capture_months(months, eager=0) %}
+{% for month in months %}
+<section class="captures-month" data-month="{{ month.month }}">
+    <div class="timeline-month-header anim-drop" data-liquid="header">
+        <h3 class="timeline-month-label">{{ month.label }}</h3>
+        <span class="timeline-month-summary">
+            <span>{{ "{:,}".format(month.count) }} capture{{ 's' if month.count != 1 }}</span>
+            {% if month.games > 1 %}<span>{{ month.games }} games</span>{% endif %}
+        </span>
+    </div>
+    <div class="captures-grid anim-stagger">
+        {% for run in month.runs %}
+        {% set first = run.shots[0] %}
+        <a {{ to_game(first.title_id) }} class="captures-run reveal-item anim-pop" data-run="{{ first.title_id }}">
+            {% if first.game_image %}<span class="pic captures-run-pic"><img src="{{ first.game_image|thumb(48) }}" alt="" loading="lazy" decoding="async" width="44" height="44"></span>{% endif %}
+            <b>{{ first.title_name }}</b>
+            <span>{{ run.days }}{% if first.of_game > 1 %} &middot; {{ first.of_game }}{% endif %}</span>
+        </a>
+        {% for s in run.shots %}{{ capture_card(s, i=s.at if eager else 0, eager_count=eager) }}{% endfor %}
+        {% endfor %}
+    </div>
+</section>
+{% endfor %}
+{% endmacro %}
+
 {# The months of a page, each day with its date beside it. #}
 {% macro timeline_months(months) %}
 {% for month in months %}

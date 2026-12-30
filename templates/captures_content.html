@@ -1,4 +1,4 @@
-{% from "macros.html" import capture_card, inf_sentinel %}
+{% from "macros.html" import capture_months, inf_sentinel %}
 <div class="page-header-actions">
     <hgroup class="anim-drop">
         <h1>Captures</h1>
@@ -36,12 +36,25 @@
 
 <!-- All view (chronological) -->
 <div id="captures-all-wrap" {% if view != 'all' %}style="display:none"{% endif %}>
-    {% if screenshots %}
-    <div class="captures-grid anim-stagger" id="captures-grid">
-        {% filter tight %}{% for s in screenshots %}
-            {{ capture_card(s, i=loop.index0) }}
-        {% endfor %}{% endfilter %}
-        {{ inf_sentinel('/api/captures/grid', 1, has_more, 'captures-sentinel') }}
+    {% if months %}
+    {% macro fb_attrs(i) %}class="library-filter-input anim-drop" style="--i: {{ i }}" hx-get="/api/captures/grid" hx-trigger="change" hx-target="#captures-grid" hx-include="#cap-filters"{% endmacro %}
+    <div class="filters-inline anim-stagger" id="cap-filters" data-filterbar>
+        <select name="game" data-fb="filter" data-fb-label="Game" data-fb-search {{ fb_attrs(0) }}>
+            <option value="">All Games</option>
+            {% for g in capture_games %}<option value="{{ g.title_id }}">{{ g.name }} ({{ g.count }})</option>{% endfor %}
+        </select>
+        <select name="month" data-fb="filter" data-fb-label="Month" {{ fb_attrs(1) }}>
+            <option value="">All Months</option>
+            {% for m in all_months %}<option value="{{ m.month }}">{{ m.label }} ({{ m.count }})</option>{% endfor %}
+        </select>
+        <select name="sort" data-fb="sort" {{ fb_attrs(2) }}>
+            <option value="date_desc">Newest First</option>
+            <option value="date_asc">Oldest First</option>
+        </select>
+    </div>
+    <div class="captures-list" id="captures-grid">
+        {{ capture_months(months, eager=12)|tight }}
+        {{ inf_sentinel('/api/captures/grid', 1, has_more, 'captures-sentinel', include='#cap-filters') }}
     </div>
     {% else %}
     <div class="empty-state">
