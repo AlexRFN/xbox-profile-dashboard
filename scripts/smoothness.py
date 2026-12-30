@@ -11,13 +11,14 @@ and answers every write itself, so your library is only ever read.
 
 What fails is counted, not timed. Timings change from run to run (one fling measured
 16ms and 1400ms with the same code); "357 animations still running after a fling" does
-not. Late frames and the cost table are for reading, and never fail the check.
+not. Late frames, 1% lows and the cost table are for reading, and never fail the check.
 
 Exits 0 on pass, 1 on any failure.
 """
 
 import base64
 import json
+import math
 import os
 import socket
 import struct
@@ -162,10 +163,17 @@ class Browser:
         return r["result"].get("value")
 
 
+def one_percent_low(frames: list[float]) -> float:
+    """Frames a second over the slowest hundredth of them (at least one): what a stutter does to the average."""
+    worst = sorted(frames, reverse=True)[: max(1, math.ceil(len(frames) / 100))]
+    return 1000 * len(worst) / sum(worst) if worst else 0.0
+
+
 class Tour:
     def __init__(self, page: Browser, base: str):
         self.page, self.base = page, base
         self.rows: list[tuple[str, dict, dict, list[str]]] = []
+        self.frames: list[float] = []  # ms, of every step so far
 
     # What a visitor can do
     def load(self, path: str, wait: float = 2.0) -> None:
@@ -255,10 +263,11 @@ class Tour:
             wrong.append(f"{rest['far']} cards rendered far out of sight (at most {MAX_FAR})")
         now["unseen"] = unseen
         self.rows.append((name, now, rest, wrong))
+        self.frames += now["frames"]
         mark = f"{RED}FAIL{RESET}" if wrong else f"{GREEN}ok{RESET}  "
         print(
             f"{mark} {name:<34}{now['started']:>9}{unseen:>9}{rest['glass']:>7}{rest['elements']:>10}"
-            f"{DIM}{now['late']:>7}{now['longest']:>6} ms{RESET}",
+            f"{DIM}{now['late']:>7}{now['longest']:>6} ms{one_percent_low(now['frames']):>8.0f}{RESET}",
             flush=True,
         )
         for w in wrong:
@@ -455,7 +464,7 @@ def frame_cost(t: Tour, page_name: str) -> str:
         t._mouse("mouseWheel", 640, 500, deltaX=0, deltaY=120 if i < 30 else -160)
         time.sleep(0.03)
     b.js("performance.mark('smooth-b'); 1")
-    late = b.js("__smooth.now().late")
+    now = b.js("__smooth.now()")
     b.call("Tracing.end")
     b.until("Tracing.tracingComplete")
     ev = [e for m in b.events if m.get("method") == "Tracing.dataCollected" for e in m["params"]["value"]]
@@ -471,7 +480,7 @@ def frame_cost(t: Tour, page_name: str) -> str:
                 continue
             busy[thread] += e.get("dur", 0) / 1000
     page, compositor = (busy[k] / count for k in ("CrRendererMain", "VizCompositorThread"))
-    return f"{page_name:<16}{page:>8.1f} ms{compositor:>9.1f} ms{DIM}{late:>8}{RESET}"
+    return f"{page_name:<16}{page:>8.1f} ms{compositor:>9.1f} ms{DIM}{now['late']:>8}{one_percent_low(now['frames']):>8.0f}{RESET}"
 
 
 def main() -> int:
@@ -522,7 +531,7 @@ def main() -> int:
         page.js("localStorage.clear(); 1")
         tour.load("/", 5.5)  # entrance and rehearsals done
 
-        print(f"{DIM}     {'':<34}animations   unseen  glass  elements   late  longest{RESET}")
+        print(f"{DIM}     {'':<34}animations   unseen  glass  elements   late  longest  1% low{RESET}")
         faults = []
         for name in stops:
             try:
@@ -534,10 +543,16 @@ def main() -> int:
         faults += comes_to_rest(tour, stops)
         for f in faults:
             print(f"{RED}FAIL{RESET} {f}")
+        if tour.frames:
+            average = 1000 * len(tour.frames) / sum(tour.frames)
+            print(
+                f"{DIM}Frames a second over all steps: {average:.0f} on average,"
+                f" 1% low {one_percent_low(tour.frames):.0f} ({len(tour.frames)} frames){RESET}"
+            )
 
         if "--cost" in sys.argv:
             print(f"\n{DIM}Work per frame while scrolling, of the 16.7 ms there are (this computer, for reading)")
-            print(f"{'':<16}{'page':>11}{'compositor':>12}{'late':>8}{RESET}")
+            print(f"{'':<16}{'page':>11}{'compositor':>12}{'late':>8}{'1% low':>8}{RESET}")
             for name in stops:
                 print(frame_cost(tour, name), flush=True)
         page.call("Browser.close")
