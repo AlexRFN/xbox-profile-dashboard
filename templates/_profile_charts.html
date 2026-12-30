@@ -1,3 +1,4 @@
+{% from "macros.html" import cover %}
 {# The library, the most played games and the past year. Drawn here, in HTML and SVG: they show
    with the page, and need no chart library. profilecharts.js adds what the pointer reads. #}
 <div class="pc-grid">
@@ -41,8 +42,8 @@
                aria-label="{{ game.name }}, {{ hours }}"
                hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
                hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-                {% set size = 240 if loop.first else 160 %}
-                <img src="{{ game.display_image|thumb(size) }}" alt="" {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
+                {% set small, size, shown = (160, 240, 222) if loop.first else (80, 160, 106) %}
+                <img {{ cover(game.display_image, small, size, shown) }} alt="" {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
                      loading="lazy" decoding="async" width="{{ size }}" height="{{ size }}">
                 <b>{{ hours }}</b>
             </a>

@@ -96,7 +96,7 @@ const Rehearse = (() => {
     // A picture that is on the page already, so a stand-in never loads anything.
     function someCover() {
         const img = [...document.images].find((i) => i.complete && i.naturalWidth > 20 && i.src.includes('/img?'));
-        return img ? img.src : '';
+        return img ? img.currentSrc || img.src : '';
     }
 
     // `n` copies of the page's first button to be pressed, or plain ones.

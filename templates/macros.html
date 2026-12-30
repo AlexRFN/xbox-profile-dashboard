@@ -93,6 +93,13 @@
 {% if art %}<img {{ 'src' if art|on_disk(48) else 'data-late' }}="{{ art|thumb(48) }}" alt="" class="{{ cls }}" loading="lazy" decoding="async" width="{{ px }}" height="{{ px }}">{% else %}<span class="{{ cls }}">{{ icon('trophy', 16) }}</span>{% endif %}
 {% endmacro %}
 
+{# A cover in two sizes, `small` and `large` as thumb() takes them, for a place about `shown` px wide: the browser takes
+   the one that fits the screen. They came 2 to 2.6 times as wide as they were shown, and each is decoded in mid-scroll.
+   `auto` (lazy pictures only) goes by the place's real width. #}
+{% macro cover(url, small, large, shown, auto=true) -%}
+src="{{ url|thumb(large) }}"{% if url %} srcset="{{ url|thumb(small) }} {{ small * 2 }}w, {{ url|thumb(large) }} {{ large * 2 }}w" sizes="{{ 'auto, ' if auto }}{{ shown }}px"{% endif %}
+{%- endmacro %}
+
 {# An achievement: its picture, and what is written beside it. #}
 {% macro timeline_ach(a, tag='div') %}
 <{{ tag }} class="tl-ach">
@@ -116,7 +123,7 @@
     <a class="tl-cover" href="/game/{{ card.title_id }}" tabindex="-1" aria-hidden="true"
        hx-get="/game/{{ card.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
        hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-        <span class="pic timeline-event-img"{% if big %} data-light{% endif %}><img src="{{ card.game_image|thumb(160 if big else 48) }}" alt=""
+        <span class="pic timeline-event-img"{% if big %} data-light{% endif %}><img {% if big %}{{ cover(card.game_image, 80, 160, 112) }}{% else %}src="{{ card.game_image|thumb(48) }}"{% endif %} alt=""
              {% if card.game_blurhash %}data-blurhash="{{ card.game_blurhash }}"{% endif %}
              loading="lazy" decoding="async" width="{{ 112 if big else 60 }}" height="{{ 112 if big else 60 }}"></span>
     </a>

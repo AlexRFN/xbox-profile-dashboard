@@ -1,3 +1,4 @@
+{% from "macros.html" import cover %}
 {# "Now" row — recently played + this-week sparkline + rarest unlocks
    .anim-stagger activates the CSS --i stagger rule (animations.css:299) on
    the three sibling articles so they wave in/out in DOM order, not at once. #}
@@ -16,7 +17,7 @@
             <span class="muted">· {{ np.last_played | timeago }}</span>
         </div>
         <div class="profile-np-body">
-            <span class="pic profile-np-art" data-light><img src="{{ np.display_image|thumb(160) }}" alt="{{ np.name }}"
+            <span class="pic profile-np-art" data-light><img {{ cover(np.display_image, 80, 160, 96, false) }} alt="{{ np.name }}"
                  {% if np.blurhash %}data-blurhash="{{ np.blurhash }}"{% endif %}
                  loading="eager" decoding="async" width="96" height="96"></span>
             <div class="profile-np-info">

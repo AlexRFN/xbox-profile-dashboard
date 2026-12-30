@@ -42,7 +42,7 @@ async def backfill_game_art(max_count: int = 50):
     import httpx
 
     from blurhash_utils import encode_from_bytes
-    from routers.img import warm_thumbs
+    from routers.img import warm_from_disk, warm_thumbs
 
     games = await get_games_with_art()
     todo = await asyncio.to_thread(_select_games_needing_art, games, max_count)
@@ -60,6 +60,11 @@ async def backfill_game_art(max_count: int = 50):
             url = game["display_image"]
             async with sem:
                 try:
+                    if needs_thumbs and await asyncio.to_thread(warm_from_disk, url, IMG_WARM_WIDTHS):
+                        needs_thumbs = False
+                    if not needs_thumbs and not needs_blurhash:
+                        done += 1
+                        return
                     resp = await client.get(url)
                     if resp.status_code != 200:
                         return

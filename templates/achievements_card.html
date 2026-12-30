@@ -15,7 +15,9 @@
             {% if media and media | length > 0 %}
             {# One that is not here yet waits its turn (timeline.js): Xbox sends them as pictures of up to 4 MB. #}
             {% set art = media[0].url if media[0] is mapping else '' %}
-            <img {{ 'src' if art|on_disk(48) else 'data-late' }}="{{ art|thumb(48) }}" alt="" class="ach-grid-icon{% if not is_unlocked %} ach-grid-icon-locked{% endif %}"
+            {# 128px, or 96 where only that is here: another copy would be another 4 MB. #}
+            {% set px = 48 if art|on_disk(48) and not art|on_disk(64) else 64 %}
+            <img {{ 'src' if art|on_disk(px) else 'data-late' }}="{{ art|thumb(px) }}" alt="" class="ach-grid-icon{% if not is_unlocked %} ach-grid-icon-locked{% endif %}"
                  loading="lazy" decoding="async" width="85" height="48">
             {% else %}
             <div class="ach-grid-icon ach-grid-icon-placeholder">

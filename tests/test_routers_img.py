@@ -112,7 +112,8 @@ class TestImageProxy:
         )
         assert resp.status_code == 400
 
-    def test_userinfo_host_evasion_blocked(self, client):
+    def test_userinfo_host_evasion_blocked(self, client, monkeypatch, tmp_path):
+        monkeypatch.setattr("routers.img.CACHE_DIR", tmp_path)
         # urlparse extracts hostname `images-eds-ssl.xboxlive.com` even with
         # userinfo prefixed, which IS allowed. With no seeded cache the upstream
         # fetch path runs; on failure the proxy now returns the inline
@@ -128,7 +129,7 @@ class TestImageProxy:
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "image/webp"
 
-    def test_placeholder_served_on_upstream_failure(self, client, monkeypatch):
+    def test_placeholder_served_on_upstream_failure(self, client, monkeypatch, tmp_path):
         """When upstream returns non-200, we serve the inline placeholder so
         the browser never sees a redirect to xboxlive.com (which would be
         blocked by CSP `connect-src` when initiated by the service worker)."""
@@ -143,6 +144,7 @@ class TestImageProxy:
         monkeypatch.setattr(img_module, "_get_client", AsyncMock(return_value=mock_client))
         # Isolate this test's negative-cache writes from other tests.
         monkeypatch.setattr(img_module, "_negative_cache", {})
+        monkeypatch.setattr(img_module, "CACHE_DIR", tmp_path)
 
         resp = client.get(
             "/img",
@@ -158,7 +160,7 @@ class TestImageProxy:
         assert "immutable" not in resp.headers.get("cache-control", "")
         assert "max-age=3600" in resp.headers["cache-control"]
 
-    def test_negative_cache_skips_repeat_upstream_calls(self, client, monkeypatch, caplog):
+    def test_negative_cache_skips_repeat_upstream_calls(self, client, monkeypatch, caplog, tmp_path):
         """A second hit on a known-broken URL must NOT refetch upstream and
         must NOT re-log — otherwise the broken Xbox gamerpic spams the log
         every time a user visits the friends page."""
@@ -173,6 +175,7 @@ class TestImageProxy:
         mock_client.get = AsyncMock(return_value=mock_resp)
         monkeypatch.setattr(img_module, "_get_client", AsyncMock(return_value=mock_client))
         monkeypatch.setattr(img_module, "_negative_cache", {})
+        monkeypatch.setattr(img_module, "CACHE_DIR", tmp_path)
 
         params = {
             "u": "https://images-eds-ssl.xboxlive.com/image?url=BROKEN_GAMERPIC",
@@ -191,6 +194,28 @@ class TestImageProxy:
         warns = [rec for rec in caplog.records if rec.name == "xbox.img"]
         assert len(warns) == 1
         assert "caching as broken" in warns[0].getMessage()
+
+        # Nor after the app has been started again.
+        monkeypatch.setattr(img_module, "_negative_cache", {})
+        assert client.get("/img", params=params).content == _PLACEHOLDER
+        assert mock_client.get.await_count == 1
+
+    def test_one_download_of_an_icon_makes_both_sizes(self, client, monkeypatch, tmp_path):
+        from unittest.mock import AsyncMock, MagicMock
+
+        from config import ICON_WARM_WIDTHS
+        from routers import img as img_module
+
+        buf = BytesIO()
+        Image.new("RGBA", (1920, 1080), (0, 128, 255, 255)).save(buf, format="PNG")
+        got = MagicMock(status_code=200, content=buf.getvalue())
+        monkeypatch.setattr(
+            img_module, "_get_client", AsyncMock(return_value=MagicMock(get=AsyncMock(return_value=got)))
+        )
+        monkeypatch.setattr(img_module, "CACHE_DIR", tmp_path)
+        url = "https://images-eds-ssl.xboxlive.com/image?url=ICON"
+        assert Image.open(BytesIO(client.get("/img", params={"u": url, "w": 128}).content)).size == (128, 72)
+        assert img_module.missing_warm_widths(url, ICON_WARM_WIDTHS) == []
 
     def test_screenshot_thumb_host_allowed(self, client):
         # Pre-seed cache so we don't hit the network in tests.

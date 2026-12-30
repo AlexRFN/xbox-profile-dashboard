@@ -193,11 +193,39 @@ class TestCaptureThumbs:
         assert fetched == urls[:2]
 
     async def test_a_thumb_xbox_no_longer_has_is_asked_for_once(self, cache_dir, monkeypatch):
-        from sync import screenshots as shots
-
-        monkeypatch.setattr(shots, "_gone", set())
         assert await self._run(cache_dir, monkeypatch, [PROXIED_URL], status=404) == (0, [PROXIED_URL])
         assert await self._run(cache_dir, monkeypatch, [PROXIED_URL], status=404) == (0, [])
+        monkeypatch.setattr(img_module, "_GONE_TTL", -1)  # a week later
+        assert await self._run(cache_dir, monkeypatch, [PROXIED_URL]) == (1, [PROXIED_URL])
+
+    async def test_a_cover_gets_its_new_sizes_from_the_copy_on_disk(self, cache_dir, monkeypatch):
+        from config import IMG_WARM_WIDTHS
+        from sync import screenshots as shots
+
+        async def games():
+            return [{"title_id": "1", "display_image": STORE_URL, "blurhash": "x"}]
+
+        monkeypatch.setattr(shots, "get_games_with_art", games)
+        warm_thumbs(STORE_URL, _png_bytes((2000, 2000)), (960,))
+        assert await self._run(cache_dir, monkeypatch, []) == (1, [])
+        assert missing_warm_widths(STORE_URL, IMG_WARM_WIDTHS) == []
+
+    async def test_icons_without_any_copy_come_first_then_the_newest(self, cache_dir, monkeypatch):
+        from config import ICON_WARM_WIDTHS
+        from sync import screenshots as shots
+
+        small, new, old, ready = (f"{PROXIED_URL}{n}" for n in ("small", "new", "old", "ready"))
+        warm_thumbs(small, _png_bytes(), (96,))
+        warm_thumbs(ready, _png_bytes(), ICON_WARM_WIDTHS)
+
+        async def unlocked():
+            return [small, ready, new, old]
+
+        monkeypatch.setattr(shots, "get_unlocked_icon_urls", unlocked)
+        monkeypatch.setattr(shots, "warm_capture_thumbs", lambda n: shots.warm_achievement_icons(n))
+        assert await self._run(cache_dir, monkeypatch, [], max_downloads=2) == (2, [new, old])
+        assert missing_warm_widths(new, ICON_WARM_WIDTHS) == []
+        assert await self._run(cache_dir, monkeypatch, []) == (1, [small])
 
     async def test_the_newest_are_ready_for_the_viewer(self, cache_dir, monkeypatch):
         from config import CAPTURE_VIEWER_WIDTH

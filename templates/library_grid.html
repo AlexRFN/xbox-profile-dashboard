@@ -1,4 +1,4 @@
-{% from "macros.html" import inf_sentinel, mythic %}
+{% from "macros.html" import cover, inf_sentinel, mythic %}
 {% filter tight %}
 {# As in library_table.html: the number of games, for the page's header. #}
 {% if page == 1 %}<span hidden data-total="{{ total }}"></span>{% endif %}
@@ -7,9 +7,10 @@
    hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
    hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
     <div class="lib-grid-art" data-light>
-        <img src="{{ game.display_image|thumb(240) }}" alt=""
+        {% set eager = loop.index0 < 7 and page == 1 %}
+        <img {{ cover(game.display_image, 120, 240, 180, not eager) }} alt=""
              {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
-             {% if loop.index0 < 7 and page == 1 %}fetchpriority="high" decoding="async"{% else %}loading="lazy" decoding="async"{% endif %} width="240" height="240">
+             {% if eager %}fetchpriority="high" decoding="async"{% else %}loading="lazy" decoding="async"{% endif %} width="240" height="240">
         {% if game.is_mythic %}
         {{ mythic(28, 'lib-grid-mythic') }}
         {% endif %}

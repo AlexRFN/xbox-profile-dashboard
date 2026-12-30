@@ -2,11 +2,20 @@ import asyncio
 import json
 import logging
 import time
+from collections.abc import Iterable, Sequence
 from contextlib import aclosing
 
 from PIL import UnidentifiedImageError
 
-from config import CAPTURE_VIEWER_WIDTH, CAPTURE_WARM_DOWNLOADS, CAPTURE_WARM_NEWEST, CAPTURE_WARM_WIDTHS
+from config import (
+    CAPTURE_VIEWER_WIDTH,
+    CAPTURE_WARM_DOWNLOADS,
+    CAPTURE_WARM_NEWEST,
+    CAPTURE_WARM_WIDTHS,
+    ICON_WARM_DOWNLOADS,
+    ICON_WARM_WIDTHS,
+    IMG_WARM_WIDTHS,
+)
 from database import (
     can_make_requests,
     create_sync_log,
@@ -14,8 +23,10 @@ from database import (
     get_capture_thumb_urls,
     get_existing_screenshot_ids,
     get_games_for_change_detection,
+    get_games_with_art,
     get_newest_capture_urls,
     get_setting,
+    get_unlocked_icon_urls,
     set_setting,
     update_sync_log,
     upsert_screenshots,
@@ -28,9 +39,8 @@ log = logging.getLogger("xbox.sync")
 
 
 _WARM_QUIET = 3.0  # seconds without an image request before the next one is made
-_warming = False
-# Thumbs Xbox no longer has. Asked for again each run, they used up its downloads.
-_gone: set[str] = set()
+_warming: set[str] = set()  # what a run is on, or waits its turn, for
+_one_run = asyncio.Lock()
 
 # Settings: a run stopped before the end of the history ("1", or "" when none did), and the captures left out
 # because their game is not in the library ({capture id: title id}).
@@ -38,52 +48,66 @@ _INCOMPLETE = "captures_incomplete"
 _SKIPPED = "captures_skipped"
 
 
-async def warm_capture_thumbs(max_downloads: int = CAPTURE_WARM_DOWNLOADS) -> int:
-    """Make the small thumbs capture cards show before anyone scrolls to them, and the viewer's copy of the newest.
+async def warm_pictures(name: str, todo: Iterable[tuple[str, Sequence[int]]], max_downloads: int) -> int:
+    """Make the missing copies of `todo`, (address, widths) each, before anyone scrolls to them.
 
     Made on demand they compete with the scroll for the CPU, and the cards stay
-    blank meanwhile. One capture at a time, and only while no page is loading
+    blank meanwhile. One picture at a time, and only while no page is loading
     images. Downloads come from Xbox's image servers, not the rate-limited API.
     """
-    global _warming
     from routers import img
 
-    if _warming:
+    if name in _warming:
         return 0
-    _warming = True
+    _warming.add(name)
     made = downloads = 0
     try:
-        todo = [(url, CAPTURE_WARM_WIDTHS) for url in await get_capture_thumb_urls()]
-        todo += [(url, (CAPTURE_VIEWER_WIDTH,)) for url in await get_newest_capture_urls(CAPTURE_WARM_NEWEST)]
-        for url, widths in todo:
-            if url in _gone:
-                continue
-            if not await asyncio.to_thread(img.missing_warm_widths, url, widths):
-                continue
-            while time.monotonic() - img.last_request_at < _WARM_QUIET:
-                await asyncio.sleep(1)
-            try:
-                if not await asyncio.to_thread(img.warm_from_disk, url, widths):
-                    if downloads >= max_downloads:
-                        continue
-                    downloads += 1
-                    resp = await (await img._get_client()).get(url)
-                    if resp.status_code != 200:
-                        if resp.status_code in (403, 404, 410):
-                            _gone.add(url)
-                        continue
-                    await asyncio.to_thread(img.warm_thumbs, url, resp.content, widths)
-                made += 1
-            except Exception as e:
-                if isinstance(e, UnidentifiedImageError):  # not a picture: don't download it again each run
-                    _gone.add(url)
-                log.debug("Capture thumb warming failed for %s: %s", url, e)
-            await asyncio.sleep(0.1)
+        async with _one_run:
+            for url, widths in todo:
+                if not await asyncio.to_thread(img.missing_warm_widths, url, widths):
+                    continue
+                while time.monotonic() - img.last_request_at < _WARM_QUIET:
+                    await asyncio.sleep(1)
+                try:
+                    if not await asyncio.to_thread(img.warm_from_disk, url, widths):
+                        if downloads >= max_downloads or await asyncio.to_thread(img.is_gone, url):
+                            continue
+                        downloads += 1
+                        resp = await (await img._get_client()).get(url)
+                        if resp.status_code != 200:
+                            if resp.status_code in img.GONE_STATUS:
+                                await asyncio.to_thread(img.mark_gone, url)
+                            continue
+                        await asyncio.to_thread(img.warm_thumbs, url, resp.content, widths)
+                    made += 1
+                except Exception as e:
+                    if isinstance(e, UnidentifiedImageError):  # not a picture: don't download it again each run
+                        await asyncio.to_thread(img.mark_gone, url)
+                    log.debug("Warming %s failed for %s: %s", name, url, e)
+                await asyncio.sleep(0.1)
     finally:
-        _warming = False
+        _warming.discard(name)
     if made:
-        log.info("Capture thumbs warmed: %d (%d downloaded)", made, downloads)
+        log.info("Pictures warmed, %s: %d (%d downloaded)", name, made, downloads)
     return made
+
+
+async def warm_capture_thumbs(max_downloads: int = CAPTURE_WARM_DOWNLOADS) -> int:
+    """The small thumbs capture cards show, the viewer's copy of the newest, and before them the covers' sizes."""
+    todo = [(g["display_image"], IMG_WARM_WIDTHS) for g in await get_games_with_art()]
+    todo += [(url, CAPTURE_WARM_WIDTHS) for url in await get_capture_thumb_urls()]
+    todo += [(url, (CAPTURE_VIEWER_WIDTH,)) for url in await get_newest_capture_urls(CAPTURE_WARM_NEWEST)]
+    return await warm_pictures("covers and captures", todo, max_downloads)
+
+
+async def warm_achievement_icons(max_downloads: int = ICON_WARM_DOWNLOADS) -> int:
+    """The icons of unlocked achievements, the newest first. Those with no copy at all go before those with a small one."""
+    from routers.img import missing_warm_widths
+
+    urls = await get_unlocked_icon_urls()
+    missing = await asyncio.to_thread(lambda: [(u, len(missing_warm_widths(u, ICON_WARM_WIDTHS))) for u in urls])
+    todo = [(u, ICON_WARM_WIDTHS) for u, n in sorted(missing, key=lambda m: -m[1]) if n]
+    return await warm_pictures("achievement icons", todo, max_downloads)
 
 
 def sync_screenshots():

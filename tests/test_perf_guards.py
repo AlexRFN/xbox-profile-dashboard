@@ -214,7 +214,23 @@ async def test_trophy_wall_requests_warmed_thumbs(client):
     assert min(w for w in IMG_WARM_WIDTHS if w >= 260) == 320, "sharp at 2x, and made ahead of time"
     for tag in tags:
         assert "w=320" in tag and 'loading="lazy"' in tag, f"trophy wall thumb: {tag[:160]}"
+        assert "w=160 160w" in tag and 'sizes="auto, ' in tag, "about 100px are shown: the browser takes the small one"
         assert 'width="160"' in tag and 'height="160"' in tag, "it must reserve its place"
+
+
+def test_every_size_of_a_cover_is_made_ahead_of_time():
+    from config import IMG_WARM_WIDTHS
+
+    root = Path(__file__).resolve().parent.parent
+    calls = [
+        [int(n) for n in m]
+        for f in (root / "templates").glob("*.html")
+        for m in re.findall(r"cover\([\w.]+, (\d+), (\d+), \d+", f.read_text(encoding="utf-8"))
+    ]
+    assert len(calls) >= 5
+    assert all(n * 2 in IMG_WARM_WIDTHS for pair in calls for n in pair)
+    # The light reads 16px of a cover: its smallest file will do.
+    assert '"&w=96"' in (root / "static/js/glass-light.js").read_text(encoding="utf-8") and 96 in IMG_WARM_WIDTHS
 
 
 @pytest.mark.asyncio

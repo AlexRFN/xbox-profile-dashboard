@@ -24,8 +24,13 @@ MIN_SYNC_BUDGET = 5  # Minimum remaining calls required to start any sync
 # ── Image proxy warming ────────────────────────────────────────────────────────
 # Proxy widths pre-encoded into the /img disk cache at sync time so first page
 # views never pay the upstream-fetch + encode cost. Mirrors the template
-# `thumb()` sizes for game art (48/160/200/240/480 → size * 2).
-IMG_WARM_WIDTHS = (96, 320, 400, 480, 960)
+# `thumb()` sizes for game art (48/80/120/160/200/240 → size * 2); the others are made from 960.
+IMG_WARM_WIDTHS = (96, 160, 240, 320, 400, 480, 960)
+
+# Achievement icons: the lists' width and the cards'. Xbox sends each as a picture of up to 4 MB and in no
+# other size, so one download makes both, and a sync fetches this many of the newest unlocked ones.
+ICON_WARM_WIDTHS = (96, 128)
+ICON_WARM_DOWNLOADS = 100
 
 # Widths a capture card asks for (macros.html capture_card: 160/240/754 → size * 2).
 CAPTURE_WARM_WIDTHS = (320, 480, 1508)

@@ -109,7 +109,8 @@
                     'var SIZE=' + SIZE + ',MIPS=' + MIPS + ',LUM=' + LUM + ';',
                     'var s2l=' + s2l + ',l2s=' + l2s + ',lum=' + lum + ',toLevels=' + toLevels + ';',
                     'var ctx=new OffscreenCanvas(SIZE,SIZE).getContext("2d",{willReadFrequently:true});' +
-                    'onmessage=function(e){fetch(e.data).then(function(r){return r.blob();})' +
+                    // Its smallest file will do for 16px: the one shown was decoded a second time, 3ms each.
+                    'onmessage=function(e){fetch(/store-images/.test(e.data)?e.data.replace(/&w=\\d+/,"&w=96"):e.data).then(function(r){return r.blob();})' +
                     '.then(function(b){return createImageBitmap(b,{resizeWidth:SIZE,resizeHeight:SIZE,resizeQuality:"medium"});})' +
                     '.then(function(b){ctx.clearRect(0,0,SIZE,SIZE);ctx.drawImage(b,0,0);b.close();' +
                     'postMessage({url:e.data,levels:toLevels(ctx.getImageData(0,0,SIZE,SIZE).data)});})' +

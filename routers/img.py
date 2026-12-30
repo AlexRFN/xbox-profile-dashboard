@@ -32,6 +32,8 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from PIL import Image
 
+from config import ICON_WARM_WIDTHS
+
 log = logging.getLogger("xbox.img")
 router = APIRouter()
 
@@ -108,6 +110,27 @@ def _negative_cache_add(key: str) -> None:
     _negative_cache[key] = time.monotonic() + _NEGATIVE_TTL
 
 
+# What Xbox answers for a picture it no longer has, or no longer gives out. Kept on disk: every start of the app
+# asked for the same ones again.
+GONE_STATUS = (400, 403, 404, 410)
+_GONE_TTL = 7 * 24 * 3600
+
+
+def _gone_mark(url: str) -> Path:
+    return CACHE_DIR / f"{hashlib.sha1(url.encode()).hexdigest()}.gone"
+
+
+def mark_gone(url: str) -> None:
+    _gone_mark(url).touch()
+
+
+def is_gone(url: str) -> bool:
+    try:
+        return time.time() - _gone_mark(url).stat().st_mtime < _GONE_TTL
+    except FileNotFoundError:
+        return False
+
+
 def _allowed(host: str) -> bool:
     """Hostname allowlist. Anything else is rejected before fetch."""
     h = host.lower()
@@ -154,7 +177,8 @@ def _encode(data: bytes, width: int, out_path: Path) -> None:
         img = img.resize((width, new_h), Image.Resampling.LANCZOS, reducing_gap=2.0 if large else None)
     tmp = out_path.with_suffix(f".{os.getpid()}-{threading.get_ident()}.webp.tmp")
     try:
-        img.save(tmp, format="WEBP", quality=92 if large else 82, method=1 if large else 4)
+        # A small one is shown pixel for pixel, where nothing hides what the encoder left out.
+        img.save(tmp, format="WEBP", quality=92 if large else 88 if width <= 240 else 82, method=1 if large else 4)
         tmp.replace(out_path)
     except PermissionError:
         # Windows refuses to replace a file in use: the other encode, or a page reading
@@ -166,8 +190,8 @@ def _encode(data: bytes, width: int, out_path: Path) -> None:
 
 
 # Widths other thumbs of the same image are made from when already on disk:
-# a capture card's small sizes come from its 754px thumb without a new download.
-_SOURCE_WIDTHS = (1508,)
+# a capture card's small sizes come from its 754px thumb without a new download, a cover's from its largest.
+_SOURCE_WIDTHS = (1508, 960)
 
 
 def _encode_from_cache(url: str, width: int, out_path: Path) -> bool:
@@ -269,6 +293,9 @@ async def image_proxy(
         return cached
     if _negative_cache_hit(key):
         return _placeholder_response()
+    if await asyncio.to_thread(is_gone, u):
+        _negative_cache_add(key)
+        return _placeholder_response()
 
     # Slow path — dedupe concurrent first-fetches under a per-key lock.
     lock = _locks.setdefault(key, asyncio.Lock())
@@ -295,10 +322,14 @@ async def image_proxy(
             if r.status_code != 200:
                 log.warning("img upstream %s for %s — caching as broken for %ds", r.status_code, u, _NEGATIVE_TTL)
                 _negative_cache_add(key)
+                if r.status_code in GONE_STATUS:
+                    await asyncio.to_thread(mark_gone, u)
                 return _placeholder_response()
             try:
                 async with _encode_slots:
-                    await asyncio.to_thread(_encode, r.content, w, out_path)
+                    await asyncio.to_thread(
+                        warm_thumbs, u, r.content, ICON_WARM_WIDTHS if w in ICON_WARM_WIDTHS else (w,)
+                    )
             except Exception as e:
                 log.warning("img encode failed for %s: %s — caching as broken for %ds", u, e, _NEGATIVE_TTL)
                 _negative_cache_add(key)

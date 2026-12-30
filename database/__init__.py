@@ -4,6 +4,7 @@ from .achievements import (
     get_achievements_page,
     get_games_with_achievements,
     get_near_completion_games,
+    get_unlocked_icon_urls,
     upsert_achievements,
     warm_stats_cache,
 )
@@ -110,6 +111,7 @@ __all__ = [
     "get_status_counts",
     "get_timeline_events",
     "get_timeline_stats_and_months",
+    "get_unlocked_icon_urls",
     # setup
     "init_db",
     "invalidate_timeline",

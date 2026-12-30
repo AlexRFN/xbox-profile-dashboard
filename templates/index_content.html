@@ -1,4 +1,4 @@
-{% from "macros.html" import progress_bar, gamerscore_display, timeline_card %}
+{% from "macros.html" import cover, gamerscore_display, progress_bar, timeline_card %}
 
 {% if stats.total_games == 0 %}
 <div class="empty-state anim-blur-rise" style="padding: 4rem 2rem;">
@@ -56,7 +56,7 @@
         <a href="/game/{{ game.title_id }}" class="playing-game-card anim-pop" style="--i: {{ loop.index0 }}"
            hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
            hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-            <span class="pic playing-game-img"><img src="{{ game.display_image|thumb(240) }}" alt="{{ game.name }}"
+            <span class="pic playing-game-img"><img {{ cover(game.display_image, 160, 240, 231) }} alt="{{ game.name }}"
                  {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
                  loading="lazy" decoding="async" width="231" height="231"></span>
             <div class="playing-game-info">

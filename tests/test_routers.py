@@ -143,6 +143,7 @@ def _patch_background_tasks():
         patch("database.warm_stats_cache", new_callable=AsyncMock),
         patch("sync.orchestrator.warm_stats_cache", new_callable=AsyncMock),
         patch("sync.orchestrator.backfill_game_art", new_callable=AsyncMock),
+        patch("sync.orchestrator.warm_achievement_icons", new_callable=AsyncMock),
     ):
         yield
 

@@ -98,6 +98,16 @@ async def upsert_achievements(title_id: str, achievements: list[dict]) -> int:
     return len(rows)
 
 
+async def get_unlocked_icon_urls() -> list[str]:
+    """The icon of every unlocked achievement, the newest first."""
+    conn = await get_read_connection()
+    cursor = await conn.execute("""
+        SELECT json_extract(media_assets, '$[0].url') AS url FROM achievements
+        WHERE progress_state = 'Achieved' AND json_valid(media_assets) ORDER BY time_unlocked DESC
+    """)
+    return [r["url"] for r in await cursor.fetchall() if r["url"]]
+
+
 async def get_achievements_page(
     page: int = 1,
     per_page: int = 60,

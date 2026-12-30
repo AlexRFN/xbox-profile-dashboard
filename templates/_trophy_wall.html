@@ -1,3 +1,4 @@
+{% from "macros.html" import cover %}
 {# Every finished (Mythic) game, as a wall of covers in the order they were finished. The years are tiles
    of their own, so a year with one game leaves no empty row. The details of the cover under the
    pointer (or keyboard focus) are written in the header by trophywall.js, which also lets the
@@ -26,8 +27,7 @@
            aria-label="{{ [game.name, "{:,}".format(game.current_gamerscore or 0) ~ " gamerscore", played, done] | select | join(", ") }}"
            hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
            hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-            {# thumb(160) is a width the image cache makes ahead of time; the grid shows ~100px. #}
-            <img src="{{ game.display_image|thumb(160) }}" alt="{{ game.name }}" class="tw-img"
+            <img {{ cover(game.display_image, 80, 160, 100) }} alt="{{ game.name }}" class="tw-img"
                  {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
                  loading="lazy" decoding="async" width="160" height="160">
         </a>
