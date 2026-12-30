@@ -370,13 +370,20 @@ function _showCachedTableView(tableWrap) {
     });
 }
 
+// What a filter found: one by one from below, and all of it soon.
+function _filteredIn(target) {
+    _enterDir = _lastEnterDir = 0;
+    _enterWithin = 240;
+    initScrollAnimations(target, true);
+    // What was there is gone: its glass stood empty for the frames the renderer waits after a change.
+    if (window.updateGlassPanelsNow) window.updateGlassPanelsNow();
+}
+
 function _handleLibraryTableSwap(target) {
     _tableDirty = false;
     if (!_viewToggleSwap) _gridDirty = true; // filter change → grid is now stale
     initClickableRows();
-    // View toggle (_viewToggleSwap=true): forceStagger so rows cascade in like a fresh load.
-    // Filter/page change (_viewToggleSwap=false): no stagger — all rows swap simultaneously.
-    initScrollAnimations(target, _viewToggleSwap);
+    if (_viewToggleSwap) initScrollAnimations(target, true); else _filteredIn(target);
     initEdgeScale();
     _syncLibraryResultCount(target);
     updateExportLinks();
@@ -576,11 +583,9 @@ document.body.addEventListener('htmx:afterSwap', (evt) => {
     initRevealHighlight(evt.detail.target);
     if (evt.detail.target.id === 'library-grid-wrap') {
         const _gridTarget = evt.detail.target;
-        // (Fetched ahead it is hidden, and makes its entrance when it is shown.) A filter: from below, and all of it soon.
-        if (_gridTarget.style.display !== 'none') {
-            if (!_viewToggleSwap) { _lastEnterDir = 0; _enterWithin = 240; }
-            _reapplyEntranceDir(_gridTarget);
-        }
+        // Fetched ahead it is hidden, and makes its entrance when it is shown.
+        if (!_viewToggleSwap) _filteredIn(_gridTarget);
+        else if (_gridTarget.style.display !== 'none') _reapplyEntranceDir(_gridTarget);
         initBlurhash(_gridTarget);
     } else if (evt.detail.target.id !== 'game-table-body'
             && evt.detail.target.id !== 'heatmap-content') {
@@ -589,7 +594,7 @@ document.body.addEventListener('htmx:afterSwap', (evt) => {
         // Skip for swap targets that hold no .anim-* elements (heatmap-content's
         // children are static — only nav buttons + grid cells). Without this skip,
         // a heatmap swap orphans every below-fold card on the page.
-        initScrollAnimations(evt.detail.target);
+        _filteredIn(evt.detail.target);
         initBlurhash(evt.detail.target);
     } else {
         initBlurhash(evt.detail.target);

@@ -399,6 +399,12 @@ function unwatchReveal(el) {
     if (_appendRevealObs) _appendRevealObs.unobserve(el);
 }
 
+function _layoutTop(el) {
+    let top = -window.scrollY;
+    for (let e = el; e; e = e.offsetParent) top += e.offsetTop;
+    return top;
+}
+
 function initScrollAnimations(root, forceStagger = false, keepGen = false) {
     if (_scrollAnimObs) { _scrollAnimObs.disconnect(); _scrollAnimObs = null; }
 
@@ -445,8 +451,11 @@ function initScrollAnimations(root, forceStagger = false, keepGen = false) {
             const isGameRow = el.classList.contains('game-row');
             const topEdge = isGameRow ? _scrollRevealTopExit : 0;
             const botEdge = isGameRow ? viewH : viewH + 120;
+            // A row by its place in the layout, as initEdgeScale does: it waits lower than it will lie, so the last one
+            // in the window was taken for one outside, and was there before those above it.
+            const top = isGameRow ? _layoutTop(el) : rect.top;
 
-            if (rect.top > topEdge && rect.top < botEdge) {
+            if (top > topEdge && top < botEdge) {
                 aboveFold.push(el);
             } else if (!isGameRow) {
                 obs.observe(el);

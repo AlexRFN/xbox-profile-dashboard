@@ -104,6 +104,13 @@ def test_there_is_only_this_one():
             assert not re.search(old, f.read_text(encoding="utf-8")), f.name
     library = _read("static/js/src/library.js")
     assert not re.search(r"setTimeout\([^;]*animate-in", library), "a filter's cards too"
+    # Every filter's: the table's rows, achievements, Timeline and captures were all there at once.
+    swap = re.sub(r"//.*", "", library.split("document.body.addEventListener('htmx:afterSwap'", 1)[1])
+    assert "updateGlassPanelsNow()" in library.split("function _filteredIn(", 1)[1].split("\n}", 1)[0], "no empty glass"
+    assert library.count("_filteredIn(") == 4 and "initScrollAnimations(" not in swap
+    assert "_enterWithin = Dive.busy ? 120 : 0;" in _read("static/js/src/nav.js"), (
+        "one that found nothing leaves nothing"
+    )
 
 
 def test_the_same_tab_again_does_nothing():

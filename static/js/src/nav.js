@@ -546,7 +546,7 @@ function _enterMain(main) {
     Dive.entered();
 
     // Behind a panel in flight it was changed late (dive.js SWAP): what is on it follows close together.
-    if (Dive.busy) _enterWithin = 120;
+    _enterWithin = Dive.busy ? 120 : 0;     // (a filter that found nothing had left its own)
     if (_leaving) { _enterFar = _leaving.far; _enterAfter = Math.max(0, NEW_BEHIND - (performance.now() - _leaving.at)); _wave = { far: _enterFar, at: performance.now() + _enterAfter }; _leaving = null; }
     initPageEntrance();
     initScrollAnimations(main, true);

@@ -169,6 +169,12 @@ def test_a_row_that_leaves_starts_gently():
     assert "transition-timing-function: cubic-bezier(0.4, 0, 0.6, 1);" in rule
 
 
+def test_the_last_row_in_the_window_waits_for_its_turn():
+    # Asked where it is drawn while it waits, 40px lower, it was outside, and came in at once by the rule for scrolling.
+    src = (ROOT / "static/js/src/animations.js").read_text(encoding="utf-8")
+    assert "const top = isGameRow ? _layoutTop(el) : rect.top;" in src
+
+
 def test_rows_come_in_at_the_size_they_keep():
     # Their size near the edge was set 680ms after the page: on its way in the last row jumped 11px inwards.
     src = ROOT / "static/js/src"
