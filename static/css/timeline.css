@@ -302,7 +302,9 @@ img[data-late] {
     transition: opacity 0.2s var(--ease-effect);
 }
 
-/* The texts are there from the start, unseen: they go with their picture, whichever way. */
+/* Lay out the words only from the first opening on. They go back with the picture, even on a reversal. */
+.tl-list:not(.has-text) .tl-ach-text { display: none; }
+
 .tl-list .tl-ach-text {
     width: calc(var(--w, 100%) - 44px);
     opacity: 0;

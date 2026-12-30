@@ -198,15 +198,23 @@ function _followTimeline(scrolled) {
     const b = Math.max(_firstOf(days, (d) => Sight.rect(d).top > innerHeight - 40) - 1, a);
     const to = _tlDate(days[a]), from = _tlDate(days[b]), grid = document.getElementById('heatmap-grid');
     if (grid && (grid !== _here.grid || from !== _here.from || to !== _here.to)) {
-        if (grid !== _here.grid) Object.assign(_here, { grid, cells: [...grid.querySelectorAll('.hm-cell[data-date]')] });
+        // The grid is in weekday order. Read the dates once, then touch only the cells
+        // entering or leaving the window. A grid kept behind a game can have old marks.
+        if (grid !== _here.grid) {
+            _here.grid = grid;
+            _here.cells = Array.from(grid.querySelectorAll('.hm-cell[data-date]'), el => ({ el, date: el.dataset.date }));
+        }
+        for (const c of _here.cells) {
+            const here = c.date >= from && c.date <= to;
+            if (here !== c.here) c.el.classList.toggle('hm-here', c.here = here);
+        }
         Object.assign(_here, { from, to });
-        for (const c of _here.cells) c.classList.toggle('hm-here', c.dataset.date >= from && c.dataset.date <= to);
     }
     // The month's card and another year wait until the list is not flying by.
     clearTimeout(_here.timer);
     _here.timer = setTimeout(() => {
         _showMonth(days[a]?.closest('.timeline-month'));
-        if (scrolled && grid && grid.isConnected && !_here.cells?.some((c) => c.dataset.date === to))
+        if (scrolled && grid && grid.isConnected && !_here.cells?.some((c) => c.date === to))
             htmx.ajax('GET', '/api/heatmap?year=' + to.slice(0, 4), { target: '#heatmap-content', swap: 'innerHTML' });
     }, 140);
 }
@@ -302,6 +310,8 @@ document.addEventListener('click', (e) => {
 });
 function _toggleTimelineCard(card) {
     const list = card.querySelector('.tl-list'), items = [...list.children], open = !card.classList.contains('open');
+    // Give the words their closed style before the first measurement, so they can fade in.
+    list.classList.add('has-text');
     const from = items.map((el) => {
         const [x = 0, y = 0] = getComputedStyle(el).translate.split(' ').map(parseFloat).map((n) => n || 0);     // half way there
         return [el.offsetLeft + x, el.offsetTop + y];

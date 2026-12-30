@@ -14,9 +14,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration, ignore_logger
-from starlette.datastructures import Headers
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import Response
 from starlette.staticfiles import NotModifiedResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 import database as db
 import xbox_api
@@ -209,7 +210,9 @@ class PrecompressedStaticFiles(StaticFiles):
 
 
 app = FastAPI(lifespan=lifespan)
-app.add_middleware(BrotliMiddleware, minimum_size=500)  # skip tiny responses where header overhead > savings
+# The proxy has already encoded every picture as WebP. Compressing it again blocks
+# the event loop and can even make the response larger.
+app.add_middleware(BrotliMiddleware, minimum_size=500, excluded_handlers=[r"^/img$"])
 app.mount("/static", PrecompressedStaticFiles(directory=str(BASE_DIR / "static")), name="static")
 register_filters()
 
@@ -243,38 +246,58 @@ def _tell_slow_pictures() -> None:
         _slow_pictures.clear()
 
 
-@app.middleware("http")
-async def security_and_cache_headers(request: Request, call_next):
-    start = time.perf_counter()
-    response: Response = await call_next(request)
-    took = (time.perf_counter() - start) * 1000
-    if took > SLOW_REQUEST_MS and request.url.path == "/img":
-        _note_slow_picture(took)
-    elif took > SLOW_REQUEST_MS:
-        log.warning("%s %s took %.0f ms", request.method, request.url.path, took)
+class ResponseHeaders:
+    """Edit the start message in place. A task and a stream per thumbnail cost more than reading it."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        start = time.perf_counter()
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                _set_headers(scope, MutableHeaders(scope=message), (time.perf_counter() - start) * 1000)
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+def _set_headers(scope: Scope, headers: MutableHeaders, took: float) -> None:
+    path = scope["path"]
+    if took > SLOW_REQUEST_MS:
+        if path == "/img":
+            _note_slow_picture(took)
+        else:
+            log.warning("%s %s took %.0f ms", scope["method"], path, took)
     # Security headers
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-    response.headers["Content-Security-Policy"] = _CSP
+    headers["X-Content-Type-Options"] = "nosniff"
+    headers["X-Frame-Options"] = "DENY"
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    headers["Content-Security-Policy"] = _CSP
     # Tell caches that HTML responses vary by htmx headers (full page vs SPA partial).
     # no-store prevents the browser HTTP cache from serving stale HTML on htmx hx-get
     # cross-page nav after a sync — pages re-render from DB on every request.
-    if "text/html" in response.headers.get("content-type", ""):
+    if "text/html" in headers.get("content-type", ""):
         # A page that hangs and is closed with "Exit page": Chrome says in which function it was.
-        response.headers["Reporting-Endpoints"] = f'crash-reporting="{request.base_url}api/diag"'
-        response.headers["Document-Policy"] = "include-js-call-stacks-in-crash-reports"
-        response.headers.setdefault("Vary", "HX-Request, HX-Target, HX-History-Restore-Request")
-        response.headers.setdefault("Cache-Control", "no-store")
+        headers["Reporting-Endpoints"] = f'crash-reporting="{Request(scope).base_url}api/diag"'
+        headers["Document-Policy"] = "include-js-call-stacks-in-crash-reports"
+        headers.setdefault("Vary", "HX-Request, HX-Target, HX-History-Restore-Request")
+        headers.setdefault("Cache-Control", "no-store")
     # Static files with ?v=<hash> are immutable (1 year); without it, revalidate every request.
     # The hash is injected at startup by helpers.static_url(), ensuring cache busting on deploy.
-    if request.url.path.startswith("/static/"):
-        if request.query_params.get("v"):
-            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    if path.startswith("/static/"):
+        if Request(scope).query_params.get("v"):
+            headers["Cache-Control"] = "public, max-age=31536000, immutable"
         else:
-            response.headers["Cache-Control"] = "no-cache"
-    return response
+            headers["Cache-Control"] = "no-cache"
+
+
+app.add_middleware(ResponseHeaders)
 
 
 @app.get("/sw.js", include_in_schema=False)

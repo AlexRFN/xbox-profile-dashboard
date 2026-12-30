@@ -185,6 +185,48 @@ def test_whoever_needs_a_card_gets_it():
     }
 
 
+def test_heatmap_follows_only_the_dates_that_changed():
+    src = (SRC / "timeline.js").read_text(encoding="utf-8")
+    follow = src[src.index("let _tlHead") : src.index("const _askWhere")]
+    got = _run(
+        follow
+        + """
+        const days = [5,4,3,2,1].map(n => ({ firstElementChild: {dateTime:'2026-01-0'+n} }));
+        let calls = 0, reads = 0;
+        function makeGrid() {
+            const cells = [1,4,3,5,2].map(n => ({
+                dataset: {get date(){ reads++; return '2026-01-0'+n; }},
+                classList: { active: true, toggle(k,v){ calls++; this.active=v; } }
+            }));
+            return {querySelectorAll: () => cells, marked: () => cells.map(c => +c.classList.active)};
+        }
+        let grid = makeGrid();
+        document.getElementById = id => id === 'heatmap-grid' ? grid : {getElementsByClassName: () => days};
+        document.querySelectorAll = () => [];
+        Sight.rect = d => ({top:130+320*days.indexOf(d)-scrollY, bottom:450+320*days.indexOf(d)-scrollY});
+        function visit(y) {
+            scrollY = y; calls = reads = 0;
+            _followTimeline(true);
+            return [grid.marked(), calls, reads];
+        }
+        const results = [visit(0), visit(340), visit(340), visit(980), visit(0)];
+        grid = makeGrid();
+        results.push(visit(0)); left();
+        console.log(JSON.stringify([results, _here.grid, _here.cells]));
+    """
+    )
+    results, grid, cells = got
+    first = [0, 1, 0, 1, 0]
+    assert results[0][0] == results[-1][0] == first
+    assert results[1:5] == [
+        [[0, 1, 1, 0, 1], 3, 0],
+        [[0, 1, 1, 0, 1], 0, 0],
+        [[1, 0, 0, 0, 1], 3, 0],
+        [first, 4, 0],
+    ]
+    assert grid is cells is None
+
+
 def test_what_asks_where_a_card_is_knows_it_may_be_away():
     def js(name):
         return (SRC / name).read_text(encoding="utf-8")

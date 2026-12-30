@@ -19,6 +19,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import stat
 import threading
 import time
 from collections.abc import Sequence
@@ -27,7 +28,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from PIL import Image
 
@@ -226,9 +227,30 @@ def _serve_cached(out_path: Path) -> FileResponse:
     )
 
 
+def _cache_hit(path: Path, ranged: bool) -> Response | None:
+    """Open, read and close a thumbnail in one worker trip. Keep ranges and large files streaming."""
+    try:
+        info = path.stat()
+        if ranged or info.st_size > FileResponse.chunk_size or not stat.S_ISREG(info.st_mode):
+            return _serve_cached(path)
+        with path.open("rb") as f:
+            # A cache fill may replace the file between checking its size and opening it.
+            info = os.fstat(f.fileno())
+            if info.st_size > FileResponse.chunk_size:
+                return _serve_cached(path)
+            body = f.read(info.st_size)
+    except FileNotFoundError:
+        return None
+    response = _serve_cached(path)
+    response.set_stat_headers(info)
+    return Response(body, headers=response.headers)
+
+
 @router.get("/img")
 async def image_proxy(
-    u: str = Query(..., description="upstream image URL"), w: int = Query(96, description="target max width")
+    request: Request,
+    u: str = Query(..., description="upstream image URL"),
+    w: int = Query(96, description="target max width"),
 ):
     global last_request_at
     last_request_at = time.monotonic()
@@ -242,8 +264,9 @@ async def image_proxy(
     out_path = CACHE_DIR / f"{key}.webp"
 
     # Fast paths — no lock, no upstream call.
-    if out_path.exists():
-        return _serve_cached(out_path)
+    cached = await asyncio.to_thread(_cache_hit, out_path, "range" in request.headers)
+    if cached is not None:
+        return cached
     if _negative_cache_hit(key):
         return _placeholder_response()
 

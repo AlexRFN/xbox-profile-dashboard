@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from starlette.responses import FileResponse
 
 from routers.img import _PLACEHOLDER, CACHE_DIR, _cache_key
 
@@ -44,6 +45,32 @@ class TestImageProxy:
         assert resp.headers["content-type"] == "image/webp"
         assert "immutable" in resp.headers["cache-control"]
         assert len(resp.content) > 0
+
+    @pytest.mark.parametrize("encoding", ["br", "gzip"])
+    @pytest.mark.parametrize("side", [48, 384])
+    def test_cached_image_is_already_compressed(self, client, seeded_image, encoding, side):
+        url, width = seeded_image
+        path = CACHE_DIR / f"{_cache_key(url, width)}.webp"
+        # Real WebPs above the compression threshold, on both sides of the streaming threshold.
+        Image.effect_noise((side, side), 80).save(path, lossless=True)
+        body = path.read_bytes()
+        assert len(body) > 800
+        assert (len(body) > FileResponse.chunk_size) == (side == 384)
+        params = {"u": url, "w": width}
+        headers = {"Accept-Encoding": encoding}
+        full = client.get("/img", params=params, headers=headers)
+        assert full.status_code == 200 and full.content == body
+        assert "content-encoding" not in full.headers
+        assert full.headers["content-length"] == str(len(body))
+        assert full.headers["x-content-type-options"] == "nosniff"
+        assert full.headers["content-security-policy"]
+        assert full.headers["etag"] and full.headers["last-modified"]
+        part = client.get("/img", params=params, headers={**headers, "Range": "bytes=3-799"})
+        assert part.status_code == 206 and part.content == body[3:800]
+        assert "content-encoding" not in part.headers
+        assert part.headers["content-range"] == f"bytes 3-799/{len(body)}"
+        for key in ("etag", "last-modified", "content-type", "cache-control", "accept-ranges"):
+            assert full.headers[key] == part.headers[key]
 
     def test_rejects_disallowed_host(self, client):
         resp = client.get(
