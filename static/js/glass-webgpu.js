@@ -1392,6 +1392,9 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         for (var i = 0; i < _cachedEls.length; i++) {
             if (visCount >= MAX_PANELS) break;
             if (_putAway[i]) continue;
+            // Out of sight, says the observer: nothing more is asked of it. (Whether it has come in was asked of each of up
+            // to 512 first; it is found out when it is in sight.) A sticky one's place changes between its reports.
+            if (!_inViewport[i] && !_cachedSticky[i]) continue;
             if (_cachedHasAnim[i]) {
                 var hasAnimIn = _cachedEls[i].classList.contains('animate-in');
                 if (!_cachedAnimIn[i]) {
@@ -1432,11 +1435,6 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             }
             // Skip main children only when fully invisible (opacity ≈ 0)
             if (mainExiting && _cachedInMain[i] && mainOpacity < 0.01) continue;
-
-            // Viewport cull: IntersectionObserver has marked this panel offscreen.
-            // Sticky panels bypass because their viewport position can change on scroll
-            // even when the intersection state is stale between callbacks.
-            if (!_inViewport[i] && !_cachedSticky[i]) continue;
 
             // Exiting elements (e.g. toast dismiss): read computed opacity so glass fades with CSS transition
             var isExiting = _cachedEls[i].classList.contains('exit');
@@ -1963,7 +1961,15 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     // input (scroll, key, click, touch, navigation — not bare mouse movement),
     // the blobs settle, and the loop stops presenting frames. Input eases the
     // drift back in, so it never visibly starts or stops.
-    var AURORA_AWAKE_MS = 5000;
+    var AURORA_AWAKE_MS = 5000, ON_BATTERY_MS = 1500;
+    // Every frame it shows costs the browser some 9ms of the processor's time, whatever is drawn in it: a third of a core
+    // for as long as it drifts, and somebody who scrolls and reads never let it come to rest. On battery it does so sooner.
+    var _awakeFor = AURORA_AWAKE_MS;
+    if (navigator.getBattery) navigator.getBattery().then(function (battery) {
+        function plugged() { _awakeFor = battery.charging ? AURORA_AWAKE_MS : ON_BATTERY_MS; }
+        battery.addEventListener('chargingchange', plugged);
+        plugged();
+    }, function () { /* not told: as if it were plugged in */ });
     // Held still while a modal overlay is open (command palette, shortcuts):
     // the page behind sits under a blurred scrim, and typing in the palette
     // would otherwise keep the aurora drifting — every drifting frame re-runs
@@ -2043,7 +2049,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         var lenisNow = window.lenis;
         var syNow = lenisNow ? lenisNow.scroll : _cachedScrollY;
         if (syNow !== _lastRenderScrollY) _lastActive = performance.now();
-        var awake = !_auroraHeld && performance.now() - _lastActive < AURORA_AWAKE_MS;
+        var awake = !_auroraHeld && performance.now() - _lastActive < _awakeFor;
         // Ease in quickly on input, out slowly at rest (time constants in s).
         // Held (a modal overlay opening): settle in ~0.3s, not ~3s. A drifting
         // aurora presents a frame every other vsync, and each one re-runs the

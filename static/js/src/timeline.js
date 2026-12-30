@@ -176,7 +176,9 @@ function _setUntil(day) {
 let _tlHead = 0;
 const _tlPin = () => (_tlHead ||= [...document.querySelectorAll('.timeline-month-header')].find((h) => h.offsetHeight)?.offsetHeight || 0) + (_tlHead ? 0 : 42) + 80;     // px the header takes at the top
 window.addEventListener('resize', () => { _tlHead = 0; }, { passive: true });
-const _tlDays = () => document.getElementById('timeline')?.getElementsByClassName('tl-day') || [];
+// Kept until something is swapped: whenever a class changed anywhere, the browser counted all of them anew.
+let _tlAll = null;
+const _tlDays = () => _tlAll || (_tlAll = [...(document.getElementById('timeline')?.getElementsByClassName('tl-day') || [])]);
 const _tlDate = (day) => day.firstElementChild.dateTime;
 // The first of `list` for which `is` holds; it holds for all after it too.
 function _firstOf(list, is) {
@@ -186,7 +188,7 @@ function _firstOf(list, is) {
 }
 
 const _here = { cells: null, grid: null, from: '', to: '', raf: 0, timer: 0 };
-onPageLeave(() => { _tlHead = 0; clearTimeout(_here.timer); Object.assign(_here, { cells: null, grid: null, from: '', to: '' }); });
+onPageLeave(() => { _tlHead = 0; _tlAll = null; clearTimeout(_here.timer); Object.assign(_here, { cells: null, grid: null, from: '', to: '' }); });
 
 function _followTimeline(scrolled) {
     _here.raf = 0;
@@ -210,7 +212,7 @@ function _followTimeline(scrolled) {
 }
 const _askWhere = (scrolled) => { if (!_here.raf && document.getElementById('timeline')) _here.raf = Motion.frame(() => _followTimeline(scrolled)); };
 window.addEventListener('scroll', () => _askWhere(true), { passive: true });
-onSwapBatch(() => _askWhere(false));
+onSwapBatch(() => { _tlAll = null; _askWhere(false); });
 document.addEventListener('DOMContentLoaded', () => _askWhere(false));
 
 // --- Pictures that have to come from Xbox first ---

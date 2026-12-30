@@ -102,6 +102,7 @@ const Sight = (() => {
         room.setAttribute('aria-hidden', 'true');
         room.style.height = tall + 'px';
         items[0].before(room);
+        rec.count++;
         for (const el of items) el.classList.add('put-away');
         watch(items, false);
         rec.laid = null;
@@ -114,6 +115,7 @@ const Sight = (() => {
     function putBack(part) {
         if (!part.room) return;
         part.room.remove();
+        part.list._sight.count--;
         part.room = part.at = null;
         for (const el of part.items) el.classList.remove('put-away');
         watch(part.items, true);
@@ -168,6 +170,7 @@ const Sight = (() => {
     function update() {
         asked = false;
         if (held) return;
+        const searched = search;
         if (search) find();
         const H = innerHeight, back = [], away = [];
         let there = 0;
@@ -176,7 +179,9 @@ const Sight = (() => {
             if (!list.offsetWidth) { undo(rec); continue; }                     // the page's other view
             if (list.dataset.collapsing) continue;                              // captures.js takes cards out
             // Other columns, or cards taken out: it is divided anew, as soon as it is laid out.
-            if (rec.width !== list.offsetWidth || !rec.parts.every((p) => p.items[0].isConnected && p.items[p.items.length - 1].isConnected)) {
+            const count = list.childElementCount, changed = searched || count !== rec.count;       // or nobody has to look
+            rec.count = count;
+            if (rec.width !== list.offsetWidth || changed && !rec.parts.every((p) => p.items[0].isConnected && p.items[p.items.length - 1].isConnected)) {
                 undo(rec);
                 rec.width = list.offsetWidth;
             }

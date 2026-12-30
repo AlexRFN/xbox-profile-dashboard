@@ -297,3 +297,15 @@ def test_a_card_keeps_its_own_height_while_it_is_away():
     pin = timeline.split("const _tlPin", 1)[1].split("\n", 1)[0]
     assert "find((h) => h.offsetHeight)" in pin and "_tlHead ||=" in pin, "looked for once, not in every frame"
     assert timeline.index("Sight.show(days[i]);") < timeline.index("days[i].getBoundingClientRect().top - _tlPin()")
+
+
+def test_the_background_comes_to_rest_sooner_on_battery():
+    """Each frame shown costs 9ms of processor time whatever is in it: a third of a core while it drifts."""
+    glass = (ROOT / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    assert "battery.charging ? AURORA_AWAKE_MS : ON_BATTERY_MS" in glass and "'chargingchange'" in glass
+    assert "_lastActive < _awakeFor" in glass
+    # What is out of sight is asked nothing more: first of all, not after its classes.
+    panels = glass.split("function collectPanels(", 1)[1]
+    assert panels.index("if (!_inViewport[i] && !_cachedSticky[i]) continue;") < panels.index(
+        "classList.contains('animate-in')"
+    )
