@@ -1,6 +1,7 @@
 """Into a game and back (static/js/src/dive.js): the real code, run in Node on stand-ins for the page."""
 
 import json
+import re
 import shutil
 import subprocess
 from itertools import pairwise
@@ -365,3 +366,33 @@ def test_the_way_back_aims_at_where_the_row_will_lie():
     js = _read("static/js/src/dive.js")
     assert "s.c.at = placeOf(s.c.card, s.c.img, true);" in js
     assert "const z = mine.zoom = lerp(z0, z1, e);" in js
+
+
+def test_a_picture_and_the_light_at_its_edge_stay_one_size():
+    """In the squeeze before it landed a cover was 3px smaller than its card, which carries the light at its edge
+    (corners.css): with no picture under it, that was a white line above and below."""
+    code = """
+        const img = new El('', [600, 300, 98, 98]); img.src = '/img?u=cover&w=200'; img.parentElement = new El();
+        const card = new El('tw-cover', [600, 300, 98, 98], { img });
+        const cover = new El('', [145, 144, 200, 200]), grid = new El('', [145, 144, 1171, 200]), wrap = new El();
+        cover.parentElement = wrap;
+        const hero = new El('game-hero', [113, 112, 1235, 262], { '.game-hero-grid': grid, '.hero-image-wrap': wrap, '.hero-image': cover });
+        Dive.model(new El(), card, hero);
+        const out = [];
+        let now = 1000;
+        for (const up of [true, false]) {
+            __s.up = up;
+            for (let i = 0; i < 60; i++) { __tick(__s, now += 1000 / 60); const a = __pose(__s); if (!up) out.push([a.size, a.field]); }
+        }
+        console.log(JSON.stringify(out));
+    """
+    sizes = _run(
+        code, ("return (p) => {", "window.__s = s; window.__tick = tick; window.__pose = pose; return (p) => {")
+    )
+    assert min(size for size, _ in sizes) < 96, "it does squeeze"
+    assert all(abs(size - field) < 0.01 for size, field in sizes)
+    # And in a card with more on it than its picture, what is scaled and hidden is the frame that has the light.
+    frames = re.search(r"const FRAME = '([^']+)'", _read("static/js/src/dive.js"))[1].split(", ")
+    lit = re.search(r"^:is\(([^\n]*)\)::after \{", _read("static/css/corners.css"), re.M)[1]
+    lit = {re.match(r"\.[\w-]+", part)[0] for part in lit.split(", ")}
+    assert lit - set(frames) == {".capture-thumb", ".hero-image-wrap", ".lightbox-crop"}, "these never fly in a card"

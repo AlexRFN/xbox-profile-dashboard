@@ -116,11 +116,14 @@ const Dive = (() => {
             // All of the card goes: glass, or a cover that is nothing but its picture (and what is written on it).
             whole: glass || (Math.abs(card.offsetWidth - img.offsetWidth) < 3 && Math.abs(card.offsetHeight - img.offsetHeight) < 3) };
     }
+    // What carries the light at a picture's edge (corners.css). It is hidden and scaled with its picture: where there is
+    // none under it, that light is a white line.
+    const FRAME = '.pic, .lib-grid-art, .tw-cover, .pc-cover, .showcase-icon, .ach-grid-icon-wrap';
     // Its slot is empty while it is away.
     function slot(c, empty) {
         if (!c) return;
         const el = c.at.whole ? c.card : c.img;
-        (el.closest('.pic') || el).style.visibility = empty ? 'hidden' : '';      // with the light at its edge (corners.css)
+        (el.closest(FRAME) || el).style.visibility = empty ? 'hidden' : '';
         if (c.at.glass) { if (empty) c.card._glassFade = 0; else delete c.card._glassFade; }
         if (window.invalidateGlassRects) invalidateGlassRects();
     }
@@ -173,7 +176,7 @@ const Dive = (() => {
         // Its picture's middle and size in it, at its own scale.
         const r = card.getBoundingClientRect(), i = img.getBoundingClientRect(), z = r.width / w / own, fx = rest(r.left + r.width / 2 - w / 2), fy = rest(r.top + r.height / 2 - h / 2);
         face.style.padding = `${px(fy)} 0 0 ${px(fx)}`;
-        const frame = img.closest('.pic, .lib-grid-art') || img;
+        const frame = img.closest(FRAME) || img;
         Object.assign(face, { pic: frame === card ? null : its[all.indexOf(frame)], ix: (i.left + i.width / 2 - r.left - r.width / 2) / z + w / 2 + fx, iy: (i.top + i.height / 2 - r.top - r.height / 2) / z + h / 2 + fy, size: Math.min(i.width, i.height) / z });
         return face;
     }
@@ -307,13 +310,13 @@ const Dive = (() => {
         };
         const w = swing(a.w, to.w, p, hard, alone ? 3 : PAST) * by(a.w, to.w, alone), h = swing(a.h, to.h, p, hard) * by(a.h, to.h), of = lerp(a.size, to.size, on);
         // What is on the glass keeps its place on it. A cover that is all of its card is that card.
-        const wide = by(a.w, to.w, true), size = alone && p < 0 ? of * w / lerp(a.w, to.w, on) : swing(a.size, to.size, p, hard) * by(a.size, to.size, alone);
+        const size = alone && p < 0 ? of * w / lerp(a.w, to.w, on) : swing(a.size, to.size, p, hard) * by(a.size, to.size, alone);
         // As far from the glass's left edge as it is at the two ends, in proportion while that gives: it keeps its margin.
         const cx = swing(a.px + a.w / 2, to.cx, alone ? on : p, hard) * w / lerp(a.w, to.w, on) - w / 2;
         const cy = swing(a.py, to.cy - to.h / 2, alone ? on : p, hard) * h / lerp(a.h, to.h, on);
         // The cover flies on a path of its own, and the glass lies around it. As the sum of two springs that end at different
         // times, where the glass is and where on it the cover is, it swerved aside and back.
-        return { w, h, size, field: of * wide, cx, cy,
+        return { w, h, size, field: alone ? size : of * by(a.w, to.w, true), cx, cy,
             x: swing(a.x + a.px, to.left + to.cx, s.x, hard) - cx, y: swing(a.y - moved + a.py, to.top + to.cy - down, s.y, hard) - cy, round: lerp(a.round, to.round, on), corner: lerp(a.corner, to.corner, on) };
     }
     // `change` moves one of its ends: a card had been measured under the pointer and pressed, and lies there at rest
