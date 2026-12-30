@@ -18,7 +18,7 @@
 // Pages that don't grow (the profile, friends, a game) cost the same wherever they are scrolled to, and are
 // left alone.
 // globals: Sight (look, now, rect, show, all, laid)
-// depends on: utils.js (onSwapBatch, onPageLeave), infinite.js (_appendRevealObserver)
+// depends on: utils.js (onSwapBatch, onPageLeave), animations.js (_scrollingFast), infinite.js (_appendRevealObserver)
 
 const Sight = (() => {
     // Every list that grows, and what it is made of. The outer one first.
@@ -30,14 +30,15 @@ const Sight = (() => {
         ['#captures-by-game-wrap', 'captures-game-group'],
         ['.captures-grid, .captures-preview-grid', 'capture-card'],
     ];
-    const NEAR = 1.6, FAR = 2.2;    // screens above and below: what is nearer is there, what is further goes. The
-                                    // browser fills a card in at 1.5, a row at a time, not a whole part at once.
-    const PART = 700;               // px: the least that comes and goes together
+    // Screens above and below: what is nearer is there, what is further goes. The browser fills a card in at 1.5.
+    // Rows that came back just before that did both in one frame, and a fling had its longest frames there.
+    const NEAR = 2.2, FAR = 2.9;
+    const PART = 300;               // px: the least that comes and goes together. 700 at once was a late frame.
     const MOVING = 1, RESTING = 4;  // parts put away in one frame. Coming back is never put off.
 
     const lists = new Map();        // list → { item, parts, end, width, laid }, of the page that is there
     const partOf = new WeakMap();   // item → its part, { list, items, room, at, spare }
-    let search = true, asked = false, held = false;
+    let search = true, asked = false, held = false, later = 0;
 
     const isAway = (part) => !!part.room;
     const boxOf = (part) => {
@@ -147,6 +148,9 @@ const Sight = (() => {
             }
         }
         back.forEach(putBack);
+        if (!away.length) return;
+        // Not while the page flies past: that is no time for what can wait.
+        if (_scrollingFast()) { clearTimeout(later); later = setTimeout(look, 150); return; }
         const focus = document.activeElement, some = pageMoves() ? MOVING : RESTING;
         away.sort((a, b) => b[0] - a[0]);
         let n = 0;
