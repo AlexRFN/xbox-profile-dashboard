@@ -21,10 +21,10 @@ const queue = window.__rowMutationQueue = [], on = {}, observed = [];
 let frames = [], swapped, left, resized;
 const frame = () => { const due = [...frames.splice(0), ...queue.splice(0)]; due.forEach((f) => f()); queue.splice(0).forEach((f) => f()); };
 const settle = () => { for (let i = 0; i < 80; i++) frame(); };
-Object.assign(globalThis, { addEventListener: (k, f) => { on[k] = f; }, requestAnimationFrame: (f) => frames.push(f), pageMoves: () => moving,
+Object.assign(globalThis, { addEventListener: (k, f) => { on[k] = f; }, requestAnimationFrame: (f) => frames.push(f), pageMoves: () => moving, _scrollingFast: () => flying, setTimeout: (f) => { waiting = f; }, clearTimeout() {},
     onSwapBatch: (f) => { swapped = f; }, onPageLeave: (f) => { left = f; }, ANIM_SEL: '.anim-pop',
     _appendRevealObserver: () => ({ observe: (el) => observed.push(el) }), ResizeObserver: class { constructor(f) { resized = f; } observe() {} } });
-let moving = false;
+let moving = false, flying = false, waiting;
 class El {
     constructor(cls = '', h = 0) { this.names = new Set(cls.split(' ')); this.h = h; this.kids = []; this.style = {}; this.dataset = {}; this.tagName = 'DIV'; const n = this.names;
         this.classList = { add: (c) => n.add(c), remove: (c) => n.delete(c), contains: (c) => n.has(c) }; }
@@ -130,10 +130,14 @@ def test_a_jump_finds_its_cards_in_the_same_frame():
         // While the page moves, little is put away at a time. What comes back never waits.
         settle(); moving = true; to(0); let n = there().length; const went = [];
         for (let i = 0; i < 5; i++) { frame(); went.push(n - there().length); n = there().length; }
-        console.log(JSON.stringify([out, went.slice(1)]));
+        // And none at all while it flies: that comes after.
+        moving = false; settle(); flying = true; to(20000); frame(); n = there().length; settle(); const kept = there().length === n;
+        flying = false; waiting(); settle();
+        console.log(JSON.stringify([out, went.slice(1), kept, there().length < n]));
     """)
     assert got[0] == [0, 0, 0]
-    assert all(0 < n <= 21 for n in got[1])
+    assert all(0 < n <= 9 for n in got[1])
+    assert got[2:] == [True, True]
 
 
 def test_new_cards_join_and_the_last_row_stays_open():
