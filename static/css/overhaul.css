@@ -32,9 +32,7 @@ html:not(.glass-refract) article,
 html:not(.glass-refract) .friend-card,
 html:not(.glass-refract) .timeline-event-card,
 html:not(.glass-refract) .ach-grid-card,
-html:not(.glass-refract) .ach-card,
 html:not(.glass-refract) .showcase-card,
-html:not(.glass-refract) .near-completion-row,
 html:not(.glass-refract) .grid-rows .game-row,
 html:not(.glass-refract) .lib-grid-card,
 html:not(.glass-refract) .captures-game-header:hover,
@@ -106,9 +104,7 @@ html:not(.glass-refract) .tracking-form input[type="date"] {
 .glass-refract button.secondary:hover,
 .glass-refract [role="button"].outline:hover,
 .glass-refract [role="button"].secondary:hover,
-.glass-refract .near-completion-row:hover,
 .glass-refract .ach-grid-card:hover,
-.glass-refract .ach-card:hover,
 .glass-refract .showcase-card:hover,
 .glass-refract .friend-card:hover,
 .glass-refract .timeline-event-card:hover,
@@ -133,16 +129,16 @@ html:not(.glass-refract) .tracking-form input[type="date"] {
    the reflection. Clearing the variable reaches every rule that draws one, whatever its
    specificity, and leaves hover and focus colours alone. Children get it back: only the
    pane itself is drawn by the GPU. */
-.glass-refract :is(article, .friend-card, .timeline-event-card, .ach-grid-card, .ach-card,
-    .showcase-card, .near-completion-row, .game-row, .lib-grid-card, .captures-game-header,
+.glass-refract :is(article, .friend-card, .timeline-event-card, .ach-grid-card,
+    .showcase-card, .game-row, .lib-grid-card, .captures-game-header,
     .sidebar-widget, .view-toggle, .view-toggle-captures, .hm-seg, .quick-nav-pills,
     .fchip, .library-filter-input, .tracking-form select, .tracking-form textarea,
     button.outline, button.secondary, [role="button"].outline, [role="button"].secondary) > * {
     --glass-border: rgba(255, 255, 255, 0.10);
     --border-subtle: rgba(255, 255, 255, 0.06);
 }
-.glass-refract :is(article, .friend-card, .timeline-event-card, .ach-grid-card, .ach-card,
-    .showcase-card, .near-completion-row, .game-row, .lib-grid-card, .captures-game-header,
+.glass-refract :is(article, .friend-card, .timeline-event-card, .ach-grid-card,
+    .showcase-card, .game-row, .lib-grid-card, .captures-game-header,
     .sidebar-widget, .view-toggle, .view-toggle-captures, .hm-seg, .quick-nav-pills,
     .fchip, .library-filter-input, .tracking-form select, .tracking-form textarea,
     button.outline, button.secondary, [role="button"].outline, [role="button"].secondary) {

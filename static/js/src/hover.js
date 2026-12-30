@@ -32,7 +32,8 @@ const Hover = (() => {
         ['.nav-brand', { y: 0, grow: 0.08 }],
         // Wide ones only a little: the light in them does the rest (glass-touch.js).
         ['.game-row', { y: 1.5, grow: 0.006 }, '.game-thumb', 0.12],
-        ['.near-completion-row', { y: 1.5, grow: 0.006 }, '.near-completion-img', 0.12],
+        ['.ach-row', null, '.ach-grid-icon-wrap', 0.1],
+        ['.ach-group-header', null, '.ach-group-img', 0.1],
         ['.timeline-event-card', { y: 1.5, grow: 0.006 }, '.timeline-event-img', 0.1],
         ['.playing-game-card', null, '.playing-game-img', 0.06],
         ['.profile-np', { y: 2, grow: 0.008 }, '.profile-np-art', 0.06],

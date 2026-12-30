@@ -96,5 +96,5 @@ def test_reduced_motion_shows_it_at_once():
 
 def test_a_card_knows_its_status():
     # The menu ticks the status the game has; the grid shows it nowhere else.
-    card = (ROOT / "templates/library_grid.html").read_text(encoding="utf-8")
+    card = (ROOT / "templates/macros.html").read_text(encoding="utf-8")
     assert 'class="lib-grid-card reveal-item anim-pop" data-status="{{ game.status }}"' in card

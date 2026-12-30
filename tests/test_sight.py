@@ -251,6 +251,7 @@ def test_every_list_that_grows_is_looked_after():
         "game-row",
         "lib-grid-card",
         "ach-grid-card",
+        "ach-row",
         "timeline-month",
         "tl-day",
         "captures-game-group",

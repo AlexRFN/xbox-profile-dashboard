@@ -7,6 +7,7 @@ import database as db
 from config import ACHIEVEMENTS_PAGE_SIZE, CAPTURES_PAGE_SIZE, LIBRARY_PAGE_SIZE, TIMELINE_PAGE_SIZE
 from helpers import (
     LibraryFilters,
+    achievement_groups,
     build_heatmap_grid,
     friends_view,
     get_filters,
@@ -247,6 +248,7 @@ async def achievements_page(
                 "games_list": games_list,
                 "near_completion": near_completion,
                 "achievements": achievements,
+                "groups": achievement_groups(achievements, group, sort),
                 "ach_total": total,
                 "ach_page": page,
                 "ach_per_page": ACHIEVEMENTS_PAGE_SIZE,
@@ -292,6 +294,7 @@ async def achievements_grid(
         "achievements_grid.html",
         {
             "achievements": achievements,
+            "groups": None if in_game else achievement_groups(achievements, group, sort),
             "ach_total": total,
             "ach_page": page,
             "ach_per_page": ACHIEVEMENTS_PAGE_SIZE,

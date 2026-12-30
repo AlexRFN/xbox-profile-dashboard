@@ -100,6 +100,48 @@
 src="{{ url|thumb(large) }}"{% if url %} srcset="{{ url|thumb(small) }} {{ small * 2 }}w, {{ url|thumb(large) }} {{ large * 2 }}w" sizes="{{ 'auto, ' if auto }}{{ shown }}px"{% endif %}
 {%- endmacro %}
 
+{# What makes a link swap in a game's page. #}
+{% macro to_game(id) -%}
+href="/game/{{ id }}" hx-get="/game/{{ id }}" hx-target="#main" hx-swap="innerHTML show:window:top" hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'
+{%- endmacro %}
+
+{# How many players have it. Its colour says which step of config.py RARITY_STEPS that is. #}
+{% macro rarity_pill(pct) %}{% if pct %}<span class="rarity rarity-{{ pct|rarity_step }}">{{ "%.1f"|format(pct) }}%</span>{% endif %}{% endmacro %}
+
+{# A game as a card of glass with its cover (the library's grid, almost finished games). `remaining_achievements` and
+   `next_achievement` are there for those only. #}
+{% macro game_card(game, i=0, eager=false) %}
+<a {{ to_game(game.title_id) }} class="lib-grid-card reveal-item anim-pop" data-status="{{ game.status }}" style="--i: {{ i }}; transition-delay: calc(var(--stagger, 60ms) * {{ i }})">
+    <div class="lib-grid-art" data-light>
+        <img {{ cover(game.display_image, 120, 240, 180, not eager) }} alt=""
+             {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
+             {% if eager %}fetchpriority="high" decoding="async"{% else %}loading="lazy" decoding="async"{% endif %} width="240" height="240">
+        {% if game.is_mythic %}
+        {{ mythic(28, 'lib-grid-mythic') }}
+        {% endif %}
+        {% if game.is_gamepass %}
+        <span class="lib-grid-gp">GP</span>
+        {% endif %}
+    </div>
+    <div class="lib-grid-info">
+        <div class="lib-grid-name">{{ game.name }}</div>
+        <div class="lib-grid-meta">
+            {% set pct_class = 'complete' if game.progress_percentage == 100 else 'high' if game.progress_percentage > 50 else 'low' if game.progress_percentage > 0 else 'zero' %}
+            <div class="lib-grid-progress">
+                <div class="meter"><i style="width: {{ game.progress_percentage }}%"></i></div>
+                <span class="pct-{{ pct_class }}">{{ game.progress_percentage }}%</span>
+            </div>
+            {% if game.remaining_achievements %}
+            <span class="lib-grid-left">{{ game.remaining_achievements }} left</span>
+            {% elif game.total_gamerscore %}
+            <span class="lib-grid-gs">{{ "{:,}".format(game.current_gamerscore) }}G</span>
+            {% endif %}
+        </div>
+        {% if game.next_achievement %}<div class="lib-grid-next">Next: {{ game.next_achievement }}</div>{% endif %}
+    </div>
+</a>
+{% endmacro %}
+
 {# An achievement: its picture, and what is written beside it. #}
 {% macro timeline_ach(a, tag='div') %}
 <{{ tag }} class="tl-ach">
@@ -240,33 +282,4 @@ src="{{ url|thumb(large) }}"{% if url %} srcset="{{ url|thumb(small) }} {{ small
         </div>
     </div>
 </div>
-{% endmacro %}
-
-{# Achievement card — used by achievements.html (recent, rarest, highest) #}
-{% macro achievement_card(ach, show_percentage=false, show_date=true, i=0) %}
-<a href="/game/{{ ach.title_id }}" class="ach-card ach-unlocked anim-pop" style="--i: {{ i }}"
-   hx-get="/game/{{ ach.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
-   hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-    {% set media = ach.media_assets | fromjson if ach.media_assets is string else ach.media_assets %}
-    {% if media and media | length > 0 %}
-    <img src="{{ (media[0].url if media[0] is mapping else '')|thumb(48) }}" alt="" class="ach-icon"
-         loading="lazy" decoding="async" width="85" height="48">
-    {% endif %}
-    <div class="ach-info">
-        <div class="ach-name">{{ ach.name }}</div>
-        <div class="ach-desc">{{ ach.game_name }}</div>
-        <div class="ach-meta">
-            <span class="ach-gs">{{ ach.gamerscore }}G</span>
-            {% if ach.rarity_category %}
-            <span class="rarity rarity-{{ ach.rarity_category | lower }}">
-                {{ ach.rarity_category }}
-                {% if show_percentage and ach.rarity_percentage %}({{ "%.1f" | format(ach.rarity_percentage) }}%){% endif %}
-            </span>
-            {% endif %}
-            {% if show_date and ach.time_unlocked %}
-            <span class="ach-date">{{ ach.time_unlocked | shortdate }}</span>
-            {% endif %}
-        </div>
-    </div>
-</a>
 {% endmacro %}

@@ -137,10 +137,7 @@
         </select>
         <select name="rarity" data-fb="filter" data-fb-label="Rarity" hx-trigger="change" {{ fb_attrs(2) }}>
             <option value="">All Rarities</option>
-            <option value="legendary">Legendary</option>
-            <option value="epic">Epic</option>
-            <option value="rare">Rare</option>
-            <option value="common">Common</option>
+            {% for name, _, label in RARITY_STEPS %}<option value="{{ name }}">{{ label }}</option>{% endfor %}
         </select>
         <select name="sort" data-fb="sort" hx-trigger="change" {{ fb_attrs(3) }}>
             <option value="date_desc" selected>Newest First</option>

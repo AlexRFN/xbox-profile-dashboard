@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import cover %}
+{% from "macros.html" import cover, to_game %}
 {% block title %}Friends - Xbox{% endblock %}
 
 {# Who somebody is: their picture, or their initial where Xbox has none. #}
@@ -7,7 +7,6 @@
 {% if who.displayPicRaw %}<img src="{{ who.displayPicRaw|thumb(48) }}" alt="" class="friend-avatar" loading="lazy" decoding="async" width="40" height="40">{% else %}<span class="friend-avatar friend-initial" aria-hidden="true">{{ who.gamertag[:1] }}</span>{% endif %}
 {% endmacro %}
 {% macro star(who) %}{% if who.isFavorite %}<span class="friend-fav" title="Favorite">&#9733;</span>{% endif %}{% endmacro %}
-{% macro to_game(game) %}href="/game/{{ game.title_id }}" hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top" hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'{% endmacro %}
 
 {% block content %}
 {% set now = playing | map(attribute='friends') | map('length') | sum %}
@@ -44,7 +43,7 @@
 <div class="friends-playing anim-stagger">
     {% for card in playing %}
     {% set game = card.game %}
-    <{% if game %}a {{ to_game(game) }}{% else %}div{% endif %} class="friend-card reveal-item anim-slide-blur" style="--i: {{ loop.index0 }}">
+    <{% if game %}a {{ to_game(game.title_id) }}{% else %}div{% endif %} class="friend-card reveal-item anim-slide-blur" style="--i: {{ loop.index0 }}">
         {% set first = card.friends[0] %}
         <span class="pic friend-cover" data-light>
             {%- if game and game.display_image %}<img {{ cover(game.display_image, 80, 160, 112, false) }} alt="" decoding="async" width="112" height="112">
@@ -86,7 +85,7 @@
                     <div class="entry-text">
                         <b>{{ row.friend.gamertag }}{{ star(row.friend) }}</b>
                         {% if row.game %}
-                        <a class="friend-did" {{ to_game(row.game) }}>{% if row.game.display_image %}<img src="{{ row.game.display_image|thumb(48) }}" alt="" loading="lazy" decoding="async" width="18" height="18">{% endif %}<span>{{ row.what }}</span></a>
+                        <a class="friend-did" {{ to_game(row.game.title_id) }}>{% if row.game.display_image %}<img src="{{ row.game.display_image|thumb(48) }}" alt="" loading="lazy" decoding="async" width="18" height="18">{% endif %}<span>{{ row.what }}</span></a>
                         {% elif row.what %}
                         <small>{{ row.what }}</small>
                         {% endif %}

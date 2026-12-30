@@ -52,6 +52,14 @@ LIBRARY_PAGE_SIZE = 50
 ACHIEVEMENTS_PAGE_SIZE = 60
 CAPTURES_PAGE_SIZE = 50
 TIMELINE_PAGE_SIZE = 50  # events; a page ends with a whole day
+# How rare an achievement is: its name, below what share of players (%), and how it reads. Xbox itself knows
+# only Common and Rare. Without a share it is common.
+RARITY_STEPS = (
+    ("legendary", 1, "Under 1%"),
+    ("epic", 5, "1 to 5%"),
+    ("rare", 10, "5 to 10%"),
+    ("common", 101, "Over 10%"),
+)
 VERY_RARE_PCT = 1.0  # an achievement fewer players have than this gets a large timeline card
 LIBRARY_EXPORT_LIMIT = 10_000
 

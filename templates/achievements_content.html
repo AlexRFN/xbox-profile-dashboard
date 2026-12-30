@@ -1,7 +1,7 @@
-{% from "macros.html" import progress_bar, icon %}
+{% from "macros.html" import game_card, rarity_pill, to_game %}
 <hgroup class="page-header anim-drop">
     <h1>Achievements</h1>
-    <p>{{ "{:,}".format(stats.unlocked) }} unlocked of {{ "{:,}".format(stats.total_achievements) }}</p>
+    <p>{{ (stats.unlocked / stats.total_achievements * 100) | round(1) if stats.total_achievements else 0 }}% of everything your games have</p>
 </hgroup>
 
 {% if stats.total_achievements == 0 %}
@@ -10,66 +10,23 @@
 </article>
 {% else %}
 
-<!-- Top numbers: the same tiles as the profile page -->
-<div class="profile-kpi-strip anim-stagger">
-    <article class="profile-kpi green anim-blur-rise" style="--i:0">
-        <svg class="profile-kpi-ic" viewBox="0 0 24 24" width="20" height="20"
-             fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <circle cx="12" cy="8" r="7"/><path d="M8.21 13.89L7 23l5-3 5 3-1.21-9.12"/>
-        </svg>
-        <div>
-            <div class="v" data-countup>{{ "{:,}".format(stats.unlocked or 0) }}</div>
-            <div class="l">Unlocked</div>
-        </div>
-    </article>
-    <article class="profile-kpi  anim-blur-rise" style="--i:1">
-        <svg class="profile-kpi-ic" viewBox="0 0 24 24" width="20" height="20"
-             fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
-        </svg>
-        <div>
-            <div class="v" data-countup>{{ "{:,}".format(stats.locked or 0) }}</div>
-            <div class="l">Still locked</div>
-        </div>
-    </article>
-    <article class="profile-kpi amber anim-blur-rise" style="--i:2">
-        <svg class="profile-kpi-ic" viewBox="0 0 24 24" width="20" height="20"
-             fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/>
-        </svg>
-        <div>
-            <div class="v" data-countup>{{ "{:,}".format(stats.unlocked_gamerscore or 0) }}</div>
-            <div class="l">Gamerscore of {{ "{:,}".format(stats.total_gamerscore or 0) }}</div>
-        </div>
-    </article>
-    <article class="profile-kpi cyan anim-blur-rise" style="--i:3">
-        <svg class="profile-kpi-ic" viewBox="0 0 24 24" width="20" height="20"
-             fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
-        </svg>
-        <div>
-            <div class="v" data-countup>{{ (stats.unlocked / stats.total_achievements * 100) | round(1) if stats.total_achievements else 0 }}%</div>
-            <div class="l">Unlock rate</div>
-        </div>
-    </article>
-</div>
-
-<!-- Rarity Breakdown Bar -->
-{% if stats.rarity_breakdown %}
-<article class="rarity-panel anim-blur-rise">
-    <div class="meter flows rarity-meter" aria-hidden="true">
-        {% for r in stats.rarity_breakdown %}
-        <i class="rarity-bar-{{ r.category | lower }}" style="flex-grow: {{ r.count }}; --n: {{ loop.index0 }}"></i>
-        {% endfor %}
+<!-- How many, and how rare. The profile's panel of numbers and its bar (profilecharts.css). -->
+<article class="pc ach-sum anim-blur-rise">
+    <div class="pc-totals">
+        <div><div class="pc-big" data-countup>{{ "{:,}".format(stats.unlocked or 0) }}</div><p class="pc-sub">unlocked of {{ "{:,}".format(stats.total_achievements) }}</p></div>
+        <div><div class="pc-big" data-countup>{{ "{:,}".format(stats.unlocked_gamerscore or 0) }}G</div><p class="pc-sub">of {{ "{:,}".format(stats.total_gamerscore or 0) }}G</p></div>
+    </div>
+    {% if stats.rarity_breakdown %}
+    <div class="pc-bar" aria-hidden="true">
+        <div>{% for r in stats.rarity_breakdown %}<i class="rarity-bar-{{ r.category }}" style="flex-grow: {{ r.count }}"></i>{% endfor %}</div>
     </div>
     <ul class="rarity-legend">
         {% for r in stats.rarity_breakdown %}
-        <li><i class="rarity-bar-{{ r.category | lower }}"></i>{{ r.category }} <b>{{ "{:,}".format(r.count) }}</b>
-            <span>{{ r.percentage }}% · {{ "{:,}".format(r.gamerscore or 0) }}G</span></li>
+        <li><i class="rarity-bar-{{ r.category }}"></i>{{ r.label }}{% if loop.first %} of players{% endif %} <b>{{ "{:,}".format(r.count) }}</b></li>
         {% endfor %}
     </ul>
+    {% endif %}
 </article>
-{% endif %}
 
 <!-- Trophy Case — Showcase -->
 {% if stats.showcase_rarest or stats.showcase_highest_gs or stats.showcase_latest %}
@@ -87,8 +44,7 @@
         {% set label = item[1] %}
         {% set kind = item[2] %}
         {% if ach %}
-        {% set rarity_lc = ach.rarity_category | lower if ach.rarity_category else 'common' %}
-            <a href="/game/{{ ach.title_id }}" class="showcase-card showcase-card-{{ rarity_lc }} anim-blur-rise" style="--i: {{ loop.index0 }}"
+            <a href="/game/{{ ach.title_id }}" class="showcase-card anim-blur-rise" style="--i: {{ loop.index0 }}"
                hx-get="/game/{{ ach.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
                hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
                 <div class="showcase-label showcase-label-{{ kind }}">{{ label }}</div>
@@ -104,11 +60,7 @@
                         <div class="showcase-game">{{ ach.game_name }}</div>
                         <div class="showcase-meta">
                             <span class="ach-gs">{{ ach.gamerscore }}G</span>
-                            {% if ach.rarity_category %}
-                            <span class="rarity rarity-{{ rarity_lc }}">
-                                {{ ach.rarity_category }}{% if ach.rarity_percentage %} ({{ "%.1f" | format(ach.rarity_percentage) }}%){% endif %}
-                            </span>
-                            {% endif %}
+                            {{ rarity_pill(ach.rarity_percentage) }}
                             {% if ach.time_unlocked and ach.time_unlocked[:4] != '0001' %}
                             <span class="ach-date">{{ ach.time_unlocked | shortdate }}</span>
                             {% endif %}
@@ -122,31 +74,14 @@
 </section>
 {% endif %}
 
-<!-- Near Completion — Almost There -->
+<!-- Almost finished: the library's cards, with how many are left and the easiest of them -->
 {% if near_completion %}
-<section>
+<section class="ach-near">
     <h4 class="section-title anim-drop">
         Almost there
     </h4>
-    <div class="near-completion-list anim-stagger">
-        {% for game in near_completion %}
-        <a href="/game/{{ game.title_id }}" class="near-completion-row anim-blur-rise" style="--i: {{ loop.index0 }}"
-           hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
-           hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-            <span class="pic near-completion-img"><img src="{{ game.display_image|thumb(48) }}" alt="" loading="lazy" decoding="async" width="32" height="32"></span>
-            <span class="near-completion-name">{{ game.name }}</span>
-            <div class="near-completion-progress progress-cell">
-                {{ progress_bar(game.progress_percentage) }}
-            </div>
-            {# remaining_achievements: total from the stored achievement list when the
-               API reports 0 (it does); unknown or 0 shows nothing, never a negative. #}
-            {% if game.remaining_achievements %}
-            <span class="near-completion-remaining">
-                {{ game.remaining_achievements }} left
-            </span>
-            {% endif %}
-        </a>
-        {% endfor %}
+    <div class="lib-grid">
+        {% for game in near_completion %}{{ game_card(game, loop.index0, true)|tight }}{% endfor %}
     </div>
 </section>
 {% endif %}
@@ -173,10 +108,9 @@
                 hx-target="#ach-grid-wrap"
                 hx-include="#ach-filters">
             <option value="">All Rarities</option>
-            <option value="legendary" {% if rarity == "legendary" %}selected{% endif %}>Legendary</option>
-            <option value="epic" {% if rarity == "epic" %}selected{% endif %}>Epic</option>
-            <option value="rare" {% if rarity == "rare" %}selected{% endif %}>Rare</option>
-            <option value="common" {% if rarity == "common" %}selected{% endif %}>Common</option>
+            {% for name, _, label in RARITY_STEPS %}
+            <option value="{{ name }}" {% if rarity == name %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
         </select>
         <select name="status" data-fb="filter" data-fb-label="Status"
                 class="library-filter-input anim-drop" style="--i: 2"
@@ -205,7 +139,7 @@
                 hx-trigger="change"
                 hx-target="#ach-grid-wrap"
                 hx-include="#ach-filters">
-            <option value="" {% if not group %}selected{% endif %}>No Grouping</option>
+            <option value="" {% if not group %}selected{% endif %}>Auto Grouping</option>
             <option value="game" {% if group == "game" %}selected{% endif %}>By Game</option>
             <option value="rarity" {% if group == "rarity" %}selected{% endif %}>By Rarity</option>
         </select>

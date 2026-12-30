@@ -8,12 +8,10 @@
     margin-left: 0.5rem;
 }
 
-/* ========== How rare the unlocked ones are ========== */
-.rarity-panel {
-    margin: 0 0 1.5rem;
-    padding: 1.1rem 1.35rem 1rem;
-}
-.rarity-meter > i { flex-basis: 0; flex-shrink: 1; }
+/* ========== How many, and how rare ========== */
+.pc.ach-sum { margin-bottom: 1.5rem; }
+.ach-sum .pc-totals { margin-bottom: 0; }
+.ach-sum .pc-bar { margin: 1.25rem 0 0; }
 .rarity-legend {
     display: flex;
     flex-wrap: wrap;
@@ -26,12 +24,10 @@
 .rarity-legend li { display: flex; align-items: baseline; gap: 0.45rem; margin: 0; list-style: none; }
 .rarity-legend i { align-self: center; width: 8px; height: 8px; border-radius: 50%; }
 .rarity-legend b { font-size: 1rem; font-weight: 700; line-height: 1; color: #fff; }
-.rarity-legend span { font-size: 0.78rem; color: var(--text-tertiary); }
-.rarity-panel .rarity-bar-common { --ink: #aeb6c4; background: #aeb6c4; }
-.rarity-panel .rarity-bar-rare { --ink: #60a5fa; background: #60a5fa; }
-.rarity-panel .rarity-bar-epic { --ink: #a78bfa; background: #a78bfa; }
-.rarity-panel .rarity-bar-legendary { --ink: #fbbf24; background: #fbbf24; }
-.rarity-panel .rarity-bar-unknown { --ink: #6b7280; background: #6b7280; }
+.rarity-bar-common { background: #aeb6c4; }
+.rarity-bar-rare { background: #60a5fa; }
+.rarity-bar-epic { background: #a78bfa; }
+.rarity-bar-legendary { background: #fbbf24; }
 
 /* ========== Showcase / Trophy Case ========== */
 .showcase-grid {
@@ -114,71 +110,10 @@
     font-size: var(--text-sm);
 }
 
-/* Rarity-specific showcase card accents */
-.showcase-card-legendary {
-    border-color: rgba(245, 158, 11, 0.2);
-}
-
-.showcase-card-epic {
-    border-color: rgba(139, 92, 246, 0.2);
-}
-
-.showcase-card-rare {
-    border-color: rgba(59, 130, 246, 0.15);
-}
-
-/* ========== Near Completion ========== */
-.near-completion-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    margin-bottom: 1.5rem;
-}
-
-.near-completion-row {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    --inset: 0.6rem;
-    padding: var(--inset) 1rem var(--inset) var(--inset);
-    border-radius: var(--radius-md);
-    background: transparent;
-    text-decoration: none;
-    color: inherit;
-    transition: background var(--dur-fast) var(--ease-effect);
-    contain: layout style paint;
-}
-
-.near-completion-img {
-    width: 32px;
-    height: 32px;
-    --g2: calc(var(--radius-md) - var(--inset));
-    border-radius: var(--g2);
-    flex-shrink: 0;
-}
-
-.near-completion-name {
-    flex: 1;
-    min-width: 0;
-    font-weight: 600;
-    font-size: var(--text-sm);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.near-completion-progress {
-    flex-shrink: 0;
-    width: 120px;
-}
-
-.near-completion-remaining {
-    font-size: var(--text-xs);
-    color: var(--text-tertiary);
-    white-space: nowrap;
-    flex-shrink: 0;
-    font-variant-numeric: tabular-nums;
-}
+/* ========== Almost there (the library's cards) ========== */
+.ach-near { margin-bottom: 1.5rem; }
+.lib-grid-left { flex-shrink: 0; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+.lib-grid-next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.72rem; color: var(--text-secondary); }
 
 /* ========== Achievement Browse Grid ========== */
 .ach-grid {
@@ -315,12 +250,9 @@
     color: var(--text-secondary);
 }
 
-/* ========== Group Headers ========== */
-.ach-game-group,
-.ach-rarity-group {
-    display: contents;
-}
-
+/* ========== Groups ========== */
+.ach-rarity-group { display: contents; }
+.ach-rarity-group > .ach-grid { grid-column: 1 / -1; }
 .ach-group-header {
     grid-column: 1 / -1;
     display: flex;
@@ -330,88 +262,28 @@
     text-decoration: none;
     color: inherit;
 }
+.ach-group-header .rarity { font-size: var(--text-sm); }
 
-.ach-group-img {
-    width: 32px;
-    height: 32px;
-    --g2: var(--radius-pic);
-    border-radius: var(--g2);
-    flex-shrink: 0;
-}
-
-.ach-group-name {
-    font-weight: 600;
-    font-size: var(--text-md);
-}
-
-.ach-group-rarity-legendary .rarity { font-size: var(--text-sm); }
-.ach-group-rarity-epic .rarity { font-size: var(--text-sm); }
-.ach-group-rarity-rare .rarity { font-size: var(--text-sm); }
-.ach-group-rarity-common .rarity { font-size: var(--text-sm); }
-
-/* ========== Legacy achievement card (used by profile page showcase sections) ========== */
-.ach-card {
-    display: flex;
-    gap: 1rem;
-    padding: 0.75rem 1rem;
-    border-radius: var(--radius-md);
-    align-items: center;
-    border: 1px solid transparent;
-    background: transparent;
-    transition: border-color var(--dur-fast) var(--ease-effect), background var(--dur-fast) var(--ease-effect);
-    content-visibility: auto;
-    contain-intrinsic-block-size: auto 74px;
-    position: relative;
-    z-index: 1;
-    text-decoration: none;
-    contain: layout style paint;
-    color: inherit;
-}
-
-.ach-icon {
-    /* Source icons are 1920x1080 (16:9) — keep that aspect, derive width. */
-    height: 48px;
-    aspect-ratio: 16 / 9;
-    border-radius: var(--radius-sm);
-    flex-shrink: 0;
-    object-fit: cover;
-}
-
-.ach-info {
-    flex: 1;
-    min-width: 0;
-}
-
-.ach-name {
-    font-weight: 600;
-    margin-bottom: 0.15rem;
-    font-size: 0.95rem;
-}
-
-.ach-desc {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-    margin-bottom: 0.25rem;
-}
-
-.ach-meta {
-    display: flex;
-    gap: 0.75rem;
-    font-size: 0.8rem;
-    flex-wrap: wrap;
-    align-items: center;
-}
-
-/* Specificity [0,3,0] beats the generic .anim-stagger > .anim-pop rule [0,2,0] */
-
-.ach-unlocked .ach-name {
-    color: var(--text-primary);
-}
-
-/* ========== Game detail achievement card extras ========== */
+/* A game's achievements in one pane, the rows of base.css (.entry). */
+.ach-group { grid-column: 1 / -1; margin: 0; padding: 1rem 1.25rem; }
+.ach-group > .ach-group-header { padding: 0; margin-bottom: 0.6rem; }
+.ach-group-img { --g2: var(--radius-pic); width: 40px; height: 40px; border-radius: var(--g2); flex-shrink: 0; }
+.ach-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.07rem; font-weight: 650; letter-spacing: -0.012em; }
+.ach-group-header:hover .ach-group-name { color: #fff; }
+.ach-group-progress { display: flex; align-items: center; gap: 0.6rem; margin-left: auto; font-size: 0.8rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ach-group-progress .meter { width: 90px; }
+.ach-row { color: inherit; text-decoration: none; }
+.ach-row :is(.ach-grid-icon-wrap, .ach-grid-icon) { --g2: var(--radius-pic); display: block; height: 36px; border-radius: var(--g2); }
+.ach-row .ach-grid-icon-placeholder { display: flex; }
+.ach-row .entry-facts > span { display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; }
+.ach-row .rarity-common { padding: 0; background: none; color: var(--text-secondary); font-size: 0.8rem; }     /* a pill only where it says something */
+.ach-row .rarity-common::before { content: none; }
+.ach-row.is-locked b { color: var(--text-secondary); }
 
 /* ========== Responsive ========== */
 @media (max-width: 768px) {
+    .ach-group-progress .meter { display: none; }
+
     .showcase-grid {
         grid-template-columns: 1fr;
     }
@@ -422,15 +294,6 @@
 
     .ach-grid {
         grid-template-columns: 1fr;
-    }
-
-    .near-completion-row {
-        flex-wrap: wrap;
-    }
-
-    .near-completion-progress {
-        width: 100%;
-        order: 10;
     }
 }
 

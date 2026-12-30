@@ -1,37 +1,9 @@
-{% from "macros.html" import cover, inf_sentinel, mythic %}
+{% from "macros.html" import game_card, inf_sentinel %}
 {% filter tight %}
 {# As in library_table.html: the number of games, for the page's header. #}
 {% if page == 1 %}<span hidden data-total="{{ total }}"></span>{% endif %}
 {% for game in games %}
-<a href="/game/{{ game.title_id }}" class="lib-grid-card reveal-item anim-pop" data-status="{{ game.status }}" style="--i: {{ loop.index0 }}; transition-delay: calc(var(--stagger, 60ms) * {{ loop.index0 }})"
-   hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
-   hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-    <div class="lib-grid-art" data-light>
-        {% set eager = loop.index0 < 7 and page == 1 %}
-        <img {{ cover(game.display_image, 120, 240, 180, not eager) }} alt=""
-             {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
-             {% if eager %}fetchpriority="high" decoding="async"{% else %}loading="lazy" decoding="async"{% endif %} width="240" height="240">
-        {% if game.is_mythic %}
-        {{ mythic(28, 'lib-grid-mythic') }}
-        {% endif %}
-        {% if game.is_gamepass %}
-        <span class="lib-grid-gp">GP</span>
-        {% endif %}
-    </div>
-    <div class="lib-grid-info">
-        <div class="lib-grid-name">{{ game.name }}</div>
-        <div class="lib-grid-meta">
-            {% set pct_class = 'complete' if game.progress_percentage == 100 else 'high' if game.progress_percentage > 50 else 'low' if game.progress_percentage > 0 else 'zero' %}
-            <div class="lib-grid-progress">
-                <div class="meter"><i style="width: {{ game.progress_percentage }}%"></i></div>
-                <span class="pct-{{ pct_class }}">{{ game.progress_percentage }}%</span>
-            </div>
-            {% if game.total_gamerscore %}
-            <span class="lib-grid-gs">{{ "{:,}".format(game.current_gamerscore) }}G</span>
-            {% endif %}
-        </div>
-    </div>
-</a>
+{{ game_card(game, loop.index0, loop.index0 < 7 and page == 1) }}
 {% endfor %}
 
 {% if games | length == 0 %}

@@ -221,8 +221,8 @@ async def test_almost_there_shows_remaining_from_stored_achievements(client):
     )
     resp = client.get("/achievements")
     assert resp.status_code == 200
-    left = re.findall(r'near-completion-remaining">\s*(-?\d+) left', resp.text)
-    assert left == ["1"]
+    left = re.findall(r'lib-grid-left">\s*(-?\d+) left', resp.text)
+    assert left == ["1"] and "Next: X2<" in resp.text
 
 
 @pytest.mark.asyncio
@@ -497,3 +497,43 @@ async def test_game_page_uses_the_shared_achievement_grid(client):
     more = client.get("/api/achievements/grid?game=GPX1&in_game=1&page=2").text
     assert more.count('class="ach-grid-card') == 5 and '<a href="/game/GPX1"' not in more
     assert '<a href="/game/GPX1"' in client.get("/api/achievements/grid?game=GPX1").text
+
+
+async def _seed_rarities():
+    await db.upsert_games_bulk([{"title_id": t, "name": n} for t, n in (("R1", "Zelda"), ("R2", "Alpha"))])
+
+    def ach(i, pct, day, state="Achieved", **more):
+        when = f"2026-01-{day:02}T12:00:00Z" if state == "Achieved" else "0001-01-01T00:00:00Z"
+        return {"achievement_id": str(i), "name": f"A{i}", "progress_state": state, "gamerscore": 10,
+                "rarity_category": "Rare", "rarity_percentage": pct, "time_unlocked": when, **more}  # fmt: skip
+
+    await db.upsert_achievements("R1", [ach(1, 0.4, 9), ach(2, 3, 8), ach(3, 12.5, 4)])
+    await db.upsert_achievements("R2", [ach(4, 7, 6), ach(5, 60, 0, "NotStarted"), ach(6, None, 5)])
+
+
+@pytest.mark.asyncio
+async def test_rarity_goes_by_the_share_of_players(client):
+    # Xbox says Common or Rare and nothing else: two of the four choices never found anything.
+    await _seed_rarities()
+    names = lambda html: re.findall(r"<b>(A\d)</b>", html)  # noqa: E731
+    found = {
+        r: names(client.get(f"/api/achievements/grid?rarity={r}").text) for r in ("legendary", "epic", "rare", "common")
+    }
+    assert found == {"legendary": ["A1"], "epic": ["A2"], "rare": ["A4"], "common": ["A6", "A3", "A5"]}
+    page = client.get("/achievements").text
+    assert re.findall(r"rarity-bar-(\w+)\" style=\"flex-grow: (\d)", page) == [
+        ("legendary", "1"), ("epic", "1"), ("rare", "1"), ("common", "2"),
+    ]  # fmt: skip
+
+
+@pytest.mark.asyncio
+async def test_a_run_of_one_game_is_one_pane(client):
+    await _seed_rarities()
+    html = client.get("/api/achievements/grid").text
+    # Zelda, Alpha, Zelda again, and what is still locked at the end.
+    assert re.findall(r'class="ach-group [^>]*data-key="(\w+)"', html) == ["R1", "R2", "R1", "R2"]
+    assert html.count('class="entry ach-row"') == 5 and html.count('class="entry ach-row is-locked"') == 1
+    assert "ach-grid-card" not in html, "no pane for each achievement"
+    # In any other order every achievement stands for itself; on a game's own page there is nothing to group.
+    assert "ach-group" not in client.get("/api/achievements/grid?sort=gs_desc").text
+    assert "ach-group" not in client.get("/api/achievements/grid?game=R1&in_game=1").text

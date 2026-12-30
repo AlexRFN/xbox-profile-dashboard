@@ -178,8 +178,8 @@ function _mergeAchGroupContinuations(wrap) {
         const prev = groups[i - 1];
         const cur = groups[i];
         if (prev.dataset.key !== cur.dataset.key || !prev.isConnected) continue;
-        const prevGrid = prev.querySelector(':scope > .ach-grid');
-        const curGrid = cur.querySelector(':scope > .ach-grid');
+        const prevGrid = prev.querySelector(':scope > :is(.ach-grid, .ach-rows)');
+        const curGrid = cur.querySelector(':scope > :is(.ach-grid, .ach-rows)');
         if (prevGrid && curGrid) {
             while (curGrid.firstChild) prevGrid.appendChild(curGrid.firstChild);
         }

@@ -1,12 +1,13 @@
 import logging
 
-from config import TIMELINE_PAGE_SIZE, CacheKey
+from config import RARITY_STEPS, TIMELINE_PAGE_SIZE, CacheKey
 from json_text import dumps
 
 from .cache import _cache_get, _cache_invalidate, _cache_invalidate_prefix, _cache_set
 from .connection import get_connection, get_read_connection
 from .stats import get_achievement_stats, get_dashboard_stats
 from .timeline import get_timeline_events, get_timeline_stats_and_months, invalidate_timeline
+from .validators import rarity_step_sql
 
 log = logging.getLogger("xbox.db")
 
@@ -126,7 +127,7 @@ async def get_achievements_page(
         where_clauses.append("(a.name LIKE ? OR a.description LIKE ? OR g.name LIKE ?)")
         params.extend([f"%{q}%"] * 3)
     if rarity:
-        where_clauses.append("LOWER(a.rarity_category) = ?")
+        where_clauses.append(f"{rarity_step_sql('a')} = ?")
         params.append(rarity.lower())
     if game:
         where_clauses.append("a.title_id = ?")
@@ -154,16 +155,12 @@ async def get_achievements_page(
     if group == "game":
         group_order = "g.name ASC, "
     elif group == "rarity":
-        group_order = """CASE COALESCE(a.rarity_category, 'Unknown')
-                            WHEN 'Common' THEN 1
-                            WHEN 'Rare' THEN 2
-                            WHEN 'Epic' THEN 3
-                            WHEN 'Legendary' THEN 4
-                            ELSE 5
-                         END,
-                         COALESCE(a.rarity_category, 'Unknown') ASC, """
+        steps = " ".join(f"WHEN '{name}' THEN {n}" for n, (name, _, _) in enumerate(RARITY_STEPS))
+        group_order = f"CASE {rarity_step_sql('a')} {steps} END, "
 
-    full_order = f"{group_order}CASE WHEN a.progress_state = 'Achieved' THEN 0 ELSE 1 END, {order_sql}, a.name ASC"
+    full_order = (
+        f"{group_order}CASE WHEN a.progress_state = 'Achieved' THEN 0 ELSE 1 END, {order_sql}, g.name ASC, a.name ASC"
+    )
 
     # Only the q filter references g.* — skip the join for every other count.
     count_from = "achievements a JOIN games g ON a.title_id = g.title_id" if q else "achievements a"
@@ -177,7 +174,8 @@ async def get_achievements_page(
     offset = (page - 1) * per_page
     cursor = await conn.execute(
         f"""
-        SELECT a.*, g.name as game_name, g.display_image as game_image, g.title_id
+        SELECT a.*, g.name as game_name, g.display_image as game_image, g.title_id,
+               g.progress_percentage as game_progress, g.is_mythic as game_mythic
         FROM achievements a
         JOIN games g ON a.title_id = g.title_id
         WHERE {where_sql}
@@ -211,7 +209,7 @@ async def get_games_with_achievements() -> list:
     return result
 
 
-async def get_near_completion_games(threshold: int = 80, limit: int = 10) -> list:
+async def get_near_completion_games(threshold: int = 80, limit: int = 6) -> list:
     # current/total achievements come straight off the games row (kept fresh by
     # the title-history upsert and recalc_*_from_achievements).
     #
@@ -225,11 +223,15 @@ async def get_near_completion_games(threshold: int = 80, limit: int = 10) -> lis
     conn = await get_read_connection()
     cursor = await conn.execute(
         """
-        SELECT name, title_id, display_image, blurhash, progress_percentage,
+        SELECT name, title_id, display_image, blurhash, progress_percentage, status, is_mythic, is_gamepass,
                current_gamerscore, total_gamerscore,
                current_achievements, total_achievements,
                CASE WHEN known_total > 0 THEN MAX(known_total - current_achievements, 0) END
-                   AS remaining_achievements
+                   AS remaining_achievements,
+               -- The one most players have, so the easiest that is left.
+               (SELECT CASE WHEN a.is_secret THEN 'a secret one' ELSE a.name END FROM achievements a
+                WHERE a.title_id = near.title_id AND a.progress_state != 'Achieved'
+                ORDER BY COALESCE(a.rarity_percentage, 0) DESC LIMIT 1) AS next_achievement
         FROM (
             SELECT g.*,
                    CASE
@@ -243,7 +245,7 @@ async def get_near_completion_games(threshold: int = 80, limit: int = 10) -> lis
             WHERE g.progress_percentage >= ? AND NOT g.is_mythic
             ORDER BY g.progress_percentage DESC
             LIMIT ?
-        )
+        ) near
         ORDER BY progress_percentage DESC
     """,
         (threshold, limit),

@@ -563,7 +563,7 @@ const Dive = (() => {
     // forgotten once they leave the page. It came back up to 500px longer, and every step nearer changed it
     // again. So each keeps the height it has now as its guess. What is put away (sight.js) has none to ask for: it is
     // held as it goes, or a card came back with the height of its day, and the list jumped by up to 1000px.
-    const GUESSED = '.game-row, .lib-grid-card, .timeline-event-card, .ach-grid-card, .ach-card';
+    const GUESSED = '.game-row, .lib-grid-card, .timeline-event-card, .ach-grid-card';
     // `exact`: to the fraction of a pixel, for what comes back above what is being read. (Not in a flight: it asks each.)
     function holdHeights(roots, exact) {
         const frames = new Map(), sizes = [];

@@ -4,6 +4,8 @@ Centralises repeated WHERE-clause fragments so the rules for what counts as
 a "valid" value are defined once and applied consistently everywhere.
 """
 
+from config import RARITY_STEPS
+
 
 def valid_ts_sql(alias: str = "") -> str:
     """Return a SQL fragment that filters out null/invalid achievement timestamps.
@@ -21,3 +23,9 @@ def valid_ts_sql(alias: str = "") -> str:
     """
     col = f"{alias}.time_unlocked" if alias else "time_unlocked"
     return f"{col} IS NOT NULL AND {col} != '' AND {col} NOT LIKE '0001%'"
+
+
+def rarity_step_sql(alias: str = "") -> str:
+    """Which of config.RARITY_STEPS an achievement is in."""
+    pct = f"COALESCE(NULLIF({alias + '.' if alias else ''}rarity_percentage, 0), 100)"
+    return "CASE " + " ".join(f"WHEN {pct} < {below} THEN '{name}'" for name, below, _ in RARITY_STEPS) + " END"

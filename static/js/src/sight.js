@@ -30,6 +30,7 @@ const Sight = (() => {
         ['#game-table-body', 'game-row'],
         ['#library-grid-wrap', 'lib-grid-card'],
         ['.ach-grid', 'ach-grid-card'],
+        ['.ach-rows', 'ach-row'],
         ['#timeline', 'timeline-month'],
         ['.timeline-month', 'tl-day'],
         ['#captures-by-game-wrap', 'captures-game-group'],

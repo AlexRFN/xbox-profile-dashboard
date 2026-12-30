@@ -53,7 +53,7 @@
     var GLASS_SEL = [
         'article', '.friend-card',
         '.timeline-event-card', '.ach-grid-card',
-        '.ach-card', '.showcase-card', '.near-completion-row',
+        '.showcase-card',
         '.grid-rows .game-row', '.lib-grid-card',
         '.captures-game-header',
         '.sidebar-widget',
@@ -76,8 +76,8 @@
     // ====================================================================
     var TIER_NAME_MAP = {
         'article': 'surface', '.friend-card': 'surface',
-        '.timeline-event-card': 'surface', '.ach-grid-card': 'surface', '.ach-card': 'surface',
-        '.showcase-card': 'surface', '.near-completion-row': 'surface', '.lib-grid-card': 'surface',
+        '.timeline-event-card': 'surface', '.ach-grid-card': 'surface',
+        '.showcase-card': 'surface', '.lib-grid-card': 'surface',
         '.grid-rows .game-row': 'nested',
         '.captures-game-header': 'surface',
         '.sidebar-widget': 'chrome',

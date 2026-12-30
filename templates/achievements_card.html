@@ -1,5 +1,5 @@
-{% from "macros.html" import icon %}
-{% set rarity_lc = ach.rarity_category | lower if ach.rarity_category else 'common' %}
+{% from "macros.html" import icon, rarity_pill %}
+{% set rarity_lc = ach.rarity_percentage | rarity_step %}
 {% set is_unlocked = ach.progress_state == 'Achieved' %}
 {# in_game: on the game's own page a card has nowhere to link and no need to name it. #}
 {% if in_game %}
@@ -41,11 +41,7 @@
             {% if not in_game %}<div class="ach-grid-game">{{ ach.game_name }}</div>{% endif %}
             <div class="ach-grid-meta">
                 <span class="ach-gs">{{ ach.gamerscore }}G</span>
-                {% if ach.rarity_category %}
-                <span class="rarity rarity-{{ rarity_lc }}">
-                    {{ ach.rarity_category }}{% if ach.rarity_percentage %} ({{ "%.1f" | format(ach.rarity_percentage) }}%){% endif %}
-                </span>
-                {% endif %}
+                {{ rarity_pill(ach.rarity_percentage) }}
                 {% if is_unlocked and ach.time_unlocked and ach.time_unlocked[:4] != '0001' %}
                 <span class="ach-date">{{ ach.time_unlocked | shortdate }}</span>
                 {% endif %}

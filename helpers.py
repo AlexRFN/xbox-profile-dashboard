@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
+from itertools import groupby
 from pathlib import Path
 from urllib.parse import quote
 
@@ -18,7 +19,7 @@ from markupsafe import Markup
 
 import database as db
 import xbox_api
-from config import VERY_RARE_PCT
+from config import RARITY_STEPS, VERY_RARE_PCT
 
 log = logging.getLogger("xbox.helpers")
 BASE_DIR = Path(__file__).parent
@@ -358,6 +359,26 @@ def friends_view(friends: list[dict], games: list[dict], me: dict, now: datetime
     }
 
 
+def rarity_step(pct):
+    """Which of config.RARITY_STEPS a share of players (%) is in; rarity_step_sql() says the same of a row."""
+    return next(name for name, below, _ in RARITY_STEPS if (pct or 100) < below)
+
+
+def achievement_groups(achievements: list[dict], group: str, sort: str) -> list[dict] | None:
+    """[{key, step, rows}] of achievements in their order, or None: then they stand on their own.
+
+    By the time they were unlocked, one game after another has a run of them: a group as well."""
+    labels = {}
+    if group == "rarity":
+        labels = {name: label for name, _, label in RARITY_STEPS}
+        of = lambda a: rarity_step(a["rarity_percentage"])  # noqa: E731
+    elif group == "game" or (not group and sort in ("date_desc", "date_asc")):
+        of = lambda a: a["title_id"]  # noqa: E731
+    else:
+        return None
+    return [{"key": key, "step": labels.get(key), "rows": list(rows)} for key, rows in groupby(achievements, of)]
+
+
 def from_json(value):
     if isinstance(value, str):
         try:
@@ -422,6 +443,8 @@ def register_filters() -> None:
     templates.env.filters["shortdate"] = format_date
     templates.env.filters["on_disk"] = on_disk
     templates.env.filters["fromjson"] = from_json
+    templates.env.filters["rarity_step"] = rarity_step
+    templates.env.globals["RARITY_STEPS"] = RARITY_STEPS
     templates.env.filters["timeago"] = format_timeago
     templates.env.filters["thumb"] = thumb
     templates.env.filters["platform"] = platform_name

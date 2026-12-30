@@ -526,7 +526,7 @@ def test_background_never_snaps_or_stops_with_the_page():
 
 def test_covers_light_the_page_and_the_glass_on_it():
     # One attribute opts a cover in; every game is lit alike, finished or not.
-    assert '<div class="lib-grid-art" data-light>' in _read("templates/library_grid.html")
+    assert '<div class="lib-grid-art" data-light>' in _read("templates/macros.html")
     close = _read("templates/_shell_main_close.html")
     assert close.index("glass-light.js") < close.index("glass-core.js"), "the glass shader includes its code"
     # The page and the glass read the same light, so a card shows its neighbours' too.
@@ -857,7 +857,6 @@ def test_corners_inside_cards_run_parallel_to_the_card():
     assert "border-radius: calc(var(--corner) - var(--inset));" in art
     inner = "--g2: calc(var(--radius-md) - 1px - var(--inset));"
     assert inner in rule(library, ".grid-rows .game-thumb")
-    assert "calc(var(--radius-md) - var(--inset))" in rule(_read("static/css/achievements.css"), ".near-completion-img")
 
 
 def test_what_lies_in_a_corner_shares_its_middle():

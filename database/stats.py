@@ -3,12 +3,12 @@ from collections import Counter
 from datetime import date, timedelta
 
 from charts import nice_scale, smooth_line
-from config import CacheKey
+from config import RARITY_STEPS, CacheKey
 
 from .cache import _cache_get, _cache_set
 from .connection import get_read_connection
 from .rate_limit import get_api_calls_last_hour
-from .validators import valid_ts_sql
+from .validators import rarity_step_sql, valid_ts_sql
 
 # Logarithmic-ish tiers so the hero's milestone bar always feels reachable but
 # aspirational regardless of player size: 1k / 5k / 10k / 25k / 50k / 100k / 250k / 500k / 1M / 2.5M.
@@ -302,22 +302,11 @@ async def get_achievement_stats() -> dict:
 
     # The remaining four queries are independent — gather across the read pool.
     rarity_breakdown, rarest_unlocked, recent_unlocks, highest_gamerscore = await asyncio.gather(
-        _fetch_all("""
-            SELECT
-                COALESCE(rarity_category, 'Unknown') as category,
-                COUNT(*) as count,
-                SUM(gamerscore) as gamerscore
+        _fetch_all(f"""
+            SELECT {rarity_step_sql()} as category, COUNT(*) as count, SUM(gamerscore) as gamerscore
             FROM achievements
             WHERE progress_state = 'Achieved'
-            GROUP BY rarity_category
-            -- Manual CASE sort: SQLite has no enum type, so rarity order must be explicit
-            ORDER BY CASE rarity_category
-                WHEN 'Common' THEN 1
-                WHEN 'Rare' THEN 2
-                WHEN 'Epic' THEN 3
-                WHEN 'Legendary' THEN 4
-                ELSE 5
-            END
+            GROUP BY category
         """),
         _fetch_all("""
             SELECT a.*, g.name as game_name, g.display_image as game_image, g.title_id
@@ -348,7 +337,6 @@ async def get_achievement_stats() -> dict:
             LIMIT 10
         """),
     )
-    stats["rarity_breakdown"] = rarity_breakdown
     stats["rarest_unlocked"] = rarest_unlocked
     stats["recent_unlocks"] = recent_unlocks
     stats["highest_gamerscore"] = highest_gamerscore
@@ -357,9 +345,9 @@ async def get_achievement_stats() -> dict:
     stats["showcase_highest_gs"] = stats["highest_gamerscore"][0] if stats["highest_gamerscore"] else None
     stats["showcase_latest"] = stats["recent_unlocks"][0] if stats["recent_unlocks"] else None
 
-    rarity_total = sum(r["count"] for r in stats["rarity_breakdown"])
-    for r in stats["rarity_breakdown"]:
-        r["percentage"] = round(r["count"] / rarity_total * 100, 1) if rarity_total else 0
+    # The rarest first, with how it reads.
+    counts = {r["category"]: r for r in rarity_breakdown}
+    stats["rarity_breakdown"] = [{**counts[name], "label": label} for name, _, label in RARITY_STEPS if name in counts]
 
     _cache_set(CacheKey.ACHIEVEMENT_STATS, stats)
     return stats

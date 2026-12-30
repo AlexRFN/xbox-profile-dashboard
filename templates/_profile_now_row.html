@@ -88,7 +88,7 @@
             <a href="/game/{{ r.title_id }}" class="profile-rare-row"
                hx-get="/game/{{ r.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
                hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
-                <span class="profile-rare-icon rarity-{{ (r.rarity_category or 'common') | lower }}">★</span>
+                <span class="profile-rare-icon rarity-{{ r.rarity_percentage | rarity_step }}">★</span>
                 <div class="profile-rare-info">
                     <div class="profile-rare-name">{{ r.name }}</div>
                     <div class="profile-rare-sub">{{ r.game_name }} · {{ r.gamerscore or 0 }}G</div>
