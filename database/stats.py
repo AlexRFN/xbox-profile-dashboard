@@ -204,7 +204,7 @@ async def get_dashboard_stats() -> dict:
         # Rarest unlocks for the dashboard "Now" row (top 3)
         _fetch_all("""
             SELECT a.achievement_id, a.title_id, a.name, a.gamerscore,
-                   a.rarity_percentage, a.rarity_category, a.media_assets,
+                   a.rarity_percentage, a.media_assets as achievement_media,
                    g.name as game_name, g.display_image as game_image
             FROM achievements a
             JOIN games g ON a.title_id = g.title_id
@@ -213,10 +213,10 @@ async def get_dashboard_stats() -> dict:
             ORDER BY a.rarity_percentage ASC
             LIMIT 3
         """),
-        # What "This week" shows while the week is empty
+        # What came last: beside its game, and in "This week" while the week is empty
         _fetch_one(f"""
             SELECT a.title_id, a.name, a.gamerscore, a.time_unlocked,
-                   g.name as game_name, g.display_image as game_image
+                   a.rarity_percentage, a.media_assets as achievement_media, g.name as game_name, g.display_image as game_image
             FROM achievements a
             JOIN games g ON a.title_id = g.title_id
             WHERE a.progress_state = 'Achieved' AND {valid_ts_sql("a")}
@@ -255,8 +255,6 @@ async def get_dashboard_stats() -> dict:
 
     # Hero anchors — all derived from real data, no fake "level" or "percentile"
     total_gs = int(stats.get("total_gamerscore") or 0)
-    total_games = int(stats.get("total_games") or 0)
-    completed = int(stats.get("completed_games") or 0)
 
     floor_gs, ceiling_gs = _milestone_window(total_gs)
     span = ceiling_gs - floor_gs
@@ -264,13 +262,6 @@ async def get_dashboard_stats() -> dict:
     stats["milestone_ceiling"] = ceiling_gs
     stats["milestone_pct"] = round((total_gs - floor_gs) / span * 100, 1) if span > 0 else 0.0
     stats["milestone_remaining"] = max(0, ceiling_gs - total_gs)
-
-    stats["avg_gamerscore_per_game"] = round(total_gs / total_games) if total_games > 0 else 0
-    stats["completion_rate_pct"] = round(completed / total_games * 100, 1) if total_games > 0 else 0.0
-    # Clamp to 12 — the rolling 12-month SQL window can straddle 13 calendar months.
-    stats["active_months_12mo"] = min(
-        12, sum(1 for m in stats.get("monthly_stats", []) if (m.get("achievement_count") or 0) > 0)
-    )
 
     _cache_set(CacheKey.DASHBOARD_STATS, stats)
     return stats

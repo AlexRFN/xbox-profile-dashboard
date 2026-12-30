@@ -59,14 +59,14 @@
 </article>
 
 <!-- Yours: every change saves itself. What is empty takes no room: the day for finished games, the note once there is one. -->
-<div class="track-card tracking-form{% if game.notes %} has-notes{% endif %} anim-drop" id="track-card" data-title-id="{{ game.title_id }}">
-    <div class="view-toggle track-status" role="group" aria-label="Status" data-seg-instant>
+<div class="track-card tracking-form{% if game.notes %} has-notes{% endif %} anim-stagger" id="track-card" data-title-id="{{ game.title_id }}">
+    <div class="view-toggle track-status anim-drop" style="--i: 0" role="group" aria-label="Status" data-seg-instant>
         {% for value, label in [("unset", "None"), ("backlog", "Backlog"), ("playing", "Playing"), ("finished", "Finished"), ("dropped", "Dropped")] %}
         <button type="button" class="view-btn{% if (game.status or 'unset') == value %} active{% endif %}"
                 onclick="trackSave({ status: '{{ value }}' })">{{ label }}</button>
         {% endfor %}
     </div>
-    <div class="star-rating" role="group" aria-label="Rating" id="track-rating" data-rating="{{ game.rating or 0 }}">
+    <div class="star-rating anim-drop" style="--i: 1" role="group" aria-label="Rating" id="track-rating" data-rating="{{ game.rating or 0 }}">
         {% for i in range(1, 6) %}
         <button type="button" class="star {% if game.rating and i <= game.rating %}active{% endif %}"
                 data-value="{{ i }}" onclick="setRating({{ i }}, true)" title="{{ i }} star{{ 's' if i > 1 }}">
@@ -81,11 +81,11 @@
     </div>
     <div class="track-when" id="track-when"{% if game.status != 'finished' and not game.finished_date %} style="display:none"{% endif %}>
         {{ date_field('track-finished', game.finished_date[:10] if game.finished_date else '', 'Finished on',
-                      'trackSave({ finished_date: this.value || null })', empty='Finished on…') }}
+                      'trackSave({ finished_date: this.value || null })', empty='Finished on…', cls='anim-drop', i=2) }}
     </div>
-    <button type="button" class="outline track-note-btn" onclick="openNotes()">Add a note</button>
+    <button type="button" class="outline track-note-btn anim-drop" style="--i: 3{% if game.notes %}; display: none{% endif %}" onclick="openNotes()">Add a note</button>
     <span class="track-state small" id="track-state" role="status"></span>
-    <textarea id="track-notes" rows="1" maxlength="5000" placeholder="Anything worth remembering about this game…" aria-label="Notes"
+    <textarea id="track-notes" class="anim-drop" style="--i: 4" rows="1" maxlength="5000" placeholder="Anything worth remembering about this game…" aria-label="Notes"
               oninput="trackNotes(this)" onblur="trackNotes(this, true)">{{ game.notes or "" }}</textarea>
 </div>
 

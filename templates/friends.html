@@ -64,7 +64,7 @@
             {% endfor %}
             {% if game %}
             {% set pct = [game.progress_percentage or 0, 100] | min %}
-            <div class="friend-you"><span>You</span><div class="meter flows"><i style="width: {{ pct }}%"></i></div><span>{{ pct }}%</span></div>
+            <div class="progress-line"><span>You</span><div class="meter flows"><i style="width: {{ pct }}%"></i></div><span>{{ pct }}%</span></div>
             {% endif %}
         </div>
     </{{ 'a' if game else 'div' }}>

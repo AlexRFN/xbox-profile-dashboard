@@ -448,6 +448,7 @@ def register_filters() -> None:
     templates.env.filters["on_disk"] = on_disk
     templates.env.filters["fromjson"] = from_json
     templates.env.filters["rarity_step"] = rarity_step
+    templates.env.filters["weekday"] = lambda day: f"{date.fromisoformat(day):%a}"
     templates.env.globals["RARITY_STEPS"] = RARITY_STEPS
     templates.env.filters["timeago"] = format_timeago
     templates.env.filters["thumb"] = thumb

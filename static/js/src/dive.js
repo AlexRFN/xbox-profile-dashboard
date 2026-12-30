@@ -86,7 +86,7 @@ const Dive = (() => {
             const on = [...card.querySelectorAll('img')], img = on.find(fits) || on.find((i) => Math.min(i.offsetWidth, i.offsetHeight) >= 24);
             if (img) return { card, img, same: fits(img) };
         }
-        const img = all.find(fits), other = [...all, ...link.querySelectorAll('.profile-rare-icon')].find((i) => Math.min(i.offsetWidth, i.offsetHeight) >= 24 && seen(i.getBoundingClientRect()));
+        const img = all.find(fits), other = all.find((i) => Math.min(i.offsetWidth, i.offsetHeight) >= 24 && seen(i.getBoundingClientRect()));
         // Another picture, of an achievement, or the star it has instead: that one grows, and fades into the game's.
         return img ? { card: link, img, same: true } : other ? { card: other, img: other, same: false } : null;
     }

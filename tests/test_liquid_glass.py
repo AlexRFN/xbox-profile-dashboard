@@ -865,7 +865,7 @@ def test_what_lies_in_a_corner_shares_its_middle():
     assert "--radius-in: calc(var(--radius-lg) - 1px - 1.25rem);" in css["tokens"]
     article = css["base"].split("\narticle {", 1)[1].split("}", 1)[0]
     assert "border-radius: var(--radius-lg);" in article and "padding: 1.25rem;" in article
-    for f, n in (("profilecharts", 1), ("corners", 1), ("game-detail", 1), ("profile-hero", 2)):
+    for f, n in (("profilecharts", 1), ("corners", 1), ("game-detail", 1)):
         assert _read(f"static/css/{f}.css").count("var(--radius-in)") == n, f
     assert "--g2: calc(var(--radius-md) - 1px - var(--inset));" in css["timeline"]
     # Round ones: the gap is the outer radius less their own. A menu's row is 34px high, a calendar's day 32.

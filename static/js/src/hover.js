@@ -19,10 +19,10 @@ const Hover = (() => {
     // a picture inside its frame: with the frame moving that is two motions for one thing.
     const RISE = [
         ['.lib-grid-card', { y: 5, grow: 0.02 }],
-        ['.friend-card', { y: 4, grow: 0.015 }, '.friend-cover', 0.06],
+        ['a.friend-card', { y: 4, grow: 0.015 }, '.friend-cover', 0.06],
+        ['.friend-card', { y: 4, grow: 0.015 }],
         ['.showcase-card', { y: 4, grow: 0.012 }, '.showcase-icon', 0.05],
         ['.ach-grid-card', { y: 3, grow: 0.01 }],
-        ['.profile-kpi', { y: 3, grow: 0.012 }],
         ['.capture-card', { y: 0, grow: 0.05 }],
         ['.tw-cover', { y: 0, grow: 0.09 }],
         ['.pc-cover:first-child', { y: 0, grow: 0.03 }],
@@ -39,7 +39,8 @@ const Hover = (() => {
         ['.playing-game-card', null, '.playing-game-img', 0.06],
         ['.profile-np', { y: 2, grow: 0.008 }, '.profile-np-art', 0.06],
         ['.ms-row', null, '.ms-pic', 0.1],
-        ['.profile-rare-row', null, '.profile-rare-icon', 0.2],
+        ['.profile-now-row a.entry', null, '.ms-pic', 0.1],
+        ['.profile-np-before .pic', { y: 0, grow: 0.1 }],
         ['.hm-cell[data-date]', { y: 0, grow: 0.4 }],
         ['.tl-toggle, .toast-close, .date-clear, .star-clear', { y: 0, grow: 0.2 }],
         // A lens (liquid.js) and what is on one: there is no glass of the renderer's for its light to shine in.

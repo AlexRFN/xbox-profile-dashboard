@@ -32,10 +32,10 @@
 
 {# One date, picked in the glass calendar (datepicker.js). `onchange` runs on the hidden
    input: this.value is "YYYY-MM-DD", or "" when cleared. #}
-{% macro date_field(dom_id, value, label, onchange, empty="Pick a date") %}
+{% macro date_field(dom_id, value, label, onchange, empty="Pick a date", cls="", i=0) %}
 <div class="date-field{% if value %} is-set{% endif %}">
     <input type="hidden" id="{{ dom_id }}" value="{{ value }}" onchange="{{ onchange }}">
-    <button type="button" class="outline date-btn" onclick="DatePicker.toggle(this)" data-empty="{{ empty }}"
+    <button type="button" class="outline date-btn {{ cls }}" style="--i: {{ i }}" onclick="DatePicker.toggle(this)" data-empty="{{ empty }}"
             aria-haspopup="dialog" aria-expanded="false" aria-label="{{ label }}">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
@@ -157,8 +157,8 @@ href="/game/{{ id }}" hx-get="/game/{{ id }}" hx-target="#main" hx-swap="innerHT
 </{{ tag }}>
 {% endmacro %}
 
-{# What one game brought on one day (helpers.py group_events_by_day). `dated`: it says which day itself. #}
-{% macro timeline_card(card, i=0, dated=False) %}
+{# What one game brought on one day (helpers.py group_events_by_day). #}
+{% macro timeline_card(card, i=0) %}
 {% set achs = card.achievements %}
 {% set big = card.completion or card.star %}
 {# One is written out; more are a row of pictures that opens into a list (timeline.js). #}
@@ -184,7 +184,6 @@ href="/game/{{ id }}" hx-get="/game/{{ id }}" hx-target="#main" hx-swap="innerHT
             <span class="tl-meta">
                 {% if rest %}<span class="tl-count">{{ achs|length }} achievements</span>{% endif %}
                 {% if card.gamerscore and achs|length > 1 %}<span class="timeline-gs">{{ card.gamerscore }}G</span>{% endif %}
-                {% if dated %}<span>{{ card.date.strftime('%b') }} {{ card.date.day }}</span>{% endif %}
             </span>
             {% if rest %}
             <button type="button" class="tl-toggle" aria-expanded="false" aria-label="Show these achievements">

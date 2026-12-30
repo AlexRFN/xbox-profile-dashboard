@@ -89,6 +89,17 @@ h2 { font-size: var(--text-xl); }
 h3 { font-size: var(--text-lg); }
 h4 { font-size: var(--text-md); }
 
+/* How far a game is, between two words. */
+.progress-line {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
 /* A list of small things (friends, achievements): a picture, two lines, and what there is to know at the end.
    Rows of one pane: a pane for each was the dearest part of those pages. */
 .entry-text { flex: 1; display: grid; gap: 0.1rem; min-width: 0; line-height: 1.3; }

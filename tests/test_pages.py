@@ -627,3 +627,19 @@ async def test_captures_come_by_month_and_in_it_by_game(client):
     own = client.get("/captures?game=2").text
     assert shown(own) == ["2026-06", "2", "b", "2026-05", "2", "d"] and "4 screenshots" in own
     assert '<option value="2" selected>' in own and '<option value="2026-06">June 2026 (3)</option>' in own
+
+
+@pytest.mark.asyncio
+async def test_the_profile_says_nothing_twice(client):
+    await _seed_captures([(f"c{n}", "1", f"2026-06-{n + 1:02}T12:00") for n in range(7)])
+    await db.upsert_games_bulk(
+        [{"title_id": "1", "name": "Game 1", "current_gamerscore": 500, "last_played": "2026-06-07"}]
+    )
+    await db.upsert_friends(
+        [{"xuid": str(n), "gamertag": f"F{n}", "gamerScore": s} for n, s in enumerate((900, 501, 20))]
+    )
+    page = client.get("/").text
+    # Its five newest captures with the viewer for them, and the place among friends.
+    assert re.findall(r'data-content-id="(c\d)"', page) == ["c6", "c5", "c4", "c3", "c2"] and 'id="lightbox"' in page
+    assert re.search(r'"v">#3</div>\s*<div class="l">Among 3 friends', page)
+    assert "profile-kpi" not in page and "perfectionist" not in page

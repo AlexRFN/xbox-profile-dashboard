@@ -81,8 +81,10 @@
         rest: () => ({
             blank: [...document.querySelectorAll('main :is(' + ANIM + ')')].filter((el) => {
                 if (el.matches('.pours, .poured')) return false;     // it has become its menu (pour.js)
-                const r = el.getBoundingClientRect();
-                return r.height && r.top < innerHeight - 60 && r.bottom > 90 && el.checkVisibility() && shown(el) < 0.5;
+                if (el.closest('[data-rehearsal]')) return false;    // unseen on purpose (rehearse.js)
+                // Where it will stand: a row that waits below the table's edge is moved up while it does.
+                const r = el.getBoundingClientRect(), top = r.top - new DOMMatrix(getComputedStyle(el).transform).m42;
+                return r.height && top < innerHeight - 60 && r.bottom > 90 && el.checkVisibility() && shown(el) < 0.5;
             }).map((el) => (el.getAttribute('class') || el.tagName).slice(0, 60)),
             endless: document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity && inSight(a.effect.target)).map(nameOf),
             glass: [...document.querySelectorAll('body *')].filter((el) => {
@@ -90,7 +92,7 @@
                 return f && f !== 'none' && el.checkVisibility({ visibilityProperty: true }) && inSight(el);
             }).length,
             // Cards of long lists that are rendered though they are screens away (sight.js).
-            far: [...document.querySelectorAll('main :is(.game-row, .lib-grid-card, .ach-grid-card, .tl-card, .capture-card)')].filter((el) => {
+            far: [...document.querySelectorAll('main :is(.game-row, .lib-grid-card, .ach-grid-card, .tl-card, .capture-card, .ach-row)')].filter((el) => {
                 if (!el.offsetWidth) return false;
                 const r = el.getBoundingClientRect();
                 return r.bottom < -4 * innerHeight || r.top > 5 * innerHeight;

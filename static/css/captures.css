@@ -174,6 +174,12 @@ body.select-mode .capture-card.selected {
     opacity: 1;
 }
 
+/* A game is nothing to select, and a click on it would leave the page with the selection. */
+body.select-mode .captures-run.anim-pop {
+    opacity: 0.35;
+    pointer-events: none;
+}
+
 /* Select-mode affordance — every card carries a faint green ring as soon as
    select-mode is on so the click target is obvious BEFORE the first click.
    Selected cards get a saturated ring + matching glow so the picked set reads
@@ -384,7 +390,7 @@ body.select-mode main {
     font-weight: 500;
 }
 
-.view-all-link:hover, .profile-tl-more:hover { color: var(--text-primary); text-decoration: none; }
+.view-all-link:hover { color: var(--text-primary); text-decoration: none; }
 
 /* Lightbox */
 .lightbox {

@@ -37,7 +37,7 @@ const Press = (() => {
         '[role="button"]', '[role="link"]', '[role="tab"]', '[role="menuitem"]', '[role="option"]',
         '.cmd-item', '.capture-card', '[data-press]',
         // Not links, but they rise and light up like the ones that are (hover.js, glass-touch.js).
-        '.friend-card', '.ach-grid-card', '.timeline-event-card', '.profile-kpi',
+        '.friend-card', '.ach-grid-card', '.timeline-event-card',
     ].join(',');
     // Text inputs and drag surfaces keep native behaviour; whole-page scrims
     // and the nav pill (a container, its links press individually) never press.
@@ -72,7 +72,9 @@ const Press = (() => {
     function lightOn(el) {
         if (el.matches('.lib-grid-card')) return 0.13;
         if (window.__glassCore && document.documentElement.classList.contains('glass-refract') && el.matches(__glassCore.GLASS_SEL)) return 0;
-        return el.matches('.capture-card, .tw-cover, .pc-cover') ? 0.16 : el.matches('tr') ? 0 : 0.1;
+        if (el.matches('.capture-card, .tw-cover, .pc-cover')) return 0.16;
+        // A row or a word has no shape of its own: the light stopped at the edges of its box, a rectangle.
+        return el.matches('tr') || !parseFloat(getComputedStyle(el).borderTopLeftRadius) ? 0 : 0.1;
     }
 
     // ---- Spring state --------------------------------------------------------

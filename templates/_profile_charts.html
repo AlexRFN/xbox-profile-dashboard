@@ -9,7 +9,7 @@
             </h4>
         </header>
         <div class="pc-big" data-countup>{{ "{:,}".format(stats.completed_games or 0) }} of {{ "{:,}".format(stats.total_games) }}</div>
-        <p class="pc-sub">games finished, {{ (stats.completed_games / stats.total_games * 100) | round | int }}% of the library</p>
+        <p class="pc-sub">games finished, {{ (stats.completed_games / stats.total_games * 100) | round | int }}% of the library{% if stats.gamepass_count %}. {{ stats.gamepass_count }} are on Game Pass{% endif %}</p>
         {% set parts = [
             ("Finished", stats.completed_games or 0, "done", "100"),
             ("More than half", stats.high_progress or 0, "most", "51-99"),

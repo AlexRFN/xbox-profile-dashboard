@@ -1,4 +1,4 @@
-{% from "macros.html" import cover, gamerscore_display, progress_bar, timeline_card %}
+{% from "macros.html" import capture_card, cover %}
 
 {% if stats.total_games == 0 %}
 <div class="empty-state anim-blur-rise" style="padding: 4rem 2rem;">
@@ -17,10 +17,22 @@
 </div>
 {% else %}
 
-{# Profile redesign — hero + now-row + KPI strip #}
 {% include "_profile_hero.html" %}
 {% include "_profile_now_row.html" %}
-{% include "_profile_kpi_strip.html" %}
+
+{% if captures %}
+<section class="profile-captures">
+    <h4 class="section-title anim-drop">
+        Captures <span class="ach-count">{{ "{:,}".format(stats.total_captures) }}</span>
+        <a href="/captures" class="view-all-link"
+           hx-get="/captures" hx-target="#main" hx-swap="innerHTML show:window:top"
+           hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>View all &rarr;</a>
+    </h4>
+    <div class="captures-grid anim-stagger">
+        {% for s in captures %}{{ capture_card(s, i=loop.index0, eager_count=0) }}{% endfor %}
+    </div>
+</section>
+{% endif %}
 
 {% if stats.backlog_count %}
 <div class="anim-blur-rise" style="margin-bottom: 1rem;">
@@ -74,28 +86,6 @@
                 </div>
             </div>
         </a>
-        {% endfor %}
-    </div>
-</article>
-{% endif %}
-
-<!-- Recently — unified timeline preview. Wrapped in <article> so it sits in a glass
-     container like every other section on the page. Inner timeline_card glass
-     panels are mapped to the 'nested' tier via the .grid-rows wrapper convention,
-     same pattern the library uses. -->
-{% if timeline_preview %}
-<article class="profile-tl-preview anim-blur-rise">
-    <header class="profile-tl-head">
-        <h4 class="section-title anim-drop">
-            Recently
-        </h4>
-        <a class="profile-tl-more anim-drop" href="/timeline"
-           hx-get="/timeline" hx-target="#main" hx-swap="innerHTML show:window:top"
-           hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>View timeline →</a>
-    </header>
-    <div class="timeline-events anim-stagger">
-        {% for card in timeline_preview %}
-        {{ timeline_card(card, loop.index0, dated=True) }}
         {% endfor %}
     </div>
 </article>

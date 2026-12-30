@@ -246,17 +246,19 @@ def test_what_asks_where_a_card_is_knows_it_may_be_away():
 def test_every_list_that_grows_is_looked_after():
     lists = (SRC / "sight.js").read_text(encoding="utf-8").split("const LISTS = [", 1)[1].split("];", 1)[0]
     pages = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "templates").glob("*.html"))
-    items = re.findall(r"', '([\w-]+)'\]", lists)
+    items = " ".join(re.findall(r"', '([\w -]+)'\]", lists)).split()
     assert items == [
         "game-row",
         "lib-grid-card",
         "ach-grid-card",
+        "ach-group",
         "ach-row",
         "timeline-month",
         "tl-day",
         "captures-game-group",
         "captures-month",
         "capture-card",
+        "captures-run",
     ]
     assert lists.index("timeline-month") < lists.index("tl-day"), "the outer one first"
     for name in items + re.findall(r"[#.]([\w-]+)", lists):

@@ -233,6 +233,12 @@ async def get_capture_thumb_urls() -> list[str]:
     return [r["url"] for r in await cursor.fetchall() if r["url"]]
 
 
+async def get_newest_captures(limit: int) -> list[dict]:
+    conn = await get_read_connection()
+    cursor = await conn.execute("SELECT * FROM screenshots ORDER BY capture_date DESC, content_id LIMIT ?", (limit,))
+    return [dict(r) for r in await cursor.fetchall()]
+
+
 async def get_newest_capture_urls(limit: int) -> list[str]:
     """The originals of the newest captures."""
     conn = await get_read_connection()

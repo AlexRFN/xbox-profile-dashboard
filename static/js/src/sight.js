@@ -29,13 +29,13 @@ const Sight = (() => {
     const LISTS = [
         ['#game-table-body', 'game-row'],
         ['#library-grid-wrap', 'lib-grid-card'],
-        ['.ach-grid', 'ach-grid-card'],
+        ['.ach-grid', 'ach-grid-card ach-group'],
         ['.ach-rows', 'ach-row'],
         ['#timeline', 'timeline-month'],
         ['.timeline-month', 'tl-day'],
         ['#captures-by-game-wrap', 'captures-game-group'],
         ['#captures-grid', 'captures-month'],
-        ['.captures-grid, .captures-preview-grid', 'capture-card'],
+        ['.captures-grid, .captures-preview-grid', 'capture-card captures-run'],
     ];
     // Screens above and below: what is nearer is there, what is further goes. The browser fills a card in at 1.5.
     // Rows that came back just before that did both in one frame, and a fling had its longest frames there.
@@ -75,7 +75,8 @@ const Sight = (() => {
     // Everyone who watches single cards.
     function watch(items, on) {
         // A month comes back with days in it that stay away.
-        if (on) items = items.flatMap((item) => (item.querySelector('.put-away') ? [...item.querySelectorAll('.timeline-month-header, .captures-game-header, .tl-day:not(.put-away), .captures-run:not(.put-away), .capture-card:not(.put-away)')] : [item]));
+        // (Not a game's pane of achievements: it is one piece of glass, and nothing on its rows is watched.)
+        if (on) items = items.flatMap((item) => (!item.matches('.ach-group') && item.querySelector('.put-away') ? [...item.querySelectorAll('.timeline-month-header, .captures-game-header, .tl-day:not(.put-away), .captures-run:not(.put-away), .capture-card:not(.put-away)')] : [item]));
         if (window.glassSight) glassSight(items, on);
         for (const item of items) {
             watchBlurhash(item, on);
@@ -148,7 +149,7 @@ const Sight = (() => {
         let el = last ? last.items[last.items.length - 1].nextElementSibling : list.firstElementChild;
         let items = [], top = 0, row = 0;
         for (; el; el = el.nextElementSibling) {
-            if (!el.classList.contains(rec.item) && !el.classList.contains('captures-run')) continue;       // a heading goes with the pictures under it
+            if (!rec.item.split(' ').some((c) => el.classList.contains(c))) continue;
             const y = el.offsetTop;
             if (!items.length) top = y;
             else if (y !== row && y - top >= PART) {

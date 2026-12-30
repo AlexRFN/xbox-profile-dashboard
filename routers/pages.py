@@ -12,7 +12,6 @@ from helpers import (
     friends_view,
     get_filters,
     group_captures,
-    group_events_by_day,
     group_events_by_month,
     is_spa_nav,
     month_label,
@@ -42,17 +41,18 @@ def _apply_heatmap(ctx: dict, heatmap_rows: list, year_range) -> None:
 async def dashboard(request: Request):
     async def fetch_ctx() -> dict:
         ctx_task = asyncio.create_task(page_ctx(request))
-        stats, heatmap_rows, year_range, (tl_events, _) = await asyncio.gather(
+        stats, heatmap_rows, year_range, captures, friends = await asyncio.gather(
             db.get_dashboard_stats(),
             db.get_heatmap_data(),
             db.get_heatmap_year_range(),
-            # The timeline page's own first page, so both share one cached result; only the
-            # first 4 cards are shown.
-            db.get_timeline_events(page=1, per_page=TIMELINE_PAGE_SIZE),
+            db.get_newest_captures(5),
+            db.get_friends(),
         )
         ctx = await ctx_task
         ctx["stats"] = stats
-        ctx["timeline_preview"] = [card for day in group_events_by_day(tl_events) for card in day["cards"]][:4]
+        ctx["captures"] = captures
+        ctx["friends_total"] = len(friends)
+        ctx["friends_rank"] = 1 + sum(f["gamerScore"] > (stats["total_gamerscore"] or 0) for f in friends)
         _apply_heatmap(ctx, heatmap_rows, year_range)
         return ctx
 
@@ -65,6 +65,7 @@ async def dashboard(request: Request):
         title="Profile - Xbox",
         content_template="index_content.html",
         data_factory=fetch_ctx,
+        overlay_template="captures_overlay.html",
     )
 
 

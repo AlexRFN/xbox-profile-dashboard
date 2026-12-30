@@ -104,7 +104,11 @@ async function trackSave(fields, titleId = document.getElementById('track-card')
             Dive.patch(titleId, fields.status);
             // The day it was finished is asked for once it is; one that is set stays in sight.
             const when = document.getElementById('track-when'), on = fields.status === 'finished' || !!when?.querySelector('.is-set');
-            if (when && on !== (when.style.display !== 'none')) Morph.show(when, on);
+            if (when && on !== (when.style.display !== 'none')) {
+                Morph.show(when, on);
+                // Its glass goes by the button's own opacity, and hidden as the page came in it never had its entrance.
+                when.querySelector('.date-btn').classList.toggle('animate-in', on);
+            }
         }
         say('Saved');
     } catch (e) {
@@ -112,11 +116,14 @@ async function trackSave(fields, titleId = document.getElementById('track-card')
     }
 }
 
-// The note's field unfolds under the row the first time.
+// The note's field unfolds under the row the first time; the button for it closes up.
 function openNotes() {
-    const card = document.getElementById('track-card');
+    const card = document.getElementById('track-card'), field = card.querySelector('textarea');
+    field.classList.add('animate-in');
     Unfold.slide(card, () => card.classList.add('has-notes'));
-    card.querySelector('textarea').focus({ preventScroll: true });
+    field.animate([{ opacity: 0 }, {}], { duration: 260, easing: Motion.OUT });
+    field.focus({ preventScroll: true });
+    Morph.show(card.querySelector('.track-note-btn'), false);
     requestGlassPanelsUpdate();
 }
 
