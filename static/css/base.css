@@ -549,3 +549,4 @@ th {
 main.is-behind { will-change: transform; }
 /* A page that comes back, before its cards (dive.js parts; the same list as GUESSED there). */
 main.is-staged :is(.game-row, .lib-grid-card, .timeline-event-card, .ach-grid-card):not(.is-here) { content-visibility: hidden; }
+main.is-staged .is-here { content-visibility: visible; }       /* laid out at once, where the clock sees it (nav.js _cardSteps) */

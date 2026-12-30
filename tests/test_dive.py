@@ -207,7 +207,7 @@ def test_its_text_is_at_rest_before_it_lies_there():
     assert "s.near < 0.5, f = there ? 1 : field / s.face.size" in src and "willChange = there ? 'auto' : ''" in src
     assert "copy.style.transform = `scale(${own})`" in src, "shrunk as the row is, near the edge of the window"
     assert "off < 0.06" in src
-    back = _read("static/js/src/nav.js").split("Dive.parts(main)", 1)[1].split("Dive.arrived();", 1)[0]
+    back = _read("static/js/src/nav.js").split("const parts = Dive.parts(main)", 1)[1].split("Dive.arrived();", 1)[0]
     assert "initEdgeScale();" in back and "__rowMutationQueue.splice(0)" in back, (
         "its size is settled before it is measured"
     )

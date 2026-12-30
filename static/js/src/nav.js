@@ -479,7 +479,8 @@ function _reinitMain(main, process) {
     // Under a card in flight (dive.js) a frame has no room for more than one, and its controls
     // are few: they go with the measuring.
     const flying = Dive.busy;
-    let steps = [...parts, ..._shapeSteps(main), () => _measureMain(main), () => _enterMain(main)];
+    main.classList.remove('is-staged');     // another tab was clicked before that page's cards were all there
+    let steps = [...parts, ...(flying ? [] : _cardSteps(main)), ..._shapeSteps(main), () => _measureMain(main), () => _enterMain(main)];
     if (flying) steps = [...parts, () => { _shapeSteps(main).forEach((f) => f()); _measureMain(main); }, () => _enterMain(main)];
     if (process) {
         const first = steps[0];
@@ -487,6 +488,20 @@ function _reinitMain(main, process) {
     }
     const laidOut = () => { if (!flying) main.getBoundingClientRect(); };      // now, so the clock sees it
     Frame.add(steps.map((step, i) => (i < steps.length - 1 ? () => { step(); laidOut(); } : step)), { rank: 0, alive: () => swap === _mainSwap });
+}
+
+// Cards in a list are laid out only once they are in sight (content-visibility), and Chrome finds that out as it draws:
+// after the first part of the Timeline it did 8ms more that no step knew of, and the frame was late. So they come a few at
+// a time here as well, as on the way back from a game (dive.js parts).
+const CARD_STEPS = 4;
+function _cardSteps(main) {
+    if (!main.querySelector('.game-row, .lib-grid-card, .timeline-event-card, .ach-grid-card')) return [];
+    main.classList.add('is-staged');
+    let cards = null;
+    return Array.from({ length: CARD_STEPS }, (_, i) => () => {
+        cards ||= Dive.parts(main);
+        if (i === CARD_STEPS - 1) cards.splice(0).forEach((f) => f()); else if (cards.length > 1) cards.shift()();
+    });
 }
 
 // Its controls take their shape, a step each: chips, the date chip in that row, and the

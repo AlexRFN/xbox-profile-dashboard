@@ -1759,6 +1759,6 @@ function initLiquidGlass() {
     // by SPA nav outside htmx's swap lifecycle — rescan when its children change.
     const overlays = document.getElementById('spa-overlay-container');
     if (overlays) {
-        new MutationObserver(() => LiquidGlass.scan(overlays)).observe(overlays, { childList: true });
+        new MutationObserver(() => Frame.add([() => LiquidGlass.scan(overlays)], { rank: 1 })).observe(overlays, { childList: true });
     }
 }

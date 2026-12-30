@@ -690,7 +690,10 @@ def test_a_page_change_is_spread_over_frames():
     nav = (js / "nav.js").read_text(encoding="utf-8")
     swap = nav.split("function _reinitMain(main, process) {", 1)[1].split("\n}\n", 1)[0]
     assert "main.style.opacity = '0';" in swap, "unseen until it is ready"
-    assert "[...parts, ..._shapeSteps(main), () => _measureMain(main), () => _enterMain(main)]" in swap
+    # The cards a few at a time: Chrome lays them out as it draws, 8ms after the Timeline's first part that no step knew of.
+    assert "..._shapeSteps(main), () => _measureMain(main), () => _enterMain(main)];" in swap
+    assert "[...parts, ...(flying ? [] : _cardSteps(main))," in swap
+    assert swap.index("main.classList.remove('is-staged');") < swap.index("_cardSteps(main)"), "a change cut short"
     assert "{ rank: 0, alive: () => swap === _mainSwap }" in swap, "first in the queue, until a newer page change"
     assert "main.getBoundingClientRect();" in swap, "or the budget does not see the layout"
     # Laid out whole, a page held one frame for 20-50ms more: nothing is, in the swap itself.
@@ -896,7 +899,7 @@ def test_nothing_on_a_card_stays_behind_when_it_flies():
         if f.name == "bundle.css":
             continue
         css = re.sub(r"/\*.*?\*/", "", f.read_text(encoding="utf-8"), flags=re.S)
-        for sel, _ in re.findall(r"([^{}]+)\{[^{}]*visibility:\s*(visible)", css):
+        for sel, _ in re.findall(r"([^{}]+)\{[^{}]*(?<!content-)visibility:\s*(visible)", css):
             assert re.search(r"\.(lightbox|hm-tip)\b", sel), (f.name, sel.strip())  # these lie on no card
 
 
