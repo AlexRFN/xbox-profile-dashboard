@@ -1,0 +1,203 @@
+"""Only what can be seen is rendered (sight.js): the real thing, run in Node on a page that lays itself out."""
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "static/js/src"
+
+# A list of cards in rows, `cols` beside each other and `gap` apart, in a window 800px high. Whole
+# pixels for offsetTop, as in a browser, and fractions for the rectangles.
+PAGE = """
+globalThis.window = globalThis;
+globalThis.innerHeight = 800;
+globalThis.scrollY = 0;
+const queue = window.__rowMutationQueue = [], on = {}, observed = [];
+let frames = [], swapped, left, resized;
+const frame = () => { const due = [...frames.splice(0), ...queue.splice(0)]; due.forEach((f) => f()); queue.splice(0).forEach((f) => f()); };
+const settle = () => { for (let i = 0; i < 80; i++) frame(); };
+Object.assign(globalThis, { addEventListener: (k, f) => { on[k] = f; }, requestAnimationFrame: (f) => frames.push(f), pageMoves: () => moving,
+    onSwapBatch: (f) => { swapped = f; }, onPageLeave: (f) => { left = f; }, ANIM_SEL: '.anim-pop',
+    _appendRevealObserver: () => ({ observe: (el) => observed.push(el) }), ResizeObserver: class { constructor(f) { resized = f; } observe() {} } });
+let moving = false;
+class El {
+    constructor(cls = '', h = 0) { this.names = new Set(cls.split(' ')); this.h = h; this.kids = []; this.style = {}; this.dataset = {}; this.tagName = 'DIV'; const n = this.names;
+        this.classList = { add: (c) => n.add(c), remove: (c) => n.delete(c), contains: (c) => n.has(c) }; }
+    set className(c) { this.names.clear(); c.split(' ').forEach((k) => this.names.add(k)); }
+    setAttribute() {} querySelectorAll() { return []; }
+    matches(s) { return this.names.has(s.slice(1)); }
+    closest(s) { return this.matches(s) ? this : this.parent ? this.parent.closest(s) : null; }
+    contains(el) { return !!el && (el === this || this.contains(el.parent)); }
+    get isConnected() { return this === main || !!this.parent && this.parent.isConnected; }
+    get children() { return this.kids; } get childElementCount() { return this.kids.length; }
+    get firstElementChild() { return this.kids[0]; } get lastElementChild() { return this.kids.at(-1); }
+    get nextElementSibling() { return this.parent.kids[this.parent.kids.indexOf(this) + 1]; }
+    before(el) { el.parent = this.parent; this.parent.kids.splice(this.parent.kids.indexOf(this), 0, el); }
+    remove() { this.parent.kids.splice(this.parent.kids.indexOf(this), 1); this.parent = null; }
+    get y() {
+        const { kids, cols, gap } = this.parent; let y = 0, col = 0, h = 0;
+        for (const k of kids) {
+            if (k.names.has('put-away')) { if (k === this) return null; continue; }
+            const wide = k.names.has('sight-room'), own = wide ? parseFloat(k.style.height) : k.h;
+            if (col && (wide || col === cols)) { y += h + gap; col = 0; h = 0; }
+            if (k === this) return y;
+            h = Math.max(h, own); col = wide ? cols : col + 1;
+        }
+    }
+    get offsetTop() { return Math.round(this.y ?? 0); }
+    get offsetHeight() { return this.y === null ? 0 : Math.round(this.h); }
+    get offsetWidth() { return this.parent && this.parent.cols ? (this.y === null ? 0 : 100) : this.wide; }
+    getBoundingClientRect() {
+        if (this === list) return { top: 300 - scrollY };
+        const y = this.y, h = this.names.has('sight-room') ? parseFloat(this.style.height) : this.h;
+        return y === null ? { top: 0, bottom: 0, height: 0 } : { top: 300 - scrollY + y, bottom: 300 - scrollY + y + h, height: h };
+    }
+}
+const main = new El(), list = new El('ach-grid'), cards = [];
+list.parent = main; list.wide = 1000; list.cols = 3; list.gap = 12;
+main.querySelectorAll = (s) => s === '.ach-grid' ? [list] : [];
+globalThis.document = { body: new El(), activeElement: null, addEventListener: (k, f) => { on[k] = f; }, getElementById: () => main, createElement: () => new El(), };
+document.body.contains = () => true; document.contains = () => true;
+const add = (n) => { for (; n; n--) { const c = new El('ach-grid-card anim-pop animate-in', 106.77); c.parent = list; list.kids.push(c); cards.push(c); } };
+const there = () => cards.flatMap((c, i) => c.offsetWidth ? [i] : []);
+const rooms = () => list.kids.filter((k) => k.names.has('sight-room'));
+const to = (y) => { scrollY = y; on.scroll(); };
+"""
+
+
+def _run(code: str):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    js = (SRC / "sight.js").read_text(encoding="utf-8")
+    out = subprocess.run(
+        [node, "-"],
+        input=f"{PAGE}{js}\non.DOMContentLoaded();\n{code}",
+        capture_output=True,
+        encoding="utf-8",
+        timeout=20,
+    )
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def test_however_long_the_list_only_what_is_near_is_rendered():
+    got = _run("""
+        const out = [];
+        for (const n of [600, 1200, 2400]) {
+            add(n - cards.length); swapped(); to(cards.length / 3 * 118.77 / 2); settle();
+            const t = there(); out.push([t.length, t[0] * 118.77 / 3 + 300 - scrollY, (t.findLast((i, k) => i - t[k - 1] < 2)) * 118.77 / 3 + 300 - scrollY]);
+        }
+        console.log(JSON.stringify(out));
+    """)
+    counts = [n for n, _, _ in got]
+    assert max(counts) < 170 and max(counts) - min(counts) < 45, "a longer list renders no more"
+    for _, first, last in got:
+        assert first < -800 and last > 1600, "a screen more on either side"
+
+
+def test_nothing_moves_as_cards_go_and_come():
+    # 106.77px high: whole pixels would add up to a jump of the page.
+    got = _run("""
+        add(900);
+        const before = cards.map((c) => c.y);
+        let off = 0;
+        for (const y of [0, 9000, 30000, 14000, 200]) {
+            to(y); settle();
+            cards.forEach((c, i) => { off = Math.max(off, Math.abs(Sight.rect(c).top - (300 - scrollY + before[i]))); });
+        }
+        const away = cards.length - there().length;
+        Sight.all(document);
+        console.log(JSON.stringify([off, away, rooms().length, Math.max(...cards.map((c, i) => Math.abs(c.y - before[i])))]));
+    """)
+    assert got[0] < 0.1 and got[1] > 600, "and one that is away can be asked where it would be"
+    assert got[2] == 0 and got[3] < 0.001
+
+
+def test_a_jump_finds_its_cards_in_the_same_frame():
+    got = _run("""
+        add(900); swapped(); settle();
+        const out = [];
+        for (const y of [30000, 0, 18000]) {
+            to(y); frame();
+            out.push(rooms().filter((r) => { const b = r.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; }).length);
+        }
+        // While the page moves, little is put away at a time. What comes back never waits.
+        settle(); moving = true; to(0); let n = there().length; const went = [];
+        for (let i = 0; i < 5; i++) { frame(); went.push(n - there().length); n = there().length; }
+        console.log(JSON.stringify([out, went.slice(1)]));
+    """)
+    assert got[0] == [0, 0, 0]
+    assert all(0 < n <= 21 for n in got[1])
+
+
+def test_new_cards_join_and_the_last_row_stays_open():
+    # 602 cards: the last row has two, and the next batch fills it up.
+    got = _run("""
+        add(602); swapped(); to(0); settle(); const tail = there().at(-1);
+        add(100); swapped(); settle();
+        const before = cards.length, y = Sight.rect(cards[602]).top - Sight.rect(cards[601]).top;
+        Sight.all(document);
+        console.log(JSON.stringify([tail, y, cards[602].y - cards[601].y]));
+    """)
+    assert got[0] == 601 and abs(got[1]) < 0.1 and got[2] == 0
+
+
+def test_whoever_needs_a_card_gets_it():
+    got = _run("""
+        add(900); swapped(); settle();
+        const far = cards[700], away = !far.offsetWidth; Sight.show(far); const shown = !!far.offsetWidth;
+        settle(); document.activeElement = cards[600]; Sight.show(cards[600]); to(1); settle(); const focused = !!cards[600].offsetWidth;
+        document.activeElement = null;
+        // Not seen yet: its entrance is still to come, and somebody has to look out for it.
+        to(0); settle(); cards[800].classList.remove('animate-in'); observed.length = 0; Sight.show(cards[800]);
+        const waits = observed.length === 1 && observed[0] === cards[800];
+        // Another width, other rows. The other view, and the browser's own search: all of it.
+        settle(); list.wide = 700; list.cols = 2; on.resize(); settle(); const again = there().length;
+        on.keydown({ key: 'f', ctrlKey: true }); settle(); const search = there().length;
+        left(); settle(); swapped(); settle(); const next = there().length;
+        list.wide = 0; to(5); settle();
+        console.log(JSON.stringify({ away, shown, focused, waits, again: again < 200, search, next: next < 200, hidden: there().length }));
+    """)
+    assert got == {
+        "away": True,
+        "shown": True,
+        "focused": True,
+        "waits": True,
+        "again": True,
+        "search": 900,
+        "next": True,
+        "hidden": 900,
+    }
+
+
+def test_what_asks_where_a_card_is_knows_it_may_be_away():
+    def js(name):
+        return (SRC / name).read_text(encoding="utf-8")
+
+    # Select All took 208 of 874: the others had no size.
+    select = js("captures.js").split("function selectAllCaptures()", 1)[1].split("\n}\n", 1)[0]
+    assert "Sight.rect(card).height" in select and "offsetParent" not in select
+    follow = js("timeline.js").split("function _followTimeline(", 1)[1].split("\n}\n", 1)[0]
+    assert "getBoundingClientRect" not in follow and "Sight.rect(d)" in follow
+    assert "Sight.show(card)" in js("zoom.js") and "Sight.show(card)" in js("dive.js")
+    edge = js("animations.js").split("function initEdgeScale() {", 1)[1].split("\n}\n", 1)[0]
+    assert edge.index("Sight.now()") < edge.index("Sight.laid(tbody)") and "tbody.children" not in edge
+    # A view is whole again once it is hidden, or its entrance would pass over what has no size.
+    assert js("animations.js").count("Sight.all(from)") == 2
+
+
+def test_every_list_that_grows_is_looked_after():
+    lists = (SRC / "sight.js").read_text(encoding="utf-8").split("const LISTS = [", 1)[1].split("];", 1)[0]
+    pages = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "templates").glob("*.html"))
+    items = re.findall(r"', '([\w-]+)'\]", lists)
+    assert items == ["game-row", "lib-grid-card", "ach-grid-card", "tl-day", "captures-game-group", "capture-card"]
+    for name in items + re.findall(r"[#.]([\w-]+)", lists):
+        assert name in pages, f"{name} is on no page any more"
+    css = (ROOT / "static/css/base.css").read_text(encoding="utf-8")
+    assert ".put-away { display: none !important; }" in css

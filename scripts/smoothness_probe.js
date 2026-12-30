@@ -88,6 +88,12 @@
                 const f = getComputedStyle(el).backdropFilter;
                 return f && f !== 'none' && el.checkVisibility({ visibilityProperty: true }) && inSight(el);
             }).length,
+            // Cards of long lists that are rendered though they are screens away (sight.js).
+            far: [...document.querySelectorAll('main :is(.game-row, .lib-grid-card, .ach-grid-card, .tl-card, .capture-card)')].filter((el) => {
+                if (!el.offsetWidth) return false;
+                const r = el.getBoundingClientRect();
+                return r.bottom < -4 * innerHeight || r.top > 5 * innerHeight;
+            }).length,
             elements: document.getElementsByTagName('*').length,
         }),
         faults: () => ({ errors, covers }),

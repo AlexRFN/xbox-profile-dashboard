@@ -1254,6 +1254,7 @@ def test_a_view_leaves_before_the_other_comes_and_can_turn_round():
     page = """
         const TAB_EXIT_FWD = 'tab-exit-forward', TAB_EXIT_BACK = 'tab-exit-back', timers = [], shown = [];
         let reduced = false;
+        const Sight = { all() {} };
         const LiquidMotion = { reduced: () => reduced }, _cssDur = () => 180, _markLeaving = () => {};
         const requestAnimationFrame = (f) => f(), setTimeout = (f, ms) => timers.push([f, ms]), run = () => timers.splice(0).forEach(([f]) => f());
         const view = (offsetWidth) => { const c = new Set(); return { offsetWidth, c, querySelectorAll: () => [], classList: { add: (n) => c.add(n), remove: (...n) => n.forEach((x) => c.delete(x)) } }; };

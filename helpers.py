@@ -157,6 +157,7 @@ _JS_SRC_FILES = [
     "js/src/animations.js",
     "js/src/trophywall.js",
     "js/src/infinite.js",
+    "js/src/sight.js",
     "js/src/nav.js",
     "js/src/preload.js",
     "js/src/dive.js",

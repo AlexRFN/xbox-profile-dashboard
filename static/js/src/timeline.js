@@ -189,8 +189,8 @@ function _followTimeline(scrolled) {
     _here.raf = 0;
     const days = _tlDays(), pin = _tlPin();
     if (!days.length) return;
-    const a = Math.min(_firstOf(days, (d) => d.getBoundingClientRect().bottom > pin), days.length - 1);
-    const b = Math.max(_firstOf(days, (d) => d.getBoundingClientRect().top > innerHeight - 40) - 1, a);
+    const a = Math.min(_firstOf(days, (d) => Sight.rect(d).bottom > pin), days.length - 1);
+    const b = Math.max(_firstOf(days, (d) => Sight.rect(d).top > innerHeight - 40) - 1, a);
     const to = _tlDate(days[a]), from = _tlDate(days[b]), grid = document.getElementById('heatmap-grid');
     if (grid && (grid !== _here.grid || from !== _here.from || to !== _here.to)) {
         if (grid !== _here.grid) Object.assign(_here, { grid, cells: [...grid.querySelectorAll('.hm-cell[data-date]')] });
@@ -274,7 +274,7 @@ function timelineGoTo(day) {
     const inside = !dates[0] || (day >= dates[0] && day <= dates[1]);
     // It is in the list that is there, or newer than anything.
     if (inside && i < days.length && (i > 0 || !until || day <= until)) {
-        lenis.scrollTo(Math.max(0, scrollY + days[i].getBoundingClientRect().top - _tlPin() - 8), { duration: 0.9 });
+        lenis.scrollTo(Math.max(0, scrollY + Sight.rect(days[i]).top - _tlPin() - 8), { duration: 0.9 });
         return;
     }
     _setUntil(day);
