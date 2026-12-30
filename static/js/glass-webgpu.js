@@ -1962,8 +1962,8 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     // the blobs settle, and the loop stops presenting frames. Input eases the
     // drift back in, so it never visibly starts or stops.
     var AURORA_AWAKE_MS = 5000, ON_BATTERY_MS = 1500;
-    // Every frame it shows costs the browser some 9ms of the processor's time, whatever is drawn in it: a third of a core
-    // for as long as it drifts, and somebody who scrolls and reads never let it come to rest. On battery it does so sooner.
+    // Every frame it shows costs the browser the same work, whatever is drawn in it, for as long as it drifts, and somebody
+    // who scrolls and reads never let it come to rest. On battery it does so sooner.
     var _awakeFor = AURORA_AWAKE_MS;
     if (navigator.getBattery) navigator.getBattery().then(function (battery) {
         function plugged() { _awakeFor = battery.charging ? AURORA_AWAKE_MS : ON_BATTERY_MS; }

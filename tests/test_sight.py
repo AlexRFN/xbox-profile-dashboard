@@ -222,7 +222,7 @@ def test_every_list_that_grows_is_looked_after():
 
 
 def test_a_frame_asks_only_the_list_where_it_is():
-    # It asked every part of it, a hundred a frame, and half of what was gained went there.
+    # It asked every part of it, a hundred a frame.
     got = _run("""
         add(900); swapped(); to(9000); settle();
         to(9040); settle(); asked = 0; to(9041); frame(); const plain = asked;
@@ -259,7 +259,7 @@ def test_rehearsals_do_not_search_the_page_while_it_scrolls():
 
 
 def test_no_rule_searches_the_whole_page():
-    """`html:has(.lightbox:fullscreen)` went over every element there is, for 1 ms, whenever a card came or went."""
+    """`html:has(.lightbox:fullscreen)` went over every element there is, whenever a card came or went."""
     for path in (ROOT / "static/css").glob("*.css"):
         css = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
         assert not re.search(r"(^|[\s,}])(html|body|:root|main|#main)[\w.:-]*:has\(", css), path.name
@@ -300,7 +300,7 @@ def test_a_card_keeps_its_own_height_while_it_is_away():
 
 
 def test_the_background_comes_to_rest_sooner_on_battery():
-    """Each frame shown costs 9ms of processor time whatever is in it: a third of a core while it drifts."""
+    """Each frame shown costs the browser the same work, whatever is drawn in it."""
     glass = (ROOT / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
     assert "battery.charging ? AURORA_AWAKE_MS : ON_BATTERY_MS" in glass and "'chargingchange'" in glass
     assert "_lastActive < _awakeFor" in glass

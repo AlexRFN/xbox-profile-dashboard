@@ -8,14 +8,14 @@ No React. No Node.js. Server-rendered HTML, htmx for SPA-like interactivity, and
 
 - **Library** — searchable, sortable, filterable game table with filter chips, grid view and CSV/JSON export
 - **Game Detail** — per-game achievement grid, hero image, and manual tracking (status, notes, rating, finish date)
-- **Timeline** — chronological gaming history combining achievement unlocks, completions, and first-played events
+- **Timeline** — chronological gaming history: one card per game per day, with unlocks, Mythic games and first-played events, beside a calendar that follows along
 - **Achievements** — paginated achievement browser with rarity tiers (Common / Rare / Epic / Legendary)
 - **Screenshots** — gallery of Xbox clips and captures grouped by game
 - **Friends** — online presence status and gamerscore, sorted by activity
 - **Activity heatmap** — GitHub-style calendar of your achievement unlocks, by month or year
 - **Background sync** — APScheduler syncs library (every 4h), game details (2h), and friends (30m)
 - **PWA** — installable, with service worker and manifest
-- **WebGPU glass renderer** — physically-based glass panels with Fresnel, chromatic aberration, a slowly folding background in the colours of a game's cover, and covers that light the page around them; CSS acrylic fallback where WebGPU is unavailable or reduced motion is asked for; iOS 27-style Liquid Glass chrome that refracts the live page
+- **WebGPU glass renderer** — physically-based glass panels with refraction, Fresnel and rim light, a slowly folding background in the colours of a game's cover, and covers that light the page around them; CSS acrylic fallback where WebGPU is unavailable or reduced motion is asked for; iOS 27-style Liquid Glass chrome that refracts the live page
 
 ## Quick Start
 
@@ -93,6 +93,7 @@ graph TD
         captures["captures.py"]
         friends["friends.py"]
         img["img.py\nimage proxy · WebP · disk cache"]
+        diag["diag.py\npage's own log"]
     end
 
     subgraph Logic["Business Logic"]
@@ -147,6 +148,7 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
 ├── xbox_api.py          # OpenXBL API client (httpx async, identity auto-resolve)
 ├── scheduler.py         # APScheduler background jobs
 ├── models.py            # Pydantic models (ApiError, TrackingUpdate, SyncResult)
+├── charts.py            # Charts, drawn as SVG by the server
 ├── database/            # 14 async aiosqlite modules (import from `database`, not submodules)
 │   ├── connection.py    # Global connection pool, PRAGMA tuning
 │   ├── setup.py         # Schema creation and ALTER TABLE migrations
@@ -161,14 +163,15 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
 │   ├── games.py         # Library sync, per-game detail, change detection
 │   └── ...              # achievements, profile, screenshots
 ├── routers/             # One FastAPI router per domain (incl. img.py CDN proxy)
-├── templates/           # ~35 Jinja2 templates (base, macros, pages, partials, _shell_* fragments)
+├── templates/           # 37 Jinja2 templates (base, macros, pages, partials, _shell_* fragments)
 └── static/
-    ├── css/             # 22 source CSS files → bundle.css (built at startup)
+    ├── css/             # 27 source CSS files → bundle.css (built at startup)
     └── js/
-        ├── src/             # 28 JS modules → app.js (built at startup)
+        ├── src/             # 43 JS modules → app.js (built at startup)
         ├── glass-core.js    # Shared glass renderer core
         ├── glass-flow.js    # Page background in the colours of a game's cover
         ├── glass-light.js   # Covers light the page and glass around them (data-light)
+        ├── glass-touch.js   # The light under the pointer
         ├── glass-webgpu.js  # WebGPU renderer (primary)
         └── vendor/          # Vendored libs (htmx, lenis, minisearch, hotkeys)
 ```
@@ -177,7 +180,7 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
 
 Ten tables: `games`, `achievements`, `screenshots`, `friends`, `sync_log`, `sync_failures` (no longer used), `rate_limit_log`, `settings`, `timeline_events` (rebuilt from the others), `schema_migrations`.
 
-**`games`** — `title_id` (PK), `name`, `display_image`, `devices` (JSON), `current/total_gamerscore`, `progress_percentage`, `minutes_played`, `last_played`, `is_gamepass`, `blurhash`
+**`games`** — `title_id` (PK), `name`, `display_image`, `devices` (JSON), `current/total_gamerscore`, `progress_percentage`, `minutes_played`, `last_played`, `is_gamepass`, `is_mythic` (every achievement the game came with: that is what counts as finished), `blurhash`
 Manual tracking (never overwritten by sync): `status` (unset/backlog/playing/finished/dropped), `notes`, `rating`, `finished_date`
 
 **`achievements`** — `achievement_id` + `title_id` (composite PK), `name`, `gamerscore`, `progress_state` (Achieved/NotStarted/InProgress), `time_unlocked`, `rarity_category` (Common/Rare/Epic/Legendary), `rarity_percentage`, `is_secret`
@@ -191,7 +194,7 @@ To add a column: add an `ALTER TABLE` entry to the `MIGRATIONS` list in `databas
 ## OpenXBL API Notes
 
 **Useful endpoints:**
-- `/player/titleHistory/{xuid}` — full game list with achievements, Game Pass flag, and playtime
+- `/titles/{xuid}` — full game list with achievements, Game Pass flag and `isMythic`
 - `/achievements/player/{xuid}/{titleId}` — player progress including `time_unlocked`
 - `/achievements/title/{titleId}` — achievement definitions with rarity and media
 - `/achievements/stats/{titleId}` — `MinutesPlayed` stat
@@ -209,7 +212,7 @@ To add a column: add an `ALTER TABLE` entry to the `MIGRATIONS` list in `databas
 - **Rarity:** Common (gray) · Rare (blue) · Epic (purple) · Legendary (amber)
 - **Tracking status:** Unset (gray) · Backlog (blue) · Playing (green) · Finished (purple) · Dropped (red)
 - **Theme:** one dark theme
-- **Glass renderer:** WebGPU (`glass-webgpu.js`, CSS acrylic fallback) — convex-bezel refraction (IOR 1.5) and top rim light shared with the Liquid Glass layer, adaptive Gaussian blur pyramid, chromatic aberration, edge reflection, aurora background
+- **Glass renderer:** WebGPU (`glass-webgpu.js`, CSS acrylic fallback) — convex-bezel refraction (IOR 1.5) and top rim light shared with the Liquid Glass layer, adaptive Gaussian blur pyramid, edge reflection, a slowly folding background
 - **Liquid Glass chrome:** `static/js/src/liquid.js` — floating nav/controls refract the live DOM via SVG `backdrop-filter` displacement maps (Chromium), lit from the top with a dark inner edge, spring-driven motion and a search→palette morph. Other browsers get a CSS material
 
 ## Credits
@@ -223,7 +226,7 @@ pip install pytest pytest-cov pytest-asyncio
 python -m pytest
 ```
 
-The tests cover the sync orchestrator, change-detection logic, database layer, Jinja2 filters, and page routes. Coverage is intentionally concentrated at the orchestration layer (`sync/orchestrator.py` 98%) rather than spread uniformly across I/O boundary modules — thin API wrappers are tested via the smoke script instead.
+About 730 tests: the sync, change detection, the database, filters and routes, and the interface's motion and glass, whose real JavaScript runs in Node (tests that need it are skipped where Node is missing). `tests/test_perf_guards.py` holds on to what was won in speed.
 
 ```bash
 # Smoke test against a running server
@@ -261,5 +264,5 @@ If `--reload` misses changes across multiple files, delete `__pycache__/` and re
 
 ## Further Reading
 
-`architecture.html` (open locally in a browser) contains an interactive diagram of the full system — hover any box for per-module details including line counts, key functions, and data flow.
+`architecture.html` (open locally in a browser) contains an interactive diagram of the full system — hover any box for what is in it and how the data flows.
 

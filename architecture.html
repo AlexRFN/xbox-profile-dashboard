@@ -42,7 +42,7 @@
 
 <div class="legend">
   <div class="legend-item"><div class="legend-swatch" style="background:#22c55e"></div>Entry point</div>
-  <div class="legend-item"><div class="legend-swatch" style="background:#3b82f6"></div>Routers (7)</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#3b82f6"></div>Routers (9)</div>
   <div class="legend-item"><div class="legend-swatch" style="background:#a855f7"></div>Business logic</div>
   <div class="legend-item"><div class="legend-swatch" style="background:#f59e0b"></div>Data layer</div>
   <div class="legend-item"><div class="legend-swatch" style="background:#ef4444"></div>External API</div>
@@ -92,16 +92,16 @@
 <text x="16" y="660" fill="#0a2a3a" font-size="10" font-weight="700" letter-spacing="2.5">PRESENTATION</text>
 
 <!-- ================== CLIENT ================== -->
-<g class="node" data-tip="Browser|htmx for SPA navigation (X-SPA-Nav header), SSE streams for sync progress, View Transitions API, WebGPU/WebGL glass rendering, service worker for offline caching">
+<g class="node" data-tip="Browser|htmx swaps the content of a page (X-SPA-Nav header), SSE streams for the progress of a sync, a WebGPU canvas under the page and SVG lenses over it, a service worker">
   <rect x="340" y="30" width="280" height="34" rx="17" fill="#161618" stroke="#333" stroke-width="1"/>
   <text x="480" y="52" text-anchor="middle" fill="#aaa" font-size="12" font-weight="500">Browser  —  htmx · WebGPU · SSE</text>
 </g>
 
 <!-- ================== ENTRY POINT ================== -->
-<g class="node" data-tip="main.py — 199 lines|FastAPI app, lifespan (init DB, start scheduler, build CSS/JS bundle, auto-resolve Xbox identity from API), Brotli compression middleware, security headers (CSP, X-Frame, Referrer-Policy), cache-control for static files (immutable with ?v= hash), service worker route, registers all 7 routers">
+<g class="node" data-tip="main.py|FastAPI app, lifespan (init DB, start scheduler, build CSS/JS bundle, auto-resolve Xbox identity from API), Brotli compression middleware, security headers (CSP, X-Frame, Referrer-Policy), cache-control for static files (immutable with ?v= hash), service worker route, registers all 9 routers">
   <rect x="300" y="95" width="360" height="40" rx="8" fill="#0b1f0b" stroke="#22c55e" stroke-width="1.8" filter="url(#glow)"/>
   <text x="480" y="112" text-anchor="middle" fill="#4ade80" font-size="13" font-weight="700">main.py</text>
-  <text x="480" y="126" text-anchor="middle" fill="#2d6b2d" font-size="9.5">FastAPI · Brotli · CSP · cache headers · lifespan · 199L</text>
+  <text x="480" y="126" text-anchor="middle" fill="#2d6b2d" font-size="9.5">FastAPI · Brotli · CSP · cache headers · lifespan</text>
 </g>
 
 <!-- browser ↔ main -->
@@ -110,47 +110,47 @@
 
 <!-- ================== ROUTERS ================== -->
 <!-- Row 1: page-rendering routers -->
-<g class="node" data-tip="routers/pages.py — 194 lines|7 full-page routes: / (dashboard with stats + heatmap), /library (table + grid views), /game/{id} (hero + tracking + achievements), /timeline (events + heatmap + sidebar), /achievements (browse grid + stats), /captures (screenshots by game), /friends. All use asyncio.gather for parallel DB queries.">
+<g class="node" data-tip="routers/pages.py|7 full-page routes: / (dashboard with stats + heatmap), /library (table + grid views), /game/{id} (hero + tracking + achievements), /timeline (events + heatmap + sidebar), /achievements (browse grid + stats), /captures (screenshots by game), /friends. All use asyncio.gather for parallel DB queries.">
   <rect x="46" y="190" width="122" height="40" rx="6" fill="#0c1530" stroke="#3b82f6" stroke-width="1.5"/>
   <text x="107" y="207" text-anchor="middle" fill="#60a5fa" font-size="11.5" font-weight="600">pages.py</text>
-  <text x="107" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">7 full pages · 194L</text>
+  <text x="107" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">7 full pages</text>
 </g>
 
-<g class="node" data-tip="routers/library.py — 97 lines|/api/library/table (htmx tbody swap + OOB pagination), /api/library/grid (card grid partial), /api/export/csv, /api/export/json. All use LibraryFilters dependency injection.">
+<g class="node" data-tip="routers/library.py|/api/library/table and /api/library/grid (the two views, endless), /api/export/csv, /api/export/json">
   <rect x="180" y="190" width="110" height="40" rx="6" fill="#0c1530" stroke="#3b82f6" stroke-width="1.5"/>
   <text x="235" y="207" text-anchor="middle" fill="#60a5fa" font-size="11.5" font-weight="600">library.py</text>
-  <text x="235" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">table/grid/export · 97L</text>
+  <text x="235" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">table/grid/export</text>
 </g>
 
-<g class="node" data-tip="routers/game.py — 83 lines|/api/timeline/events (Load More htmx partial), /api/heatmap (year/rolling partial), PUT /api/game/{id}/tracking (status, notes, date, rating update)">
+<g class="node" data-tip="routers/game.py|/api/timeline/events (whole days, endless), /api/heatmap (rolling or a year), PUT /api/game/{id}/tracking (status, notes, date, rating)">
   <rect x="302" y="190" width="110" height="40" rx="6" fill="#0c1530" stroke="#3b82f6" stroke-width="1.5"/>
   <text x="357" y="207" text-anchor="middle" fill="#60a5fa" font-size="11.5" font-weight="600">game.py</text>
-  <text x="357" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">timeline/tracking · 83L</text>
+  <text x="357" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">timeline/tracking</text>
 </g>
 
-<g class="node" data-tip="routers/captures.py — 78 lines|/api/captures/grid (paginated htmx partial), /api/captures/game/{id} (expand game screenshots), /api/captures/download (CDN proxy — streams Xbox CDN image through server for same-origin download)">
+<g class="node" data-tip="routers/captures.py|/api/captures/grid, /api/captures/by-game, /api/captures/game/{id} (endless), /api/captures/download (one capture as a file)|Beside it: img.py, GET /img: every Xbox picture is fetched once, made smaller as WebP and kept in data/img_cache; diag.py, POST /api/diag: what the page notes about itself goes into the log">
   <rect x="424" y="190" width="120" height="40" rx="6" fill="#0c1530" stroke="#3b82f6" stroke-width="1.5"/>
   <text x="484" y="207" text-anchor="middle" fill="#60a5fa" font-size="11.5" font-weight="600">captures.py</text>
-  <text x="484" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">CDN proxy · 78L</text>
+  <text x="484" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">CDN proxy</text>
 </g>
 
 <!-- Row 2: API-only routers -->
-<g class="node" data-tip="routers/sync_routes.py — 83 lines|POST /api/sync (unified 4-phase SSE stream), POST /api/sync/game/{id} (single game), POST /api/sync/screenshots (captures SSE), GET /api/sync/status">
+<g class="node" data-tip="routers/sync_routes.py|POST /api/sync (unified 4-phase SSE stream), POST /api/sync/game/{id} (single game), POST /api/sync/screenshots (captures SSE), GET /api/sync/status">
   <rect x="556" y="190" width="130" height="40" rx="6" fill="#0c1530" stroke="#3b82f6" stroke-width="1.5"/>
   <text x="621" y="207" text-anchor="middle" fill="#60a5fa" font-size="11.5" font-weight="600">sync_routes.py</text>
-  <text x="621" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">SSE sync · 83L</text>
+  <text x="621" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">SSE sync</text>
 </g>
 
-<g class="node" data-tip="routers/stats.py — 72 lines|GET /api/stats (dashboard JSON), /api/rate-limit, /api/games/index (MiniSearch JSON), /api/activity/month (heatmap click detail), /api/random-backlog (random backlog game pick)">
+<g class="node" data-tip="routers/stats.py|GET /api/stats (dashboard JSON), /api/rate-limit, /api/games/index (MiniSearch JSON), /api/activity/month (heatmap click detail), /api/random-backlog (random backlog game pick)">
   <rect x="698" y="190" width="110" height="40" rx="6" fill="#0c1530" stroke="#3b82f6" stroke-width="1.5"/>
   <text x="753" y="207" text-anchor="middle" fill="#60a5fa" font-size="11.5" font-weight="600">stats.py</text>
-  <text x="753" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">JSON APIs · 72L</text>
+  <text x="753" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">JSON APIs</text>
 </g>
 
-<g class="node" data-tip="routers/friends.py — 26 lines|POST /api/friends/refresh — fetches friends list from Xbox API, upserts to DB, returns count. Handles rate limit errors with 429 response.">
+<g class="node" data-tip="routers/friends.py|POST /api/friends/refresh — fetches friends list from Xbox API, upserts to DB, returns count. Handles rate limit errors with 429 response.">
   <rect x="820" y="190" width="100" height="40" rx="6" fill="#0c1530" stroke="#3b82f6" stroke-width="1.5"/>
   <text x="870" y="207" text-anchor="middle" fill="#60a5fa" font-size="11.5" font-weight="600">friends.py</text>
-  <text x="870" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">refresh · 26L</text>
+  <text x="870" y="222" text-anchor="middle" fill="#3a5a8a" font-size="8.5">refresh</text>
 </g>
 
 <!-- main → routers: single fan-out line + annotation -->
@@ -158,25 +158,25 @@
 <text x="430" y="158" fill="#2d6b2d" font-size="8.5">include_router()</text>
 
 <!-- ================== BUSINESS LOGIC ================== -->
-<g class="node" data-tip="helpers.py — 449 lines|Jinja2 filters: playtime, shortdate, timeago, fromjson. Template globals: static_url (cache-bust), css_bundle_url. page_ctx() — common context for all pages (rate_used, last_sync, gamerpic, reads xbox_api.GAMERTAG live). LibraryFilters dataclass + FastAPI dependency. group_events_by_month() with achievement batching. build_heatmap_grid() (week×7 grid with quartile intensity). sse_response() wrapper. normalize_image_url(). CSS + JS bundle build.">
+<g class="node" data-tip="helpers.py|Jinja2 filters: playtime, shortdate, timeago, lastseen, fromjson, thumb, on_disk, platform, tight|static_url() with a version for each file, build_css_bundle(), build_js_bundle()|page_ctx(): what every page needs|group_events_by_day(): one card per game per day|build_heatmap_grid(), sse_response(), stream_shell_response()">
   <rect x="46" y="350" width="230" height="50" rx="8" fill="#180d30" stroke="#a855f7" stroke-width="1.8"/>
   <text x="161" y="370" text-anchor="middle" fill="#c084fc" font-size="13" font-weight="600">helpers.py</text>
-  <text x="161" y="386" text-anchor="middle" fill="#6b4a9a" font-size="9.5">filters · page_ctx · bundle · 449L</text>
+  <text x="161" y="386" text-anchor="middle" fill="#6b4a9a" font-size="9.5">filters · page_ctx · bundle</text>
 </g>
 
-<g class="node" data-tip="sync/ — 6 modules (~815L total)|core.py (78L) — sync_guard mutex, budget fitting, fire_and_forget|orchestrator.py (207L) — unified 4-phase SSE stream (library → games → friends → captures)|games.py (206L) — full library sync, per-game detail, change detection|achievements.py (121L) — achievement sync helpers, bulk upsert|profile.py (67L) — profile sync, friends sync, blurhash backfill|screenshots.py (115L) — paginated screenshot sync">
+<g class="node" data-tip="sync/ — 6 modules|core.py — one lock for all syncs (sync_guard), budget fitting, fire_and_forget|orchestrator.py — the Sync button: four steps as an SSE stream (library, games, friends, captures)|games.py — library, details of a game, which games have changed|achievements.py — modern and Xbox 360 achievements|profile.py — profile, friends, missing pictures|screenshots.py — captures, and copies made ahead for the viewer">
   <rect x="310" y="350" width="240" height="50" rx="8" fill="#180d30" stroke="#a855f7" stroke-width="1.8"/>
   <text x="430" y="370" text-anchor="middle" fill="#c084fc" font-size="13" font-weight="600">sync/</text>
-  <text x="430" y="386" text-anchor="middle" fill="#6b4a9a" font-size="9.5">6 modules · SSE streaming · change detection · 815L</text>
+  <text x="430" y="386" text-anchor="middle" fill="#6b4a9a" font-size="9.5">6 modules · SSE · change detection</text>
 </g>
 
-<g class="node" data-tip="scheduler.py — 182 lines|APScheduler AsyncIOScheduler (UTC) with 4 periodic jobs:|• library_sync — every 4h, 2 API calls|• detail_sync — every 2h (offset 1h), smart change detection, 50% budget cap|• friends_sync — every 30m, 1 API call|• db_optimize — every 6h, PRAGMA optimize|All jobs skip if manual sync running or insufficient budget.">
+<g class="node" data-tip="scheduler.py|APScheduler, five jobs:|• library_sync — every 4 h|• detail_sync — every 2 h, only what has changed, half of the budget|• friends_sync — every 30 min|• db_optimize — every 6 h|• capture_thumbs — every 6 h, pictures made ready|Jobs skip while a sync runs or the budget is low.">
   <rect x="586" y="350" width="220" height="50" rx="8" fill="#180d30" stroke="#a855f7" stroke-width="1.8"/>
   <text x="696" y="370" text-anchor="middle" fill="#c084fc" font-size="13" font-weight="600">scheduler.py</text>
-  <text x="696" y="386" text-anchor="middle" fill="#6b4a9a" font-size="9.5">APScheduler · 4h/2h/30m/6h jobs · 182L</text>
+  <text x="696" y="386" text-anchor="middle" fill="#6b4a9a" font-size="9.5">APScheduler · 4h/2h/30m/6h jobs</text>
 </g>
 
-<g class="node" data-tip="models.py|SyncResult: success, message, games_updated, api_calls_used|TrackingUpdate: status, notes, finished_date, rating">
+<g class="node" data-tip="models.py|ApiError, TrackingUpdate (status, notes, finished_date, rating), SyncResult">
   <rect x="840" y="358" width="90" height="34" rx="6" fill="#1a1a1a" stroke="#525252" stroke-width="1"/>
   <text x="885" y="375" text-anchor="middle" fill="#888" font-size="10" font-weight="500">models.py</text>
   <text x="885" y="386" text-anchor="middle" fill="#555" font-size="8">Pydantic</text>
@@ -206,24 +206,24 @@
 <text x="208" y="248" fill="#22c55e44" font-size="8" transform="rotate(-80,208,248)">startup</text>
 
 <!-- ================== DATA & API ================== -->
-<g class="node" data-tip="database/ — 13 modules (~1563L total)|connection.py (39L) — aiosqlite pool, WAL mode, PRAGMA tuning|setup.py (214L) — schema creation, idempotent migrations|games.py (321L) — upsert (preserves manual tracking), queries, stats|achievements.py (205L) — upsert, progress tracking, pagination|stats.py (203L) — dashboard stats, rarity stats, page context (cached)|timeline.py (205L) — UNION ALL query (3 event types)|heatmap.py (80L) — activity grid by month/year|screenshots.py (166L) — captures grouped by game|friends.py (95L) — upsert, presence queries|sync.py (51L) — sync log create/update, failure tracking|rate_limit.py (47L) — in-memory counter, budget check, header sync|cache.py (31L) — thread-safe TTL cache (monotonic time)|settings.py (15L) · validators.py (23L)">
+<g class="node" data-tip="database/ — 14 modules|connection.py — one aiosqlite connection, WAL, a backup a day|setup.py — tables and migrations|games.py, achievements.py, screenshots.py, friends.py — writes that never touch the manual tracking, and queries|stats.py, heatmap.py, timeline.py — what the pages show; timeline_events is built from the other tables|sync.py, rate_limit.py, settings.py, cache.py, validators.py">
   <rect x="100" y="510" width="330" height="54" rx="8" fill="#1a1400" stroke="#f59e0b" stroke-width="1.8" filter="url(#glow)"/>
   <text x="265" y="530" text-anchor="middle" fill="#fbbf24" font-size="14" font-weight="700">database/</text>
-  <text x="265" y="546" text-anchor="middle" fill="#8b6b14" font-size="9.5">13 modules · SQLite WAL · 9 tables · TTL cache · 1563L</text>
+  <text x="265" y="546" text-anchor="middle" fill="#8b6b14" font-size="9.5">14 modules · SQLite WAL · 10 tables · TTL cache</text>
 </g>
 
-<g class="node" data-tip="xbox_api.py — 217 lines|Shared httpx.AsyncClient with 30s timeout. OpenXBL API v2 (xbl.io).|resolve_identity() — called at startup to auto-fetch XUID + gamertag from /account (only OPENXBL_API_KEY required in .env).|Every request: checks can_make_requests() budget → GET → logs call to rate_limit_log.|Endpoints: /player/titleHistory (game list), /achievements/stats (minutes played), /achievements/title (rarity data, paginated), /achievements/player (progress, paginated), /achievements/x360 (legacy), /friends, /dvr/screenshots (paginated), /account (profile/gamerpic).|Rate limit: 150/hour, budget of 145 with 5-call buffer.">
+<g class="node" data-tip="xbox_api.py|Shared httpx.AsyncClient with 30s timeout. OpenXBL API v2 (xbl.io).|resolve_identity() — called at startup to auto-fetch XUID + gamertag from /account (only OPENXBL_API_KEY required in .env).|Every request: checks can_make_requests() budget → GET → logs call to rate_limit_log.|Endpoints: /titles (game list, with Mythic), /achievements/stats (minutes played), /achievements/title (rarity data, paginated), /achievements/player (progress, paginated), /achievements/x360 (legacy), /friends, /dvr/screenshots (paginated), /account (profile/gamerpic).|Rate limit: 150/hour, budget of 145 with 5-call buffer.">
   <rect x="510" y="510" width="290" height="54" rx="8" fill="#1a0808" stroke="#ef4444" stroke-width="1.8" filter="url(#glow)"/>
   <text x="655" y="530" text-anchor="middle" fill="#f87171" font-size="14" font-weight="700">xbox_api.py</text>
-  <text x="655" y="546" text-anchor="middle" fill="#8b3a3a" font-size="9.5">httpx async · OpenXBL v2 · identity resolve · 217L</text>
+  <text x="655" y="546" text-anchor="middle" fill="#8b3a3a" font-size="9.5">httpx async · OpenXBL v2 · identity resolve</text>
 </g>
 
 <!-- Utilities (inline with data layer) -->
-<g class="node" data-tip="logging_config.py — 34 lines|JSON structured logging for production, text format for dev. Called once at startup from main.py.">
+<g class="node" data-tip="logging_config.py|JSON structured logging for production, text format for dev. Called once at startup from main.py.">
   <rect x="840" y="510" width="90" height="26" rx="4" fill="#141414" stroke="#3f3f46" stroke-width="1"/>
   <text x="885" y="527" text-anchor="middle" fill="#71717a" font-size="9">logging_config</text>
 </g>
-<g class="node" data-tip="blurhash_utils.py — 21 lines|encode_from_bytes(image_bytes) → blurhash string. Uses Pillow to resize (32px) + pure-Python blurhash encoder. Called by sync.py backfill_blurhashes() for image placeholders.">
+<g class="node" data-tip="blurhash_utils.py|encode_from_bytes(image_bytes) → blurhash string. Uses Pillow to resize (32px) + pure-Python blurhash encoder. Called by sync.py backfill_blurhashes() for image placeholders.">
   <rect x="840" y="542" width="90" height="26" rx="4" fill="#141414" stroke="#3f3f46" stroke-width="1"/>
   <text x="885" y="559" text-anchor="middle" fill="#71717a" font-size="9">blurhash_utils</text>
 </g>
@@ -265,9 +265,9 @@
 <text x="470" y="530" text-anchor="middle" fill="#ef444444" font-size="8.5" font-weight="500">log_api_call()</text>
 
 <!-- Database / API → external -->
-<g class="node" data-tip="data/xbox.db|SQLite database in WAL mode. 9 tables: games (20 columns), achievements (composite PK, rarity + progress), friends, screenshots, sync_log, rate_limit_log, settings, schema_migrations, sync_failures. 17 indexes for query performance.">
+<g class="node" data-tip="data/xbox.db|SQLite in WAL mode. Ten tables: games, achievements, screenshots, friends, timeline_events (built from the others), sync_log, sync_failures (no longer used), rate_limit_log, settings, schema_migrations.">
   <rect x="180" y="588" width="150" height="34" rx="6" fill="#12100a" stroke="#f59e0b44" stroke-width="1"/>
-  <text x="255" y="610" text-anchor="middle" fill="#b48c30" font-size="11" font-weight="500">data/xbox.db  ~15 MB</text>
+  <text x="255" y="610" text-anchor="middle" fill="#b48c30" font-size="11" font-weight="500">data/xbox.db </text>
 </g>
 <line x1="255" y1="564" x2="255" y2="588" stroke="#f59e0b33" stroke-width="1.2" marker-end="url(#ao)"/>
 
@@ -280,27 +280,27 @@
 
 <!-- ================== PRESENTATION ================== -->
 <!-- Template hierarchy — evenly distributed across full width -->
-<g class="node" data-tip="templates/base.html|Layout shell for all pages. Contains: nav bar (6 links: Profile, Library, Achievements, Timeline, Captures, Friends), rate limit badge, theme toggle (light/dark/OLED), CSS bundle link, script tags (htmx, Chart.js, MiniSearch, hotkeys, Lenis, glass renderers, app.js), aurora background container, service worker registration, toast container.">
+<g class="node" data-tip="templates/base.html|The frame round every page, in three parts (_shell_head, _shell_nav_open, _shell_main_close): the top bar with the six tabs, the bundles, and the page's one frame loop. One dark theme.">
   <rect x="20" y="700" width="200" height="44" rx="6" fill="#0a1820" stroke="#06b6d4" stroke-width="1.5"/>
   <text x="120" y="717" text-anchor="middle" fill="#22d3ee" font-size="12" font-weight="600">base.html</text>
-  <text x="120" y="733" text-anchor="middle" fill="#155e75" font-size="9">Layout · nav · theme · scripts</text>
+  <text x="120" y="733" text-anchor="middle" fill="#155e75" font-size="9">Layout · nav · frame loop</text>
 </g>
 
-<g class="node" data-tip="macros.html — 9 reusable Jinja2 macros|icon(name) — SVG sprite reference from icons.svg|stat_card(value, label) — animated counter card with call block|device_tags(devices) — platform badges (PC, XboxSeries, etc.)|gamerscore_display(current, total) — formatted GS with maxed state|progress_bar(pct) — styled track with percentage|timeline_event_card(event) — achievement/completion/first-played cards|capture_card(s) — screenshot thumbnail with lightbox|pagination(page, total) — htmx-powered page nav with OOB swap|achievement_card(ach) — unlock status, rarity badge, gamerscore">
+<g class="node" data-tip="macros.html — 14 macros|icon, mythic (the badge), inf_sentinel (endless lists), date_field, device_tags, gamerscore_display, progress_bar, ach_picture, achievement_card, capture_card, timeline_card, timeline_ach, timeline_months, month_summary">
   <rect x="260" y="700" width="200" height="44" rx="6" fill="#0a1820" stroke="#06b6d4" stroke-width="1.5"/>
   <text x="360" y="717" text-anchor="middle" fill="#22d3ee" font-size="12" font-weight="600">macros.html</text>
-  <text x="360" y="733" text-anchor="middle" fill="#155e75" font-size="9">9 reusable components</text>
+  <text x="360" y="733" text-anchor="middle" fill="#155e75" font-size="9">14 macros</text>
 </g>
 
-<g class="node" data-tip="9 page templates|index.html — dashboard (stat cards, charts, heatmap, completed games)|library.html — filterable table/grid with SVG defs for diamonds|game_detail.html — cinematic hero, tracking form, achievement grid|timeline.html — vertical timeline with filters, heatmap sidebar|achievements.html — browse grid with stats, rarity breakdown|captures.html — screenshot gallery by game|friends.html — presence cards sorted by online status|error.html — exception handler page|404.html — not found page">
+<g class="node" data-tip="8 page templates|index, library, game_detail, achievements, timeline, captures, friends, 404|Each has its content in a partial of its own (*_content.html), which htmx gets alone.">
   <rect x="500" y="700" width="200" height="44" rx="6" fill="#0a1820" stroke="#06b6d488" stroke-width="1.5"/>
-  <text x="600" y="717" text-anchor="middle" fill="#22d3ee" font-size="12" font-weight="600">9 page templates</text>
+  <text x="600" y="717" text-anchor="middle" fill="#22d3ee" font-size="12" font-weight="600">8 page templates</text>
   <text x="600" y="733" text-anchor="middle" fill="#155e75" font-size="9">{% extends "base.html" %}</text>
 </g>
 
-<g class="node" data-tip="8 htmx partials|library_table.html — tbody rows + OOB pagination swap|library_grid.html — game cards for grid view|timeline_events.html — event groups + OOB load-more button|game_achievements.html — achievement cards for game detail|achievements_grid.html — filtered achievement browse grid|achievements_card.html — single achievement card partial|captures_grid.html — paginated screenshot grid|captures_game_expand.html — expanded game screenshots|heatmap_content.html — heatmap grid for year/rolling switch">
+<g class="node" data-tip="Partials|Endless lists: library_table, library_grid, achievements_grid, timeline_events, captures_grid, captures_by_game, captures_game_expand|heatmap_content, the parts of the profile page (_profile_*, _trophy_wall), error">
   <rect x="740" y="700" width="200" height="44" rx="6" fill="#0a1820" stroke="#06b6d488" stroke-width="1.5"/>
-  <text x="840" y="717" text-anchor="middle" fill="#22d3ee" font-size="12" font-weight="600">8 htmx partials</text>
+  <text x="840" y="717" text-anchor="middle" fill="#22d3ee" font-size="12" font-weight="600">htmx partials</text>
   <text x="840" y="733" text-anchor="middle" fill="#155e75" font-size="9">{% from "macros.html" %}</text>
 </g>
 
@@ -323,24 +323,24 @@
 <text x="938" y="360" fill="#44444455" font-size="8.5" transform="rotate(90,938,360)">HTML / htmx swap</text>
 
 <!-- Static assets row — evenly spaced -->
-<g class="node" data-tip="static/js/app.js — built from src/ (17 modules, 3388L total)|src/: animations, blurhash, captures, charts, cmd-palette, heatmap, init, library, lightbox, nav, reveal, sync, theme, timeline, toast, tracking, utils|Theme system (light/dark/OLED), fluent reveal highlight, scroll animations (IntersectionObserver + DOM-order stagger), tab switch transitions (View Transitions API), Chart.js (donut + bar), MiniSearch command palette (Ctrl+K), SSE sync progress, lightbox, heatmap calendar picker, Lenis smooth scrolling">
+<g class="node" data-tip="static/js/app.js — built from src/, 43 modules|Motion: motion (one engine for all springs), frame (work spread over frames), rehearse (first uses drawn ahead), animations|Lists: infinite, sight (only what is near is rendered), library, timeline, captures|Glass over the page: liquid (SVG lenses that bend the live page), drop, pour, materialize, filterbar, cmd-palette|Things that open: dive (a game out of its card), zoom and lightbox (a capture), lift (right-click)|Pages: nav, preload, sync, watch (notes what went wrong for the log)">
   <rect x="20" y="810" width="170" height="34" rx="5" fill="#111" stroke="#475569" stroke-width="1"/>
-  <text x="105" y="831" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="500">app.js · src/ · 17 modules</text>
+  <text x="105" y="831" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="500">app.js · src/ · 43 modules</text>
 </g>
 
-<g class="node" data-tip="GPU glass rendering pipeline|glass-webgpu.js (1438L) — primary WebGPU renderer|glass.js (1217L) — WebGL2 fallback|Aurora: quarter-res mesh gradient, 5 blobs, Kawase blur|Glass panels: instanced quads, z-sorted, per-panel tier config|Shader: SDF → Snell's law → Fresnel → chromatic aberration → Beer's law → specular → caustics → IGN grain|Physical constants: IOR 1.52 (BK7), F0 0.04, real BK7 dispersion ratios">
+<g class="node" data-tip="The WebGPU glass, on a canvas under the page|glass-core.js — the shader and its geometry: refraction (IOR 1.5), Fresnel, rim light, continuous corners|glass-webgpu.js — the renderer: which cards are in sight, a blur pyramid, one draw for all panels|glass-flow.js — the background, slow folds in the colours of a cover|glass-light.js — covers light the page round them|glass-touch.js — the light under the pointer|Without WebGPU, or with reduced motion: CSS glass">
   <rect x="206" y="810" width="200" height="34" rx="5" fill="#111" stroke="#475569" stroke-width="1"/>
-  <text x="306" y="831" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="500">glass-webgpu.js + glass.js</text>
+  <text x="306" y="831" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="500">glass-webgpu.js · core · light</text>
 </g>
 
-<g class="node" data-tip="CSS bundle — 16 domain files + 1 vendor|Built at startup by helpers.build_css_bundle(). Files concatenated in order: tokens → base → layout → animations → library → profile → game-detail → achievements → timeline → friends → captures → heatmap → toast → palette → responsive → overhaul → vendor/lenis.css. Output: bundle.css with mtime-based cache-busting (?v=timestamp). Auto-rebuilt in dev mode via CSS watcher.">
+<g class="node" data-tip="CSS bundle — 26 files and Lenis's own|Built when the app starts (helpers.py build_css_bundle), in a fixed order: tokens.css first. bundle.css gets a version in its address. XBOX_DEV=1 rebuilds it as files change.">
   <rect x="422" y="810" width="200" height="34" rx="5" fill="#111" stroke="#475569" stroke-width="1"/>
-  <text x="522" y="831" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="500">CSS bundle · 17 source files</text>
+  <text x="522" y="831" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="500">CSS bundle · 27 files</text>
 </g>
 
-<g class="node" data-tip="Vendor libraries (CDN-free, self-hosted)|htmx.min.js — SPA-like navigation, htmx swaps, OOB updates|minisearch.min.js — client-side fuzzy search for command palette|hotkeys.min.js — keyboard shortcut handling|lenis.min.js + lenis.css — smooth scrolling">
+<g class="node" data-tip="Vendor libraries, served from here|htmx (page swaps), Lenis (smooth scrolling), MiniSearch (Ctrl+K), hotkeys">
   <rect x="638" y="810" width="150" height="34" rx="5" fill="#111" stroke="#475569" stroke-width="1"/>
-  <text x="713" y="831" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="500">vendor/ · 6 libraries</text>
+  <text x="713" y="831" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="500">vendor/ · 4 libraries</text>
 </g>
 
 <g class="node" data-tip="icons.svg — SVG sprite sheet|Icon definitions referenced via macros.html icon() macro. Includes: trophy, lock, star, controller, clock, chart, friends, camera, filter, search, sync, settings, and more.">
