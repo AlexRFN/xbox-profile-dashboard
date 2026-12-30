@@ -17,14 +17,14 @@
 /* Set on the frame: its picture and the light at its edge (below) take it from there. */
 :is(.tw-cover, .profile-np-art, .friend-cover, .playing-game-img) { --g2: 14px; }
 .pc-cover { --g2: var(--radius-in); }
-:is(.capture-thumb, .hero-image-wrap, .showcase-icon) { --g2: var(--radius-md); }
+:is(.capture-thumb, .hero-image-wrap, .showcase-icon, .captures-run-pic) { --g2: var(--radius-md); }
 .lib-grid-art { --g2: calc(var(--corner) - var(--inset)); }
 .lightbox-crop { --g2: var(--radius-lg); }
 .lightbox:fullscreen .lightbox-crop { --g2: 0px; }
 @media (max-width: 720px) {
     .tw-cover { --g2: 11px; }
 }
-:is(.tw-img, .pc-cover img, .profile-np-art, .friend-cover, .playing-game-img, .capture-thumb, .hero-image-wrap, .showcase-icon img, .lib-grid-art img, .lightbox-crop) {
+:is(.tw-img, .pc-cover img, .profile-np-art, .friend-cover, .playing-game-img, .captures-run-pic > img, .capture-thumb, .hero-image-wrap, .showcase-icon img, .lib-grid-art img, .lightbox-crop) {
     --g2-edge: round(nearest, var(--g2) * 1.296, var(--px, 1px));
     --g2-size: var(--g2-edge) var(--g2-edge);
     mask:
@@ -53,7 +53,7 @@
 .pic { display: block; position: relative; --rim: var(--rim-s); --round: 1; }        /* a circle's corner, like its own */
 .pic > img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 :is(.tw-cover, .pc-cover, .showcase-icon) { position: relative; }
-:is(.tw-cover, .pc-cover, .playing-game-img, .profile-np-art, .friend-cover) { --rim: var(--rim-m); --round: 1.296; }
+:is(.tw-cover, .pc-cover, .playing-game-img, .profile-np-art, .friend-cover, .captures-run-pic) { --rim: var(--rim-m); --round: 1.296; }
 .ach-grid-icon-wrap { --g2: calc(var(--radius-md) - var(--inset, 0.65rem)); --rim: var(--rim-s); --round: 1; }
 .lightbox-crop { --rim: var(--rim-xl); }
 :is(.pic, .tw-cover, .pc-cover, .showcase-icon, .capture-thumb, .hero-image-wrap, .lightbox-crop, .lib-grid-art, .ach-grid-icon-wrap) { isolation: isolate; }   /* it looks no further than the picture */

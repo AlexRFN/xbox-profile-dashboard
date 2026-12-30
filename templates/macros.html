@@ -244,7 +244,7 @@ href="/game/{{ id }}" hx-get="/game/{{ id }}" hx-target="#main" hx-swap="innerHT
     <div class="captures-grid anim-stagger">
         {% for run in month.runs %}
         {% set first = run.shots[0] %}
-        <a {{ to_game(first.title_id) }} class="captures-run reveal-item anim-pop" data-run="{{ first.title_id }}">
+        <a {{ to_game(first.title_id) }} class="captures-run anim-pop" data-run="{{ first.title_id }}">
             {% if first.game_image %}<span class="pic captures-run-pic"><img {{ cover(first.game_image, 80, 160, 134) }} alt="" loading="lazy" decoding="async" width="134" height="134"></span>{% endif %}
             <span class="captures-run-text"><b>{{ first.title_name }}</b><span>{{ run.days }}</span><span>{{ first.of_game }} capture{{ 's' if first.of_game != 1 }}</span></span>
         </a>

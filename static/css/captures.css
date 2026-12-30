@@ -48,7 +48,7 @@
     color: var(--text-secondary);
     text-decoration: none;
 }
-.captures-run-pic { --g2: var(--radius-md); --rim: var(--rim-m); flex-shrink: 0; height: 100%; aspect-ratio: 1; border-radius: var(--g2); }
+.captures-run-pic { flex-shrink: 0; height: 100%; aspect-ratio: 1; border-radius: var(--g2); }
 .captures-run-text { flex: 1; display: grid; gap: 0.15rem; min-width: 0; font-size: 0.74rem; line-height: 1.25; }
 .captures-run-text b {
     display: -webkit-box;
