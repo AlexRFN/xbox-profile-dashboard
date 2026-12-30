@@ -98,7 +98,9 @@ h4 { font-size: var(--text-md); }
 .entries { display: grid; grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr)); gap: 0.25rem 2.25rem; margin: 0; padding: 0; }
 .entry { display: flex; align-items: center; gap: 0.75rem; min-width: 0; min-height: 52px; margin: 0; list-style: none; }
 .entry-facts { flex-shrink: 0; display: grid; gap: 0.1rem; line-height: 1.3; text-align: right; font-size: 0.8rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.entry-facts > :first-child:not(small) { min-height: calc(0.92rem * 1.3); line-height: calc(0.92rem * 1.3); }     /* on the line of the name beside it, a pill in it or not */
 .entry-facts small { font-size: 0.8rem; color: var(--text-tertiary); }
+.entry-facts small svg { display: block; height: calc(0.8rem * 1.3); margin-left: auto; }
 @media (max-width: 760px) { .entries { grid-template-columns: 1fr; } }
 
 p { color: var(--text-secondary); }
@@ -423,6 +425,7 @@ th {
     background: transparent;
     border: 1px solid var(--glass-border);
     border-radius: var(--radius-btn);
+    padding: 3px;       /* the room the selection has in the topbar, in every switch */
     contain: layout style paint;
 }
 
@@ -432,8 +435,8 @@ th {
     justify-content: center;
     position: relative;
     z-index: 1;
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 30px;
     padding: 0;
     margin: 0;
     border: none;
@@ -515,7 +518,7 @@ th {
 }
 .hm-seg {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     position: relative;
 }
 .quick-nav-pills.seg > .quick-nav-pill:not(.active):hover {

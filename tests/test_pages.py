@@ -610,7 +610,7 @@ async def test_captures_come_by_month_and_in_it_by_game(client):
     page = client.get("/captures").text
     # A game's tile, then its pictures of that month: "c" is older than "b", and stands with "a".
     assert shown(page) == ["2026-06", "1", "a", "c", "2", "b", "2026-05", "2", "d"]
-    assert "Jun 3 to 20 &middot; 2" in page and "<span>3 captures</span>" in page and "<span>2 games</span>" in page
+    assert "<span>Jun 3 to 20</span><span>2 captures</span>" in page and "<span>3 captures</span>" in page and "<span>2 games</span>" in page
     assert '<option value="2026-05">May 2026 (1)</option>' in page
     grid = "/api/captures/grid?"
     assert shown(client.get(grid + "sort=date_asc").text) == ["2026-05", "2", "d", "2026-06", "1", "c", "a", "2", "b"]

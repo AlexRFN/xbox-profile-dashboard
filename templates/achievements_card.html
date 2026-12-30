@@ -1,4 +1,4 @@
-{% from "macros.html" import icon, rarity_pill %}
+{% from "macros.html" import icon, late_src, rarity_pill %}
 {% set rarity_lc = ach.rarity_percentage | rarity_step %}
 {% set is_unlocked = ach.progress_state == 'Achieved' %}
 <a href="/game/{{ ach.title_id }}" class="ach-grid-card anim-blur-rise {% if is_unlocked %}ach-grid-unlocked ach-grid-rarity-{{ rarity_lc }}{% else %}ach-grid-locked{% endif %}" style="--i: {{ loop.index0 if loop is defined else 0 }}"
@@ -12,14 +12,10 @@
             {% set art = media[0].url if media[0] is mapping else '' %}
             {# 128px, or 96 where only that is here: another copy would be another 4 MB. #}
             {% set px = 48 if art|on_disk(48) and not art|on_disk(64) else 64 %}
-            <img {{ 'src' if art|on_disk(px) else 'data-late' }}="{{ art|thumb(px) }}" alt="" class="ach-grid-icon{% if not is_unlocked %} ach-grid-icon-locked{% endif %}"
+            <img {{ late_src(art, px) }} alt="" class="ach-grid-icon{% if not is_unlocked %} ach-grid-icon-locked{% endif %}"
                  loading="lazy" decoding="async" width="85" height="48">
             {% else %}
-            <div class="ach-grid-icon ach-grid-icon-placeholder">
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.4">
-                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/>
-                </svg>
-            </div>
+            <div class="ach-grid-icon no-art"></div>
             {% endif %}
         </div>
         <div class="ach-grid-info">

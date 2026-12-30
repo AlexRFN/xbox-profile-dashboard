@@ -230,19 +230,24 @@ const _late = { busy: 0, timer: 0 };
 function _fetchLate() {
     if (Dive.busy) { _askLate(); return; }          // not beside a game that opens or closes
     const mid = innerHeight / 2, far = (el) => { const r = el.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - mid); };
-    const next = [...document.querySelectorAll('#main img[data-late]')].filter((el) => el.offsetWidth && far(el) < innerHeight * 1.5).sort((a, b) => far(a) - far(b));
+    const next = [...document.querySelectorAll('#main img[data-late]:not([data-late=""])')].filter((el) => el.offsetWidth && far(el) < innerHeight * 1.5).sort((a, b) => far(a) - far(b));
     for (const img of next.slice(0, 4 - _late.busy)) {
         _late.busy++;
+        const empty = img.src;
         const done = (e) => {
             _late.busy--;
-            if (e.type === 'load') img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: Motion.OUT });
+            if (e.type === 'error') img.src = empty;
+            else {
+                img.removeAttribute('data-late');
+                img.animate([{ opacity: 0.2 }, {}], { duration: 260, easing: Motion.OUT });
+            }
             _askLate();
         };
         img.addEventListener('load', done, { once: true });
         img.addEventListener('error', done, { once: true });
         img.loading = 'eager';                  // or it could wait again, and hold its place here
         img.src = img.dataset.late;
-        img.removeAttribute('data-late');
+        img.dataset.late = '';                  // the cup stays until it is here
     }
 }
 const _askLate = () => { clearTimeout(_late.timer); _late.timer = setTimeout(_fetchLate, 120); };

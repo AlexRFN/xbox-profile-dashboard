@@ -62,7 +62,7 @@
 /* ---------- Everybody else ---------- */
 .friends-groups { display: grid; gap: 1rem; }
 .friends-group { margin: 0; padding: 1rem 1.25rem; }
-.friends-group .section-title { margin: 0 0 0.6rem; }
+:is(.friends-group, .ach-group) > .section-title { margin: 0 0 0.6rem; line-height: 1.3; }
 .friend-did {
     display: flex;
     align-items: center;

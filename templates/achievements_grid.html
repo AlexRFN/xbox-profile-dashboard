@@ -1,4 +1,4 @@
-{% from "macros.html" import icon, inf_sentinel, mythic, rarity_pill, to_game %}
+{% from "macros.html" import icon, inf_sentinel, late_src, mythic, rarity_pill, to_game %}
 {# A row for each achievement. On the game's own page it has nowhere to lead. #}
 {% macro ach_rows(rows) %}
     <div class="entries ach-rows">
@@ -9,8 +9,8 @@
         {% set art = media[0].url if media and media[0] is mapping else '' %}
         <{% if in_game %}div{% else %}a {{ to_game(ach.title_id) }}{% endif %} class="entry ach-row{% if not there %} is-locked{% endif %}">
             <span class="ach-grid-icon-wrap">
-                {%- if art %}<img {{ 'src' if art|on_disk(48) else 'data-late' }}="{{ art|thumb(48) }}" alt="" class="ach-grid-icon{% if not there %} ach-grid-icon-locked{% endif %}" loading="lazy" decoding="async" width="64" height="36">
-                {%- else %}<span class="ach-grid-icon ach-grid-icon-placeholder">{{ icon('trophy', 16) }}</span>{% endif -%}
+                {%- if art %}<img {{ late_src(art, 48) }} alt="" class="ach-grid-icon{% if not there %} ach-grid-icon-locked{% endif %}" loading="lazy" decoding="async" width="64" height="36">
+                {%- else %}<span class="ach-grid-icon no-art"></span>{% endif -%}
             </span>
             <span class="entry-text">
                 <b>{{ ach.name if known else 'Secret achievement' }}</b>

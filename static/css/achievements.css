@@ -169,13 +169,6 @@
     opacity: 0.5;
 }
 
-.ach-grid-icon-placeholder {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--surface-elevated);
-}
-
 /* Info */
 .ach-grid-info {
     flex: 1;
@@ -274,7 +267,6 @@
 .ach-group-progress .meter { width: 90px; }
 .ach-row { color: inherit; text-decoration: none; }
 .ach-row :is(.ach-grid-icon-wrap, .ach-grid-icon) { --g2: var(--radius-pic); display: block; height: 36px; border-radius: var(--g2); }
-.ach-row .ach-grid-icon-placeholder { display: flex; }
 .ach-row .entry-facts > span { display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; }
 .ach-row .rarity-common { padding: 0; background: none; color: var(--text-secondary); font-size: 0.8rem; }     /* a pill only where it says something */
 .ach-row .rarity-common::before { content: none; }

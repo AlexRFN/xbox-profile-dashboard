@@ -36,7 +36,7 @@ const Rehearse = (() => {
     const HEAVY = ['palette', 'lift', 'sheet', 'toast'], GIVEN = 2200;    // ms. The viewer comes early enough to have room
     // They push out of that memory what a flight has there: a capture opened up to 3s after one lost 60-250ms. So they
     // wait until the pointer has rested so long (ms), and four times as long on something that opens.
-    const IDLE = 2500, OPENS = ':is(.capture-card, .lib-grid-card, .game-row, .tl-card, .tw-cover, .pc-cover, a.friend-card, a.ach-row):hover';
+    const IDLE = 2500, OPENS = ':is(.capture-card, .lib-grid-card, .game-row, .tl-card, .tw-cover, .pc-cover, a.friend-card, a.ach-row, .captures-run):hover';
     const done = new Set();
     let timer = 0, last = 0, moved = 0, run = null, ids = 0, wakes = 0, free = 0;
 

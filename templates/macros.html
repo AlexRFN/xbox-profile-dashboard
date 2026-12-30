@@ -84,13 +84,16 @@
 
 {# ---- Timeline (timeline.html, timeline_events.html, and "Recently" on the profile) ---- #}
 
+{# Xbox sends an achievement's picture as one of up to 4 MB: one that is not here yet waits its turn (timeline.js) with
+   an empty one in its place, or Chrome draws its broken picture over the cup (timeline.css). #}
+{% macro late_src(url, size) %}{% if url|on_disk(size) %}src="{{ url|thumb(size) }}"{% else %}data-late="{{ url|thumb(size) }}" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="{% endif %}{% endmacro %}
+
 {# Pictures here come in the sizes the rest of the app has on disk already (config.py IMG_WARM_WIDTHS):
    a new one is a download each. #}
 {% macro ach_picture(a, cls, px) %}
 {% set media = a.achievement_media | fromjson if a.achievement_media is string else a.achievement_media %}
 {% set art = media[0].url if media and media[0] is mapping else '' %}
-{# Xbox sends an icon as a 1920x1080 picture of up to 4 MB: one that is not here yet waits its turn (timeline.js). #}
-{% if art %}<img {{ 'src' if art|on_disk(48) else 'data-late' }}="{{ art|thumb(48) }}" alt="" class="{{ cls }}" loading="lazy" decoding="async" width="{{ px }}" height="{{ px }}">{% else %}<span class="{{ cls }}">{{ icon('trophy', 16) }}</span>{% endif %}
+{% if art %}<img {{ late_src(art, 48) }} alt="" class="{{ cls }}" loading="lazy" decoding="async" width="{{ px }}" height="{{ px }}">{% else %}<span class="{{ cls }} no-art"></span>{% endif %}
 {% endmacro %}
 
 {# A cover in two sizes, `small` and `large` as thumb() takes them, for a place about `shown` px wide: the browser takes
@@ -242,9 +245,8 @@ href="/game/{{ id }}" hx-get="/game/{{ id }}" hx-target="#main" hx-swap="innerHT
         {% for run in month.runs %}
         {% set first = run.shots[0] %}
         <a {{ to_game(first.title_id) }} class="captures-run reveal-item anim-pop" data-run="{{ first.title_id }}">
-            {% if first.game_image %}<span class="pic captures-run-pic"><img src="{{ first.game_image|thumb(48) }}" alt="" loading="lazy" decoding="async" width="44" height="44"></span>{% endif %}
-            <b>{{ first.title_name }}</b>
-            <span>{{ run.days }}{% if first.of_game > 1 %} &middot; {{ first.of_game }}{% endif %}</span>
+            {% if first.game_image %}<span class="pic captures-run-pic"><img {{ cover(first.game_image, 80, 160, 134) }} alt="" loading="lazy" decoding="async" width="134" height="134"></span>{% endif %}
+            <span class="captures-run-text"><b>{{ first.title_name }}</b><span>{{ run.days }}</span><span>{{ first.of_game }} capture{{ 's' if first.of_game != 1 }}</span></span>
         </a>
         {% for s in run.shots %}{{ capture_card(s, i=s.at if eager else 0, eager_count=eager) }}{% endfor %}
         {% endfor %}

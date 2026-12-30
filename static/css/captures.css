@@ -36,34 +36,34 @@
     gap: 0.75rem;
 }
 
-/* The tile a game has before its pictures of a month */
+/* What a game has before its pictures of a month: its cover, as high as they are and with their corners, and beside it
+   which game and when. On the page itself: in a pane of glass it was more than the pictures it stands for. */
 .captures-run {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-end;
+    align-items: center;
+    gap: 0.75rem;
     min-width: 0;
-    padding: 0 0.75rem 0.4rem 0.35rem;
     aspect-ratio: 16 / 9;
-    overflow: hidden;
-    line-height: 1.25;
-    font-size: 0.78rem;
+    contain: layout style;
     color: var(--text-secondary);
     text-decoration: none;
 }
-.captures-run b {
+.captures-run-pic { --g2: var(--radius-md); --rim: var(--rim-m); flex-shrink: 0; height: 100%; aspect-ratio: 1; border-radius: var(--g2); }
+.captures-run-text { flex: 1; display: grid; gap: 0.15rem; min-width: 0; font-size: 0.74rem; line-height: 1.25; }
+.captures-run-text b {
     display: -webkit-box;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    margin: 0.5rem 0 0.1rem;
-    font-size: 0.98rem;
+    overflow-wrap: anywhere;
+    margin-bottom: 0.1rem;
+    font-size: 0.86rem;
     font-weight: 650;
     letter-spacing: -0.012em;
+    line-height: 1.2;
     color: var(--text-primary);
 }
 .captures-run:hover b { color: #fff; }
-.captures-run-pic { --g2: var(--radius-pic); flex-shrink: 0; width: 44px; height: 44px; border-radius: var(--g2); }
 
 /* Capture card */
 .capture-card {
