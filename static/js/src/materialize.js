@@ -14,8 +14,8 @@
 const Materialize = (() => {
     const SPRING = Motion.spring(0.4, 0.23);
     const LARGER = 0.2, WIDER = 17.8;       // starts this much larger, but never more than this many px wider
-    const SOFT = 8;                         // px of blur on what is on it
-    const FORMED = 0.92, INK_IN = 0.35, INK_OUT = 0.45;     // the glass is there; its contents start; they are gone
+    const FORMED = 0.92, INK_IN = 0.35;     // the glass is there; its contents begin to come into focus (Motion.sharp)
+    const INK_OUT = 0.6;                    // so much of them is left when the glass begins to go
     const FADE = 0.15;                      // s, with reduced motion: a plain fade
     const WAIT = 250;                       // ms for the glass's map to be ready
 
@@ -27,8 +27,8 @@ const Materialize = (() => {
         const lens = LiquidGlass.get(el) || LiquidGlass.attach(el, el.getAttribute('data-liquid'));
         const from = Math.min(LARGER, WIDER / Math.max(el.offsetWidth, 1));
         const st = {
-            el, lens, from, soft: SOFT * Math.max(0.5, from / LARGER), plain: LiquidMotion.reduced(),
-            p, v: 0, to: p, leaving: false, y: 0, vy: 0, raf: 0, last: 0, since: 0, done: null,
+            el, lens, from, plain: LiquidMotion.reduced(),
+            p, v: 0, f: p, vf: 0, to: p, leaving: false, y: 0, vy: 0, raf: 0, last: 0, since: 0, done: null,
         };
         _live.set(el, st);
         measure(st);
@@ -46,7 +46,7 @@ const Materialize = (() => {
     function channels(st) {
         const p = st.p;
         if (st.plain) return [p, p];
-        return st.leaving ? [p, clamp((p - INK_OUT) / (1 - INK_OUT))] : [clamp(p / FORMED), clamp((p - INK_IN) / (1 - INK_IN))];
+        return [st.leaving ? p : clamp(p / FORMED), st.f];
     }
 
     function tick(st, now) {
@@ -57,27 +57,30 @@ const Materialize = (() => {
         if (st.lens && !st.lens.live && now - st.since < WAIT) { go(st); return; }
         const dt = Motion.beat(st, now);
         if (dt > 0) {
-            if (st.plain) st.p += Math.sign(st.to - st.p) * dt / FADE;
-            else if (st.p !== st.to) Motion.step(st, 'p', 'v', st.to, SPRING, dt);
+            if (st.plain) { st.p += Math.sign(st.to - st.p) * dt / FADE; st.f = st.to; }
+            else {
+                if (st.to ? st.p >= INK_IN || st.f : st.f) Motion.step(st, 'f', 'vf', st.to, st.to ? Motion.FOCUS : Motion.LEAVE, dt);
+                if (Math.abs(st.to - st.f) < 0.008) { st.f = st.to; st.vf = 0; }
+                if (st.p !== st.to && (st.to || st.f < INK_OUT)) Motion.step(st, 'p', 'v', st.to, SPRING, dt);
+            }
             // No visible bounce: it is there, or gone, the moment it gets there.
             if (st.to ? st.p >= 1 : st.p <= 0) { st.p = st.to; st.v = 0; }
             Motion.step(st, 'y', 'vy', 0, SPRING, dt);
             if (Math.abs(st.y) < 0.1 && Math.abs(st.vy) < 4) st.y = st.vy = 0;
         }
-        if (st.p === st.to && !st.y) { end(st); return; }
+        if (st.p === st.to && st.f === st.to && !st.y) { end(st); return; }
         draw(st);
         go(st);
     }
     function go(st) { if (!st.raf) st.raf = LiquidMotion.frame(st.el, (t) => tick(st, t)); }
 
     function draw(st) {
-        const { el, lens } = st, [glass, ink] = channels(st), blur = st.plain ? 0 : st.soft * (1 - ink);
+        const { el, lens } = st, [glass, ink] = channels(st), look = Motion.sharp(ink);
         const s = st.plain ? 1 : 1 + st.from * (1 - glass);
-        el.classList.toggle('forming', st.p < 1 || !st.to);
+        el.classList.toggle('forming', st.p < 1 || st.f < 1 || !st.to);
         el.style.setProperty('--formed', glass.toFixed(3));
-        el.style.setProperty('--ink', ink.toFixed(3));
-        // (Without a filter text lies on other parts of a pixel: that hop goes under in the last blur.)
-        el.style.setProperty('--soft', blur > 0.6 ? `blur(${blur.toFixed(2)}px)` : 'none');
+        el.style.setProperty('--ink', look.opacity);
+        el.style.setProperty('--soft', st.plain ? 'none' : look.filter);
         el.style.transform = `translateY(${st.y.toFixed(2)}px) scale(${s.toFixed(4)})`;
         if (st.along) st.along(glass, s);
         if (!lens) return;

@@ -121,7 +121,7 @@ function openNotes() {
     const card = document.getElementById('track-card'), field = card.querySelector('textarea');
     field.classList.add('animate-in');
     Unfold.slide(card, () => card.classList.add('has-notes'));
-    field.animate([{ opacity: 0 }, {}], { duration: 260, easing: Motion.OUT });
+    Motion.focus(field, true);
     field.focus({ preventScroll: true });
     Morph.show(card.querySelector('.track-note-btn'), false);
     requestGlassPanelsUpdate();

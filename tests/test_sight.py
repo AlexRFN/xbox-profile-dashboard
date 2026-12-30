@@ -228,6 +228,27 @@ def test_heatmap_follows_only_the_dates_that_changed():
     assert grid is cells is None
 
 
+def test_a_page_that_is_still_put_in_is_asked_again():
+    # Without sizes no day was in sight, and the card told about the month of the last one in the list for a second.
+    src = (SRC / "timeline.js").read_text(encoding="utf-8")
+    follow = src[src.index("let _tlHead") : src.index("const _askWhere")]
+    got = _run(
+        follow
+        + """
+        let size = 0, again = 0; const told = [];
+        const days = [12, 11, 10].map((m) => ({ firstElementChild: { dateTime: `2026-${m}-01` }, closest: () => m }));
+        globalThis._askWhere = () => { again++; }; globalThis._showMonth = (m) => told.push(m);
+        globalThis.setTimeout = (f) => f(); globalThis.clearTimeout = () => {};
+        document.getElementById = (id) => id === 'timeline' ? { getElementsByClassName: () => days } : null;
+        document.querySelectorAll = () => [];
+        Sight.rect = (d) => ({ top: size && 130 + size * days.indexOf(d), bottom: size && 130 + size * (days.indexOf(d) + 1) });
+        _followTimeline(false); size = 300; _followTimeline(false);
+        console.log(JSON.stringify([again, told]));
+    """
+    )
+    assert got == [1, [12]]
+
+
 def test_what_asks_where_a_card_is_knows_it_may_be_away():
     def js(name):
         return (SRC / name).read_text(encoding="utf-8")

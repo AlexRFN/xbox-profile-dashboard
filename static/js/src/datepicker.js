@@ -38,7 +38,7 @@ const DatePicker = (() => {
         c.panel.innerHTML = html + '</div>';
         _calActivity(y, m).then((days_) => {
             if (cur !== c || c.y !== y || c.m !== m) return;
-            c.panel.querySelectorAll('.cal-day[data-day]').forEach((el) => {
+            c.panel.querySelectorAll('.cal-days:not(.bm-was) .cal-day[data-day]').forEach((el) => {
                 const n = parseInt(days_[el.dataset.day], 10) || 0;
                 if (!n || el.disabled || el.querySelector('.cal-dot')) return;
                 const dot = document.createElement('span');
@@ -53,10 +53,11 @@ const DatePicker = (() => {
     function goTo(iso, focus) {
         const today = _localDateStr(new Date());
         const d = parse(iso > today ? today : iso);
+        const turns = cur.panel.classList.contains('open') && (cur.y !== d.getFullYear() || cur.m !== d.getMonth());
         cur.focus = _localDateStr(d);
         cur.y = d.getFullYear();
         cur.m = d.getMonth();
-        draw();
+        if (turns) Morph.turn(cur.panel, ['.cal-title', '.cal-days'], draw); else draw();
         if (focus) cur.panel.querySelector('[data-date="' + cur.focus + '"]')?.focus({ preventScroll: true });
     }
     function shift(iso, months) {

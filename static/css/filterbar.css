@@ -194,7 +194,6 @@
 .pour, .pour-rim {
     --pour: 0;
     position: absolute;
-    z-index: 59;
     pointer-events: none;
 }
 .pour {

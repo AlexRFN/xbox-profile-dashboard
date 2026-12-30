@@ -59,12 +59,14 @@ def test_the_glass_comes_first_and_goes_last():
     frames = _play(("show", 40), ("hide", 40))
     way_in, way_out = frames[:40], frames[40:]
     assert next(f["glass"] for f in way_in if f["ink"] > 0) > 0.3, "empty glass before anything is on it"
-    assert next(f["glass"] for f in way_out if f["ink"] == 0) > 0.3, "and again after it has left"
+    assert next(f["glass"] for f in way_out if f["ink"] < 0.15) > 0.3, "and again once it has all but left"
+    assert next(f["glass"] for f in way_out if f["ink"] < 0.7) > 0.9, "which it does first"
     assert all(b["glass"] >= a["glass"] and b["ink"] >= a["ink"] for a, b in pairwise(way_in)), "no bounce"
     assert all(b["glass"] <= a["glass"] and b["ink"] <= a["ink"] for a, b in pairwise(way_out))
-    # About a quarter of a second, and then nothing is left running or written on the element.
+    # The glass takes about a quarter of a second, and then nothing is left running or written on the element.
     for part, end in ((way_in, 1), (way_out, 0)):
-        assert 200 < next(f["ms"] for f in part if f["glass"] == f["ink"] == end) < 350
+        assert 180 < next(f["ms"] for f in part if f["glass"] == end) < 350
+        assert next(f["ms"] for f in part if f["ink"] == end) <= 500, "its words sharpen a little longer"
         assert not (part[-1]["forming"] or part[-1]["awake"] or part[-1]["left"])
     assert way_in[-1]["gone"] == 0 and way_out[-1]["gone"] == 1
 

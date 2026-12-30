@@ -343,16 +343,19 @@ def test_a_slow_month_does_not_draw_over_a_newer_one():
     _run(
         ["utils", "timeline"],
         r"""
-        const answers = {};
-        _calActivity = (y, m) => new Promise((r) => { answers[m] = () => r({}); });
+        const answers = {}, dots = [];
+        _calActivity = (y, m) => new Promise((r) => { answers[m] = () => r({ 1: m }); });
+        globalThis.Morph = { turn: (box, parts, change) => change() };
+        const first = { dataset: { date: '2026-04-01' }, classList: { add() {} }, querySelector: () => null, insertAdjacentHTML: (at, html) => dots.push(html) };
         updateCalStatus = () => {};
-        _cal.dropdown = { innerHTML: '', querySelector: () => null };
+        _cal.dropdown = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [first] };
         Object.assign(_cal, { year: 2026, month: 5 });
         calNav(-1); calNav(-1);
+        assert(_cal.dropdown.innerHTML.includes('April 2026'), 'its days are there at once, the dots follow');
         answers[3](); await settle();
-        assert(_cal.dropdown.innerHTML.includes('April 2026'));
+        assert(dots.length === 1 && dots[0].includes('3 achievements'));
         answers[4](); await settle();
-        assert(_cal.dropdown.innerHTML.includes('April 2026'), 'May came late');
+        assert(_cal.dropdown.innerHTML.includes('April 2026') && dots.length === 1, 'May came late');
         """,
     )
 

@@ -194,6 +194,9 @@ function _followTimeline(scrolled) {
     _here.raf = 0;
     const days = _tlDays(), pin = _tlPin();
     if (!days.length) return;
+    // A page that is still being put in has no sizes yet: none of its days was in sight, and it told about the last one's month.
+    const first = Sight.rect(days[0]);
+    if (first.top === first.bottom) { _askWhere(scrolled); return; }
     const a = Math.min(_firstOf(days, (d) => Sight.rect(d).bottom > pin), days.length - 1);
     const b = Math.max(_firstOf(days, (d) => Sight.rect(d).top > innerHeight - 40) - 1, a);
     const to = _tlDate(days[a]), from = _tlDate(days[b]), grid = document.getElementById('heatmap-grid');
@@ -278,10 +281,9 @@ function _showMonth(month) {
     old.querySelector('.ms-gs')?.remove();
     const fresh = [...box.children].flatMap((el) => (el.className === 'ms-score' ? [...el.children].filter((k) => k !== score) : [el]));
     box.append(old);
-    old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, easing: Motion.OUT, fill: 'forwards' }).onfinish = () => old.remove();
+    Motion.focus(old, false).onfinish = () => old.remove();
     const y = older ? 10 : -10;
-    fresh.forEach((el, i) => Motion.play(el, Motion.curve(0, 0, 1, { w: 22, z: 0.75 }),
-        (p) => ({ opacity: Math.min(1, p).toFixed(3), translate: `0 ${(y * (1 - p)).toFixed(2)}px` }), { delay: 60 + i * 35, fill: 'backwards' }));
+    fresh.forEach((el, i) => Motion.focus(el, true, { delay: 60 + i * 35, pose: (p) => ({ translate: `0 ${(y * (1 - p)).toFixed(2)}px` }) }));
     if (score) Roll.play(score, before);
 }
 
@@ -627,7 +629,7 @@ function calNav(delta) {
     _cal.month += delta;
     if (_cal.month < 0) { _cal.month = 11; _cal.year--; }
     if (_cal.month > 11) { _cal.month = 0; _cal.year++; }
-    renderCal();
+    Morph.turn(_cal.dropdown, ['.cal-title', '.cal-days'], renderCal);
 }
 
 // Unlocks per day of one month (0-based), for the dots. datepicker.js uses it too.
@@ -642,13 +644,23 @@ async function _calActivity(year, month) {
     }
     return cache[key];
 }
+const _calDot = (n) => '<span class="cal-dot" title="' + n + ' achievement' + (n !== 1 ? 's' : '') + '"></span>';
 // A sync ends in a fresh #main (softRefresh), and may have brought new unlocks.
 onSwapBatch((targets) => { if (targets.some((t) => t.id === 'main')) _cal.cache = {}; });
 
-async function renderCal() {
-    const { year, month } = _cal;
-    const activity = await _calActivity(year, month);
-    if (_cal.year !== year || _cal.month !== month) return;   // moved on while this month loaded
+// The days at once, their dots when they are known: the panel opened empty until then, and its days were just there.
+function renderCal() {
+    const { year, month } = _cal, known = _cal.cache[year + '-' + month], activity = known || {};
+    if (!known) _calActivity(year, month).then((got) => {
+        if (_cal.year !== year || _cal.month !== month || !_cal.dropdown) return;   // moved on while this month loaded
+        _cal.dropdown.querySelectorAll('.cal-days:not(.bm-was) .cal-day[data-date]').forEach((el) => {
+            const n = parseInt(got[+el.dataset.date.slice(8)], 10) || 0;
+            if (!n || el.querySelector('.cal-dot')) return;
+            el.classList.add('cal-active');
+            el.dataset.count = n;
+            el.insertAdjacentHTML('beforeend', _calDot(n));
+        });
+    });
     const firstDow = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const todayStr = _localDateStr(new Date());
@@ -677,7 +689,7 @@ async function renderCal() {
         }
         html += '<div class="' + cls + '" data-date="' + ds + '" data-count="' + count + '">' +
             '<span class="cal-day-num">' + d + '</span>' +
-            (count > 0 ? '<span class="cal-dot" title="' + count + ' achievement' + (count !== 1 ? 's' : '') + '"></span>' : '') +
+            (count > 0 ? _calDot(count) : '') +
             '</div>';
     }
     html += '</div>';

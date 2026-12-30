@@ -242,19 +242,25 @@ function _wayOf(spring, speed) {
     }
     return way;
 }
+// With the page and not ahead of it: Chrome's compositor runs a plain transform on a clock of its own, and in a tab change,
+// with the page at work, words were a frame before their glass, up to 9px. It leaves alone what holds a property it
+// can't move by itself. (It is told to keep the picture it has, as the rows are: otherwise it is
+// drawn anew at every size.)
+const _WITH_PAGE = { outlineOffset: ['0px', '0.01px'] };
 const _pose = ({ x, y, z }) => `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${z.toFixed(4)})`;
 function _move(el, from, to, spring, speed, fade, [o0, o1], delay) {
     const { ms, easing } = _wayOf(spring, speed);
-    return _under(el, { from, to, spring, speed, wait: delay, dims: [o0, o1, fade], anim: el.animate([{ transform: _pose(from) }, { transform: _pose(to) }], { duration: ms, delay, easing, fill: 'both' }) });
+    return _under(el, { from, to, spring, speed, wait: delay, dims: [o0, o1, fade], anim: el.animate({ transform: [_pose(from), _pose(to)], ..._WITH_PAGE }, { duration: ms, delay, easing, fill: 'both' }) });
 }
 // From the middle of another movement: each of the three has a speed of its own there, and no one curve is right for all.
 function _turn(el, from, to, spring, fade, [o0, o1]) {
     const c = ['x', 'y', 'z'].map((k) => Motion.curve(from[k], from['v' + k], to[k], spring, k === 'z' ? 0.0008 : 0.12).xs), n = Math.max(2, ...c.map((q) => q.length)), at = (q, i) => q[Math.min(i, q.length - 1)];
-    return _under(el, { from, to, spring, speed: null, wait: 0, dims: [o0, o1, fade], anim: el.animate(Array.from({ length: n }, (_, i) => ({ transform: _pose({ x: at(c[0], i), y: at(c[1], i), z: at(c[2], i) }) })), { duration: (n - 1) * 1000 / 60, fill: 'both' }) });
+    return _under(el, { from, to, spring, speed: null, wait: 0, dims: [o0, o1, fade], anim: el.animate({ transform: Array.from({ length: n }, (_, i) => _pose({ x: at(c[0], i), y: at(c[1], i), z: at(c[2], i) })), ..._WITH_PAGE }, { duration: (n - 1) * 1000 / 60, fill: 'both' }) });
 }
 function _under(el, mine) {
+    el.style.willChange = 'transform';
     const [o0, o1, ms] = mine.dims;
-    mine.fade = el.animate({ opacity: [o0, o1] }, { duration: ms, delay: mine.wait, ...(o1 ? { easing: Motion.OUT } : {}), fill: 'both' });
+    mine.fade = el.animate({ opacity: [o0, o1], ..._WITH_PAGE }, { duration: ms, delay: mine.wait, ...(o1 ? { easing: Motion.OUT } : {}), fill: 'both' });
     mine.out = !o1;
     // When it began, noted once: an animation that is asked for its time has all that moves styled anew for the answer.
     mine.t0 = null;
@@ -303,6 +309,7 @@ function _settle(el, mine = _moving.get(el)) {
     _moving.delete(el);
     mine.anim.cancel();
     mine.fade.cancel();
+    el.style.willChange = '';
     if (window.trackGlassMotion) trackGlassMotion(el, false);
 }
 function _comeIn(el, from, speed, bounce, delay) {

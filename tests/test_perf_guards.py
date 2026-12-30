@@ -472,13 +472,11 @@ def test_the_trophy_wall_comes_in_as_every_other_card_does():
     assert "down.every((el) => el.dataset.twDown)" in js and "WALL_TIDY_MS" in js
 
 
-def test_animated_label_blur_stays_out_of_the_slow_range():
-    # Below ~0.67px Chromium uses two other blur programs; building them held the first
-    # Select / Show all / Sync of a session for 140 and 300ms.
-    src = (Path(__file__).resolve().parent.parent / "static/js/src/morph.js").read_text(encoding="utf-8")
-    assert "blur(0px)" not in src
-    least = re.search(r"const LEAST = ([\d.]+);", src)
-    assert least and float(least.group(1)) >= 0.7
+def test_every_width_of_the_blur_on_words_is_drawn_beforehand():
+    # Below ~0.67px Chromium uses two other blur programs; building them held the first Select / Show all / Sync of a
+    # session for 140 and 300ms. Words were cut off at 0.9px for that, and snapped.
+    src = (Path(__file__).resolve().parent.parent / "static/js/src/rehearse.js").read_text(encoding="utf-8")
+    assert "[{ filter: 'blur(8px)' }, { filter: 'blur(0px)' }]" in src
 
 
 def test_viewer_shows_a_screen_sized_copy():
@@ -593,7 +591,7 @@ def test_palette_rehearsal_is_invisible_and_yields_to_a_real_open():
     rehearse = src.split("function _cmdRehearse() {", 1)[1].split("function openCmdPalette() {", 1)[0]
     # Rehearse.adopt makes it inert and hides it from readers; any key or click ends it first (rehearse.js seen).
     assert "real.cloneNode(true)" in rehearse and "Rehearse.adopt(stage);" in rehearse and "return stop;" in rehearse
-    assert ".focus(" not in rehearse and "body.style.overflow" not in rehearse
+    assert ".focus(" not in rehearse.replace("Motion.focus(", "") and "body.style.overflow" not in rehearse
 
 
 def test_card_glass_shares_the_liquid_rim_and_needs_no_normal_prepass():

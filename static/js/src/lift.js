@@ -94,7 +94,7 @@ const Lift = (() => {
         dim.style.borderRadius = getComputedStyle(el).borderTopLeftRadius;
         if (window.trackGlassMotion) trackGlassMotion(el, true);
         if (window.lenis && !on) lenis.stop();
-        const s = st = { el, was, items, on, back: on ? null : document.activeElement, turn: 0, seen: null, wrap, dim, menu, side, lens, t: 0, r: 0, v: 0, up: true, raf: 0, last: 0, still: LiquidMotion.reduced() };
+        const s = st = { el, was, items, on, back: on ? null : document.activeElement, turn: 0, seen: null, wrap, dim, menu, side, lens, t: 0, r: 0, v: 0, f: 0, vf: 0, up: true, raf: 0, last: 0, still: LiquidMotion.reduced() };
         draw(s);
         go(s);
         if (!on) menu.focus({ preventScroll: true });
@@ -116,9 +116,10 @@ const Lift = (() => {
         s.turn *= Math.exp(-dt / 0.05);
         // The menu waits until the card is off the page.
         if (!s.up || s.t > LIFT) Motion.step(s, 'r', 'v', s.up ? 1 : 0, s.up ? OPEN : CLOSE, dt);
-        if (s.still) { s.r = s.up ? 1 : 0; s.t = 9; }
+        if (!s.up || s.r > 0.15) Motion.step(s, 'f', 'vf', s.up ? 1 : 0, s.up ? Motion.FOCUS : Motion.LEAVE, dt);
+        if (s.still) { s.r = s.f = s.up ? 1 : 0; s.t = 9; }
         if (s.up && s.t > LIFT + 0.5 && Math.abs(s.r - 1) < 0.0005 && Math.abs(s.v) < 0.01) {
-            s.r = 1;
+            s.r = s.f = 1;
             s.v = s.last = 0;
             draw(s);
             if (window.trackGlassMotion) trackGlassMotion(s.el, false);
@@ -130,14 +131,13 @@ const Lift = (() => {
     }
     function draw(s) {
         const { el, menu, side } = s, m = clamp(s.r);
-        let scale, shadow, dim, glass, ink, size, dx = 0, dy = 0;
+        let scale, shadow, dim, glass, size, dx = 0, dy = 0;
         if (s.up) {
             scale = s.t < LIFT ? 1 + LARGER * out3(s.t / LIFT) : 1 + LARGER * (1 - m);
             shadow = out3(s.t / LIFT);
             dim = out3((s.t - LIFT) / DIM_IN);
             size = SMALL + (1 - SMALL) * s.r;
             glass = clamp(s.r * 2.2);
-            ink = clamp(s.r);
         } else {
             const n = nudge(s.t);
             scale = 1 + LARGER * (1 - clamp(s.r0)) * (1 - clamp(s.t / 0.15)) - 0.09 * n;
@@ -146,7 +146,6 @@ const Lift = (() => {
             dim = clamp(1 - s.t / DIM_OUT) * clamp(s.r0 * 2);
             size = GONE + (1 - GONE) * s.r;
             glass = clamp(s.r / 0.65);
-            ink = clamp(s.r);
         }
         if (s.turn > 0.01) [scale, dx, dy, shadow, dim] = [scale, dx, dy, shadow, dim].map((v, i) => v + (s.from[i] - v) * s.turn);
         s.seen = [scale, dx, dy, shadow, dim];
@@ -159,9 +158,9 @@ const Lift = (() => {
         const rest = s.up && s.r === 1;
         menu.classList.toggle('forming', !rest);
         menu.style.setProperty('--formed', glass.toFixed(3));
-        menu.style.setProperty('--ink', ink.toFixed(3));
-        const soft = 6 * (1 - ink);
-        menu.style.setProperty('--soft', soft > 0.7 ? `blur(${soft.toFixed(2)}px)` : 'none');
+        const look = Motion.sharp(s.f, size);
+        menu.style.setProperty('--ink', look.opacity);
+        menu.style.setProperty('--soft', look.filter);
         menu.style.transform = rest ? 'translate(0px)' : `scale(${Math.max(size, 0.05).toFixed(4)})`;
         if (s.lens) { s.lens.form(glass); s.lens.follow(true); }
     }

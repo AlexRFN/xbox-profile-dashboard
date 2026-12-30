@@ -5,7 +5,7 @@
 //   Open  - the button pulls together into a drop while its label fades. The drop swells into
 //           a round bubble that shoots a little too far, and only when it is nearly full size
 //           does it relax into the panel, which rests in the button's place. The contents come
-//           in half way, soft at first.
+//           in half way, out of focus at first.
 //   Close - the panel rounds up, runs back to where the button was, overshoots with a small
 //           kick and spreads out into the button; its label comes back.
 //
@@ -34,9 +34,8 @@ const Pour = (() => {
     const SQUARE = 250;                     // px: short panels start out taller than they end
     const LAND = [0.3, 0.44];               // s: what is left of the swing is taken out
     const BEND = 0.11;                      // s for the lens to bend, or to let go
-    const INK = [0.09, 0.19];               // s: the contents come in
+    const INK = 0.09;                       // s: the contents begin to come into focus (Motion.sharp)
     const READABLE = 0.16;                  // s: from here on a click on an option counts
-    const SOFT = 8;                         // px of blur on contents that are coming or going
     const THREAD = 0.13;                    // s it still hangs on the button's place, drawn out
     const LABEL = 0.08;                     // s for the button's label to go
     const CATCH = 10;                       // px it runs past the button's place, coming home
@@ -44,7 +43,8 @@ const Pour = (() => {
     const LATE = 0.022;                     // s the GPU's glass lags behind the page
     const SWAP = 0.1;                       // s: the button's own glass is back, before HOME
 
-    const _live = new WeakMap();
+    const _live = new WeakMap(), _of = new WeakMap();       // panel → its motion; button → the one it is in
+    const GOING = 48;                       // z-index: under every panel that opens meanwhile
 
     function begin(panel, btn) {
         const glass = document.createElement('div');
@@ -59,8 +59,8 @@ const Pour = (() => {
             glass.style.backdropFilter = look.glass;
         }
         const st = {
-            panel, btn, glass, look, rim, up: true, t: 0, c: 1, vc: 0, label: 1, raf: 0, last: 0, done: null,
-            r: 0, vr: 0, d: 0, vd: 0, push: 0, far: 0, tx: 0, ty: 0, round: 1, ink: 0, bend: 0, own: null, radius: parseFloat(cs.borderTopLeftRadius) || 14,
+            panel, btn, glass, look, rim, height: parseInt(cs.zIndex, 10) || 1, up: true, t: 0, c: 1, vc: 0, label: 1, raf: 0, last: 0, done: null,
+            r: 0, vr: 0, d: 0, vd: 0, push: 0, far: 0, tx: 0, ty: 0, round: 1, f: 0, vf: 0, bend: 0, own: null, radius: parseFloat(cs.borderTopLeftRadius) || 14,
         };
         // On whole screen pixels, or its text hops when it stops being scaled (drop.js PIXELS).
         const d = window.devicePixelRatio || 1, b = panel.getBoundingClientRect();
@@ -88,7 +88,16 @@ const Pour = (() => {
         };
         panel.addEventListener('click', st.early, true);
         _live.set(panel, st);
+        _of.set(btn, st);
         return st;
+    }
+    // The glass right under its panel, the label right over it. At one height for all the glass lay over the calendars: it
+    // frosted their words all the way, and they snapped as it went.
+    function lie(st, z) {
+        st.panel.style.zIndex = z;
+        st.glass.style.zIndex = z - 1;
+        if (st.rim) st.rim.style.zIndex = z - 1;
+        st.btn.style.zIndex = z + 1;
     }
     function moving(btn, on) { if (window.trackGlassMotion) window.trackGlassMotion(btn, on); }
     // btn._glassFade is the button's own glass, drawn by the WebGPU renderer: 0 off, 1 as ever.
@@ -127,7 +136,9 @@ const Pour = (() => {
         st.panel.classList.remove('is-pouring', 'is-leaving');
         for (const k of ['opacity', 'translate', '--ride-x', '--ride-y', '--back']) st.btn.style.removeProperty(k);
         st.tx = st.ty = 0;
-        for (const k of ['transform', 'transformOrigin', 'clipPath', 'opacity', 'filter']) st.panel.style[k] = '';
+        for (const k of ['transform', 'transformOrigin', 'clipPath', 'opacity', 'filter', 'zIndex']) st.panel.style[k] = '';
+        st.btn.style.zIndex = '';
+        if (_of.get(st.btn) === st) _of.delete(st.btn);
         if (st.lens) st.lens.hold(false);
         _live.delete(st.panel);
     }
@@ -152,10 +163,9 @@ const Pour = (() => {
         const rest = clamp(st.radius / (Math.min(W, H) / 2), 0, 1);
         const round = st.up ? mix(rest, 1, Math.pow(1 - clamp((st.t - HOLD) / RELAX, 0, 1), 1.3))
             : 1 - (1 - rest) * Math.pow(clamp(st.r, 0, 1), 2.2);
-        const ink = st.up ? smooth((st.t - INK[0]) / (INK[1] - INK[0])) : clamp((st.r - 0.2) / 0.8, 0, 1);
+        if (!st.up || st.t > INK || st.f) Motion.step(st, 'f', 'vf', st.up ? 1 : 0, Motion.FOCUS, dt);
         const near = 1 - Math.exp(-dt / 0.014);       // a turn half way never jumps
         st.round += (round - st.round) * near;
-        st.ink += (ink - st.ink) * near;
         st.label += ((st.up ? 1 - smooth(st.t / LABEL) : 1 - smooth((st.r - 0.02) / 0.3)) - st.label) * near;
         const square = st.round < rest + 0.04;
         st.bend = clamp(st.bend + (st.up && square ? dt : -2 * dt) / BEND, 0, 1);
@@ -163,7 +173,7 @@ const Pour = (() => {
             if (square && !st.own) wear(st, W, H);
             else if (!square && st.own && !st.bend) { st.own.destroy(); st.own = null; bare(st); }
         }
-        if (st.up && st.t > 0.3 && st.t >= LAND[1] && st.ink > 0.995 && (st.bend === 1 || !st.own)) {
+        if (st.up && st.t > 0.3 && st.t >= LAND[1] && st.f > 0.985 && (st.bend === 1 || !st.own)) {
             land(st);
             return;
         }
@@ -235,13 +245,12 @@ const Pour = (() => {
         st.btn.style.setProperty('--ride-y', st.ty.toFixed(2) + 'px');
         if (st.own) { st.own.layout(w, h); st.own.setStrength(st.bend); }
         // The last hair of scaling goes while it still moves: at rest a line of text hopped by a pixel.
-        const s = Math.abs(w / W - 1) < 0.004 ? 1 : w / W, soft = SOFT * (1 - st.ink);
+        const s = Math.abs(w / W - 1) < 0.004 ? 1 : w / W;
         Object.assign(panel.style, {
             transformOrigin: '0 0',
             transform: `translate(${(left - x).toFixed(2)}px, ${(top - y).toFixed(2)}px)${s === 1 ? '' : ` scale(${s.toFixed(4)})`}`,
             clipPath: `inset(0 0 ${Math.max(0, H - h / s).toFixed(2)}px 0 round ${(rad / s).toFixed(2)}px)`,
-            opacity: st.ink.toFixed(3),
-            filter: soft > 0.15 ? `blur(${soft.toFixed(2)}px)` : 'none',
+            ...Motion.sharp(st.f, s),
         });
     }
 
@@ -260,7 +269,11 @@ const Pour = (() => {
         open(panel, btn) {
             let st = _live.get(panel);
             if (reduced() || !btn) { if (st) end(st); if (btn) away(btn); return; }
+            // Its button is still on the way back from another panel: there is one button, so that ends here.
+            const other = _of.get(btn);
+            if (other && other.panel !== panel) { const { done } = other; end(other); if (done) done(); }
             if (!st) st = begin(panel, btn);
+            lie(st, st.height);
             const from = clamp(st.r, 0, 1), H = panel.offsetHeight;
             panel.classList.remove('is-leaving');
             Object.assign(st, { btn, up: true, done: null, t: from * (HOLD + RELAX) });
@@ -276,10 +289,11 @@ const Pour = (() => {
             if (!st) {
                 st = begin(panel, btn);
                 btn.classList.remove('poured');
-                Object.assign(st, { r: 1, c: 0, label: 0, ink: 1, bend: 1, round: clamp(st.radius / (Math.min(panel.offsetWidth, panel.offsetHeight) / 2), 0, 1) });
+                Object.assign(st, { r: 1, c: 0, label: 0, f: 1, bend: 1, round: clamp(st.radius / (Math.min(panel.offsetWidth, panel.offsetHeight) / 2), 0, 1) });
                 if (st.lens) wear(st, panel.offsetWidth, panel.offsetHeight);
             }
             panel.classList.add('is-leaving');
+            lie(st, GOING);
             Object.assign(st, { btn, up: false, done, t: 0 });
             st.far = AWAY_CLOSE * clamp(st.r, 0, 1);
             st.push = PUSH;

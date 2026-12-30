@@ -7,6 +7,8 @@
 //   now           where such a motion is this moment, and how fast: turned round half way, it goes on from there
 //   ease          a spring as a stylesheet's linear(): tokens.css has its curves from here (tests/test_motion.py)
 //   OUT           the one for what fades, for a fade by script: --ease-out
+//   sharp, focus  what stands on glass, and words that change: they come into focus and go out of it, never plainly
+//                 faded. As in iOS 27's bars: how much is seen and how sharp it is are one thing, all the way to the end
 //   beat          the time since the last frame, for what is moved by script
 //   frame         the next frame for that, in the page's one loop, after the scroll and before the glass is
 //                 drawn (_shell_main_close.html). In frames of their own, some came after it and the glass trailed.
@@ -92,6 +94,24 @@ const Motion = (() => {
     }
     const OUT = ease(1, 7.6, 33);
 
+    // Into focus, and out of it. (Its own menus Apple sharpens in a tenth of a second: that looked switched on.) Cut off
+    // at some blur, words snapped; all widths of it are drawn once at the start (rehearse.js `tiles`).
+    const FOCUS = spring(0.37, 0), LEAVE = spring(0.24, 0), SOFT = 8;       // px at the most
+    // `scale`: how large it is drawn. Its blur would shrink with it, and small words were sharp again.
+    const sharp = (p, scale = 1) => ({ opacity: Math.min(1, Math.max(0, p)).toFixed(3), filter: p > 0.985 ? 'none' : `blur(${(SOFT * (1 - Math.max(0, p)) / Math.max(scale, 0.25)).toFixed(2)}px)` });
+    // All of it at once. Asked again on the way, it goes on from there. `pose`: what else it does.
+    const focused = new WeakMap();
+    function focus(el, on, { delay = 0, pose = () => null } = {}) {
+        const was = focused.get(el), [p, v] = was ? now(was) : [on ? 0 : 1, 0];
+        if (was) was.anim.cancel();
+        const m = play(el, curve(p, v, on ? 1 : 0, on ? FOCUS : LEAVE, 0.008), (x) => ({ ...sharp(x), ...pose(x) }), { delay, fill: on ? 'backwards' : 'both' });
+        focused.set(el, m);
+        const over = () => { if (focused.get(el) === m) focused.delete(el); };
+        m.anim.oncancel = over;
+        if (on) m.anim.onfinish = over;
+        return m.anim;
+    }
+
     // Seconds since the last frame of `s`. `even`: a late frame is not made up for in one leap, it goes on from where
     // it was seen, a little later. A screen or a computer that is slow all the time still gets all of its time.
     function beat(s, t, even) {
@@ -119,6 +139,6 @@ const Motion = (() => {
         running = null;
     }
 
-    return { RISE, OPEN, CLOSE, OUT, force, spring, stiff, at, step, curve, play, now, ease, beat, frame, unframe, tick, busy: () => due.size > 0 };
+    return { RISE, OPEN, CLOSE, OUT, FOCUS, LEAVE, sharp, focus, force, spring, stiff, at, step, curve, play, now, ease, beat, frame, unframe, tick, busy: () => due.size > 0 };
 })();
 if (typeof window !== 'undefined') window.Motion = Motion;      // for the page's loop

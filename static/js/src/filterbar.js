@@ -178,8 +178,15 @@ const FilterBar = (() => {
     }
 
     // ---- Menu ----------------------------------------------------------------
-    function ensureMenu(st) {
-        if (st.menu && st.menu.isConnected) return st.menu;
+    // One for each chip that is on its way: with a single one for the row, a menu that was still opening or closing was
+    // cut off as another chip was clicked. `c`: the chip; its own, one that is free, or a new one.
+    function ensureMenu(st, c) {
+        const there = st.menus.filter((m) => m.isConnected);
+        const m = there.find((e) => e._for === c) || there.find((e) => e.hidden) || makeMenu(st);
+        m._for = c;
+        return (st.menu = m);
+    }
+    function makeMenu(st) {
         const m = document.createElement('div');
         m.className = 'fmenu';
         m.setAttribute('role', 'listbox');
@@ -199,7 +206,7 @@ const FilterBar = (() => {
             if (item) setActive(st, items(st).indexOf(item), false);
         });
         m.addEventListener('keydown', (e) => menuKey(st, e));
-        st.menu = m;
+        st.menus.push(m);
         return m;
     }
 
@@ -279,9 +286,9 @@ const FilterBar = (() => {
     }
 
     function open(st, c) {
-        if (c.kind === 'custom') { close(st, { instant: true }); c.spec.onOpen(c.btn); return; }
-        const m = ensureMenu(st);
-        if (st.open && st.open !== c) close(st, { instant: true });
+        if (c.kind === 'custom') { close(st); c.spec.onOpen(c.btn); return; }
+        if (st.open && st.open !== c) close(st);
+        const m = ensureMenu(st, c);
         st.open = c;
 
         const list = itemsFor(st, c);
@@ -341,7 +348,7 @@ const FilterBar = (() => {
         const m = st.menu;
         if (!m) return;
         if (instant) { Pour.stop(m, c.btn); m.hidden = true; return; }
-        Pour.close(m, c.btn, () => { if (!st.open) m.hidden = true; });
+        Pour.close(m, c.btn, () => { if (!st.open || st.menu !== m) m.hidden = true; });
     }
 
     function setActive(st, i, scroll = true) {
@@ -426,7 +433,7 @@ const FilterBar = (() => {
     function build(root) {
         if (root._fbar) { sync(root._fbar, false); return; }
         const st = {
-            root, chips: [], sources: [], open: null, menu: null, active: 0, clearOn: null,
+            root, chips: [], sources: [], open: null, menu: null, menus: [], active: 0, clearOn: null,
             search: root.querySelector('input[type="search"]'),
             dirSel: null, ascFields: new Set(), nextIndex: 1,
         };
@@ -521,7 +528,7 @@ const FilterBar = (() => {
         // The menu element and its lens are built in idle time, not on the first
         // open (attaching the liquid panel was ~15ms of that first click).
         const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
-        idle(() => { if (root.isConnected) ensureMenu(st); });
+        idle(() => { while (root.isConnected && st.menus.length < 2) st.menu = makeMenu(st); });      // one closes as another opens
     }
 
     function clearAll(st) {

@@ -411,6 +411,9 @@ function _cmdMorphStart(el, opening) {
         x: pr.left, y: pr.top, w: pr.width, h: pr.height,
         r: capR * (pr.height / btnRect.height), vx: 0, vy: 0, vw: 0, vh: 0, vr: 0,
     };
+    // In view once the glass is wide enough to read beside the magnifier; out of it from the start on the way back.
+    let seen = !opening;
+    if (seen) Motion.focus(panel, false); else panel.style.opacity = '0';
     _cmdMorph = LiquidGlass.morph({
         from: opening ? btnRect : rest,
         to: opening ? rest : btnRect,
@@ -422,10 +425,7 @@ function _cmdMorphStart(el, opening) {
         onProgress(p, ghost, look) {
             _cmdGhostSkin(ghost, look, capBg, rest);
             if (_cmdFit(panel, rest, ghost) && opening) _cmdTravelLand();
-            // The content is drawn at the glass's scale: it fades in once that is large
-            // enough to read beside the magnifier, and out as early on the way back.
-            const wide = parseFloat(ghost.style.width) / rest.width;
-            panel.style.opacity = String(_clamp01((wide - 0.5) / 0.32));
+            if (!seen && parseFloat(ghost.style.width) / rest.width > 0.55) { seen = true; panel.style.opacity = ''; Motion.focus(panel, true); }
             if (backdrop) backdrop.style.opacity = String(_clamp01(look * 1.6));
             _cmdHole(backdrop, parseFloat(ghost.style.left), parseFloat(ghost.style.top),
                 parseFloat(ghost.style.width), parseFloat(ghost.style.height), parseFloat(ghost.style.borderRadius) || 0);
@@ -449,6 +449,7 @@ function _cmdMorphStart(el, opening) {
             src.btn.style.visibility = '';    // the ghost landed as the button
             el.style.display = 'none';
             el.style.pointerEvents = '';
+            Motion.focus(panel, true).cancel();     // whole again for the next time
             _cmdPanelLens(panel, true);
             if (window.invalidateGlassRects) window.invalidateGlassRects();
         }
@@ -490,6 +491,7 @@ function _cmdRehearse() {
         if (glass) glass.destroy();
         stage.remove();
     };
+    let seen = false;
     const flight = LiquidGlass.morph({
         from: src.rect, to: rest,
         fromRadius: _cmdRadius(src.btn, src.rect), toRadius: _cmdRadius(panel, rest),
@@ -498,6 +500,7 @@ function _cmdRehearse() {
         onProgress(p, ghost, look) {
             _cmdGhostSkin(ghost, look, capBg, rest);
             _cmdFit(panel, rest, ghost);
+            if (!seen && p > 0.3) { seen = true; Motion.focus(panel, true); }
             _cmdHole(backdrop, parseFloat(ghost.style.left), parseFloat(ghost.style.top),
                 parseFloat(ghost.style.width), parseFloat(ghost.style.height), parseFloat(ghost.style.borderRadius) || 0);
         },

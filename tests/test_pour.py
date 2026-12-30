@@ -99,6 +99,38 @@ def test_it_turns_round_half_way_without_a_jump():
     assert frames[-1]["w"] == pytest.approx(200, abs=1.5) and frames[-1]["hidden"] == 0
 
 
+def test_the_glass_lies_under_its_panel_whatever_that_is():
+    # At 59, under the menus' 60 and over the calendars' 50: those were read through the glass and snapped at the end.
+    lie = POUR.split("function lie(st, z) {", 1)[1].split("\n    }", 1)[0]
+    for part in ("st.panel.style.zIndex = z;", "st.glass.style.zIndex = z - 1;", "st.rim.style.zIndex = z - 1"):
+        assert part in lie, part
+    assert "lie(st, st.height);" in POUR and "lie(st, GOING);" in POUR, "one that goes lies under one that comes"
+    assert not re.search(r"\.pour, \.pour-rim \{[^}]*z-index", CSS)
+
+
+@pytest.mark.parametrize("after", [1, 4, 8, 12, 17, 24, 30])
+def test_it_can_be_closed_at_any_moment(after):
+    frames = _play(("open", after), ("close", 60))
+    seen = [f for f in frames if f.get("w")]
+    assert max(abs(b["w"] - a["w"]) for a, b in pairwise(seen)) < 40, "the bubble goes on from where it is"
+    for f in frames:
+        assert f["own"] + (f["drop"] if f["glasses"] else 0) + f["away"] == pytest.approx(1, abs=0.01), f
+    end = frames[-1]
+    assert (end["own"], end["label"], end["glasses"], end["away"], end["hidden"]) == (1, 1, 0, False, 1)
+
+
+def test_another_chips_menu_does_not_cut_this_one_off():
+    # One menu for the row could not close in one place and open in another: it was stopped dead, half way.
+    bar = (ROOT / "static/js/src/filterbar.js").read_text(encoding="utf-8")
+    opens = bar.split("    function open(st, c) {", 1)[1].split("\n    }\n", 1)[0]
+    assert "instant" not in opens and opens.index("close(st);\n        const m = ensureMenu(st, c);")
+    assert "e._for === c) || there.find((e) => e.hidden) || makeMenu(st)" in bar
+    assert "if (!st.open || st.menu !== m) m.hidden = true;" in bar
+    # What grows in or out in a row or a panel goes on from where it is as well.
+    show = (ROOT / "static/js/src/morph.js").read_text(encoding="utf-8").split("function show(el, on", 1)[1]
+    assert "Motion.now(prev)" in show and "Motion.curve(p0, v0, 1," in show and "Motion.curve(p0, v0, 0," in show
+
+
 def test_the_drop_wears_the_same_glass_as_the_panel():
     liquid = (ROOT / "static/js/src/liquid.js").read_text(encoding="utf-8")
     assert "LiquidGlass.plain('panel')" in POUR and "LiquidGlass.attach(st.glass, 'panel', true)" in POUR

@@ -11,10 +11,10 @@ STUBS = """
     globalThis.performance = { now: () => now };
     const Hover = { stop() {} }, LiquidMotion = { reduced: () => false };
     class El {
-        constructor(left, top, width = 200, height = 100) { Object.assign(this, { left, top, width, height, moves: [], parentElement: null }); }
+        constructor(left, top, width = 200, height = 100) { Object.assign(this, { left, top, width, height, moves: [], parentElement: null, style: {} }); }
         getBoundingClientRect() { return { left: this.left, top: this.top, width: this.width, height: this.height, right: this.left + this.width, bottom: this.top + this.height }; }
         closest() { return null; }
-        animate(frames, how) { const a = { frames, how, startTime: now, ready: { then: (f) => f() }, cancel() { this.gone = true; } }; if (Array.isArray(frames)) this.moves.push(a); return a; }
+        animate(q, how) { const frames = q.transform?.map((transform) => ({ transform })), a = { frames, held: q.outlineOffset, how, startTime: now, ready: { then: (f) => f() }, cancel() { this.gone = true; } }; if (frames) this.moves.push(a); return a; }
     }
     const last = (el) => el.moves.at(-1), place = (s) => s.match(/-?[\\d.]+/g).map(Number);
 """
@@ -90,6 +90,17 @@ def test_the_glass_is_where_its_panel_is():
     for shown, x, _ in got[:-1]:
         assert abs(shown - x) < 0.6, got
     assert [round(v, 1) for v in got[-1]] == [300, 200, 1] and got[0][2] == 0
+
+
+def test_words_and_glass_go_by_one_clock():
+    # Chrome's compositor had the words a frame ahead of the glass, up to 9px, whenever the page was at work.
+    got = _moved("""
+        const e = new El(300, 300); _allComeIn([e], 1, 0, 0, { top: 300 });
+        const by = [!!last(e).held, !!_moving.get(e).fade, e.style.willChange]; _allGoOut([e], 1, 0); by.push(!!last(e).held, e.style.willChange); _settle(e); say([...by, e.style.willChange]);
+    """)
+    assert got == [True, True, "transform", True, "transform", ""]
+    src = _read("static/js/src/animations.js")
+    assert "{ opacity: [o0, o1], ..._WITH_PAGE }" in src and src.count("..._WITH_PAGE") == 3
 
 
 def test_there_is_only_this_one():

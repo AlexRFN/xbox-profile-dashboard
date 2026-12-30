@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import subprocess
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -135,6 +136,29 @@ def test_nothing_has_a_spring_of_its_own():
         # What is worked out once a frame is in the page's loop as well. (frame.js measures the frames themselves.)
         own = re.findall(r"if \(!\w+(?:\.\w+)*\)[^;]*= requestAnimationFrame", src)
         assert not own or f.name == "frame.js", (f.name, own)
+
+
+def test_words_come_into_focus_and_never_snap():
+    """How much is seen of them and how sharp they are is one thing, to the very end; three modules had each a cut-off."""
+    looks = _run("say(Array.from({ length: 101 }, (_, i) => Object.values(Motion.sharp(i / 100))));")
+    blurs = [0 if f == "none" else float(f[5:-3]) for _, f in looks]
+    assert blurs[0] == 8 and blurs[-1] == 0 and max(a - b for a, b in pairwise(blurs)) <= 0.17
+    assert [float(o) for o, _ in looks] == [round(i / 100, 3) for i in range(101)]
+    for name in ("pour", "materialize", "lift"):
+        src = _read(f"static/js/src/{name}.js")
+        assert "Motion.sharp(" in src and "blur(${" not in src, name
+    for name in ("morph", "cmd-palette", "timeline"):
+        assert "Motion.focus(" in _read(f"static/js/src/{name}.js"), name
+
+
+def test_what_turns_back_into_focus_goes_on_from_there():
+    got = _run("""
+    let t = 0; const el = { animate: (f, o) => ({ f, o, currentTime: 0, cancel() { this.oncancel?.(); } }) };
+    const a = Motion.focus(el, true), at = (x) => a.f[x].opacity; a.currentTime = 100;
+    const half = +a.f[6].opacity, b = Motion.focus(el, false); b.currentTime = 400; b.cancel();
+    const c = Motion.focus(el, true); say([half, +b.f[0].opacity, +b.f[1].opacity, +b.f.at(-1).opacity, +c.f[0].opacity, c.f.at(-1).filter]);""")
+    assert abs(got[0] - got[1]) < 0.01 and abs(got[2] - got[1]) < 0.12, "no jump"
+    assert got[3:] == [0, 0, "none"], "and once it is over it begins anew"
 
 
 def test_there_are_two_curves_beside_the_springs():

@@ -104,21 +104,24 @@ const Morph = (() => {
         anim.oncancel = end;
     }
 
-    // The blur never goes below 0.9px: under ~0.67 Chromium switches to two other blur
-    // programs, and the GPU driver built each on first use, holding the frame 140 and
-    // 300ms (the first Select, Show all or Sync after a browser start). It comes and
-    // goes while the label is still moving, where the last pixel can't be seen.
-    const LEAST = 0.9;
-    const OUT = [
-        { opacity: 1, transform: 'translateY(0)', filter: `blur(${LEAST}px)` },
-        { opacity: 0, transform: 'translateY(-60%)', filter: 'blur(3px)' },
-    ];
-    const IN = [
-        { offset: 0, opacity: 0, transform: 'translateY(60%)', filter: 'blur(3px)' },
-        { offset: 0.8, opacity: 0.8, transform: 'translateY(12%)', filter: `blur(${LEAST}px)` },
-        { offset: 0.8, filter: 'none' },
-        { offset: 1, opacity: 1, transform: 'translateY(0)', filter: 'none' },
-    ];
+    // Words change by going out of focus and coming into it (Motion.focus), one line up.
+    const up = (p) => ({ transform: `translateY(${(-60 * (1 - p)).toFixed(2)}%)` }), rises = (p) => ({ transform: `translateY(${(60 * (1 - p)).toFixed(2)}%)` });
+
+    // `change` fills `box` anew: these `parts` of it (selectors) go out of focus where they were, and come into it.
+    function turn(box, parts, change) {
+        box.querySelectorAll('.bm-was').forEach((e) => e.remove());
+        const olds = reduced() ? [] : parts.map((s) => box.querySelector(s)).filter(Boolean).map((e) => [e.cloneNode(true), { left: e.offsetLeft, top: e.offsetTop, width: e.offsetWidth, height: e.offsetHeight }]);
+        change();
+        if (!olds.length) return;
+        parts.forEach((s) => { const e = box.querySelector(s); if (e) Motion.focus(e, true, { delay: 40 }); });
+        for (const [old, at] of olds) {
+            old.classList.add('bm-was');
+            old.setAttribute('aria-hidden', 'true');
+            for (const k in at) old.style[k] = at[k] + 'px';
+            box.append(old);
+            Motion.focus(old, false).onfinish = () => old.remove();
+        }
+    }
 
     // Set the label. `content` is text, or {html} for markup (icons).
     function label(btn, content) {
@@ -165,10 +168,10 @@ const Morph = (() => {
         springWidth(btn, s, w0, v0);
 
         if (reduced()) { cur.remove(); return; }
-        const out = cur.animate(OUT, { duration: 190, easing: Motion.OUT, fill: 'forwards' });
+        const out = Motion.focus(cur, false, { pose: up });
         out.onfinish = () => cur.remove();
         out.oncancel = () => cur.remove();
-        next.animate(IN, { duration: 340, delay: 60, easing: Motion.OUT, fill: 'backwards' });
+        Motion.focus(next, true, { delay: 60, pose: rises });
     }
 
     function busy(btn, on) {
@@ -248,7 +251,8 @@ const Morph = (() => {
         if (!el) return Promise.resolve(false);
         const X = (opts.axis || 'x') === 'x';
         const prev = running.get(el);
-        if (prev) { running.delete(el); prev.cancel(); }
+        const [p0, v0] = prev ? Motion.now(prev) : [on ? 0 : 1, 0];         // turned round, it goes on from there
+        if (prev) { running.delete(el); prev.anim.cancel(); }
         if (!prev && on !== hiddenNow(el)) return Promise.resolve(true);   // already there
         el.style.display = opts.display || '';
         if (reduced() || typeof el.animate !== 'function') {
@@ -277,7 +281,7 @@ const Morph = (() => {
         const m0 = mOn - foot;
         // A hide ends at 1% (a critically damped tail spends ~200ms within a
         // pixel of zero, holding up whatever waits on the removal).
-        const sp = on ? Motion.curve(0, 0, 1, BUD, 0.004) : Motion.curve(1, 0, 0, SHRINK, 0.01);
+        const sp = on ? Motion.curve(p0, v0, 1, BUD, 0.004) : Motion.curve(p0, v0, 0, SHRINK, 0.01);
         const P = X ? ['width', 'paddingLeft', 'paddingRight', startSide ? 'marginLeft' : 'marginRight']
                     : ['height', 'paddingTop', 'paddingBottom', startSide ? 'marginTop' : 'marginBottom'];
         const pose = (p) => {
@@ -292,6 +296,7 @@ const Morph = (() => {
             // A control in a row buds out of the gap; a full-width row in a
             // column just unrolls (scaling it reads as a zoom).
             if (X) f.scale = (0.72 + 0.28 * p).toFixed(4);
+            else f.filter = Motion.sharp(p).filter;
             return f;
         };
         // Inline styles held for the run; saved once, so an interrupted run
@@ -300,15 +305,15 @@ const Morph = (() => {
         el.style.overflow = 'clip';
         if (X) el.style.whiteSpace = 'nowrap';
         rowMoving(el, true);
-        const { anim } = Motion.play(el, sp, pose, { fill: 'forwards' });
-        running.set(el, anim);
+        const run = Motion.play(el, sp, pose, { fill: 'forwards' }), { anim } = run;
+        running.set(el, run);
         let settled = false;
         return new Promise((resolve) => {
             const end = (finished) => {
                 if (settled) return;
                 settled = true;
                 rowMoving(el, false);
-                if (running.get(el) === anim) running.delete(el);
+                if (running.get(el) === run) running.delete(el);
                 if (!running.has(el)) {   // no newer run took over: restore
                     const o = saved.get(el) || { overflow: '', ws: '' };
                     el.style.overflow = o.overflow;
@@ -349,5 +354,5 @@ const Morph = (() => {
 
     const isBusy = (btn) => btn.classList.contains('bm-busy');
 
-    return { label, busy, progress, finish, reset, swell, caption, show, remove, isBusy };
+    return { label, turn, busy, progress, finish, reset, swell, caption, show, remove, isBusy };
 })();

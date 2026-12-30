@@ -280,6 +280,7 @@ button.bm:not(.outline):not(.secondary) { --bm-fill: #fff; }
 }
 /* Leaving label: out of the flow, centred by the flex box (no insets). */
 .bm-label.bm-out { position: absolute; pointer-events: none; }
+.bm-was.bm-was { position: absolute; margin: 0; white-space: nowrap; pointer-events: none; }
 
 .bm-fill {
     position: absolute;
