@@ -265,7 +265,8 @@ def test_friends_empty_triggers_auto_fetch(client):
 
 
 @pytest.mark.asyncio
-async def test_friends_with_data(client):
+async def test_friends_with_data(client, monkeypatch):
+    monkeypatch.setattr("xbox_api.GAMERTAG", None)  # Xbox hasn't said yet who this is
     await db.upsert_friends(
         [
             {

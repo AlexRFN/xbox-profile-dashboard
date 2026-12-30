@@ -352,7 +352,7 @@ async def friends_page(request: Request):
     gone = await asyncio.to_thread(lambda: {f["xuid"] for f in friends if is_gone(f["displayPicRaw"])})
     friends = [{**f, "displayPicRaw": ""} if f["xuid"] in gone else f for f in friends]
     me = {
-        "gamertag": ctx["gamertag"],
+        "gamertag": ctx["gamertag"] or "You",
         "displayPicRaw": ctx["gamerpic"],
         "gamerScore": int(stats.get("total_gamerscore") or 0),
     }
