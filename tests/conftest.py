@@ -24,6 +24,10 @@ async def setup_test_db():
         p = test_db_path.with_name(test_db_path.name + suffix)
         if p.exists():
             p.unlink()
+    # An app that a test starts kept its log in the owner's: made-up crashes stood among real visits.
+    import main
+
+    main.log_to_file = lambda folder: None
     await init_db()
     yield
     # Teardown: close the writer AND the read pool — aiosqlite worker threads

@@ -32,7 +32,8 @@ const Rehearse = (() => {
     // 100-280MB of graphics memory, which the browser gives back 2s later. One after another they
     // took 950MB, and graphics without memory of their own spilled over into the computer's.
     const PAGES = ['/', '/timeline', '/library', '/achievements', '/captures', '/friends'];
-    const TURNS = [['press', 'lens'], ['hover', 'top'], ['charts'], ['dive'], ['game'], ['label'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['tiles'], ['/library', '/achievements'], ['/captures', '/friends'], ['tap', 'light'], ['palette'], ['lift'], ['sheet'], ['toast', 'select']];
+    // The owner opens a game 2 to 4s after the start (data/logs): at its old place, 4.9s, that came too late.
+    const TURNS = [['dive', 'game'], ['press', 'lens'], ['hover', 'top'], ['charts'], ['label'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['tiles'], ['/library', '/achievements'], ['/captures', '/friends'], ['tap', 'light'], ['palette'], ['lift'], ['sheet'], ['toast', 'select']];
     const HEAVY = ['palette', 'lift', 'sheet', 'toast'], GIVEN = 2200;    // ms. The viewer comes early enough to have room
     // They push out of that memory what a flight has there: a capture opened up to 3s after one lost 60-250ms. So they
     // wait until the pointer has rested so long (ms), and four times as long on something that opens.
@@ -365,7 +366,7 @@ const Rehearse = (() => {
         // Among captures the next click opens one, and the first held a frame for 120ms. On a quick
         // way there its turn had not come yet.
         const viewer = all.find((a) => a.name === 'viewer');
-        return viewer && inSight('.capture-card').length ? [viewer] : turns.find((t) => t.length) || [];
+        return viewer && location.pathname === '/captures' && inSight('.capture-card').length ? [viewer] : turns.find((t) => t.length) || [];
     }
 
     // ---- playing ----------------------------------------------------------------

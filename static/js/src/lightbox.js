@@ -169,8 +169,7 @@ function _askReady(ms) {
         if (_ready.busy || navigator.connection?.saveData) return;
         if (document.hidden || document.querySelector('.lightbox.active')) { _askReady(2000); return; }     // later
         _readyViewer();
-        // Not on the profile: everybody starts there, and hardly to open a capture. There it is the pointer that asks.
-        for (const card of document.querySelectorAll('#main .capture-card:not([data-ready], .profile-captures *)')) {
+        for (const card of document.querySelectorAll('#main .capture-card:not([data-ready])')) {
             const r = card.getBoundingClientRect();
             if (r.width && r.top > 0 && r.bottom < innerHeight && _readyShot(card)) return;
         }

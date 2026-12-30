@@ -146,3 +146,9 @@ def test_after_a_zoom_it_is_all_to_be_built_again():
         console.log(JSON.stringify([once, log.filter((l) => l.endsWith(' on')).length]));
     """)
     assert log == [2, 4]
+
+
+def test_opening_a_game_comes_first():
+    # The owner clicks "Last played" 2 to 4s after the start: rehearsed at 4.9s, it lost 311ms, 233 of them in one frame.
+    first = re.findall(r"const TURNS = \[\[(.*?)\]", SRC)[0]
+    assert re.findall(r"'(\w+)'", first) == ["dive", "game"]
