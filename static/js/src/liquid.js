@@ -1658,7 +1658,8 @@ function initScrollEdgeHoles() {
     // measured while it was lifted let the raw page show above the bar).
     const caps = () => [...nav.querySelectorAll('[data-liquid]')].filter((el) =>
         el.classList.contains('nav-pill-glass') || !el.closest('.nav-pill, .xbox-nav [data-liquid] [data-liquid]'));
-    const main = document.getElementById('main');
+    let main = document.getElementById('main');
+    document.addEventListener('newmain', (e) => { main = e.detail; _headers = null; });
     // Kept between swaps, which is when headers come and go: this is asked for on every
     // scroll frame, and searching a long page for them was the scroll's costliest search.
     let _headers = null;
@@ -1743,6 +1744,7 @@ function initLiquidGlass() {
     // detached, so scan #main itself — a few [data-liquid] nodes, cheap.
     onSwapBatch((targets) => {
         const main = document.getElementById('main');
+        if (main && main.style.opacity === '0') return;         // a page that is just being put in: nav.js _measureMain does it
         if (main && targets.some((t) => t === main || !t.isConnected || main.contains(t))) LiquidGlass.scan(main);
     });
     initScrollEdgeHoles();

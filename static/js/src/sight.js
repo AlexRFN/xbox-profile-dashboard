@@ -128,7 +128,7 @@ const Sight = (() => {
     // ---- the lists ----------------------------------------------------------------------
     function find() {
         search = false;
-        for (const list of lists.keys()) if (!list.isConnected) { lists.delete(list); sized.unobserve(list); }
+        for (const list of lists.keys()) if (!list.isConnected || list.closest('.page-past')) { lists.delete(list); sized.unobserve(list); }
         const main = document.getElementById('main');
         if (!main) return;
         for (const [sel, item] of LISTS) {
@@ -253,8 +253,8 @@ const Sight = (() => {
 
     // ---- when ------------------------------------------------------------------------------
     document.addEventListener('DOMContentLoaded', () => {
-        const main = document.getElementById('main');
-        if (main) new ResizeObserver(() => look(true)).observe(main);          // cards came, or something above them grew
+        const grown = new ResizeObserver(() => look(true));         // cards came, or something above them grew
+        onNewMain((main) => { grown.disconnect(); grown.observe(main); search = true; });
         if (window.lenis) lenis.on('scroll', look);
         look(true);
     });

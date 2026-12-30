@@ -22,7 +22,7 @@
                     if (typeof _lightboxDirty !== 'undefined') _lightboxDirty = true;
                     if (typeof initRevealHighlight === 'function') initRevealHighlight(byGameWrap);
                     requestAnimationFrame(function() {
-                        if (typeof initCaptureGroupAnimations === 'function') initCaptureGroupAnimations(byGameWrap);
+                        if (typeof _gamesComeIn === 'function') _gamesComeIn(byGameWrap);
                         if (window.updateGlassPanels) window.updateGlassPanels();
                     });
                 }).catch(function() {

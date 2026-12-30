@@ -63,11 +63,12 @@ function _syncLibraryRequestBindings(view, filtersEl) {
 }
 
 // The header comes in with its rows, just before the first.
-function _headComesIn(tableWrap, enter) {
+function _headComesIn(tableWrap, dir) {
     const head = tableWrap.querySelector('thead .anim-drop');
-    head.classList.remove('animate-in', 'tab-enter-forward', 'tab-enter-back');
-    enterFrom([head], enter);
-    requestAnimationFrame(() => requestAnimationFrame(() => _ensureLibraryTableHeadVisible(tableWrap)));
+    head.style.transition = 'none';
+    head.classList.add('animate-in');
+    _allComeIn([head], dir, 0, 0, { within: _enterWithin });
+    requestAnimationFrame(() => { head.style.transition = ''; });
 }
 function _ensureLibraryTableHeadVisible(tableWrap) {
     const thead = tableWrap?.querySelector('thead .anim-drop');
@@ -233,9 +234,9 @@ function setLibraryView(view) {
     leaveView(grid ? tableWrap : gridWrap, grid ? gridWrap : tableWrap, grid, (enter) => {
         if (grid) {
             tableWrap.style.display = 'none';
+            if (enter) { _lastEnterDir = enter; _enterWithin = 240; }
             if (!_gridDirty && gridWrap.children.length > 0) {
                 gridWrap.style.display = '';
-                if (enter) { _lastTabEnterClass = enter; _enterWithin = 240; }
                 _showCachedGridView(gridWrap);
             } else {
                 _viewToggleSwap = true;
@@ -243,9 +244,10 @@ function setLibraryView(view) {
             }
         } else {
             gridWrap.style.display = 'none';
+            if (enter) { _enterDir = enter; _enterWithin = 240; }
             if (!_tableDirty && document.querySelector('#game-table-body .game-row')) {
                 tableWrap.style.display = '';
-                if (enter) { _tabEnterClass = enter; _enterWithin = 240; _headComesIn(tableWrap, enter); } else _ensureLibraryTableHeadVisible(tableWrap);
+                if (enter) _headComesIn(tableWrap, enter); else _ensureLibraryTableHeadVisible(tableWrap);
                 _showCachedTableView(tableWrap);
             } else {
                 _viewToggleSwap = true;
@@ -574,25 +576,10 @@ document.body.addEventListener('htmx:afterSwap', (evt) => {
     initRevealHighlight(evt.detail.target);
     if (evt.detail.target.id === 'library-grid-wrap') {
         const _gridTarget = evt.detail.target;
-        if (_lastTabEnterClass && !_viewToggleSwap) {
-            // SPA nav arrival (restoreLibraryView) — apply entrance direction
+        // (Fetched ahead it is hidden, and makes its entrance when it is shown.) A filter: from below, and all of it soon.
+        if (_gridTarget.style.display !== 'none') {
+            if (!_viewToggleSwap) { _lastEnterDir = 0; _enterWithin = 240; }
             _reapplyEntranceDir(_gridTarget);
-        } else {
-            // Manual view toggle — JS stagger so transitionDelay = '0ms' is set upfront.
-            // CSS --i stagger must NOT be left active: it staggers the EXIT animation too,
-            // causing cards to slide out at different times when the user navigates away.
-            _lastTabEnterClass = null;
-            requestAnimationFrame(() => {
-                const cards = Array.from(_gridTarget.querySelectorAll('.anim-pop'));
-                const stagger = _cssDur('--stagger') || 60;
-                const unit = cards.length <= 8
-                    ? Math.max(Math.round(stagger * 0.8), 80)
-                    : Math.max(Math.floor(500 / cards.length), 12);
-                cards.forEach((el, idx) => {
-                    el.style.transitionDelay = '0ms'; // suppress CSS --i so exit is simultaneous
-                    setTimeout(() => el.classList.add('animate-in'), idx * unit);
-                });
-            });
         }
         initBlurhash(_gridTarget);
     } else if (evt.detail.target.id !== 'game-table-body'

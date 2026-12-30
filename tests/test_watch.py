@@ -177,7 +177,10 @@ async def test_slow_pictures_share_a_line_and_other_requests_keep_theirs(monkeyp
             for _ in range(3):
                 await client.get("/img")  # refused, there is no address in it: that is enough here
             await client.get("/static/css/tokens.css")
-        await asyncio.sleep(0.5)
+        for _ in range(100):  # not a fixed time: on a busy machine it was over before the line was written
+            if any("slow pictures" in r.getMessage() for r in caplog.records):
+                break
+            await asyncio.sleep(0.05)
     said = [r.getMessage() for r in caplog.records if r.name == "xbox.app"]
     assert [m for m in said if "/img" in m] == []
     assert [m.split(",")[0] for m in said if "slow pictures" in m] == ["3 slow pictures"]

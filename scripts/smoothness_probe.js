@@ -86,7 +86,7 @@
                 const r = el.getBoundingClientRect(), top = r.top - new DOMMatrix(getComputedStyle(el).transform).m42;
                 return r.height && top < innerHeight - 60 && r.bottom > 90 && el.checkVisibility() && shown(el) < 0.5;
             }).map((el) => (el.getAttribute('class') || el.tagName).slice(0, 60)),
-            endless: document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity && inSight(a.effect.target)).map(nameOf),
+            endless: document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity && !a.effect.target.closest('[data-rehearsal]') && inSight(a.effect.target)).map(nameOf),
             glass: [...document.querySelectorAll('body *')].filter((el) => {
                 const f = getComputedStyle(el).backdropFilter;
                 return f && f !== 'none' && el.checkVisibility({ visibilityProperty: true }) && inSight(el);

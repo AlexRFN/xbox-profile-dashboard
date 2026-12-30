@@ -61,6 +61,7 @@ class El {
         return y === null ? { top: 0, bottom: 0, height: 0 } : { top: 300 - scrollY + y + (this.slide || 0), bottom: 300 - scrollY + y + h + (this.slide || 0), height: h };
     }
 }
+globalThis.onNewMain = (f) => f(main);
 const main = new El(), list = new El('ach-grid'), cards = [];
 list.parent = main; list.wide = 1000; list.cols = 3; list.gap = 12;
 main.querySelectorAll = (s) => s === '.ach-grid' ? [list] : [];

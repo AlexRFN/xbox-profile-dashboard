@@ -164,7 +164,7 @@
         const page = takeFresh(url, true);
         if (page == null) return;
 
-        const main = document.getElementById('main');
+        let main = document.getElementById('main');
         if (!main) return;
 
         evt.preventDefault();
@@ -184,6 +184,7 @@
                 cancelable: false,
                 detail: { target: main, elt: main, requestConfig: cfg }
             }));
+            main = document.getElementById('main');         // the old page may keep its own (nav.js _keepLeaving)
             if (typeof page === 'string') main.innerHTML = page; else main.replaceChildren(page);
             main.dispatchEvent(new CustomEvent('htmx:afterSwap', {
                 bubbles: true,

@@ -153,6 +153,8 @@ const Segmented = (() => {
         };
         g.addEventListener('transitionend', (e) => { if (e.target === g && e.propertyName === 'transform') end(); });
         setTimeout(end, 1200);   // safety: transitionend can be skipped (tab hidden, interrupted)
+        // A page that is not shown yet brings it in with all else (animations.js): on its own it stood there before the wave came.
+        if (document.getElementById('main')?.style.opacity === '0') return;
         requestAnimationFrame(() => requestAnimationFrame(() => g.classList.add('animate-in')));
     }
 

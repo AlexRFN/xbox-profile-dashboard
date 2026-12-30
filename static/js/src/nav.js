@@ -2,13 +2,9 @@
 // SPA navigation: htmx:confirm exit animation, htmx:afterSwap re-init,
 // non-SPA link exit, nav pill slide, scroll-aware nav, page entrance direction.
 // globals: initNavPillTrack, initScrollNav
-// sets: _tabEnterClass, _lastTabEnterClass (consumed by animations.js)
+// sets: _enterDir, _lastEnterDir (consumed by animations.js)
 
 const NAV_ORDER = { '/': 0, '/library': 1, '/achievements': 2, '/timeline': 3, '/captures': 4, '/friends': 5 };
-
-const TAB_EXIT_FWD  = 'tab-exit-forward';
-const TAB_EXIT_BACK = 'tab-exit-back';
-const ALL_EXIT_CLASSES = [TAB_EXIT_FWD, TAB_EXIT_BACK];
 
 function _navPathname(urlish) {
     if (!urlish) return window.location.pathname;
@@ -31,16 +27,11 @@ function _navActivePath(urlish) {
     return path;
 }
 
-// Page entrance — two modes, same per-element stagger, different axis:
-//   Fresh load  → vertical (rise/drop/pop as defined in CSS)
-//   Tab switch  → horizontal (per-element .tab-enter-forward / .tab-enter-back)
+// Page entrance: a tab from its side, a first load from below (animations.js, "All that comes in and goes out").
 function initPageEntrance() {
     const dir = sessionStorage.getItem('nav-dir');
     sessionStorage.removeItem('nav-dir');
-    _tabEnterClass = dir === 'forward' ? 'tab-enter-forward'
-                   : dir === 'back'    ? 'tab-enter-back'
-                   : null;
-    _lastTabEnterClass = _tabEnterClass;
+    _enterDir = _lastEnterDir = dir === 'forward' ? 1 : dir === 'back' ? -1 : 0;
 }
 
 function _navDirection(fromPath, toPath) {
@@ -58,6 +49,7 @@ function _getMain() { return _mainEl || (_mainEl = document.querySelector('main'
 let _pendingSpaNavTimer = null;
 let _spaNavGen = 0;
 let _spaNavInFlight = false;
+let _spaNavEl = null;           // the link that asked last
 
 // Position the pill track over `el`. Uses offsetLeft/offsetWidth (integer layout
 // values, stable across font swaps) and drives the --pill-x/--pill-w custom
@@ -212,41 +204,49 @@ function _bindHistoryNavSync() {
     window.addEventListener('popstate', () => _updateNavActive(window.location.href, true));
 }
 
-// ─── Same-page navigation (e.g. Library → Library) ───────────────────────────
-// Fades out, resets library state, then fades back in — no actual htmx request.
-function _handleSamePageNav(gen) {
-    const main = _getMain();
-    if (main) {
-        main.style.transition = 'opacity var(--dur-micro) var(--ease-out)';
-        main.style.opacity = '0';
-    }
-    _pendingSpaNavTimer = setTimeout(() => {
-        _pendingSpaNavTimer = null;
-        if (gen !== _spaNavGen) return;
-        if (main) { main.style.opacity = ''; main.style.transition = ''; }
-        _gridDirty = true;
-        _tableDirty = true;
-        if (window.resumeGlass) window.resumeGlass();
-        setLibraryView(_currentLibView);
-    }, _cssDur('--dur-micro'));
+// ─── SPA exit ─────────────────────────────────────────────────────────────────
+// To a game by its address, or no motion wanted.
+function _fadePage(main) {
+    if (!main) return;
+    main.style.transition = 'opacity var(--dur-micro) var(--ease-out)';
+    main.style.opacity = '0';
 }
 
-// ─── SPA exit animation ───────────────────────────────────────────────────────
-// Directional nav: slide main off-screen via CSS class (per-child translate+opacity).
-// Non-directional nav (game detail): zoom out + fade <main> as a whole — scale
-// mirrors the entrance --scale-rise so the page "retracts" before the game page's
-// own entrance animation lands. Applied inline to avoid per-child selectors
-// interfering with the htmx confirm → issueRequest handshake.
-function _applySpaExitAnimation(main, dir) {
-    if (!main) return;
-    if (dir) {
-        _markLeaving(main);
-        main.classList.add(dir === 'forward' ? TAB_EXIT_FWD : TAB_EXIT_BACK);
-    } else {
-        main.style.transition = 'opacity var(--dur-micro) var(--ease-out)';
-        main.style.opacity = '0';
-    }
+// Both pages are there while one takes the other's place. The old one stays where it is and how it is, in its own <main>,
+// held in the window (.page-past), and leaves from there; the new one gets a fresh <main> beside it. (It used to go
+// first, and nothing was to be seen for a tenth of a second. Then its elements moved over into another layer: all of it
+// was laid out and painted anew for that, 40 to 70ms in the first frame after the click.)
+// Whoever holds on to <main> listens to `newmain` (onNewMain, utils.js).
+const NEW_BEHIND = 100;         // ms the new page follows the old one: both to be read at once are a blur
+let _leavesTo = null, _leaving = null;      // { dir, far }: clicked; { far, at }: on its way out
+function _keepLeaving(main) {
+    const to = _leavesTo;
+    _leavesTo = null;
+    if (!to) return;
+    _leaving = { far: to.far, at: performance.now() };
+    if (main.style.opacity === '0') return;         // the one before is not even there yet: nothing to be seen of it
+    const r = main.getBoundingClientRect(), next = main.cloneNode(false), { own, where } = _inSightOf(main), cover = document.createElement('div');
+    _allGoOut(own, to.dir, to.far, where);
+    if (_edgeScaleCleanup) { _edgeScaleCleanup(); _edgeScaleCleanup = null; }      // its rows: the window is no longer theirs
+    main.removeAttribute('id');
+    main.classList.add('page-past');
+    // It can't be clicked any more, by one pane over it. Nothing that is inherited is set on it (`inert`, `pointer-events`, a
+    // class on all in it): 1200 elements were styled anew for that, 21ms.
+    cover.className = 'page-cover';
+    main.append(cover);
+    Object.assign(main.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', opacity: '', transition: '' });
+    next.removeAttribute('style');
+    main.before(next);          // before it: what is looked for is found in the new page
+    _mainEl = next;
+    document.dispatchEvent(new CustomEvent('newmain', { detail: next }));
+    // Once the last of it has faded, not by the clock: a late frame, and some of it went out at half its strength.
+    Promise.allSettled(own.map((el) => _moving.get(el)?.fade.finished)).then(() => { own.forEach((el) => _settle(el)); main.remove(); });
 }
+document.addEventListener('htmx:beforeSwap', (e) => {
+    if (e.detail?.target?.id !== 'main') return;
+    _keepLeaving(e.detail.target);
+    e.detail.target = _getMain();       // htmx puts the page in there; so does preload.js
+});
 
 // ─── htmx:confirm — intercept SPA nav clicks ─────────────────────────────────
 document.body.addEventListener('htmx:confirm', (evt) => {
@@ -280,8 +280,7 @@ document.body.addEventListener('htmx:confirm', (evt) => {
             _spaNavInFlight = false;
             sessionStorage.removeItem('nav-dir');
         }
-        if (document.getElementById('library-table-wrap')) _handleSamePageNav(_spaNavGen);
-        return;
+        return;     // the page that is there stays as it is
     }
 
     // Game detail is a deep-link, not a sibling tab — fade in/out instead of
@@ -298,28 +297,29 @@ document.body.addEventListener('htmx:confirm', (evt) => {
     }
     Dive.stop();
 
+    // The old page leaves once the new one is there, beside it (_keepLeaving).
+    const travels = !!dir && !_reducedMotion;
+    _leavesTo = travels ? { dir: dir === 'forward' ? 1 : -1, far: Math.min(1, (Math.abs(NAV_ORDER[_navActivePath(toPath)] - NAV_ORDER[_navActivePath(location.pathname)]) - 1) / 4) } : null;
+    // A page asked for before this click may still be coming, and would take the place of the one asked for now.
+    if (_spaNavEl && _spaNavEl !== el) htmx.trigger(_spaNavEl, 'htmx:abort');
+    _spaNavEl = el;
+
     // Pause glass before the exit animation starts — removes GPU glass work from
     // the INP presentation-delay critical path on nav interactions.
-    if (window.pauseGlass) window.pauseGlass();
-    _applySpaExitAnimation(main, dir);
+    if (window.pauseGlass && !travels) window.pauseGlass();
+    if (!travels) _fadePage(main);
     // Resume in the next rAF so glass still tracks panels during the slide/fade out.
     requestAnimationFrame(() => { if (window.resumeGlass) window.resumeGlass(); });
 
     if (scrollY < 1) _restTopBlur(true);
     _spaNavInFlight = true;
-    // The new page waits for this, and it is usually preloaded already: at 340ms the
-    // exit was most of the time between a tab click and the page. Both stay under
-    // htmx's ~200ms issueRequest invalidation window.
-    // The ease-out has the old page all but gone (~5%) at 0.62 of its 180ms; the rest was
-    // a blank screen. The new page needs that time: it is set up over three frames.
-    const exitDelay = dir ? _cssDur('--dur-exit') * 0.62 : _cssDur('--dur-micro');
+    // The new page waits for this, and it is usually there already. Under htmx's ~200ms issueRequest invalidation window.
+    const exitDelay = travels ? 0 : _cssDur('--dur-micro');
     _pendingSpaNavTimer = setTimeout(() => {
         _pendingSpaNavTimer = null;
+        if (travels) { evt.detail.issueRequest(); return; }       // the old page is there until the new one is
         // Scroll reset deferred to end of exit animation — so the slide/fade plays
         // from the user's current scroll position instead of teleporting to top first.
-        // Jump lands under cover of the imminent innerHTML swap, so no visible flash:
-        // what was out of sight didn't slide away, so the whole page is hidden first.
-        if (dir && main) { main.style.transition = 'none'; main.style.opacity = '0'; }
         haltScroll();
         window.scrollTo(0, 0);
         if (window.lenis) window.lenis.scrollTo(0, { immediate: true });
@@ -387,11 +387,9 @@ function _updateNavActive(path, animate) {
     if (active) _positionPill(active, animate);
 }
 
-// Clear all exit-animation state left behind by _applySpaExitAnimation.
+// Shown again: what a page that was fading, or lay behind a game, was given.
 function _clearExitState(main) {
     if (!main) return;
-    main.classList.remove(...ALL_EXIT_CLASSES);
-    main.querySelectorAll('.leaving').forEach((el) => el.classList.remove('leaving'));
     main.style.opacity = '';
     main.style.transition = '';
     main.classList.remove('is-behind');
@@ -449,7 +447,6 @@ let _mainSwap = 0;      // newest swap; an older one's frames stop
 function _reinitMain(main, process) {
     const swap = ++_mainSwap;
 
-    main.classList.remove(...ALL_EXIT_CLASSES);
     main.classList.add('swapped');      // headers enter like everything else from here on (animations.css)
     main.style.transition = 'none';
     main.style.opacity = '0';
@@ -471,8 +468,7 @@ function _reinitMain(main, process) {
     // Skip .anim-persist — bottom-of-page elements whose
     // anim-blur-rise hidden state translates them off the document, so the IO can
     // never see them cross into view to re-add animate-in. Keeping animate-in
-    // pinned means they stay visible across SPA navs but still participate in
-    // tab-exit transforms (selector requires .anim-blur-rise.animate-in).
+    // pinned means they stay visible across SPA navs and still leave with the page (_inSightOf).
     main.querySelectorAll('.animate-in:not(.anim-persist)').forEach(el => el.classList.remove('animate-in'));
     _lightboxDirty = true;
 
@@ -482,7 +478,9 @@ function _reinitMain(main, process) {
     main.classList.remove('is-staged');     // another tab was clicked before that page's cards were all there
     let steps = [...parts, ...(flying ? [] : _cardSteps(main)), ..._shapeSteps(main), () => _measureMain(main), () => _enterMain(main)];
     if (flying) steps = [...parts, () => { _shapeSteps(main).forEach((f) => f()); _measureMain(main); }, () => _enterMain(main)];
-    if (process) {
+    // A step of its own while the old page is still there to be seen; or it goes with the first, for the page to come sooner.
+    if (process && _leaving) steps.unshift(process);
+    else if (process) {
         const first = steps[0];
         steps[0] = () => { process(); first(); };
     }
@@ -534,7 +532,7 @@ function _measureMain(main) {
     //   Idle:       non-visual-critical modules
     //
     // Glass must prewarm BEFORE initPageEntrance so the GPU panel list is populated
-    // when the tab-switch class triggers the CSS entrance. Deferring prewarm past it
+    // when the entrance begins. Deferring prewarm past it
     // left glass 1 frame behind CSS on tab switches.
     if (window.resumeGlass) window.resumeGlass();
     if (window.prewarmGlassPanels) window.prewarmGlassPanels();
@@ -549,6 +547,7 @@ function _enterMain(main) {
 
     // Behind a panel in flight it was changed late (dive.js SWAP): what is on it follows close together.
     if (Dive.busy) _enterWithin = 120;
+    if (_leaving) { _enterFar = _leaving.far; _enterAfter = Math.max(0, NEW_BEHIND - (performance.now() - _leaving.at)); _wave = { far: _enterFar, at: performance.now() + _enterAfter }; _leaving = null; }
     initPageEntrance();
     initScrollAnimations(main, true);
     initEdgeScale();        // with the entrance, not after it: a row near the edge came in at full size and was then made smaller on its way
@@ -592,7 +591,6 @@ function _restoreMain(main, kept) {
 
     Dive.still();
     _restTopBlur(false);        // it comes back scrolled
-    main.classList.remove(...ALL_EXIT_CLASSES);
     Object.assign(main.style, { transition: 'none', opacity: '0', transform: '', transformOrigin: '' });
     main.classList.add('is-staged');
     Dive.then(() => { document.title = kept.title; });
@@ -665,8 +663,8 @@ document.body.addEventListener('htmx:afterSettle', (evt) => {
 // ─── SPA navigation error recovery ───────────────────────────────────────────
 // If the htmx request for #main fails, htmx:afterSwap never fires so _spaNavInFlight
 // stays true — the pill ResizeObserver silently ignores all resize events until the
-// next successful nav. Main is also left in its exit state (opacity 0 or tab-exit
-// class). Restore both here so the page remains usable after network errors.
+// next successful nav. Main may also be left faded out (opacity 0).
+// Restore both here so the page remains usable after network errors.
 function _recoverSpaNav(evt) {
     if (evt.detail.target?.id !== 'main') return;
     _spaNavInFlight = false;

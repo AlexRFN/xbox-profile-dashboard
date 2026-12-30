@@ -228,6 +228,14 @@ function _finishCollapse(titleId, grid, fromTop) {
     requestGlassPanelsUpdate();
 }
 
+// The games of the by-game view: sideways with the front, as all that a tab or a view brings; and those further down
+// as they are scrolled to.
+function _gamesComeIn(wrap, enter) {
+    if (_getMain().style.opacity === '0') return;       // fetched before their page is shown: they come in with it (nav.js _enterMain)
+    if (enter) { _enterDir = enter; _enterWithin = 240; initScrollAnimations(wrap, true, true); } else _reapplyEntranceDir(wrap);
+    initCaptureGroupAnimations(wrap);
+}
+
 // --- Captures view toggle ---
 function setCapturesView(view) {
     localStorage.setItem('capturesView', view);
@@ -258,9 +266,8 @@ function setCapturesView(view) {
                     byGameWrap.innerHTML = html;
                     _lightboxDirty = true;
                     initRevealHighlight(byGameWrap);
-                    enterFrom([...byGameWrap.querySelectorAll(ANIM_SEL)].filter(_inSight), enter);
                     requestAnimationFrame(() => {
-                        initCaptureGroupAnimations(byGameWrap);
+                        _gamesComeIn(byGameWrap, enter);
                         requestGlassPanelsUpdate();
                     });
                 })
@@ -270,12 +277,11 @@ function setCapturesView(view) {
 
         // Reset and replay entrance animations on the incoming view
         const all = [...showWrap.querySelectorAll(ANIM_SEL)];
-        all.forEach(el => el.classList.remove('animate-in', 'tab-enter-forward', 'tab-enter-back'));
-        if (view === 'by-game') enterFrom(all.filter(_inSight), enter);
+        all.forEach(el => el.classList.remove('animate-in'));
         requestAnimationFrame(() => {
-            if (view === 'by-game') initCaptureGroupAnimations(showWrap);
+            if (view === 'by-game') _gamesComeIn(showWrap, enter);
             else {
-                if (enter) { _tabEnterClass = enter; _enterWithin = 240; }
+                if (enter) { _enterDir = enter; _enterWithin = 240; }
                 initScrollAnimations(showWrap, true);
             }
             requestGlassPanelsUpdate();

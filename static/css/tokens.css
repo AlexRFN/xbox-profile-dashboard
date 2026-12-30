@@ -178,7 +178,6 @@ table { border-collapse: collapse; width: 100%; }
 
     /* Motion — durations */
     --dur-micro: 180ms;
-    --dur-exit: 180ms;    /* old page leaving on a tab switch: the new one waits for it */
     --dur-fast: 340ms;    /* a fade, too: nearly all there after 210 */
     --dur-spring: 445ms;       /* cards, chips, headers */
     --dur-spring-slow: 660ms;  /* the large ones */
@@ -189,7 +188,6 @@ table { border-collapse: collapse; width: 100%; }
     --stagger: 60ms;
 
     /* Motion — spatial offsets (how far elements travel) */
-    --slide-distance: 40px;     /* Horizontal slide for tab transitions       */
     --rise-distance: 48px;      /* Vertical rise for stat/chart cards          */
     --drop-distance: 30px;      /* Vertical drop for headers/filters           */
     --push-distance: 72px;      /* Vertical push for timeline events           */

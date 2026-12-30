@@ -144,7 +144,7 @@ const Dive = (() => {
         const all = [card, ...card.querySelectorAll('*')], its = [copy, ...copy.querySelectorAll('*')], looks = all.map((el) => { const v = getComputedStyle(el); return [v.color, v.textShadow, v.opacity, v.transform, v.translate, v.scale]; });
         its.forEach((el, i) => {
             for (const a of [...el.attributes]) if (a.name === 'id' || a.name === 'href' || a.name.startsWith('hx-') || a.name === 'onclick') el.removeAttribute(a.name);
-            el.classList.remove(...[...el.classList].filter((n) => /^(anim-|animate-in|reveal-|tab-enter)/.test(n)));     // it makes no entrance
+            el.classList.remove(...[...el.classList].filter((n) => /^(anim-|animate-in|reveal-)/.test(n)));     // it makes no entrance
             // (Its picture is larger while the card is pointed at, hover.js: without that it shrank as it took off.)
             [el.style.color, el.style.textShadow, el.style.opacity, el.style.transform, el.style.translate, el.style.scale] = looks[i];
             el.style.transition = 'none';
@@ -505,7 +505,7 @@ const Dive = (() => {
         const from = shot && sourceOf(card, shot);
         if (!from) {
             if (st) finish(st);
-            _applySpaExitAnimation(main, null);
+            _fadePage(main);
         } else if (st && !st.up && st.c.link === card) {
             // On its way back into this very card: it turns round where it is.
             glide(st, () => { st.up = true; st.entered = st.live = false; });

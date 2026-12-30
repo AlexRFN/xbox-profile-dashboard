@@ -165,7 +165,7 @@ def test_nobody_asks_a_class_that_is_never_there():
 def test_a_row_that_leaves_starts_gently():
     # On the entrance's curves two thirds of it were gone after 66ms: at the top it looked cut off. It has happened twice.
     css = (Path(__file__).resolve().parent.parent / "static/css/animations.css").read_text(encoding="utf-8")
-    rule = css.split(".scroll-ready .game-row.anim-blur-rise:not(.animate-in, .leaving) {", 1)[1].split("}", 1)[0]
+    rule = css.split(".scroll-ready .game-row.anim-blur-rise:not(.animate-in) {", 1)[1].split("}", 1)[0]
     assert "transition-timing-function: cubic-bezier(0.4, 0, 0.6, 1);" in rule
 
 

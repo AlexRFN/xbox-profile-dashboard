@@ -114,6 +114,13 @@ function onPageLeave(fn) {
     document.addEventListener('htmx:beforeSwap', (e) => { if (e.detail && e.detail.target && e.detail.target.id === 'main') fn(); });
 }
 
+// For who holds on to <main>: the next page may come in another one (nav.js _keepLeaving). Now, and each time.
+function onNewMain(fn) {
+    const main = document.getElementById('main');
+    if (main) fn(main);
+    document.addEventListener('newmain', (e) => fn(e.detail));
+}
+
 // And for lists over all pages, once the new one is there: `gone(el)` says whether its page went for good.
 function onPageGone(fn) {
     document.addEventListener('htmx:afterSwap', (e) => {

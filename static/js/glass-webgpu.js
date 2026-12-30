@@ -948,6 +948,9 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     var _stickyNaturalDocTop  = new Float32Array(MAX_CACHED);
     var _stickyParentDocBottom = new Float32Array(MAX_CACHED);
     var _mainEl = null;
+    // Another page's <main>, not shown yet. What is known here is all of the old one, which is still to be seen: taken for
+    // the new page's, its glass and its glow went out for some frames and came back.
+    document.addEventListener('newmain', function (e) { _mainEl = e.detail; _cachedInMain.fill(0); });       // nav.js _keepLeaving
     var _layoutDirty = true;
     var _wakeBy = null;          // [reason, panel index] that kept the last rendered frame awake
     // Diagnostic: why the loop is drawing at rest (null = it isn't, by panels).
@@ -1040,8 +1043,8 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             if (val) _anyAnimating = true;
             return;
         }
-        // Fallback: target is an unregistered ancestor (e.g. <main> running
-        // tab-switch keyframes). Walk cached panels and mark any that are
+        // Fallback: target is an unregistered ancestor (e.g. <main>
+        // running keyframes). Walk cached panels and mark any that are
         // descendants. Covers SPA navigation, reflow-inducing ancestor anims,
         // and any wrapper not tracked in _ancestorToIdx.
         if (!target || typeof target.contains !== 'function') return;
@@ -1360,21 +1363,9 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         _litCount = 0;
         lights.begin(_frameDt);
 
-        var mainSlideAnimating = _mainEl && (
-            _mainEl.classList.contains('tab-exit-forward') ||
-            _mainEl.classList.contains('tab-exit-back') ||
-            _mainEl.classList.contains('tab-switch-forward') ||
-            _mainEl.classList.contains('tab-switch-back'));
-        // Going, or coming back as it was left (nav.js _restoreMain).
-        var mainFadeExiting = _mainEl && !mainSlideAnimating && _mainEl.style.opacity !== '';
-        // "Exiting" here means any main-level animation where child panel rects need
-        // fresh per-frame reads (main is transforming, so children's visual position moves).
-        var mainExiting = mainSlideAnimating || mainFadeExiting;
-        // Tab-exit is a pure transform animation — opacity stays 1.0 throughout.
-        // Only call getComputedStyle for fade-exit (opacity transition) so we don't
-        // pay a forced style recalculation on every frame during the common directional
-        // tab switch (which accounts for the vast majority of SPA navigations).
-        var mainOpacity = mainFadeExiting ? parseFloat(getComputedStyle(_mainEl).opacity) : 1.0;
+        // Going, or coming back as it was left (nav.js _restoreMain): what is in it is read afresh in every frame.
+        var mainExiting = _mainEl && _mainEl.style.opacity !== '';
+        var mainOpacity = mainExiting ? parseFloat(getComputedStyle(_mainEl).opacity) : 1.0;
 
         _drawnNow.fill(0);
 
@@ -1444,7 +1435,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             // viewport-space top can be reused until some other invalidation lands.
             // Sticky panels: refresh doc geometry on layout-dirty, then derive viewport-top
             // arithmetically each frame (no per-frame getBoundingClientRect).
-            var rLeft, rTop, rWidth, rHeight;
+            var rLeft, rTop, rWidth, rHeight, pose = null;
             var stickyArith = _cachedSticky[i] && !_animActive[i] && !isExiting && !freshRead;
             // PERF NOTE (measured 2026-11-28): DevTools' "Forced reflow" insight pins
             // ~490ms on this getBoundingClientRect across two tab switches. That is
@@ -1456,7 +1447,9 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             // only). Don't "fix" this by having the renderer re-implement CSS motion
             // in JS — there's <0.5ms/frame to win and a lot of correctness to lose.
             if (!stickyArith && (freshRead || isExiting || _animActive[i] || _cachedStickyAnc[i] || !_rectFresh[i])) {
-                var rect = _cachedEls[i]._glassRect || _cachedEls[i].getBoundingClientRect();
+                pose = !_cachedEls[i]._glassRect && _animActive[i] && window.glassPoseOf ? window.glassPoseOf(_cachedEls[i]) : null;      // animations.js
+                if (pose && pose.o < 0.004) { _rectFresh[i] = 0; continue; }        // its turn has not come, or it has gone
+                var rect = _cachedEls[i]._glassRect || pose || _cachedEls[i].getBoundingClientRect();
                 rLeft = rect.left; rTop = rect.top; rWidth = rect.width; rHeight = rect.height;
                 // Normal flow + sticky panels cache doc-relative top so scroll-only frames
                 // can derive viewport top cheaply. Fixed panels cache viewport top directly.
@@ -1544,6 +1537,9 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
                     _opacityCache.set(exitEl, cachedExit);
                 }
                 _sortOR[or2] = cachedExit;
+            } else if (pose) {
+                _sortOR[or2] = pose.out ? pose.o * pose.o : pose.o;       // glass and its glow are seen for longer than words that fade as much: empty plates were left
+                _fullyOpaque[i] = 0;
             } else if (animTarget && !_fullyOpaque[i]) {
                 // Cached read: when N panels share an animation ancestor (entrance
                 // cascade in a captures-game-group, dashboard region, etc.), the
@@ -1556,9 +1552,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
                     _opacityCache.set(animTarget, cached);
                 }
                 _sortOR[or2] = cached;
-                // Not one that has begun to leave: it is as good as whole in its first frame, and its glass stayed
-                // behind, empty, when a view made way for another (animations.js leaveView).
-                if (cached >= 0.99 && !animTarget.classList.contains('leaving')) _fullyOpaque[i] = 1;
+                if (cached >= 0.99) _fullyOpaque[i] = 1;
             } else {
                 _sortOR[or2] = 1.0;
             }
@@ -2079,11 +2073,11 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         if (doAurora) _lastFlowAt = t;
 
         // Cooldown: skip heavy layout work for a few frames after DOM changes
-        // But what flies while the page behind it is changed goes on (dive.js): then only the new
+        // But what moves while the page is changed goes on (dive.js, a page on its way out): then only the new
         // list of panels waits.
         var waits = _layoutCooldown > 0;
         if (waits) _layoutCooldown--;
-        if (waits && !(window.glassMovers && window.glassMovers.size)) { render(doAurora, _cachedScrollY); return; }
+        if (waits && !_jsMoving.size && !(window.glassMovers && window.glassMovers.size)) { render(doAurora, _cachedScrollY); return; }
 
         // Read scroll from Lenis's tracked value. Reading window.scrollY here forces
         // a synchronous layout because lenis.raf above has dirtied style state with

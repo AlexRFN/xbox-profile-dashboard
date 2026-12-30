@@ -1,0 +1,122 @@
+"""What tabs, views, first loads and scrolling bring in and send off: one movement (animations.js), run in Node."""
+
+import re
+
+from tests.test_motion import ROOT, _read, _run
+
+STUBS = """
+    globalThis.innerWidth = 1500; globalThis.innerHeight = 800; globalThis.scrollY = 0;
+    let now = 1000;
+    globalThis.document = { timeline: { get currentTime() { return now; } } };
+    globalThis.performance = { now: () => now };
+    const Hover = { stop() {} }, LiquidMotion = { reduced: () => false };
+    class El {
+        constructor(left, top, width = 200, height = 100) { Object.assign(this, { left, top, width, height, moves: [], parentElement: null }); }
+        getBoundingClientRect() { return { left: this.left, top: this.top, width: this.width, height: this.height, right: this.left + this.width, bottom: this.top + this.height }; }
+        closest() { return null; }
+        animate(frames, how) { const a = { frames, how, startTime: now, ready: { then: (f) => f() }, cancel() { this.gone = true; } }; if (Array.isArray(frames)) this.moves.push(a); return a; }
+    }
+    const last = (el) => el.moves.at(-1), place = (s) => s.match(/-?[\\d.]+/g).map(Number);
+"""
+
+
+def _moved(code: str):
+    src = _read("static/js/src/animations.js")
+    part = (
+        src.split("// ─── All that comes in and goes out", 1)[1]
+        .split("\n", 1)[1]
+        .split("// What of a page or a view", 1)[0]
+    )
+    return _run(STUBS + part + code)
+
+
+def test_one_by_one_by_where_it_lies():
+    got = _moved("""
+        const at = [[100, 100], [600, 100], [1200, 100], [100, 500], [600, 500]], waits = (dir) => {
+            const els = at.map(([x, y]) => new El(x, y)); _allComeIn(els, dir, 0, 0, { top: 64 }); return els.map((e) => last(e).how.delay); };
+        const mixed = [new El(600, 100, 500, 300), new El(600, 100, 60, 20)]; _allComeIn(mixed, 1, 0, 0, { top: 64 });
+        say({ right: waits(1), left: waits(-1), below: waits(0), mixed: mixed.map((e) => last(e).how) });
+    """)
+    right, left = got["right"], got["left"]
+    assert right[0] < right[1] < right[2] and right[0] < right[3] < right[4], "along the row, and down the page"
+    assert left[0] > left[1] > left[2], "from the left it is the other way round"
+    assert len(set(got["below"])) == 5, "no two at once from below either"
+    assert got["mixed"][0] == got["mixed"][1], "a button and a large card in one place set off and swing as one"
+
+
+def test_further_away_is_stronger_and_still_ends_in_place():
+    got = _moved("""
+        const el = (far) => { const e = new El(0, 64); _allComeIn([e], 1, far, 0, { top: 64 }); return last(e); };
+        say([0, 1].map((far) => { const a = el(far); return [place(a.frames[0].transform), place(a.frames[1].transform), Math.max(...a.how.easing.slice(7, -1).split(',').map(Number))]; }));
+    """)
+    (near, end, over), (far, end_far, over_far) = got
+    assert end == end_far == [0, 0, 1]
+    assert far[0] > near[0] > 0 and far[2] < near[2] < 1
+    assert 1 < over < over_far < 1.35, "past its place, but not by much"
+
+
+def test_a_page_that_is_still_coming_turns_without_a_jump():
+    # Half-shown cards vanished, stood still for two frames, or shot off the other way.
+    got = _moved("""
+        const e = new El(300, 300); _allComeIn([e], 1, 1, 0, { top: 300 });
+        const was = _moving.get(e); now += 160;
+        const at = _where(was, _SHOWN), seen = _seen(was, _SHOWN);
+        _allGoOut([e], -1, 0);
+        const turn = _moving.get(e), f = turn.anim.frames.map((q) => place(q.transform)), after = _where(turn, _SHOWN + 1000 / 60);
+        say({ at, seen, first: f[0], step: (f[1][0] - f[0][0]) * 60, from: turn.dims[0], start: turn.anim.startTime - now, cancelled: was.anim.gone, second: f[1], after, shown: _SHOWN });
+    """)
+    at = got["at"]
+    assert abs(got["first"][0] - at["x"]) < 0.02 and abs(got["first"][2] - at["z"]) < 0.001, "from where it is"
+    assert abs(got["step"] - at["vx"]) < 0.25 * abs(at["vx"]), "as fast as it is"
+    assert 0 < got["seen"] < 1 and got["from"] == got["seen"], "as faint as it is"
+    assert got["start"] == got["shown"] and got["cancelled"], "at once, and one motion only"
+    assert abs(got["second"][0] - got["after"]["x"]) < 0.05, "what is worked out is what is shown"
+
+
+def test_the_glass_is_where_its_panel_is():
+    # The renderer works the place out instead of asking the page for it in every frame.
+    got = _moved("""
+        const e = new El(300, 300); _allComeIn([e], 1, 0, 0, { top: 300 });
+        const m = _moving.get(e), curve = m.anim.how.easing.slice(7, -1).split(',').map(Number), out = [];
+        // Asked first as it begins: the page has it 110px aside then, and smaller.
+        const s = m.from; Object.assign(e, { left: 300 + s.x + 100 * (1 - s.z), top: 300 + 50 * (1 - s.z), width: 200 * s.z, height: 100 * s.z });
+        for (const i of [0, 4, 9, 20]) {
+            now = 1000 + m.wait + i / (curve.length - 1) * m.anim.how.duration;
+            const g = glassPoseOf(e), x = m.from.x * (1 - curve[i]);
+            out.push([g.left + g.width / 2 - 400, x, g.o]);
+        }
+        now += 5000; const rest = glassPoseOf(e); out.push([rest.left, rest.width, rest.o]); say(out);
+    """)
+    for shown, x, _ in got[:-1]:
+        assert abs(shown - x) < 0.6, got
+    assert [round(v, 1) for v in got[-1]] == [300, 200, 1] and got[0][2] == 0
+
+
+def test_there_is_only_this_one():
+    # Classes with a starting place each, a timer for every card, another curve: they were tuned apart and came in as a crowd.
+    old = r"tab-enter|tab-exit|--dir-x|--exit-x|--slide-distance|TabEnterClass|enterFrom\("
+    for f in [
+        *(ROOT / "static/js/src").glob("*.js"),
+        *(ROOT / "static/js").glob("glass-*.js"),
+        *(ROOT / "static/css").glob("*.css"),
+    ]:
+        if f.name != "bundle.css":
+            assert not re.search(old, f.read_text(encoding="utf-8")), f.name
+    library = _read("static/js/src/library.js")
+    assert not re.search(r"setTimeout\([^;]*animate-in", library), "a filter's cards too"
+
+
+def test_the_same_tab_again_does_nothing():
+    same = _read("static/js/src/nav.js").split("if (toPath === location.pathname) {", 1)[1].split("return;", 1)[0]
+    assert not re.search(r"_allComeIn|_reinitMain|initScrollAnimations|scrollTo", same)
+
+
+def test_the_old_page_stays_until_it_has_faded():
+    # Cleared by a timer, a late frame cut it off half visible. And whoever holds on to <main> hears of the new one.
+    nav = _read("static/js/src/nav.js")
+    keep = nav.split("function _keepLeaving(main) {", 1)[1].split("\n}", 1)[0]
+    assert "fade.finished" in keep and "main.remove();" in keep and "setTimeout" not in keep
+    assert "new CustomEvent('newmain'" in keep and "onNewMain(" in _read("static/js/src/sight.js")
+    gpu = _read("static/js/glass-webgpu.js")
+    assert "addEventListener('newmain'" in gpu
+    assert "if (waits && !_jsMoving.size &&" in gpu, "its glass goes with it while the new page is put in"

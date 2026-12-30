@@ -2,19 +2,20 @@
 // Scroll-triggered animations, row scroll-reveal, edge scale, capture group animations,
 // and directional page entrance. Depends on: utils.js (_cssDur).
 // globals: initScrollAnimations, initEdgeScale,
-//          initCaptureGroupAnimations, _resetAnimations, _reapplyEntranceDir, leaveView, enterFrom
+//          initCaptureGroupAnimations, _resetAnimations, _reapplyEntranceDir, leaveView
 
 // ─── Shared selector ──────────────────────────────────────────────────────────
 const ANIM_SEL = '.anim-blur-rise, .anim-blur-scale, .anim-slide-blur, .anim-drop, .anim-pop, .anim-grow';
 
 // ─── Directional entrance state ───────────────────────────────────────────────
 // Written by initPageEntrance() (nav.js) before initScrollAnimations() runs.
-// _tabEnterClass     — consumed by the first initScrollAnimations call for above-fold leaders.
-// _lastTabEnterClass — survives that call so async content (grid fetched after SPA nav)
-//                     can still receive the correct direction via _reapplyEntranceDir.
+// 1 from the right, -1 from the left, 0 from below.
+// _enterDir     — consumed by the first initScrollAnimations call for above-fold leaders.
+// _lastEnterDir — survives that call so async content (grid fetched after SPA nav)
+//                 can still receive the correct direction via _reapplyEntranceDir.
 // Scroll-revealed elements never receive this — they always animate vertically.
-let _tabEnterClass = null;
-let _lastTabEnterClass = null;
+let _enterDir = 0;
+let _lastEnterDir = 0;
 let _enterWithin = 0;            // ms: all of the next cascade has begun by then (a view switch; a page takes its time)
 
 // Re-apply the saved entrance direction for async content (e.g. grid fetched after SPA nav).
@@ -22,9 +23,14 @@ let _enterWithin = 0;            // ms: all of the next cascade has begun by the
 // cancelling the still-in-flight stagger cascade for the main page elements that were
 // queued by the earlier initScrollAnimations(main, true) call.
 function _reapplyEntranceDir(root) {
-    if (_lastTabEnterClass) {
-        _tabEnterClass = _lastTabEnterClass;
-        _lastTabEnterClass = null;
+    // Fetched so quickly that its page is not even shown yet: it comes in with that. (With the direction of the page
+    // before, the grid's covers came from the wrong side, and ahead of the title.)
+    if (_getMain().style.opacity === '0') return;
+    if (_lastEnterDir) {
+        _enterDir = _lastEnterDir;
+        _lastEnterDir = 0;
+        // The front that brought the page's title and filters brings this as well.
+        if (_wave && performance.now() - _wave.at < 700) { _enterFar = _wave.far; _enterAfter = _wave.at - performance.now(); }
     }
     initScrollAnimations(root, true, true);
 }
@@ -94,8 +100,16 @@ function _applyReveal(el, snap) {
         requestAnimationFrame(() => { el.style.transition = ''; });
         return;
     }
-    if (el.style.transitionDelay !== '0ms') el.style.transitionDelay = '0ms';
+    // A row of the library: by its stylesheet, as it comes and goes at the edges (initEdgeScale).
+    if (_reducedMotion || el.classList.contains('game-row')) {
+        if (el.style.transitionDelay !== '0ms') el.style.transitionDelay = '0ms';
+        el.classList.add('animate-in');
+        return;
+    }
+    el.style.transition = 'none';
     el.classList.add('animate-in');
+    _risesIn(el, window.lenis && lenis.direction < 0 && scrollY > 1 ? -1 : 1);
+    requestAnimationFrame(() => { el.style.transition = ''; el.style.transitionDelay = '0ms'; });
 }
 // ─── What gets to animate ────────────────────────────────────────────────────
 // One rule for everything that appears, arrives while scrolling or leaves with its
@@ -183,16 +197,175 @@ function _arriveFinished(els) {
     return true;
 }
 
-// The page is leaving sideways: only what is in sight slides (animations.css .leaving).
-function _markLeaving(main) {
+// ─── All that comes in and goes out ──────────────────────────────────────────
+// One movement for a tab, another view of the same page, a page's first load and what is scrolled to: it springs in from
+// one side, from below or from above, a little past its place and its size. All of it rides on the same spring: a button
+// and the card under it had springs of their own once, and the page came in as a crowd.
+//   A tab or a view: one front runs over the page, from the top down and aslant; where it passes, what was there goes out
+//   to one side, and what comes instead springs in from the other. When something sets off depends on where it lies, and
+//   on nothing else. `far` 0 is the tab next to it, 1 the furthest: from there it comes faster, smaller, swings further.
+//   Scrolling: from where the page is going, one after another as they come into sight (_revealTogether).
+// Rows of the library come and go at the window's edges by the scroll itself (initEdgeScale); their stylesheet's curve is
+// this spring (tokens.css --ease-spring-soft).
+const _FROM_SIDE = { way: [110, 220], speed: [2.6, 3.4], small: [0.89, 0.82], bounce: [0.24, 0.3] };
+const _FROM_BELOW = { way: 76, speed: 2.2, small: 0.94, bounce: 0.24 };
+const _SPRING_S = 0.5;                  // s of that spring
+const _FRONT_IN = { fade: 190, down: 400, across: 280 };    // ms: the fade; what the front takes from the top of the window to its bottom, and
+                                                            // across it: one by one goes for the cards of a row as well, 38ms each
+const _FRONT_OUT = { fade: 110, down: 90, across: 60, size: 0.92, spring: Motion.spring(0.42, 0) };
+const _TURNS = { fade: 190, spring: Motion.spring(0.85, 0) };       // what was still coming in: it slows down before it goes the other way
+const _SHOWN = 10;                      // ms from the click on another tab until what is changed there is on the screen
+const _PAGE_TOP = 64;                   // px: under the topbar, where a page begins
+let _enterFar = 0, _enterAfter = 0;     // for the next cascade: how far it comes from, and ms it waits (nav.js)
+let _wave = null;                       // { far, at }: when a new page's front set off. What is fetched after the page joins it (_reapplyEntranceDir)
+const _moving = new Map();              // element → its motion
+const _mix = ([a, b], t) => a + (b - a) * t;
+const _REST = { x: 0, y: 0, z: 1, vx: 0, vy: 0, vz: 0 };    // px, px, size; and how fast each changes
+
+// [[element, ms until the front is there]]. `top`: where it sets off.
+function _inTurn(els, dir, k, top, where) {
+    const at = els.map((el) => [el, where ? where.get(el) : el.getBoundingClientRect()]), from = top ?? Math.min(...at.map(([, r]) => r.top));
+    return at.map(([el, r]) => {
+        const x = Math.max(0, Math.min(1, (dir > 0 ? r.left : innerWidth - r.right) / innerWidth));
+        return [el, k.down * Math.max(0, r.top - from) / innerHeight + k.across * x];
+    });
+}
+// The way from 0 to 1 on `spring`, setting off at `speed` of it a second: once for each, as a curve for the stylesheet's
+// engine. With its 60 poses written out for each card, Chrome took 0.19ms to read them; so it is 0.02.
+const _ways = new Map();
+function _wayOf(spring, speed) {
+    const key = spring.w + ' ' + spring.z + ' ' + speed;
+    let way = _ways.get(key);
+    if (!way) {
+        const c = Motion.curve(0, speed, 1, spring, 0.001);
+        _ways.set(key, way = { ms: c.ms, easing: `linear(${c.xs.map((v) => +v.toFixed(4)).join(', ')})` });
+    }
+    return way;
+}
+const _pose = ({ x, y, z }) => `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${z.toFixed(4)})`;
+function _move(el, from, to, spring, speed, fade, [o0, o1], delay) {
+    const { ms, easing } = _wayOf(spring, speed);
+    return _under(el, { from, to, spring, speed, wait: delay, dims: [o0, o1, fade], anim: el.animate([{ transform: _pose(from) }, { transform: _pose(to) }], { duration: ms, delay, easing, fill: 'both' }) });
+}
+// From the middle of another movement: each of the three has a speed of its own there, and no one curve is right for all.
+function _turn(el, from, to, spring, fade, [o0, o1]) {
+    const c = ['x', 'y', 'z'].map((k) => Motion.curve(from[k], from['v' + k], to[k], spring, k === 'z' ? 0.0008 : 0.12).xs), n = Math.max(2, ...c.map((q) => q.length)), at = (q, i) => q[Math.min(i, q.length - 1)];
+    return _under(el, { from, to, spring, speed: null, wait: 0, dims: [o0, o1, fade], anim: el.animate(Array.from({ length: n }, (_, i) => ({ transform: _pose({ x: at(c[0], i), y: at(c[1], i), z: at(c[2], i) }) })), { duration: (n - 1) * 1000 / 60, fill: 'both' }) });
+}
+function _under(el, mine) {
+    const [o0, o1, ms] = mine.dims;
+    mine.fade = el.animate({ opacity: [o0, o1] }, { duration: ms, delay: mine.wait, ...(o1 ? { easing: Motion.OUT } : {}), fill: 'both' });
+    mine.out = !o1;
+    // When it began, noted once: an animation that is asked for its time has all that moves styled anew for the answer.
+    mine.t0 = null;
+    mine.anim.ready.then(() => { mine.t0 ??= mine.anim.startTime; }, () => {});
+    _moving.set(el, mine);
+    if (window.trackGlassMotion) trackGlassMotion(el, true);
+    return mine;
+}
+const _elapsed = (mine) => (mine.t0 === null ? 0 : document.timeline.currentTime - mine.t0);        // ms, its wait included
+// Where it is and how fast, `ahead` ms from the last frame.
+function _where(mine, ahead) {
+    const { wait, from, to, spring, speed } = mine, t = (_elapsed(mine) + ahead - wait) / 1000;
+    if (t <= 0) return from;
+    const at = {};
+    if (speed !== null) {
+        const [p, v] = Motion.at(0, speed, 1, spring, t);
+        for (const k of ['x', 'y', 'z']) { at[k] = from[k] + (to[k] - from[k]) * p; at['v' + k] = (to[k] - from[k]) * v; }
+    } else for (const k of ['x', 'y', 'z']) [at[k], at['v' + k]] = Motion.at(from[k], from['v' + k], to[k], spring, t);
+    return at;
+}
+// Where a panel's glass is while it, or what it lies on, moves: worked out from the spring. Asked of the page in every
+// frame, all that moves was styled anew each time, 84ms of the 750 a tab takes. `o`: how much of it there is.
+window.glassPoseOf = (el) => {
+    if (!_moving.size) return null;
+    let by = el;
+    while (by && !_moving.has(by)) by = by.parentElement;
+    if (!by) return null;
+    const mine = _moving.get(by), at = _where(mine, 0), rest = (mine.rest ||= new Map());
+    let r = rest.get(el);
+    if (!r) {
+        // Its place at rest, and the middle it is scaled around: asked once, and the movement taken out of it.
+        const b = el.getBoundingClientRect(), c = by === el ? b : by.getBoundingClientRect(), cx = c.left + c.width / 2 - at.x, cy = c.top + c.height / 2 - at.y;
+        r = { x: (b.left - c.left - c.width / 2) / at.z, y: (b.top - c.top - c.height / 2) / at.z, w: b.width / at.z, h: b.height / at.z, cx, cy, sy: scrollY, held: !!by.closest('.page-past') };
+        rest.set(el, r);
+    }
+    return { left: r.cx + at.x + r.x * at.z, top: r.cy + at.y + r.y * at.z - (r.held ? 0 : scrollY - r.sy), width: r.w * at.z, height: r.h * at.z, o: _seen(mine, 0), out: mine.out };
+};
+const _FADES = { w: 1, z: 1 };          // Motion.OUT, as a spring
+function _seen(mine, ahead) {
+    const [o0, o1, ms] = mine.dims, p = Math.max(0, Math.min(1, (_elapsed(mine) + ahead - mine.wait) / ms));
+    return p >= 1 ? o1 : o0 + (o1 - o0) * (o1 ? Motion.at(0, 0, 1, _FADES, 7.6 * p)[0] : p);
+}
+
+function _settle(el, mine = _moving.get(el)) {
+    if (!mine || _moving.get(el) !== mine) return;
+    _moving.delete(el);
+    mine.anim.cancel();
+    mine.fade.cancel();
+    if (window.trackGlassMotion) trackGlassMotion(el, false);
+}
+function _comeIn(el, from, speed, bounce, delay) {
+    _settle(el);
+    const mine = _move(el, { ..._REST, ...from }, _REST, Motion.spring(_SPRING_S, bounce), speed, _FRONT_IN.fade, [0, 1], Math.max(0, delay));
+    mine.anim.onfinish = () => _settle(el, mine);
+}
+// With the front, from the side `dir` (1: from the right, the next tab); 0 on a first load: from below.
+function _allComeIn(els, dir, far, after, { top, within } = {}) {
+    const k = within ? { ..._FRONT_IN, down: within, across: within } : _FRONT_IN, way = _mix(_FROM_SIDE.way, far);
+    for (const [el, wait] of _inTurn(els, dir || 1, k, top)) {
+        if (dir) _comeIn(el, { x: dir * way, z: _mix(_FROM_SIDE.small, far) }, _mix(_FROM_SIDE.speed, far), _mix(_FROM_SIDE.bounce, far), after + wait);
+        else _risesIn(el, 1, after + wait);
+    }
+}
+// `up` 1: from below, the page is scrolled down; -1 from above.
+function _risesIn(el, up, delay = 0) {
+    const { way, speed, small, bounce } = _FROM_BELOW;
+    _comeIn(el, { y: up * way, z: small }, speed, bounce, delay);
+}
+// Out of the way, with the front. Returns ms until they are gone.
+// A page that is still coming in goes from where it is, as fast and as large as it is, and all of it now: made to wait
+// for the front, what was moving stood still first and then shot off.
+function _allGoOut(els, dir, far, where) {
+    const to = { ..._REST, x: -dir * _mix(_FROM_SIDE.way, far), z: _FRONT_OUT.size };
+    if (els.some((el) => _moving.has(el))) {
+        // The screen goes on while the page is at work, and here it is still the time of the last frame: cards that were half
+        // in already were taken for not there yet, and went out. So all is asked where it will be as this is shown.
+        const then = performance.now() + _SHOWN, ahead = then - document.timeline.currentTime;
+        for (const el of els) {
+            const was = _moving.get(el), from = was ? _where(was, ahead) : _REST, o = was ? _seen(was, ahead) : 1;
+            _settle(el);
+            const now = _turn(el, from, to, _TURNS.spring, _TURNS.fade, [o, 0]);
+            // From that very moment. By itself it begins with the next frame that is drawn, and all of it stood still for two.
+            now.anim.startTime = now.fade.startTime = now.t0 = then;
+        }
+        return _TURNS.fade;
+    }
+    const turns = _inTurn(els, dir, _FRONT_OUT, _PAGE_TOP, where);
+    for (const [el, wait] of turns) _move(el, _REST, to, _FRONT_OUT.spring, 0, _FRONT_OUT.fade, [1, 0], wait);
+    return Math.max(0, ...turns.map(([, wait]) => wait)) + _FRONT_OUT.fade;
+}
+
+// What of a page or a view is in sight and moves by itself: the topmost of all that has come in, and where each lies.
+function _inSightOf(root) {
     Hover.stop();       // what is held up has a transform of its own, and would stay behind
-    const seen = Array.from(main.querySelectorAll('.animate-in')).filter(_inSight);
+    const where = new Map(), seen = [...root.querySelectorAll('.animate-in')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        where.set(el, r);
+        return r.width > 0 && r.bottom > -_SIGHT_MARGIN && r.top < window.innerHeight + _SIGHT_MARGIN;
+    }), all = new Set(seen);
+    return { seen, where, own: seen.filter((el) => { for (let p = el.parentElement; p && p !== root; p = p.parentElement) if (all.has(p)) return false; return true; }) };
+}
+// A view is leaving sideways, only what is in sight of it. Returns ms until it is gone.
+function _markLeaving(view, dir) {
+    const { seen, own, where } = _inSightOf(view);      // asked before it is marked: after that, all of it is styled anew for the answer
     seen.forEach((el) => el.classList.add('leaving'));
+    return _allGoOut(own, dir, 0, where);
 }
 
 // One view makes way for another on the same page (table and grid, All and By Game): what is in sight of `from`
-// slides out as it does with a tab, and then `show` puts `to` in its place; it gets the class to come in by, or
-// null if nothing left. Switched back before that, `from` slides back and nothing else has happened.
+// slides out as it does with a tab, and then `show` puts `to` in its place; it gets the side to come in from, or
+// 0 if nothing left. Switched back before that, `from` slides back and nothing else has happened.
 let _viewExit = null;       // { from, to } while something leaves
 function leaveView(from, to, forward, show) {
     const was = _viewExit;
@@ -202,32 +375,23 @@ function leaveView(from, to, forward, show) {
         _stopLeaving(was.from);
         if (was.from === to) return;
     }
-    if (!from.offsetWidth || LiquidMotion.reduced()) { show(null); Sight.all(from); return; }
+    if (!from.offsetWidth || LiquidMotion.reduced()) { show(0); Sight.all(from); return; }
     const mine = _viewExit = { from, to };
-    _markLeaving(from);
-    from.classList.add(forward ? TAB_EXIT_FWD : TAB_EXIT_BACK);
+    const gone = _markLeaving(from, forward ? 1 : -1);
     // Counted from the first frame that shows it, or a slow one swallows it. It has faded after two thirds of
     // its time: waiting for the rest left the page empty.
     requestAnimationFrame(() => setTimeout(() => {
         if (_viewExit !== mine) return;
         _viewExit = null;
-        show(forward ? 'tab-enter-forward' : 'tab-enter-back');
+        show(forward ? 1 : -1);
         _stopLeaving(from);         // it is hidden by now
         Sight.all(from);            // whole again for when it comes back: that costs nothing unseen
-    }, _cssDur('--dur-exit') * 2 / 3));
+    }, gone * 2 / 3));
 }
 function _stopLeaving(view) {
-    view.classList.remove(TAB_EXIT_FWD, TAB_EXIT_BACK);
-    view.querySelectorAll('.leaving').forEach((el) => el.classList.remove('leaving'));
+    view.querySelectorAll('.leaving').forEach((el) => { el.classList.remove('leaving'); _settle(el); });
 }
 onPageLeave(() => { _viewExit = null; });
-
-// Where an entrance starts, for elements that are not revealed yet.
-function enterFrom(els, cls) {
-    if (!cls) return;
-    els.forEach((el) => { el.style.transition = 'none'; el.classList.add(cls); });
-    requestAnimationFrame(() => els.forEach((el) => { el.style.transition = ''; }));
-}
 
 // It is put away, far out of sight (sight.js): neither waits for it any more.
 function unwatchReveal(el) {
@@ -273,8 +437,9 @@ function initScrollAnimations(root, forceStagger = false, keepGen = false) {
 
         els.forEach(el => {
             if (el.classList.contains('animate-in')) return;
-            if (el.closest('.captures-game-group')) return; // sequenced by initCaptureGroupAnimations
             const rect = el.getBoundingClientRect();
+            // Sequenced by initCaptureGroupAnimations, but for what a tab brings in with the page.
+            if (el.closest('.captures-game-group') && !(_enterDir && rect.bottom > 0 && rect.top < viewH + 120)) return;
             if (rect.width === 0 && rect.height === 0) return; // skip display:none containers
 
             const isGameRow = el.classList.contains('game-row');
@@ -313,7 +478,7 @@ function initScrollAnimations(root, forceStagger = false, keepGen = false) {
 function _cascadeAboveFold(aboveFold, unit, isFirstPaint, gen) {
     const MAX_CASCADE = 500;
     const aboveFoldSet = new Set(aboveFold);
-    const enterClass = _tabEnterClass;
+    const dir = _enterDir;
 
     const leaders = [];
     const dependents = [];
@@ -337,7 +502,6 @@ function _cascadeAboveFold(aboveFold, unit, isFirstPaint, gen) {
     // `style.transition = ''` shorthand clear gets wiped, since clearing the shorthand
     // resets every transition-* longhand. Set it AFTER the restore for it to stick.
     if (dependents.length) {
-        if (enterClass) dependents.forEach(el => el.classList.add(enterClass));
         dependents.forEach(el => el.style.transition = 'none');
         dependents.forEach(el => el.classList.add('animate-in'));
         requestAnimationFrame(() => {
@@ -348,63 +512,17 @@ function _cascadeAboveFold(aboveFold, unit, isFirstPaint, gen) {
         });
     }
 
-    // A newer pass (a second click on the tab, a view switch) drops this one, but only
-    // for elements that left with their page. One still here has nobody else to
-    // reveal it: filter chips stayed invisible until the next page load.
-    const stale = (el) => _scrollAnimGen !== gen && !el.isConnected;
-
-    // Leaders: stagger sequentially in DOM order, compressed to fit MAX_CASCADE when many.
-    const leaderUnit = _enterWithin ? Math.min(40, _enterWithin / leaders.length)
-        : leaders.length <= 8 ? Math.max(unit, 80)
-        : Math.max(Math.floor(MAX_CASCADE / leaders.length), 12);
-
-    // Snap leaders to the directional entry position before re-enabling transitions.
-    // Adding tab-enter-forward/back changes transform from translateY → translateX, which
-    // fires the CSS transition between the two hidden states. When animate-in is added
-    // milliseconds later, the interrupted position is still essentially translateY, so
-    // the entrance plays as the vertical "fresh load" animation instead of horizontal.
-    // transition:none + next-frame restore locks in the translateX start position first.
-    function startLeaders() {
-        leaders.forEach((el, idx) => {
-            el.style.transitionDelay = '0ms';
-            if (idx === 0 && isFirstPaint) {
-                el.classList.add('animate-in'); // first element fires synchronously on true page load
-            } else {
-                const ms = idx * leaderUnit;
-                if (ms === 0) {
-                    // rAF instead of setTimeout(0): fires in the same vsync as the first glass
-                    // frame so glass and content begin their entrance transitions together,
-                    // eliminating the ~16ms window where content moves without glass behind it.
-                    requestAnimationFrame(() => {
-                        if (stale(el)) return;
-                        el.classList.add('animate-in');
-                    });
-                } else {
-                    setTimeout(() => {
-                        if (stale(el)) return;
-                        el.classList.add('animate-in');
-                    }, ms);
-                }
-            }
-        });
+    if (_reducedMotion) leaders.forEach((el) => el.classList.add('animate-in'));
+    else {
+        // In their last state at once: what moves them is laid over it. (The title of a page just loaded is there from the
+        // first moment, animations.css: it would go out and come in again.)
+        leaders.forEach(el => { el.style.transition = 'none'; el.classList.add('animate-in'); });
+        _allComeIn(isFirstPaint ? leaders.filter((el) => !el.matches('hgroup')) : leaders, dir, _enterFar, _enterAfter, { top: _enterWithin ? undefined : _PAGE_TOP, within: _enterWithin });
+        requestAnimationFrame(() => leaders.forEach(el => { el.style.transition = ''; el.style.transitionDelay = '0ms'; }));
     }
 
-    if (enterClass && leaders.length) {
-        leaders.forEach(el => {
-            el.style.transition = 'none';
-            el.classList.add(enterClass);
-        });
-        requestAnimationFrame(() => {
-            leaders.forEach(el => el.style.transition = '');
-            if (leaders.every(stale)) return;
-            startLeaders();
-        });
-    } else {
-        startLeaders();
-    }
-
-    _enterWithin = 0;
-    _tabEnterClass = null; // consumed — only the first initScrollAnimations call per nav uses it
+    _enterWithin = _enterFar = _enterAfter = 0;
+    _enterDir = 0; // consumed — only the first initScrollAnimations call per nav uses it
 }
 
 // ─── Rows of the library ──────────────────────────────────────────────────────
@@ -493,7 +611,7 @@ function initEdgeScale() {
         c.toggle('reveal-top', atTop);      // the way it slides
         c.toggle('animate-in', shown);
         came.set(row, performance.now());
-        if (!shown) { c.remove('tab-enter-forward', 'tab-enter-back'); row.dataset.revealed = '1'; }
+        if (!shown) row.dataset.revealed = '1';
     }
 
     // After Lenis has moved the page, and before the glass is drawn (__rowMutationQueue, _shell_main_close.html).
@@ -677,7 +795,7 @@ function _resetAnimations(scope, onReady) {
     // hidden elements don't need class removal or a transition override,
     // which shrinks the pending-style-invalidation batch the staged reset must commit.
     const els = Array.from(scope.querySelectorAll(
-        '.animate-in, .reveal-top, .tab-enter-forward, .tab-enter-back, [data-revealed]'
+        '.animate-in, .reveal-top, [data-revealed]'
     ));
     if (!els.length) {
         if (typeof onReady === 'function') onReady();
@@ -686,7 +804,7 @@ function _resetAnimations(scope, onReady) {
     const gen = ++_resetAnimGen;
     els.forEach(el => {
         el.style.transition = 'none';
-        el.classList.remove('animate-in', 'reveal-top', 'tab-enter-forward', 'tab-enter-back');
+        el.classList.remove('animate-in', 'reveal-top');
         el.style.transitionDelay = '';
         delete el.dataset.revealed;
     });

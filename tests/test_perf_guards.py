@@ -500,10 +500,7 @@ def test_one_rule_decides_what_animates():
         assert "_revealTogether(entries," in src[f], f
     for f in ("infinite", "captures"):
         assert "_arriveFinished(" in src[f], f
-    assert "_markLeaving(main);" in src["nav"]
-    css = (root / "static/css/animations.css").read_text(encoding="utf-8")
-    exits = [line for line in css.splitlines() if ":is(.tab-exit-forward" in line]
-    assert exits and all(".leaving" in line for line in exits)
+    assert "{ own, where } = _inSightOf(main)" in src["nav"] and "= _inSightOf(view);" in src["animations"]
 
 
 def test_select_mode_animates_only_the_cards_in_sight():
@@ -555,16 +552,13 @@ def test_fast_scroll_starts_no_row_or_hover_transitions():
     assert ".hover-shield {" in (root / "static/css/animations.css").read_text(encoding="utf-8")
 
 
-def test_tab_switch_does_not_wait_out_a_long_exit():
-    # A 340ms exit was most of the time between a tab click and a preloaded page.
+def test_a_new_page_does_not_wait_for_the_old_one_to_leave():
+    # A 340ms exit was most of the time between a tab click and a preloaded page. Now both are there at once.
     root = Path(__file__).resolve().parent.parent
-    tokens = (root / "static/css/tokens.css").read_text(encoding="utf-8")
-    exit_ms = re.search(r"--dur-exit:\s*(\d+)ms", tokens)
-    assert exit_ms and int(exit_ms.group(1)) <= 200
-    assert "dir ? _cssDur('--dur-exit')" in (root / "static/js/src/nav.js").read_text(encoding="utf-8")
-    # The CSS exit must really be that short, whatever inline durations a row carries.
-    css = (root / "static/css/animations.css").read_text(encoding="utf-8")
-    assert css.count("transition-duration: var(--dur-exit) !important;") == 2
+    nav = (root / "static/js/src/nav.js").read_text(encoding="utf-8")
+    assert "const exitDelay = travels ? 0 : _cssDur('--dur-micro');" in nav
+    behind = re.search(r"const NEW_BEHIND = (\d+);", nav)
+    assert behind and int(behind.group(1)) <= 120
 
 
 def test_clicking_back_to_the_current_tab_restores_the_page():
@@ -575,16 +569,22 @@ def test_clicking_back_to_the_current_tab_restores_the_page():
 
 
 def test_superseded_entrance_still_reveals_elements_left_on_the_page():
-    # Clicking Library again mid-entrance left the filter chips invisible.
+    # A second click on a tab, or a view switch, dropped the timers of the first cascade: filter chips stayed invisible
+    # until the next page load. Nothing waits for a timer any more: all is in its last state at once, and what moves it
+    # is laid over that.
     src = (Path(__file__).resolve().parent.parent / "static/js/src/animations.js").read_text(encoding="utf-8")
-    assert "const stale = (el) => _scrollAnimGen !== gen && !el.isConnected;" in src
-    assert src.count("if (stale(el)) return;") == 2
+    cascade = src.split("function _cascadeAboveFold(", 1)[1].split("\n}\n", 1)[0]
+    assert "leaders.forEach(el => { el.style.transition = 'none'; el.classList.add('animate-in'); });" in cascade
+    assert "setTimeout" not in cascade
 
 
 def test_background_fades_in_instead_of_flashing():
     css = (Path(__file__).resolve().parent.parent / "static/css/base.css").read_text(encoding="utf-8")
     rule = css.split("#aurora-canvas {", 1)[1].split("}", 1)[0]
     assert "transition: opacity" in rule
+    # As wide as the window, not as the page: it changed size with the scrollbar, twice in every page change.
+    assert "width: calc(100vw + 16px)" in rule and "max-width: none" in rule
+    assert "overflow-x: clip" in css.split("\nbody {", 1)[1].split("}", 1)[0]
 
 
 def test_palette_rehearsal_is_invisible_and_yields_to_a_real_open():
@@ -712,11 +712,10 @@ def test_a_page_change_is_spread_over_frames():
 
 
 def test_a_tab_click_does_not_restyle_the_whole_page():
-    # A variable set on <main> is inherited by everything in it: 13-25ms at every click.
-    css = (Path(__file__).resolve().parent.parent / "static/css/animations.css").read_text(encoding="utf-8")
-    for name in ("--dir-x", "--exit-x"):
-        assert re.search(rf"@property {name}\s*{{[^}}]*inherits: false", css), name
-    assert not re.search(r"main\.tab-exit-\w+\s*{\s*--", css)
+    # What is set on <main> and inherited, or a class on all in it, is a new style for everything: 13-25ms at every click.
+    nav = (Path(__file__).resolve().parent.parent / "static/js/src/nav.js").read_text(encoding="utf-8")
+    keep = re.sub(r"//.*", "", nav.split("function _keepLeaving(main) {", 1)[1].split("\n}", 1)[0])
+    assert "'page-cover'" in keep and not re.search(r"inert|pointerEvents|setProperty|querySelectorAll", keep)
 
 
 def test_starting_to_scroll_does_not_pay_for_loading():
@@ -927,12 +926,8 @@ def test_no_page_is_held_once_it_is_gone():
     ), "a kept page's calendar is back at work"
 
 
-def test_what_leaves_leaves_together_and_a_header_keeps_its_glass():
+def test_a_header_keeps_its_glass():
     root = Path(__file__).resolve().parent.parent / "static"
-    css = (root / "css/animations.css").read_text(encoding="utf-8")
-    # A capture that was opened had lost its own 0ms: it waited 60ms times its place, and never left.
-    exits = [body for body in re.findall(r"\.leaving \{([^}]*)\}", css) if "opacity: 0" in body]
-    assert len(exits) == 2 and all("transition-delay: 0s !important;" in body for body in exits)
     # In a page that fades, or is told that it will, a backdrop filter sees nothing of what is under the page.
     base = (root / "css/base.css").read_text(encoding="utf-8")
     assert "main.is-behind { will-change: transform; }" in base
@@ -1259,11 +1254,6 @@ def test_sync_is_rehearsed_before_what_is_rarely_opened():
     assert at["game"] < at["label"] < min(at[n] for n in ("viewer", "panel", "palette", "lift", "sheet", "toast"))
 
 
-def test_the_glass_goes_with_a_view_that_leaves():
-    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
-    assert "if (cached >= 0.99 && !animTarget.classList.contains('leaving')) _fullyOpaque[i] = 1;" in gpu
-
-
 def test_a_view_leaves_before_the_other_comes_and_can_turn_round():
     node = shutil.which("node")
     if not node:
@@ -1271,10 +1261,10 @@ def test_a_view_leaves_before_the_other_comes_and_can_turn_round():
     src = (BASE_DIR / "static/js/src/animations.js").read_text(encoding="utf-8").replace("\r\n", "\n")
     code = "let _viewExit = null;" + src.split("let _viewExit = null;", 1)[1].split("onPageLeave(", 1)[0]
     page = """
-        const TAB_EXIT_FWD = 'tab-exit-forward', TAB_EXIT_BACK = 'tab-exit-back', timers = [], shown = [];
+        const timers = [], shown = [];
         let reduced = false;
         const Sight = { all() {} };
-        const LiquidMotion = { reduced: () => reduced }, _cssDur = () => 180, _markLeaving = () => {};
+        const LiquidMotion = { reduced: () => reduced }, _markLeaving = () => 180, _settle = () => {};
         const requestAnimationFrame = (f) => f(), setTimeout = (f, ms) => timers.push([f, ms]), run = () => timers.splice(0).forEach(([f]) => f());
         const view = (offsetWidth) => { const c = new Set(); return { offsetWidth, c, querySelectorAll: () => [], classList: { add: (n) => c.add(n), remove: (...n) => n.forEach((x) => c.delete(x)) } }; };
         const table = view(900), grid = view(0), say = (n) => (enter) => shown.push([n, enter]), out = {};
@@ -1289,8 +1279,8 @@ def test_a_view_leaves_before_the_other_comes_and_can_turn_round():
     got = json.loads(
         subprocess.run([node, "-"], input=code + page, capture_output=True, encoding="utf-8", check=True).stdout
     )
-    assert got["leaving"] == [[], ["tab-exit-forward"], [], 120], "nothing is shown yet"
-    assert got["there"] == [[["grid", "tab-enter-forward"]], [], []]
+    assert got["leaving"] == [[], [], [], 120], "nothing is shown yet"
+    assert got["there"] == [[["grid", 1]], [], []]
     assert got["round"] == got["after"] == [[], [], []], "turned round, it just goes back"
-    assert got["twice"][0] == [["grid", "tab-enter-forward"]], "once"
-    assert got["unseen"][0] == [["table", None]] and got["still"][0] == [["grid", None]], "at once"
+    assert got["twice"][0] == [["grid", 1]], "once"
+    assert got["unseen"][0] == [["table", 0]] and got["still"][0] == [["grid", 0]], "at once"

@@ -26,8 +26,9 @@ const Blur = (() => {
         c.fillStyle = getComputedStyle(document.body).backgroundColor;
         c.fillRect(0, 0, all.width, all.height);
         if (ground) {
-            c.drawImage(ground, 0, 0, all.width, all.height);
-            c.drawImage(ground, rim, rim, w, h);
+            const seen = ground.width * Math.min(1, wide / ground.getBoundingClientRect().width);      // it goes on under the scrollbar
+            c.drawImage(ground, 0, 0, seen, ground.height, 0, 0, all.width, all.height);
+            c.drawImage(ground, 0, 0, seen, ground.height, rim, rim, w, h);
         }
         // The page from back to front, in one go: what is out of sight is left out with all that is in it.
         const box = (r, round = 0) => { c.beginPath(); c.roundRect(rim + r.left / kx, rim + r.top / ky, r.width / kx, r.height / ky, round / K); };

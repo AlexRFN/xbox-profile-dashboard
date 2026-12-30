@@ -1,68 +1,13 @@
 /* Xbox Dashboard — animations */
 
 /* ========== Page Transitions ========== */
-/* No animation/transform/opacity on <main> — keeps it free of stacking contexts
-   so children's backdrop-filter (glass cards) can reach through to the aurora.
-   Two modes — same per-element stagger, different axis:
-     Fresh load  → vertical (rise/drop/pop as defined below)
-     Tab switch  → horizontal (swap Y for X via --dir-x on main) */
+/* What a tab, another view, a first load and a scroll bring in, and what a tab or a view sends off, is moved by one
+   engine: animations.js, "All that comes in and goes out". It lies over the last state, which is what the rules below
+   say; they move only the rows of the library, and what is hidden waits by them.
+   No transform or opacity on <main>: the glass of what is in it would see nothing of the page behind (Backdrop Root). */
 
-/* Tab switch direction: per-element class applied by JS to above-fold leaders only.
-   Scroll-revealed elements never receive this, so they always animate vertically.
-   .scroll-ready prefix needed to beat the hidden-state rules (0,3,0 > 0,2,0). */
-/* On the moving elements themselves and not inherited: set on <main>, every element of the
-   page was restyled at every tab click, 13-25ms. */
-@property --dir-x  { syntax: '*'; inherits: false; }
-@property --exit-x { syntax: '*'; inherits: false; }
-.tab-enter-forward { --dir-x: var(--slide-distance); }
-.tab-enter-back    { --dir-x: calc(var(--slide-distance) * -1); }
-
-.scroll-ready .tab-enter-forward.anim-blur-rise,  .scroll-ready .tab-enter-back.anim-blur-rise,
-.scroll-ready .tab-enter-forward.anim-blur-scale, .scroll-ready .tab-enter-back.anim-blur-scale,
-.scroll-ready .tab-enter-forward.anim-slide-blur, .scroll-ready .tab-enter-back.anim-slide-blur,
-.scroll-ready .tab-enter-forward.anim-drop,       .scroll-ready .tab-enter-back.anim-drop,
-.scroll-ready .tab-enter-forward.anim-pop,        .scroll-ready .tab-enter-back.anim-pop {
-    transform: translateX(var(--dir-x)) scale(var(--scale-rise));
-}
-.scroll-ready .tab-enter-forward.anim-grow, .scroll-ready .tab-enter-back.anim-grow {
-    transform: translateX(var(--dir-x)) scale(var(--scale-rise));
-    clip-path: none;
-}
-
-/* Exit direction: opposite to entrance — elements slide OUT.
-   Going forward → exit left; going back → exit right. */
-:is(main, div).tab-exit-forward .leaving { --exit-x: calc(var(--slide-distance) * -1); }
-:is(main, div).tab-exit-back .leaving    { --exit-x: var(--slide-distance); }
-
-/* What leaves can't be opened any more. (Not on the view itself: it is inherited, and every card was restyled.) */
+/* A view on its way out can't be opened any more. */
 .leaving { pointer-events: none; }
-
-/* Override animate-in state — forces elements to exit position. Only the ones in sight
-   (.leaving, animations.js _markLeaving): every card of a long page used to slide out,
-   1489 animations from Captures to Friends.
-   .scroll-ready needed for specificity parity with the animate-in rules.
-   Explicit class selectors (not [class*=...]) so Chrome's rule classifier can
-   index these rules by class name — attribute substring selectors force a
-   re-scan on every class change anywhere in the ancestor chain. */
-.scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .anim-blur-rise.leaving,
-.scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .anim-blur-scale.leaving,
-.scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .anim-slide-blur.leaving,
-.scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .anim-drop.leaving,
-.scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .anim-pop.leaving {
-    transform: translateX(var(--exit-x)) scale(var(--scale-rise));
-    opacity: 0;
-    /* Over in the time nav.js waits; beats the inline durations of the row reveals. All at once: a card
-       whose own 0ms is gone (a capture that was opened) waited its turn as on the way in, and never left. */
-    transition-duration: var(--dur-exit) !important;
-    transition-delay: 0s !important;
-}
-.scroll-ready :is(main, div):is(.tab-exit-forward, .tab-exit-back) .anim-grow.leaving {
-    transform: translateX(var(--exit-x)) scale(var(--scale-rise));
-    clip-path: none;
-    opacity: 0;
-    transition-duration: var(--dur-exit) !important;
-    transition-delay: 0s !important;
-}
 
 /* ========== Hover highlight ========== */
 .reveal-item {
@@ -72,9 +17,7 @@
 }
 
 /* ========== Scroll-triggered Animations ========== */
-/* All durations/easings use design tokens from tokens.css.
-   --dir-x (set via .enter-forward / .enter-back on main) adds a horizontal
-   sweep to the starting position without creating a stacking context. */
+/* All durations/easings use design tokens from tokens.css. */
 
 /* Blur Rise: stat cards, chart cards */
 .scroll-ready .anim-blur-rise {
@@ -102,11 +45,8 @@
 .scroll-ready .game-row.anim-blur-rise.reveal-top:not(.animate-in) {
     transform: translateY(calc(var(--rise-distance) * -1)) scale(var(--scale-rise));
 }
-.scroll-ready .game-row.anim-blur-rise:is(.tab-enter-forward, .tab-enter-back):not(.animate-in) {
-    transform: translateX(var(--dir-x)) scale(var(--scale-rise));
-}
 /* Going, it starts gently: on the entrance's curves two thirds of it were gone after 66ms, and it looked cut off. */
-.scroll-ready .game-row.anim-blur-rise:not(.animate-in, .leaving) {
+.scroll-ready .game-row.anim-blur-rise:not(.animate-in) {
     transition-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
 }
 
