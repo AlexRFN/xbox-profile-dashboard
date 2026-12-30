@@ -515,7 +515,8 @@ th {
 
 /* Rows of a long list far from the window, and what holds their place (sight.js). */
 .put-away { display: none !important; }
-.sight-room { display: block; grid-column: 1 / -1; margin: 0; padding: 0; border: 0; visibility: hidden; pointer-events: none; }
+/* (Relative, as the rows are: offsetTop counts from another element otherwise.) */
+.sight-room { display: block; position: relative; grid-column: 1 / -1; margin: 0; padding: 0; border: 0; visibility: hidden; pointer-events: none; }
 
 /* The page behind a game on its way in or out (dive.js). */
 /* Not `opacity` too: at the press already, the glass of the page's header went blind. */

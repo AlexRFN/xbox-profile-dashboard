@@ -23,7 +23,9 @@ const row = (i) => { const has = new Set(['game-row']); return { i, has, offsetT
     classList: { contains: (c) => has.has(c), toggle: (c, on) => (on ? has.add(c) : has.delete(c)), remove: (...c) => c.forEach((x) => has.delete(x)) } }; };
 const rows = Array.from({ length: 200 }, (_, i) => row(i));
 rows.forEach((r, i) => { r.nextElementSibling = rows[i + 1]; });
-Object.assign(list, { children: rows, querySelector: () => rows[0] });
+// As in the page: the first child is not rendered, and has no place.
+const helper = { offsetTop: 0, offsetHeight: 0, offsetParent: null, classList: { contains: () => false } };
+Object.assign(list, { children: [helper, ...rows], querySelector: () => rows[0] });
 globalThis.Sight = { now() {}, laid: (l) => l.children };        // none is put away (test_sight.py)
 globalThis.document = { getElementById: (id) => (id === 'game-table-body' ? list : { style: {} }) };
 const frame = () => __rowMutationQueue.splice(0).forEach((f) => f());

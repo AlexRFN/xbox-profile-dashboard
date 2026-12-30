@@ -58,7 +58,7 @@ class El {
         asked++;
         if (this === list) return { top: 300 - scrollY };
         const y = this.y, h = this.names.has('sight-room') ? parseFloat(this.style.height) : this.h;
-        return y === null ? { top: 0, bottom: 0, height: 0 } : { top: 300 - scrollY + y, bottom: 300 - scrollY + y + h, height: h };
+        return y === null ? { top: 0, bottom: 0, height: 0 } : { top: 300 - scrollY + y + (this.slide || 0), bottom: 300 - scrollY + y + h + (this.slide || 0), height: h };
     }
 }
 const main = new El(), list = new El('ach-grid'), cards = [];
@@ -255,3 +255,20 @@ def test_no_rule_searches_the_whole_page():
         css = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
         assert not re.search(r"(^|[\s,}])(html|body|:root|main|#main)[\w.:-]*:has\(", css), path.name
     assert "classList.toggle('is-fullscreen'" in (SRC / "lightbox.js").read_text(encoding="utf-8")
+
+
+def test_rooms_are_right_though_rows_are_still_sliding_in():
+    """A row that has not had its entrance lies 42px lower than its place. Taken for its place, rooms came out 42px wrong,
+    and the page jumped by that much, and back, as the rows returned."""
+    got = _run("""
+        add(900); cards.forEach((c, i) => { if (i % 7 < 3) c.slide = 42; });
+        const before = cards.map((c) => c.y); let off = 0;
+        swapped();
+        for (const y of [0, 9000, 30000, 14000, 200]) {
+            to(y);
+            for (let i = 0; i < 40; i++) { frame(); cards.forEach((c, k) => { if (c.y !== null) off = Math.max(off, Math.abs(c.y - before[k])); }); }
+        }
+        console.log(JSON.stringify([off, cards.length - there().length > 600]));
+    """)
+    assert got[0] < 0.1
+    assert got[1]

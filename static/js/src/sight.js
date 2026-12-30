@@ -40,7 +40,7 @@ const Sight = (() => {
     const PART = 300;               // px: the least that comes and goes together. 700 at once was a late frame.
     const SOON = 1.3;               // screens: from here on a part is back at once. Further off one a frame comes, or a turn
                                     // of the wheel brought six of them into one frame.
-    const RESTING = 4;              // parts put away in one frame, once the page is still: the browser has to lay it out for that.
+    const RESTING = 3;              // parts put away in one frame, once the page is still: the browser has to lay it out for each.
     const MANY = 60;                // parts there (three times what is needed) before one also goes while the page moves
     const DRIFT = 120;              // px a list may change its size before its parts are measured again: it does with every
                                     // card that is filled in, by a fraction of one
@@ -84,36 +84,28 @@ const Sight = (() => {
     }
 
     // ---- away and back ----------------------------------------------------------------
-    // Some parts at once: all is read, then all changed, then looked at once. One after the other the browser laid the
-    // page out for each.
-    function putAway(some) {
-        const after = (part) => part.items[part.items.length - 1].nextElementSibling, topOf = (el) => el.getBoundingClientRect().top;
-        const plan = some.map(({ rec, part }) => {
-            const { list, items } = part, first = topOf(items[0]);
-            part.at = new Map(items.map((el) => { const b = el.getBoundingClientRect(); return [el, [b.top - first, el.offsetHeight]]; }));
-            return { rec, part, was: topOf(after(part)) - topOf(list), steps: after(part).offsetTop - items[0].offsetTop };
-        });
-        for (const p of plan) {
-            const { rec, part } = p, tall = p.tall = p.steps - (rec.spare || 0);
-            const { list, items } = part, room = part.room = document.createElement(list.tagName === 'TBODY' ? 'tr' : 'div');
-            room.className = 'sight-room';
-            room.setAttribute('aria-hidden', 'true');
-            room.style.height = tall + 'px';
-            items[0].before(room);
-            for (const el of items) el.classList.add('put-away');
-            watch(items, false);
-            rec.laid = null;
-        }
-        // What follows stays where it is, to a fraction of a pixel: gaps and margins differ from list to list. What is put
-        // right further up in a list moves what is below it.
-        const moved = new Map(), off = plan.map(({ part, was }) => was - (topOf(after(part)) - topOf(part.list)));
-        plan.map((p, i) => [p, off[i]]).sort(([a], [b]) => a.was - b.was).forEach(([{ rec, part, tall, steps }, by]) => {
-            by -= moved.get(part.list) || 0;
-            if (Math.abs(by) <= 0.02) return;
-            moved.set(part.list, (moved.get(part.list) || 0) + by);
-            part.room.style.height = (tall + by) + 'px';
-            rec.spare = steps - Math.round(tall + by);      // the gap that is in it once too often
-        });
+    // One after the other, and the same element is looked at before and after: with several at once a row that was still
+    // sliding in was compared with a room, which never does. Rooms came out 42px wrong, and the page jumped as rows came back.
+    function putAway(rec, part) {
+        const { list, items } = part, next = items[items.length - 1].nextElementSibling, topOf = (el) => el.getBoundingClientRect().top;
+        const was = topOf(next) - topOf(list), first = topOf(items[0]), steps = next.offsetTop - items[0].offsetTop, tall = steps - (rec.spare || 0);
+        part.at = new Map(items.map((el) => {
+            const b = el.getBoundingClientRect(), y = el.offsetTop - items[0].offsetTop;
+            return [el, [Math.abs(b.top - first - y) > 1 ? y : b.top - first, el.offsetHeight]];      // or it is just sliding in
+        }));
+        const room = part.room = document.createElement(list.tagName === 'TBODY' ? 'tr' : 'div');
+        room.className = 'sight-room';
+        room.setAttribute('aria-hidden', 'true');
+        room.style.height = tall + 'px';
+        items[0].before(room);
+        for (const el of items) el.classList.add('put-away');
+        watch(items, false);
+        rec.laid = null;
+        // What follows stays where it is, to a fraction of a pixel: gaps and margins differ from list to list.
+        const off = was - (topOf(next) - topOf(list));
+        if (Math.abs(off) <= 0.02) return;
+        room.style.height = (tall + off) + 'px';
+        rec.spare = steps - Math.round(tall + off);      // the gap that is in it once too often
     }
     function putBack(part) {
         if (!part.room) return;
@@ -209,7 +201,7 @@ const Sight = (() => {
         const some = away.filter(({ part }) => !focus || focus === document.body || !part.items.some((el) => el.contains(focus)))      // the keyboard is there
             .sort((a, b) => b.far - a.far);
         if (!some.length) return;
-        putAway(some.slice(0, moving ? 1 : RESTING));
+        for (const { rec, part } of some.slice(0, moving ? 1 : RESTING)) putAway(rec, part);
         if (some.length > RESTING) requestAnimationFrame(look);      // the rest from the next frame on
     }
 

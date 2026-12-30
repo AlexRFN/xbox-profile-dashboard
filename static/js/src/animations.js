@@ -501,8 +501,10 @@ function initEdgeScale() {
         ticking = false;
         if (!tbody.isConnected || tableWrap.style.display === 'none') return;
         Sight.now();        // the rows near the window are there
-        const all = Sight.laid(tbody), first = all[0];
-        if (!first || !tbody.querySelector('.game-row')) return;
+        const all = Sight.laid(tbody);
+        let first = null;
+        for (const el of all) if (el.offsetParent && el.classList.contains('game-row')) { first = el; break; }
+        if (!first) return;
 
         const vpH = window.innerHeight, y = window.scrollY, dy = y - lastY;
         const ahead = Math.max(-400, Math.min(400, dy * 2));     // a jump is not a speed
@@ -511,7 +513,9 @@ function initEdgeScale() {
 
         // offsetTop is the LAYOUT position: getBoundingClientRect has the entrance slide
         // and the shrink itself in it. The rows share their offsetParent chain (the list
-        // and everything above it), so walk it once. Reads first, then writes.
+        // and everything above it), so walk it once, from a row that is there: the list's first child is not
+        // rendered and has none, and every row came and went 48px too low. (The list itself has another one than its
+        // rows.) Reads first, then writes.
         let listTop = -y;
         for (let cur = first.offsetParent; cur; cur = cur.offsetParent) listTop += cur.offsetTop;
         const margin = ACTIVE_MARGIN + Math.abs(ahead);
