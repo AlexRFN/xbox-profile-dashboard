@@ -572,7 +572,7 @@ const Dive = (() => {
                 f = v.contentVisibility === 'auto' ? n('paddingTop') + n('paddingBottom') + n('borderTopWidth') + n('borderBottomWidth') : null;
                 frames.set(el.className, f);
             }
-            if (f !== null) sizes.push([el, el.offsetHeight - f]);
+            if (f !== null) sizes.push([el, (el.offsetHeight || Sight.rect(el).height) - f]);        // or it is put away
         }
         for (const [el, h] of sizes) if (h > 0) el.style.containIntrinsicBlockSize = `auto ${h.toFixed(2)}px`;
     }
@@ -642,6 +642,7 @@ const Dive = (() => {
             glide(s, () => { s.to.left = r.left; s.to.top = r.top + scrollY; });
         } else {
             const { card, img } = s.c;
+            Sight.show(card);
             if (!seen(card.getBoundingClientRect())) card.scrollIntoView({ block: 'center', behavior: 'instant' });
             glide(s, () => { s.c.at = placeOf(card, img); s.scroll = scrollY; });
             wear(s, s.c.face = faceOf(s.c));     // its status may be another one now

@@ -27,6 +27,7 @@ const el = (box, round = '0px') => {
         getBoundingClientRect() { const b = this.box; return { ...b, right: b.left + b.width, bottom: b.top + b.height }; } };
 };
 globalThis.getComputedStyle = (e) => ({ borderTopLeftRadius: e.round, getPropertyValue: (k) => ({ '--w': '3840', '--h': '2160' })[k] });
+globalThis.Sight = { show() {} };
 globalThis.LiquidMotion = { reduced: () => REDUCED, frame: (e, f) => queue.push(f), unframe: () => { queue = []; } };
 const REST = { left: 200, top: 60, width: 1120, height: 630 };
 const lb = el(REST), frame = el(REST, '32px'), crop = el(REST), shot = el(REST), img = el(REST);

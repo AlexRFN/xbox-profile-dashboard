@@ -202,7 +202,7 @@ function leaveView(from, to, forward, show) {
         _stopLeaving(was.from);
         if (was.from === to) return;
     }
-    if (!from.offsetWidth || LiquidMotion.reduced()) { show(null); return; }
+    if (!from.offsetWidth || LiquidMotion.reduced()) { show(null); Sight.all(from); return; }
     const mine = _viewExit = { from, to };
     _markLeaving(from);
     from.classList.add(forward ? TAB_EXIT_FWD : TAB_EXIT_BACK);
@@ -213,6 +213,7 @@ function leaveView(from, to, forward, show) {
         _viewExit = null;
         show(forward ? 'tab-enter-forward' : 'tab-enter-back');
         _stopLeaving(from);         // it is hidden by now
+        Sight.all(from);            // whole again for when it comes back: that costs nothing unseen
     }, _cssDur('--dur-exit') * 2 / 3));
 }
 function _stopLeaving(view) {
@@ -493,8 +494,9 @@ function initEdgeScale() {
     function update() {
         ticking = false;
         if (!tbody.isConnected || tableWrap.style.display === 'none') return;
-        const first = tbody.querySelector('.game-row');
-        if (!first) return;
+        Sight.now();        // the rows near the window are there
+        const all = Sight.laid(tbody), first = all[0];
+        if (!first || !tbody.querySelector('.game-row')) return;
 
         const vpH = window.innerHeight, y = window.scrollY, dy = y - lastY;
         const ahead = Math.max(-400, Math.min(400, dy * 2));     // a jump is not a speed
@@ -506,7 +508,7 @@ function initEdgeScale() {
         // and everything above it), so walk it once. Reads first, then writes.
         let listTop = -y;
         for (let cur = first.offsetParent; cur; cur = cur.offsetParent) listTop += cur.offsetTop;
-        const all = tbody.children, margin = ACTIVE_MARGIN + Math.abs(ahead);
+        const margin = ACTIVE_MARGIN + Math.abs(ahead);
         let lo = 0, hi = all.length;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
@@ -514,7 +516,7 @@ function initEdgeScale() {
             else hi = mid;
         }
         const near = new Map();   // row → [top, bottom] in the window
-        for (let row = all[lo]; row; row = row.nextElementSibling) {
+        for (let i = lo, row; (row = all[i]); i++) {
             const top = listTop + row.offsetTop;
             if (top > vpH + margin) break;
             if (row.classList.contains('game-row')) near.set(row, [top, top + row.offsetHeight]);

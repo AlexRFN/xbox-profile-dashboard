@@ -674,6 +674,7 @@
         var scored = new Array(els.length);
         for (var i = 0; i < els.length; i++) {
             var r = els[i].getBoundingClientRect();
+            if (!r.width && typeof Sight !== 'undefined') r = Sight.rect(els[i]);     // put away: where it would be
             scored[i] = { i: i, el: els[i], d: Math.abs(scrollY + r.top + r.height / 2 - viewCenter) };
         }
         scored.sort(function (a, b) { return a.d - b.d; });

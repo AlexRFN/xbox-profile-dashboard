@@ -211,6 +211,7 @@ const Zoom = (() => {
         step(card) {
             if (st) end(st);
             leave(card);
+            if (card) Sight.show(card);
             if (!card || !card.isConnected || !card.offsetWidth) return;
             const r = card.getBoundingClientRect();
             if (r.top < 80 || r.bottom > innerHeight - 20) card.scrollIntoView({ block: 'center', behavior: 'instant' });

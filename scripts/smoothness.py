@@ -44,6 +44,7 @@ MAX_UNSEEN = 40  # animations one step may start on things out of sight
 MAX_RUNNING_AFTER_FLING = 60  # animations still going as a fast scroll ends
 MAX_RUNNING_AT_WALL = 100  # the profile's fling ends on the trophy wall: ~74 covers, all in sight, land once
 MAX_WAITING = 12  # cards in sight still coming in just after a fast scroll stops
+MAX_FAR = 60  # cards rendered more than four screens away: a list's last rows are, whatever its length
 MAX_ENDLESS = 0  # endless animations in sight at rest: the page never goes idle
 MAX_AT_REST = 1  # frames asked for, or layouts, in a second nobody touches the page
 REST_WITHIN = 25  # seconds until such a second has to come: the background drifts on for a while
@@ -250,6 +251,8 @@ class Tour:
             )
         if len(rest["endless"]) > MAX_ENDLESS:
             wrong.append("never comes to rest: " + ", ".join(sorted(set(rest["endless"]))))
+        if rest["far"] > MAX_FAR:
+            wrong.append(f"{rest['far']} cards rendered far out of sight (at most {MAX_FAR})")
         now["unseen"] = unseen
         self.rows.append((name, now, rest, wrong))
         mark = f"{RED}FAIL{RESET}" if wrong else f"{GREEN}ok{RESET}  "
@@ -311,7 +314,7 @@ def stop_captures(t: Tour) -> None:
     # The game with the most captures: whatever goes wrong with many cards does here.
     big = t.page.js(
         "(() => { const b = [...document.querySelectorAll('.captures-show-all')].sort((a, b) => b.dataset.total - a.dataset.total)[0];"
-        "if (!b) return null; b.id = 'biggest'; lenis.scrollTo(scrollY + b.getBoundingClientRect().top - 420, { immediate: true });"
+        "if (!b) return null; b.id = 'biggest'; Sight.show(b); lenis.scrollTo(scrollY + b.getBoundingClientRect().top - 420, { immediate: true });"
         "return b.dataset.total; })()"
     )
     if big:

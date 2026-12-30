@@ -179,6 +179,7 @@ function collapseCaptureGame(titleId, btn) {
     if (grid._more) grid._more.close();
     _lightboxDirty = true;
 
+    Sight.all(grid);
     const cards = Array.from(grid.querySelectorAll('.capture-card'));
     const extra = cards.slice(_SHOT_PREVIEWS);
     if (!extra.length) { _finishCollapse(titleId, grid, fromTop); return; }
@@ -365,8 +366,8 @@ function toggleCaptureCard(card) {
 
 function selectAllCaptures() {
     _captureCards().forEach(card => {
-        // Only the open view's cards; one still waiting to be added is off the page.
-        if (!card.isConnected || card.offsetParent !== null) {
+        // Only the open view's cards, those put away too; one still waiting to be added is off the page.
+        if (!card.isConnected || Sight.rect(card).height) {
             _selectedCaptures.add(card.dataset.contentId);
             card.classList.add('selected');
         }
