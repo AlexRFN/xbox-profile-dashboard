@@ -75,6 +75,7 @@
             running: document.getAnimations().filter((a) => a.playState === 'running').length,
             late: frames.filter((d) => d > 25).length,
             longest: Math.round(Math.max(0, ...frames)),
+            frames: frames.map((d) => +d.toFixed(2)),
         }),
         // Once things have settled.
         rest: () => ({
