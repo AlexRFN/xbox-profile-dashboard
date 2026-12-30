@@ -120,11 +120,12 @@ async def game_detail(request: Request, title_id: str):
 
     async def fetch_ctx() -> dict:
         ctx_task = asyncio.create_task(page_ctx(request))
-        screenshots, (achievements, ach_total), (unlocked, total), screenshot_count = await asyncio.gather(
-            db.get_screenshots_for_game(title_id, 8),
+        screenshots, (achievements, ach_total), (unlocked, total), screenshot_count, left = await asyncio.gather(
+            db.get_screenshots_for_game(title_id, 10),
             db.get_achievements_page(1, ACHIEVEMENTS_PAGE_SIZE, game=title_id),
             db.get_achievement_counts(title_id),
             db.get_screenshot_count(title_id),
+            db.get_next_achievements(title_id),
         )
         ctx = await ctx_task
         ctx.update(
@@ -132,6 +133,8 @@ async def game_detail(request: Request, title_id: str):
                 "game": game,
                 # The browse grid's own context (achievements_grid.html), for this game.
                 "achievements": achievements,
+                "groups": achievement_groups(achievements, "", "date_desc", in_game=True),
+                "left": left,
                 "ach_total": ach_total,
                 "ach_page": 1,
                 "ach_per_page": ACHIEVEMENTS_PAGE_SIZE,
@@ -296,7 +299,7 @@ async def achievements_grid(
         "achievements_grid.html",
         {
             "achievements": achievements,
-            "groups": None if in_game else achievement_groups(achievements, group, sort),
+            "groups": achievement_groups(achievements, group, sort, in_game),
             "ach_total": total,
             "ach_page": page,
             "ach_per_page": ACHIEVEMENTS_PAGE_SIZE,
@@ -312,10 +315,11 @@ async def achievements_grid(
 
 
 @router.get("/captures", response_class=HTMLResponse)
-async def captures_page(request: Request):
+async def captures_page(request: Request, game: str = ""):
     async def fetch_ctx() -> dict:
-        (screenshots, total, has_more), months, games, ctx = await asyncio.gather(
-            db.get_all_screenshots(1, CAPTURES_PAGE_SIZE),
+        (screenshots, _, has_more), months, all_months, games, ctx = await asyncio.gather(
+            db.get_all_screenshots(1, CAPTURES_PAGE_SIZE, game),
+            db.get_capture_months(game),
             db.get_capture_months(),
             db.get_capture_games(),
             page_ctx(request),
@@ -324,8 +328,9 @@ async def captures_page(request: Request):
             {
                 "months": group_captures(screenshots, months),
                 "capture_games": games,
-                "all_months": [{**m, "label": month_label(m["month"])} for m in months],
-                "total_screenshots": total,
+                "all_months": [{**m, "label": month_label(m["month"])} for m in all_months],
+                "game_filter": game,
+                "total_screenshots": sum(m["count"] for m in all_months),
                 "has_more": has_more,
                 "view": "all",
             }

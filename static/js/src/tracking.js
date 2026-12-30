@@ -1,7 +1,7 @@
 // === tracking.js ===
 // Game tracking: status pill cycling, star rating, self-saving tracking card,
 // per-game detail fetch, random backlog picker.
-// globals: cycleStatus, setRating, trackSave, trackNotes, fetchGameDetails, randomBacklogGame
+// globals: cycleStatus, setRating, trackSave, trackNotes, openNotes, fetchGameDetails, randomBacklogGame
 
 const statusCycle = ['unset', 'backlog', 'playing', 'finished', 'dropped'];
 const statusLabels = { unset: 'Set', backlog: 'Backlog', playing: 'Playing', finished: 'Finished', dropped: 'Dropped' };
@@ -100,11 +100,24 @@ async function trackSave(fields, titleId = document.getElementById('track-card')
     };
     try {
         await _putTracking(titleId, fields);
-        if ('status' in fields) Dive.patch(titleId, fields.status);
+        if ('status' in fields) {
+            Dive.patch(titleId, fields.status);
+            // The day it was finished is asked for once it is; one that is set stays in sight.
+            const when = document.getElementById('track-when'), on = fields.status === 'finished' || !!when?.querySelector('.is-set');
+            if (when && on !== (when.style.display !== 'none')) Morph.show(when, on);
+        }
         say('Saved');
     } catch (e) {
         say('Not saved: ' + e.message, 'is-err');
     }
+}
+
+// The note's field unfolds under the row the first time.
+function openNotes() {
+    const card = document.getElementById('track-card');
+    Unfold.slide(card, () => card.classList.add('has-notes'));
+    card.querySelector('textarea').focus({ preventScroll: true });
+    requestGlassPanelsUpdate();
 }
 
 // Notes: saved shortly after typing stops, or at once on leaving the field or the page.

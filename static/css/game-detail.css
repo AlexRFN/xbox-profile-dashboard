@@ -92,41 +92,28 @@
     }
 }
 
-/* ========== Detail Cards ========== */
-.detail-card { transition-delay: calc(var(--i, 0) * 100ms); }
-
-/* Tracking form */
-.tracking-form select,
-.tracking-form textarea,
-.detail-card button.outline {
-    position: relative;
-    z-index: 1;
-    contain: layout style paint;
-}
-
-.tracking-form .form-label {
-    display: block;
-    font-size: 0.82rem;
-    color: var(--text-secondary);
-    font-weight: 600;
-    margin-bottom: 0.45rem;
-}
-
-/* One row: status, rating, date; notes below, as tall as what is written */
+/* ========== Yours: status, stars, day, note ==========
+   One row of glass controls on the page itself, in no pane. The note under them, as tall as what is written. */
 .track-card {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 1rem 2.25rem;
+    align-items: center;
+    gap: 0.85rem 1.25rem;
     position: relative;
     z-index: 5;   /* the open calendar hangs over the sections below */
+    margin: 1.25rem 0 0;
 }
-/* Cards clip and contain their paint (base.css); this one's calendar hangs out of it. */
-article.track-card { overflow: visible; contain: layout style; }
-.track-card input, .track-card textarea { margin: 0; }
+.track-card :is(input, textarea, button) { margin: 0; }
 .track-status .view-btn { width: auto; padding-inline: 0.85rem; font-size: var(--text-sm); }
 .track-status .view-btn:not(.active) { color: var(--text-secondary); }
 @media (max-width: 480px) { .track-status .view-btn { padding-inline: 0.5rem; font-size: 0.78rem; } }
+.track-note-btn { font-size: var(--text-sm); }
+.has-notes .track-note-btn { display: none; }
+.track-card textarea { display: none; flex: 1 1 100%; border-radius: var(--radius-in); field-sizing: content; min-height: 2.75rem; max-height: 16rem; resize: none; contain: layout style paint; }
+.track-card.has-notes textarea { display: block; }
+.track-state { color: var(--xbox-green); opacity: 0; transition: opacity var(--dur-fast) var(--ease-effect); }
+.track-state.is-on { opacity: 1; }
+.track-state.is-err { color: var(--status-dropped); }
 /* Date field: button, clear, and the timeline's calendar panel under it */
 .date-field { position: relative; display: flex; align-items: center; gap: 0.25rem; }
 .date-field .date-btn { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; font-size: var(--text-sm); white-space: nowrap; }
@@ -162,19 +149,10 @@ article.track-card { overflow: visible; contain: layout style; }
 }
 .date-field button.cal-day.cal-selected { background: var(--xbox-green-subtle); }
 .date-field button.cal-day:focus-visible { outline: 2px solid var(--xbox-green); outline-offset: -2px; }
-.track-card .star-rating { min-height: 2.4rem; }
-.track-notes { flex: 1 1 100%; }
-.track-notes textarea { display: block; border-radius: var(--radius-in); field-sizing: content; min-height: 2.75rem; max-height: 16rem; resize: none; }
-.track-state {
-    position: absolute;
-    top: 1rem;
-    right: 1.25rem;
-    color: var(--xbox-green);
-    opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-effect);
-}
-.track-state.is-on { opacity: 1; }
-.track-state.is-err { color: var(--status-dropped); }
+
+/* What is easiest to get next: the rows of the month's card (timeline.css) */
+.ach-next { padding: 1rem 1.1rem; }
+.ach-next .ms-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ========== Star Rating ========== */
 .star-rating {

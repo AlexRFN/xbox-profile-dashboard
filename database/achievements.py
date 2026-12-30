@@ -109,6 +109,25 @@ async def get_unlocked_icon_urls() -> list[str]:
     return [r["url"] for r in await cursor.fetchall() if r["url"]]
 
 
+async def get_next_achievements(title_id: str, limit: int = 5) -> dict:
+    """What is left in a game: {count, gamerscore, easiest}, the easiest being those most players have."""
+    conn = await get_read_connection()
+    left = "FROM achievements WHERE title_id = ? AND progress_state != 'Achieved'"
+    cursor = await conn.execute(
+        f"SELECT COUNT(*) as count, COALESCE(SUM(gamerscore), 0) as gamerscore {left}", (title_id,)
+    )
+    out = dict(await cursor.fetchone())
+    cursor = await conn.execute(
+        f"""
+        SELECT name, description, gamerscore, rarity_percentage, is_secret, media_assets as achievement_media
+        {left} ORDER BY COALESCE(rarity_percentage, 0) DESC, name LIMIT ?
+    """,
+        (title_id, limit),
+    )
+    out["easiest"] = [dict(r) for r in await cursor.fetchall()]
+    return out
+
+
 async def get_achievements_page(
     page: int = 1,
     per_page: int = 60,
@@ -158,9 +177,9 @@ async def get_achievements_page(
         steps = " ".join(f"WHEN '{name}' THEN {n}" for n, (name, _, _) in enumerate(RARITY_STEPS))
         group_order = f"CASE {rarity_step_sql('a')} {steps} END, "
 
-    full_order = (
-        f"{group_order}CASE WHEN a.progress_state = 'Achieved' THEN 0 ELSE 1 END, {order_sql}, g.name ASC, a.name ASC"
-    )
+    # What is locked has no date: what most players have comes first.
+    easiest = "CASE WHEN a.progress_state != 'Achieved' THEN -COALESCE(a.rarity_percentage, 0) END"
+    full_order = f"{group_order}CASE WHEN a.progress_state = 'Achieved' THEN 0 ELSE 1 END, {order_sql}, g.name ASC, {easiest}, a.name ASC"
 
     # Only the q filter references g.* — skip the join for every other count.
     count_from = "achievements a JOIN games g ON a.title_id = g.title_id" if q else "achievements a"

@@ -1,9 +1,39 @@
 {% from "macros.html" import icon, inf_sentinel, mythic, rarity_pill, to_game %}
+{# A row for each achievement. On the game's own page it has nowhere to lead. #}
+{% macro ach_rows(rows) %}
+    <div class="entries ach-rows">
+        {% for ach in rows %}
+        {% set there = ach.progress_state == 'Achieved' %}
+        {% set known = there or not ach.is_secret %}
+        {% set media = ach.media_assets | fromjson if ach.media_assets is string else ach.media_assets %}
+        {% set art = media[0].url if media and media[0] is mapping else '' %}
+        <{% if in_game %}div{% else %}a {{ to_game(ach.title_id) }}{% endif %} class="entry ach-row{% if not there %} is-locked{% endif %}">
+            <span class="ach-grid-icon-wrap">
+                {%- if art %}<img {{ 'src' if art|on_disk(48) else 'data-late' }}="{{ art|thumb(48) }}" alt="" class="ach-grid-icon{% if not there %} ach-grid-icon-locked{% endif %}" loading="lazy" decoding="async" width="64" height="36">
+                {%- else %}<span class="ach-grid-icon ach-grid-icon-placeholder">{{ icon('trophy', 16) }}</span>{% endif -%}
+            </span>
+            <span class="entry-text">
+                <b>{{ ach.name if known else 'Secret achievement' }}</b>
+                <small>{{ (ach.description or '') if known else 'Keep playing to unlock' }}</small>
+            </span>
+            <span class="entry-facts">
+                <span>{{ rarity_pill(ach.rarity_percentage) }} <span class="ach-gs">{{ ach.gamerscore }}G</span></span>
+                <small>{% if not there %}{{ icon('lock', 12) }}{% elif ach.time_unlocked and ach.time_unlocked[:4] != '0001' %}{{ ach.time_unlocked | shortdate }}{% endif %}</small>
+            </span>
+        </{{ 'div' if in_game else 'a' }}>
+        {% endfor %}
+    </div>
+{% endmacro %}
 {% filter tight %}
 {# htmx partial — achievement browse grid cards + OOB result count + infinite-scroll sentinel #}
 
 {% for group in groups or [] %}
-{% if group.step %}
+{% if in_game %}
+<article class="ach-group anim-blur-rise" data-key="{{ group.key }}">
+    <h4 class="section-title">{{ group.step }}</h4>
+    {{ ach_rows(group.rows) }}
+</article>
+{% elif group.step %}
 <div class="ach-rarity-group" data-key="{{ group.key }}">
     <div class="ach-group-header anim-drop"><span class="rarity rarity-{{ group.key }}">{{ group.step }}</span></div>
     <div class="ach-grid anim-stagger">
@@ -20,28 +50,7 @@
         {% if game.game_mythic %}{{ mythic(22) }}{% endif %}
         <span class="ach-group-progress"><span class="meter"><i style="width: {{ game.game_progress }}%"></i></span>{{ game.game_progress }}%</span>
     </a>
-    <div class="entries ach-rows">
-        {% for ach in group.rows %}
-        {% set there = ach.progress_state == 'Achieved' %}
-        {% set known = there or not ach.is_secret %}
-        {% set media = ach.media_assets | fromjson if ach.media_assets is string else ach.media_assets %}
-        {% set art = media[0].url if media and media[0] is mapping else '' %}
-        <a {{ to_game(ach.title_id) }} class="entry ach-row{% if not there %} is-locked{% endif %}">
-            <span class="ach-grid-icon-wrap">
-                {%- if art %}<img {{ 'src' if art|on_disk(48) else 'data-late' }}="{{ art|thumb(48) }}" alt="" class="ach-grid-icon{% if not there %} ach-grid-icon-locked{% endif %}" loading="lazy" decoding="async" width="64" height="36">
-                {%- else %}<span class="ach-grid-icon ach-grid-icon-placeholder">{{ icon('trophy', 16) }}</span>{% endif -%}
-            </span>
-            <span class="entry-text">
-                <b>{{ ach.name if known else 'Secret achievement' }}</b>
-                <small>{{ (ach.description or '') if known else 'Keep playing to unlock' }}</small>
-            </span>
-            <span class="entry-facts">
-                <span>{{ rarity_pill(ach.rarity_percentage) }} <span class="ach-gs">{{ ach.gamerscore }}G</span></span>
-                <small>{% if not there %}{{ icon('lock', 12) }}{% elif ach.time_unlocked and ach.time_unlocked[:4] != '0001' %}{{ ach.time_unlocked | shortdate }}{% endif %}</small>
-            </span>
-        </a>
-        {% endfor %}
-    </div>
+    {{ ach_rows(group.rows) }}
 </article>
 {% endif %}
 {% else %}

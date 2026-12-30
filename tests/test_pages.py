@@ -486,7 +486,9 @@ async def test_game_page_uses_the_shared_achievement_grid(client):
     assert await db.get_achievement_counts("NOPE") == (0, 0)
 
     html = client.get("/game/GPX1").text
-    assert html.count('class="ach-grid-card') == ACHIEVEMENTS_PAGE_SIZE
+    assert html.count('class="entry ach-row') == ACHIEVEMENTS_PAGE_SIZE
+    # Two panes, not one for each achievement.
+    assert re.findall(r'class="ach-group [^>]*data-key="(\w+)"', html) == ["unlocked", "locked"]
     assert f"3<small>/{n}</small>" in html
     assert 'id="ach-sentinel"' in html, "the rest loads on scroll"
     assert 'id="lightbox"' in html, "captures on this page open the viewer"
@@ -496,7 +498,7 @@ async def test_game_page_uses_the_shared_achievement_grid(client):
 
     # On its own page a card is not a link to that page; in the browse grid it is.
     more = client.get("/api/achievements/grid?game=GPX1&in_game=1&page=2").text
-    assert more.count('class="ach-grid-card') == 5 and '<a href="/game/GPX1"' not in more
+    assert more.count('class="entry ach-row') == 5 and '<a href="/game/GPX1"' not in more
     assert '<a href="/game/GPX1"' in client.get("/api/achievements/grid?game=GPX1").text
 
 
@@ -535,9 +537,43 @@ async def test_a_run_of_one_game_is_one_pane(client):
     assert re.findall(r'class="ach-group [^>]*data-key="(\w+)"', html) == ["R1", "R2", "R1", "R2"]
     assert html.count('class="entry ach-row"') == 5 and html.count('class="entry ach-row is-locked"') == 1
     assert "ach-grid-card" not in html, "no pane for each achievement"
-    # In any other order every achievement stands for itself; on a game's own page there is nothing to group.
+    # In any other order every achievement stands for itself; on a game's own page it is unlocked or not.
     assert "ach-group" not in client.get("/api/achievements/grid?sort=gs_desc").text
-    assert "ach-group" not in client.get("/api/achievements/grid?game=R1&in_game=1").text
+    own = client.get("/api/achievements/grid?game=R2&in_game=1").text
+    assert re.findall(r'data-key="(\w+)"', own) == ["unlocked", "locked"]
+
+
+@pytest.mark.asyncio
+async def test_a_games_page_says_what_is_easiest_next(client):
+    def ach(i, pct, state="NotStarted", **more):
+        return {"achievement_id": i, "name": i, "progress_state": state, "gamerscore": 10, "rarity_percentage": pct,
+                "time_unlocked": "2026-01-02T12:00:00Z" if state == "Achieved" else "", **more}  # fmt: skip
+
+    await db.upsert_games_bulk([{"title_id": "N1", "name": "Next"}, {"title_id": "N2", "name": "Done"}])
+    await db.upsert_achievements(
+        "N1", [ach("Got", 90, "Achieved"), ach("Hard", 1.5), ach("Easy", 40), ach("Hidden", 20, is_secret=True)]
+    )
+    await db.upsert_achievements("N2", [ach("All", 90, "Achieved")])
+    page = client.get("/game/N1").text
+    side = page.split('class="sidebar-widget ach-next', 1)[1].split("</aside>", 1)[0]
+    assert re.findall(r"<b>([^<]+)</b>", side) == ["Easy", "Secret achievement", "Hard"] and "3 left" in side
+    # The list has them in that order as well, after what is unlocked.
+    rows = page.split('id="ach-grid-wrap"', 1)[1].split("<aside", 1)[0]
+    assert re.findall(r"<b>([^<]+)</b>", rows) == ["Got", "Easy", "Secret achievement", "Hard"]
+    assert "ach-next" not in client.get("/game/N2").text, "nothing is left"
+
+
+@pytest.mark.asyncio
+async def test_what_is_empty_takes_no_room_on_a_games_page(client):
+    await db.upsert_games_bulk([{"title_id": "T1", "name": "Mine"}])
+    hidden = 'id="track-when" style="display:none"'
+    card = lambda: client.get("/game/T1").text.split("<!-- Yours", 1)[1].split("</textarea>", 1)[0]  # noqa: E731
+    assert hidden in card() and "has-notes" not in card()
+    await db.update_tracking("T1", status="finished", notes="Good one")
+    assert hidden not in card() and "track-card tracking-form has-notes" in card()
+    # A day that is set stays in sight, whatever the status.
+    await db.update_tracking("T1", status="playing", finished_date="2026-01-02")
+    assert hidden not in card()
 
 
 async def _seed_captures(rows):
@@ -581,3 +617,7 @@ async def test_captures_come_by_month_and_in_it_by_game(client):
     assert shown(client.get(grid + "game=2").text) == ["2026-06", "2", "b", "2026-05", "2", "d"]
     assert shown(client.get(grid + "month=2026-05").text) == ["2026-05", "2", "d"]
     assert "No captures match" in client.get(grid + "game=2&month=2026-01").text
+    # The game page leads here: its captures only, the choice shown in the filter, all months still to choose.
+    own = client.get("/captures?game=2").text
+    assert shown(own) == ["2026-06", "2", "b", "2026-05", "2", "d"] and "4 screenshots" in own
+    assert '<option value="2" selected>' in own and '<option value="2026-06">June 2026 (3)</option>' in own

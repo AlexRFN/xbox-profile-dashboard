@@ -1,4 +1,4 @@
-{% from "macros.html" import device_tags, icon, mythic, capture_card, date_field %}
+{% from "macros.html" import ach_picture, device_tags, icon, mythic, capture_card, date_field %}
 {% set pct = [game.progress_percentage or 0, 100] | min %}
 {% set gs_left = [(game.total_gamerscore or 0) - (game.current_gamerscore or 0), 0] | max %}
 
@@ -58,45 +58,36 @@
     </div>
 </article>
 
-<!-- Tracking: every change saves itself -->
-<article class="detail-card track-card tracking-form anim-blur-rise" id="track-card" data-title-id="{{ game.title_id }}" style="--i: 0">
-    <div class="track-field">
-        <span class="form-label" id="track-status-label">Status</span>
-        <div class="view-toggle track-status" role="group" aria-labelledby="track-status-label" data-seg-instant>
-            {% for value, label in [("unset", "None"), ("backlog", "Backlog"), ("playing", "Playing"), ("finished", "Finished"), ("dropped", "Dropped")] %}
-            <button type="button" class="view-btn{% if (game.status or 'unset') == value %} active{% endif %}"
-                    onclick="trackSave({ status: '{{ value }}' })">{{ label }}</button>
-            {% endfor %}
-        </div>
+<!-- Yours: every change saves itself. What is empty takes no room: the day for finished games, the note once there is one. -->
+<div class="track-card tracking-form{% if game.notes %} has-notes{% endif %} anim-drop" id="track-card" data-title-id="{{ game.title_id }}">
+    <div class="view-toggle track-status" role="group" aria-label="Status" data-seg-instant>
+        {% for value, label in [("unset", "None"), ("backlog", "Backlog"), ("playing", "Playing"), ("finished", "Finished"), ("dropped", "Dropped")] %}
+        <button type="button" class="view-btn{% if (game.status or 'unset') == value %} active{% endif %}"
+                onclick="trackSave({ status: '{{ value }}' })">{{ label }}</button>
+        {% endfor %}
     </div>
-    <div class="track-field">
-        <span class="form-label">Rating</span>
-        <div class="star-rating" id="track-rating" data-rating="{{ game.rating or 0 }}">
-            {% for i in range(1, 6) %}
-            <button type="button" class="star {% if game.rating and i <= game.rating %}active{% endif %}"
-                    data-value="{{ i }}" onclick="setRating({{ i }}, true)" title="{{ i }} star{{ 's' if i > 1 }}">
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="{% if game.rating and i <= game.rating %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="1.5">
-                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/>
-                </svg>
-            </button>
-            {% endfor %}
-            {% if game.rating %}
-            <button type="button" class="star-clear" onclick="setRating(0, true)" title="Clear rating">{{ icon('x', 14) }}</button>
-            {% endif %}
-        </div>
+    <div class="star-rating" role="group" aria-label="Rating" id="track-rating" data-rating="{{ game.rating or 0 }}">
+        {% for i in range(1, 6) %}
+        <button type="button" class="star {% if game.rating and i <= game.rating %}active{% endif %}"
+                data-value="{{ i }}" onclick="setRating({{ i }}, true)" title="{{ i }} star{{ 's' if i > 1 }}">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="{% if game.rating and i <= game.rating %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="1.5">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/>
+            </svg>
+        </button>
+        {% endfor %}
+        {% if game.rating %}
+        <button type="button" class="star-clear" onclick="setRating(0, true)" title="Clear rating">{{ icon('x', 14) }}</button>
+        {% endif %}
     </div>
-    <div class="track-field">
-        <span class="form-label">Finished on</span>
+    <div class="track-when" id="track-when"{% if game.status != 'finished' and not game.finished_date %} style="display:none"{% endif %}>
         {{ date_field('track-finished', game.finished_date[:10] if game.finished_date else '', 'Finished on',
-                      'trackSave({ finished_date: this.value || null })') }}
+                      'trackSave({ finished_date: this.value || null })', empty='Finished on…') }}
     </div>
-    <div class="track-field track-notes">
-        <label class="form-label" for="track-notes">Notes</label>
-        <textarea id="track-notes" rows="1" maxlength="5000" placeholder="Anything worth remembering about this game…"
-                  oninput="trackNotes(this)" onblur="trackNotes(this, true)">{{ game.notes or "" }}</textarea>
-    </div>
+    <button type="button" class="outline track-note-btn" onclick="openNotes()">Add a note</button>
     <span class="track-state small" id="track-state" role="status"></span>
-</article>
+    <textarea id="track-notes" rows="1" maxlength="5000" placeholder="Anything worth remembering about this game…" aria-label="Notes"
+              oninput="trackNotes(this)" onblur="trackNotes(this, true)">{{ game.notes or "" }}</textarea>
+</div>
 
 {% if screenshots %}
 <!-- Captures -->
@@ -105,20 +96,20 @@
         Captures
         <span class="ach-count">{{ screenshot_count }}</span>
         {% if screenshot_count > screenshots | length %}
-        <a href="/captures" class="view-all-link"
-           hx-get="/captures" hx-target="#main" hx-swap="innerHTML show:window:top"
-           hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>View all captures &rarr;</a>
+        <a href="/captures?game={{ game.title_id }}" class="view-all-link"
+           hx-get="/captures?game={{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
+           hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>View all {{ screenshot_count }} &rarr;</a>
         {% endif %}
     </h4>
     <div class="captures-grid game-captures anim-stagger">
         {% for s in screenshots %}
-            {{ capture_card(s) }}
+            {{ capture_card(s, i=loop.index0, eager_count=0) }}
         {% endfor %}
     </div>
 </section>
 {% endif %}
 
-<!-- Achievements: the Achievements page's own cards, filters and paging, limited to this game -->
+<!-- Achievements: the Achievements page's own rows, filters and paging, limited to this game -->
 <section class="game-section">
     <h4 class="section-title anim-drop">
         Achievements
@@ -149,9 +140,25 @@
             <option value="name_asc">Name A-Z</option>
         </select>
     </div>
-    <div class="ach-grid anim-stagger" id="ach-grid-wrap">
-        {% set oob = false %}
-        {% include "achievements_grid.html" %}
+    <div{% if left.count and ach_unlocked %} class="timeline-layout"{% endif %}>
+        <div class="ach-grid timeline-main" id="ach-grid-wrap">
+            {% set oob = false %}
+            {% include "achievements_grid.html" %}
+        </div>
+        {% if left.count and ach_unlocked %}
+        <aside class="timeline-sidebar">
+            <article class="sidebar-widget ach-next anim-blur-rise" style="--i: 1">
+                <h4 class="sidebar-widget-title">Easiest next</h4>
+                <p class="ms-score"><span class="ms-gs">{{ left.count }} left</span>{% if left.gamerscore %}{{ "{:,}".format(left.gamerscore) }}G{% endif %}</p>
+                {% for a in left.easiest %}
+                <div class="ms-row">
+                    {{ ach_picture(a, 'ms-pic', 44) }}
+                    <span class="ms-text"><b>{{ 'Secret achievement' if a.is_secret else a.name }}</b><span>{{ 'Keep playing to unlock' if a.is_secret else a.description or '' }}</span>{% if a.rarity_percentage %}{{ "%.1f"|format(a.rarity_percentage) }}% of players have it{% endif %}</span>
+                </div>
+                {% endfor %}
+            </article>
+        </aside>
+        {% endif %}
     </div>
     {% else %}
     <div class="empty-state anim-blur-rise">

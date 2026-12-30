@@ -1,7 +1,8 @@
 <script>
     // Restore saved captures view immediately (not on DOMContentLoaded) to prevent flash
     (function() {
-        const saved = localStorage.getItem('capturesView');
+        // An address with a game in it asks for the list by month (the game page's link).
+        const saved = document.querySelector('#cap-filters [name=game]')?.value ? 'all' : localStorage.getItem('capturesView');
         const capToggle = document.querySelector('.view-toggle-captures');
         if (saved === 'by-game') {
             const allWrap = document.getElementById('captures-all-wrap');

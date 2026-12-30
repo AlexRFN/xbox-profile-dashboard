@@ -364,12 +364,16 @@ def rarity_step(pct):
     return next(name for name, below, _ in RARITY_STEPS if (pct or 100) < below)
 
 
-def achievement_groups(achievements: list[dict], group: str, sort: str) -> list[dict] | None:
+def achievement_groups(achievements: list[dict], group: str, sort: str, in_game: bool = False) -> list[dict] | None:
     """[{key, step, rows}] of achievements in their order, or None: then they stand on their own.
 
-    By the time they were unlocked, one game after another has a run of them: a group as well."""
+    By the time they were unlocked, one game after another has a run of them: a group as well. On a game's own
+    page (`in_game`) there are two, what is unlocked and what is not."""
     labels = {}
-    if group == "rarity":
+    if in_game:
+        labels = {"unlocked": "Unlocked", "locked": "Still locked"}
+        of = lambda a: "unlocked" if a["progress_state"] == "Achieved" else "locked"  # noqa: E731
+    elif group == "rarity":
         labels = {name: label for name, _, label in RARITY_STEPS}
         of = lambda a: rarity_step(a["rarity_percentage"])  # noqa: E731
     elif group == "game" or (not group and sort in ("date_desc", "date_asc")):
