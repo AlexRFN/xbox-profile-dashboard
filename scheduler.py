@@ -185,7 +185,8 @@ def register_jobs():
     )
     scheduler.add_job(
         scheduled_friends_sync,
-        trigger=IntervalTrigger(minutes=30),
+        # The first a moment after the start: who is playing was known from the evening before.
+        trigger=IntervalTrigger(minutes=30, start_date=datetime.now(UTC) + timedelta(seconds=20)),
         id="friends_sync",
         name="Friends refresh (30m)",
         replace_existing=True,

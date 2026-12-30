@@ -575,7 +575,7 @@ def test_covers_light_their_panels_instead_of_a_blurred_copy():
         ("_profile_now_row", 'class="pic profile-np-art" data-light'),
         ("game_detail_content", 'class="hero-image-wrap" data-light'),
         ("achievements_content", 'class="showcase-icon" data-light'),
-        ("friends", 'class="friend-avatar"{% if has_art %} data-light{% endif %}'),
+        ("friends", 'class="pic friend-cover" data-light'),
         ("macros", 'class="pic timeline-event-img"{% if big %} data-light{% endif %}'),
     ):
         html = _read(f"templates/{f}.html")
@@ -894,7 +894,7 @@ def test_glint_is_steady_on_panels_and_stronger_on_controls():
 def test_small_labels_are_one_thing():
     # Six versions of a tinted square box had grown over the pages, the hardest text to read.
     labels = _read("static/css/labels.css")
-    kinds = (".tag", ".rarity", ".friend-device-tag")
+    kinds = (".tag", ".rarity")
     for sel in (*kinds, ".showcase-label", ".lib-grid-gp"):
         assert re.search(re.escape(sel) + r"[,\s]", labels), sel
         for f in ("achievements", "library", "timeline", "friends", "overhaul"):

@@ -25,56 +25,6 @@
     font-size: 0.85rem;
 }
 
-/* ---------- Friends — Presence Card Redesign ---------- */
-.friends-section-label {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-}
-
-.friends-section-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--text-tertiary);
-}
-
-.friends-section-dot-online {
-    background: var(--xbox-green);
-}
-
-/* Online friend cards — cinematic with avatar art background */
-.friend-card-online {
-    position: relative;
-    overflow: hidden;
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 0;
-    min-height: 120px;
-    border-color: rgba(0, 210, 106, 0.15) !important;
-}
-
-.friend-card-content {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    gap: 0.85rem;
-    align-items: center;
-    padding: 1rem;
-    width: 100%;
-}
-
-.friend-presence-active {
-    color: var(--xbox-green) !important;
-    font-size: 0.78rem;
-}
-
-/* ---------- Mobile responsive for new components ---------- */
-@media (max-width: 600px) {
-    .friend-card-online { min-height: 100px; }
-}
-
 /* ========== Non-WebGL Fallback ==========
    When WebGL glass is unavailable (.glass-refract NOT on <html>),
    provide basic CSS glass as fallback. Domain CSS is transparent by default. */
@@ -248,5 +198,3 @@ html.glass-refract.calm-glass {
     --muted-color: #dde1e9;
     --xbox-green: #8cf0a6;
 }
-/* A friend's game, in green, on a card in that game's own colours: nearer white. */
-.friend-card:has([data-light]) .friend-presence-active { color: #c9f7d4; }

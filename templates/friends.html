@@ -1,19 +1,23 @@
 {% extends "base.html" %}
+{% from "macros.html" import cover %}
 {% block title %}Friends - Xbox{% endblock %}
 
-{% block content %}
-{% set playing_friends = friends | selectattr('presenceState', 'equalto', 'Online') | selectattr('presenceGame') | list %}
-{% set idle_friends = friends | selectattr('presenceState', 'equalto', 'Online') | rejectattr('presenceGame') | list %}
-{% set offline_friends = friends | rejectattr('presenceState', 'equalto', 'Online') | list %}
-{% set same_count = playing_friends | selectattr('sameAsYou') | list | length %}
+{# Who somebody is: their picture, or their initial where Xbox has none. #}
+{% macro face(who) %}
+{% if who.displayPicRaw %}<img src="{{ who.displayPicRaw|thumb(48) }}" alt="" class="friend-avatar" loading="lazy" decoding="async" width="40" height="40">{% else %}<span class="friend-avatar friend-initial" aria-hidden="true">{{ who.gamertag[:1] }}</span>{% endif %}
+{% endmacro %}
+{% macro star(who) %}{% if who.isFavorite %}<span class="friend-fav" title="Favorite">&#9733;</span>{% endif %}{% endmacro %}
+{% macro to_game(game) %}href="/game/{{ game.title_id }}" hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top" hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'{% endmacro %}
 
+{% block content %}
+{% set now = playing | map(attribute='friends') | map('length') | sum %}
 <div class="page-header-actions">
     <hgroup class="anim-drop">
         <h1>Friends</h1>
         <p>
             {{ friends | length }} friends
-            {% if online_count %}&middot; {{ online_count }} online{% endif %}
-            {% if same_count %}&middot; <span class="friends-header-same">{{ same_count }} playing what you played</span>{% endif %}
+            {%- if friends %} &middot; {% if now %}<span class="friends-header-now">{{ now }} playing</span>{% else %}nobody is playing{% endif %}{% endif %}
+            {%- if updated %} &middot; updated {{ updated | timeago }}{% endif %}
         </p>
     </hgroup>
     <button id="sync-friends-btn" class="outline anim-drop" style="--i: 1"
@@ -22,7 +26,7 @@
     </button>
 </div>
 
-{% if friends | length == 0 %}
+{% if not friends %}
 <div class="empty-state anim-blur-rise">
     <svg viewBox="0 0 64 64" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3">
         <circle cx="22" cy="20" r="8"/><circle cx="42" cy="20" r="8"/>
@@ -33,86 +37,88 @@
 </div>
 {% else %}
 
-{# Macro: full friend card with blurred art backdrop + glass shell.
-   variant: 'playing' | 'idle' | 'away' — controls grid density + tint, NOT card construction. #}
-{% macro friend_card(friend, variant, idx) %}
-{% set has_art = variant != 'away' %}
-<article class="friend-card {% if has_art %}friend-card-online{% endif %} friend-card-{{ variant }} reveal-item anim-slide-blur"
-         style="--i: {{ idx }}">
-    {% if friend.sameAsYou %}<span class="friend-same-as-you" title="In your library">Same as you</span>{% endif %}
-    <div class="friend-card-content">
-        <div class="friend-avatar-wrap">
-            <img src="{{ friend.displayPicRaw|thumb(48) }}" alt="" class="friend-avatar"{% if has_art %} data-light{% endif %}
-                 loading="lazy" decoding="async">
-            <span class="friend-status-ring {{ 'online' if variant != 'away' else 'offline' }}"></span>
-        </div>
-        <div class="friend-info">
-            <div class="friend-name">
-                {{ friend.gamertag }}
-                {% if friend.isFavorite %}<span class="friend-fav" title="Favorite">&#9733;</span>{% endif %}
+{# A card for each game that is played now, with everybody who is in it. One of yours leads to its page;
+   of the others Xbox sends no cover, so theirs is the player's picture. #}
+{% if playing %}
+<div class="friends-playing anim-stagger">
+    {% for card in playing %}
+    {% set game = card.game %}
+    <{% if game %}a {{ to_game(game) }}{% else %}div{% endif %} class="friend-card reveal-item anim-slide-blur" style="--i: {{ loop.index0 }}">
+        {% set first = card.friends[0] %}
+        <span class="pic friend-cover" data-light>
+            {%- if game and game.display_image %}<img {{ cover(game.display_image, 80, 160, 112, false) }} alt="" decoding="async" width="112" height="112">
+            {%- elif first.displayPicRaw %}<img {{ cover(first.displayPicRaw, 80, 160, 112, false) }} alt="" decoding="async" width="112" height="112">
+            {%- else %}<span class="friend-initial">{{ first.gamertag[:1] }}</span>{% endif -%}
+        </span>
+        <div class="friend-playing">
+            <div class="friend-game">{{ card.name }}</div>
+            {% for f in card.friends %}
+            <div class="friend-who">
+                {% if game or not loop.first %}{{ face(f) }}{% endif %}
+                <div class="friend-text">
+                    <b>{{ f.gamertag }}{{ star(f) }}</b>
+                    {% set doing = f.richPresenceText or (f.presenceDevice | platform) %}
+                    {% if doing %}<small>{{ doing }}</small>{% endif %}
+                </div>
             </div>
-            <div class="friend-gs">{{ "{:,}".format(friend.gamerScore | int) }} G</div>
-            {% if variant == 'playing' %}
-                <div class="friend-presence friend-presence-active">Playing {{ friend.presenceGame }}</div>
-                {% if friend.richPresenceText %}
-                <div class="friend-rich-presence">{{ friend.richPresenceText }}</div>
-                {% endif %}
-            {% elif variant == 'idle' %}
-                <div class="friend-presence friend-presence-active">{{ friend.presenceText or 'Online' }}</div>
-            {% else %}
-                <div class="friend-presence">{{ friend.presenceText | lastseen }}</div>
-            {% endif %}
-            {% if friend.presenceDevice and variant != 'away' %}
-            <div class="friend-device-tag">{{ friend.presenceDevice | platform }}</div>
+            {% endfor %}
+            {% if game %}
+            {% set pct = [game.progress_percentage or 0, 100] | min %}
+            <div class="friend-you"><span>You</span><div class="meter flows"><i style="width: {{ pct }}%"></i></div><span>{{ pct }}%</span></div>
             {% endif %}
         </div>
-    </div>
-</article>
-{% endmacro %}
-
-{# ── Now playing — cinematic, sorted same-as-you first ───────────── #}
-{% if playing_friends %}
-{% set playing_sorted = playing_friends | sort(attribute='gamerScore', reverse=true) | sort(attribute='sameAsYou', reverse=true) %}
-<div class="friends-section-head anim-drop">
-    <div class="friends-section-label">
-        <span class="friends-section-dot friends-section-dot-online"></span>
-        Now playing
-    </div>
-    <span class="friends-section-count">{{ playing_friends | length }}</span>
-</div>
-<div class="friends-grid friends-grid-playing anim-stagger">
-    {% for friend in playing_sorted %}{{ friend_card(friend, 'playing', loop.index0)|tight }}{% endfor %}
+    </{{ 'a' if game else 'div' }}>
+    {% endfor %}
 </div>
 {% endif %}
 
-{# ── Online but idle — medium tier ───────────────────────────────── #}
-{% if idle_friends %}
-<div class="friends-section-head anim-drop" style="margin-top: 1.75rem;">
-    <div class="friends-section-label friends-section-label-muted">
-        <span class="friends-section-dot friends-section-dot-online"></span>
-        Other online
+<div class="timeline-layout">
+    {# Everybody else, by when they were last there. #}
+    <div class="timeline-main friends-groups">
+        {% for group in groups %}
+        <article class="friends-group anim-blur-rise">
+            <h4 class="section-title">{{ group.name }} <span class="ach-count">{{ group.rows | length }}</span></h4>
+            <ul class="friends-rows">
+                {% for row in group.rows %}
+                <li class="friend-row">
+                    {{ face(row.friend) }}
+                    <div class="friend-text">
+                        <b>{{ row.friend.gamertag }}{{ star(row.friend) }}</b>
+                        {% if row.game %}
+                        <a class="friend-did" {{ to_game(row.game) }}>{% if row.game.display_image %}<img src="{{ row.game.display_image|thumb(48) }}" alt="" loading="lazy" decoding="async" width="18" height="18">{% endif %}<span>{{ row.what }}</span></a>
+                        {% elif row.what %}
+                        <small>{{ row.what }}</small>
+                        {% endif %}
+                    </div>
+                    <div class="friend-facts">
+                        {% if row.ago %}<span{% if row.online %} class="friend-online"{% endif %}>{{ row.ago }}</span>{% endif %}
+                        <small>{{ "{:,}".format(row.friend.gamerScore) }}G</small>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+        </article>
+        {% endfor %}
     </div>
-    <span class="friends-section-count">{{ idle_friends | length }}</span>
-</div>
-<div class="friends-grid friends-grid-idle anim-stagger">
-    {% for friend in idle_friends %}{{ friend_card(friend, 'idle', loop.index0)|tight }}{% endfor %}
-</div>
-{% endif %}
 
-{# ── Offline — same glass shell, denser grid, desaturated art ────── #}
-{% if offline_friends %}
-<div class="friends-section-head anim-drop" style="margin-top: 1.75rem;">
-    <div class="friends-section-label friends-section-label-muted">
-        <span class="friends-section-dot"></span>
-        Offline
-    </div>
-    <span class="friends-section-count">{{ offline_friends | length }}</span>
+    <aside class="timeline-sidebar">
+        <article class="sidebar-widget friends-ranks anim-blur-rise" style="--i: 1">
+            <h4 class="sidebar-widget-title">Gamerscore</h4>
+            <p class="ranks-you"><strong>#{{ my_rank }}</strong> of {{ friends | length + 1 }}
+                <span>{% if ahead %}{{ "{:,}".format(to_pass) }}G to pass {{ ahead.gamertag }}{% else %}Nobody is ahead of you{% endif %}</span></p>
+            <ol>
+                {% for r in ranks %}
+                <li class="rank{% if r.who.me %} rank-me{% endif %}{% if not loop.first and r.rank > loop.previtem.rank + 1 %} rank-gap{% endif %}">
+                    <span class="rank-no">{{ r.rank }}</span>
+                    {{ face(r.who) }}
+                    <div class="friend-text"><b>{{ r.who.gamertag }}</b><div class="meter flows" style="--n: {{ loop.index0 }}"><i style="width: {{ r.share }}%"></i></div></div>
+                    <span class="rank-gs">{{ "{:,}".format(r.who.gamerScore) }}</span>
+                </li>
+                {% endfor %}
+            </ol>
+        </article>
+    </aside>
 </div>
-<div class="friends-grid friends-grid-away anim-stagger">
-    {% for friend in offline_friends %}{{ friend_card(friend, 'away', loop.index0)|tight }}{% endfor %}
-</div>
-{% endif %}
-
 {% endif %}
 {% endblock %}
 

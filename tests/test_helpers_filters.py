@@ -1,14 +1,18 @@
 """Tests for Jinja2 filter functions and event grouping helpers in helpers.py."""
 
+from datetime import UTC, datetime
+
 import pytest
 
 from helpers import (
     format_date,
     format_playtime,
     format_timeago,
+    friends_view,
     from_json,
     group_events_by_day,
     group_events_by_month,
+    hours_ago,
     last_seen,
     normalize_image_url,
     thumb,
@@ -231,17 +235,65 @@ def test_playtime_has_a_thousands_comma():
 @pytest.mark.parametrize(
     ("said", "shown"),
     [
-        ("Last seen 60d ago: Netflix", "2 months ago · Netflix"),
-        ("Last seen 1h ago", "1 hour ago"),
-        ("Last seen 25m ago: Halo: Reach", "25 minutes ago · Halo: Reach"),
-        ("Τελευταία εμφάνιση πριν από 1286 ημ.: Microsoft \u200dStore", "3 years ago · Microsoft Store"),
-        ("Τελευταία εμφάνιση πριν από 13 ώρ.: Online", "13 hours ago · Online"),
-        ("Τελευταία εμφάνιση πριν από 36 λ.: Home", "36 minutes ago · Home"),
-        ("Εκτός σύνδεσης", "Offline"),
-        (None, "Offline"),
-        ("Last seen: yesterday", "Last seen: yesterday"),
+        ("Last seen 60d ago: Netflix", ("2 months ago", "Netflix")),
+        ("Last seen 1h ago", ("1 hour ago", None)),
+        ("Last seen 326d ago: ", ("10 months ago", None)),
+        ("Last seen 25m ago: Halo: Reach", ("25 minutes ago", "Halo: Reach")),
+        ("Τελευταία εμφάνιση πριν από 1286 ημ.: Microsoft \u200dStore", ("3 years ago", None)),
+        ("Τελευταία εμφάνιση πριν από 13 ώρ.: Online", ("13 hours ago", None)),
+        ("Τελευταία εμφάνιση πριν από 36 λ.: Home", ("36 minutes ago", None)),
+        ("Εκτός σύνδεσης", (None, None)),
+        (None, (None, None)),
+        ("Last seen: yesterday", (None, None)),
     ],
 )
-def test_last_seen_puts_the_time_first(said, shown):
-    # Xbox's own sentence ends with the time, and every card cut it off.
-    assert last_seen(said) == shown
+def test_last_seen_reads_xboxs_sentence(said, shown):
+    hours, what = last_seen(said)
+    assert (hours_ago(hours) if hours is not None else None, what) == shown
+
+
+def _friend(name, score, text="Offline", **more):
+    return {
+        "xuid": name, "gamertag": name, "displayPicRaw": "", "gamerScore": score, "presenceState": "Offline",
+        "presenceText": text, "presenceGame": None, "presenceTitleId": None, "updatedAt": "2026-01-10 12:00:00", **more,
+    }  # fmt: skip
+
+
+def test_friends_page_by_game_by_time_and_by_score():
+    halo = {"presenceState": "Online", "presenceGame": "Halo", "presenceTitleId": "7"}
+    friends = [
+        _friend("Unknown", 1, **{**halo, "presenceGame": "Elsewhere", "presenceTitleId": "9"}),
+        _friend("InHalo", 500, **halo),
+        _friend("AlsoInHalo", 90, **halo),
+        _friend("Idle", 80, presenceState="Online"),
+        _friend("Yesterday", 70, "Last seen 20h ago: Forza"),
+        _friend("Hidden", 60),
+        _friend("Lately", 50, "Last seen 2h ago: Home"),
+    ]
+    games = [{"title_id": 7, "name": "Halo Infinite"}, {"title_id": 8, "name": "FORZA"}]
+    at = datetime(2026, 1, 10, 18, tzinfo=UTC)  # six hours after Xbox said so
+    v = friends_view(friends, games, {"gamertag": "Me", "displayPicRaw": "", "gamerScore": 85}, at)
+    # One card a game, a game of mine first and under the name it has there.
+    assert [(c["name"], [f["gamertag"] for f in c["friends"]]) for c in v["playing"]] == [
+        ("Halo Infinite", ["InHalo", "AlsoInHalo"]),
+        ("Elsewhere", ["Unknown"]),
+    ]
+    rows = {g["name"]: [(r["friend"]["gamertag"], r["ago"], r.get("what")) for r in g["rows"]] for g in v["groups"]}
+    assert rows == {
+        "Last 24 hours": [("Idle", "Online", None), ("Lately", "8 hours ago", None)],
+        "Last 7 days": [("Yesterday", "1 day ago", "Forza")],
+        "Last seen not shared": [("Hidden", None, None)],
+    }
+    assert v["groups"][1]["rows"][0]["game"]["title_id"] == 8
+    assert (v["my_rank"], v["ahead"]["gamertag"], v["to_pass"]) == (3, "AlsoInHalo", 6)
+
+
+def test_the_ranking_shows_the_top_and_whoever_is_around_you():
+    friends = [_friend(f"F{n}", 1000 - n) for n in range(20)]
+    me = {"gamertag": "Me", "displayPicRaw": ""}
+    ranks = lambda score: [r["rank"] for r in friends_view(friends, [], {**me, "gamerScore": score})["ranks"]]  # noqa: E731
+    assert ranks(5000) == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert ranks(989.5) == [1, 2, 3, 10, 11, 12, 13, 14]
+    assert ranks(0) == [1, 2, 3, 19, 20, 21]
+    alone = friends_view([], [], {**me, "gamerScore": 0})
+    assert alone["my_rank"] == 1 and alone["ahead"] is None and alone["groups"] == []

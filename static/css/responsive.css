@@ -48,10 +48,6 @@
         gap: 1rem;
     }
 
-    .friends-grid {
-        grid-template-columns: 1fr;
-    }
-
     .nav-gamertag {
         display: none;
     }

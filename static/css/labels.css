@@ -4,7 +4,7 @@
    so its light text always reads, and lighter than a black one, so it still shows and the text
    in it doesn't look indented. Tinted boxes with tinted text were the hardest thing to read. Colour only where it says something: --hue tints the text and, a
    little, the spot. Rarity also gets a dot of its full colour. Platforms have no hue. */
-.tag, .rarity, .friend-device-tag, .friend-same-as-you,
+.tag, .rarity,
 .showcase-label, .lib-grid-gp, .status-pill, .status-pill:is(:hover, :focus, :active) {
     --hue: #aab2c0;
     display: inline-flex;
@@ -37,7 +37,7 @@
 .rarity.rarity-diamond { --hue: var(--cyan); }
 
 /* What happened, and how much of it */
-.showcase-label-recent, .friend-same-as-you, .lib-grid-gp { --hue: var(--xbox-green); }
+.showcase-label-recent, .lib-grid-gp { --hue: var(--xbox-green); }
 .showcase-label-gamerscore { --hue: var(--gold); }
 .showcase-label-rarity { --hue: #a78bfa; }
 

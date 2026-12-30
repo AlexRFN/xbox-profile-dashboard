@@ -79,7 +79,7 @@ h1 { font-size: 1.85rem; font-weight: 700; letter-spacing: -0.022em; }
 
 /* What a panel or a list is called. One look, in plain capitals, and no icon beside it:
    the words already say it. */
-.section-title, .sidebar-widget-title, .profile-card-title, .timeline-month-label, .friends-section-label {
+.section-title, .sidebar-widget-title, .profile-card-title, .timeline-month-label {
     font-size: 1.07rem;
     font-weight: 650;
     letter-spacing: -0.012em;
@@ -522,4 +522,4 @@ th {
 /* Not `opacity` too: at the press already, the glass of the page's header went blind. */
 main.is-behind { will-change: transform; }
 /* A page that comes back, before its cards (dive.js parts; the same list as GUESSED there). */
-main.is-staged :is(.game-row, .lib-grid-card, .timeline-event-card, .ach-grid-card, .ach-card, .friends-grid):not(.is-here) { content-visibility: hidden; }
+main.is-staged :is(.game-row, .lib-grid-card, .timeline-event-card, .ach-grid-card, .ach-card):not(.is-here) { content-visibility: hidden; }

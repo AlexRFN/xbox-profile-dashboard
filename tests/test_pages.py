@@ -276,11 +276,28 @@ async def test_friends_with_data(client):
                 "presenceState": "Online",
                 "presenceText": "Playing",
                 "isFavorite": False,
-            }
+            },
+            {
+                "xuid": "2",
+                "gamertag": "InMyGame",
+                "gamerScore": 5,
+                "presenceState": "Online",
+                "presenceDetails": [{"IsGame": True, "TitleId": "77", "PresenceText": "Halo"}],
+            },
+            {"xuid": "3", "gamertag": "WasInIt", "gamerScore": 4, "presenceText": "Last seen 3d ago: halo"},
         ]
+    )
+    await db.upsert_games_bulk(
+        [{"title_id": "77", "name": "Halo", "display_image": "https://store-images.s-microsoft.com/image/h"}]
     )
     resp = client.get("/friends")
     assert resp.status_code == 200
+    # The card and the row both lead to the game, and carry its cover for the way there (dive.js).
+    card = resp.text.split('class="friend-card', 1)[0].rsplit("<a ", 1)[1]
+    assert 'hx-get="/game/77"' in card
+    row = resp.text.split('class="friend-did"', 1)[1].split("</a>", 1)[0]
+    assert 'hx-get="/game/77"' in row and "<img" in row and "halo" in row
+    assert 'class="friend-avatar friend-initial" aria-hidden="true">T<' in resp.text, "no picture: the initial"
 
 
 # ---------------------------------------------------------------------------

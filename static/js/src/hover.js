@@ -19,7 +19,7 @@ const Hover = (() => {
     // a picture inside its frame: with the frame moving that is two motions for one thing.
     const RISE = [
         ['.lib-grid-card', { y: 5, grow: 0.02 }],
-        ['.friend-card', { y: 4, grow: 0.015 }],
+        ['.friend-card', { y: 4, grow: 0.015 }, '.friend-cover', 0.06],
         ['.showcase-card', { y: 4, grow: 0.012 }, '.showcase-icon', 0.05],
         ['.ach-grid-card', { y: 3, grow: 0.01 }],
         ['.profile-kpi', { y: 3, grow: 0.012 }],

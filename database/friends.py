@@ -75,7 +75,7 @@ async def get_friends() -> list[dict]:
     conn = await get_read_connection()
     cursor = await conn.execute("""
         SELECT xuid, gamertag, display_pic, gamer_score,
-               presence_state, presence_text, is_favorite, raw_json
+               presence_state, presence_text, is_favorite, raw_json, updated_at
         FROM friends
         ORDER BY CASE WHEN presence_state = 'Online' THEN 0 ELSE 1 END,
                  gamer_score DESC
@@ -95,19 +95,23 @@ async def get_friends() -> list[dict]:
             "presenceGame": None,
             "presenceTitleId": None,
             "richPresenceText": None,
+            "updatedAt": r["updated_at"],
         }
-        # presenceDetails can list multiple devices; index 0 is the primary/active one
         raw = r["raw_json"]
         if raw:
             try:
                 data = json.loads(raw)
                 details = data.get("presenceDetails") or []
                 if details:
-                    primary = details[0]
+                    # The console's Home is on the list as well, often before the game that is played.
+                    primary = max(details, key=lambda d: (bool(d.get("IsGame")), bool(d.get("IsPrimary"))))
                     friend["presenceDevice"] = primary.get("Device")
+                    rich = primary.get("RichPresenceText")
                     if primary.get("IsGame"):
-                        friend["presenceGame"] = primary.get("PresenceText")
-                    friend["richPresenceText"] = primary.get("RichPresenceText")
+                        # "Halo - In a match", and "In a match" once more by itself.
+                        game = primary.get("PresenceText") or ""
+                        friend["presenceGame"] = (game.removesuffix(rich).rstrip(" -") if rich else game) or None
+                    friend["richPresenceText"] = rich
                     title_id = primary.get("TitleId") or primary.get("titleId")
                     if title_id:
                         friend["presenceTitleId"] = str(title_id)

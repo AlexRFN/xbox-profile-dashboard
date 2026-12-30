@@ -74,6 +74,20 @@ async def test_friend_presence_details_parsed():
 
 
 @pytest.mark.asyncio
+async def test_the_game_counts_not_the_home_screen_listed_before_it():
+    details = [
+        {"Device": "Scarlett", "IsGame": False, "IsPrimary": False, "PresenceText": "Home", "TitleId": "1"},
+        {
+            "Device": "Scarlett", "IsGame": True, "IsPrimary": True, "TitleId": "2",
+            "PresenceText": "Overwatch®  - Stadium: In Game", "RichPresenceText": "Stadium: In Game",
+        },
+    ]  # fmt: skip
+    await db.upsert_friends([dict(_FRIEND_A, presenceDetails=details)])
+    [f] = await db.get_friends()
+    assert (f["presenceGame"], f["presenceTitleId"], f["richPresenceText"]) == ("Overwatch®", "2", "Stadium: In Game")
+
+
+@pytest.mark.asyncio
 async def test_friend_no_presence_details():
     await db.upsert_friends([_FRIEND_B])
     friends = await db.get_friends()

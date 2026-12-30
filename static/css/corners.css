@@ -15,7 +15,7 @@
     --g2-br: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAQAAABpN6lAAAACqklEQVR42u2crU7DYBiFT6GiYqKiouJLqGjC5BKWDLFkkxNLaAICBwIHAolcsgvgEriACSQXgUAgEMgJBAKJQHwIwoBBt7Zb2fqe98wtM+fp+/f9rIBKpVKpVCqVSqUiVLTBTkABKAAFQK0aO4BAU0AB6CCkEaBdQLsArzbZARh2AB47gJAdgE8PgH0OstwRELBPgvQAjAJQANwAtjQCyAHE7GPQGyz387fck2AMcNeAOjuAbXYADfYe8ALL3AUMLHcXaIL8ZGiHHQB9CXz+qAHUYzBzEWyD/Hi8xV4BHj5TgNN+OLFPWgN6IL8i02GvAE9fKcC5CrDcNaDPngB33yOAeAhmTYFDTQDLnAJTCcCXAkfsCTCejgC2NYDlBjDiBhDi7TcApiJ4Cpe5/Hk/1oCEKXDyp30iAI/cAJIU+5Z1BUAGIP35UwBwcc8N4HiGfcvQ/8fcAAYz7YsHEOGVG8D1HPuWt/0RAPDnlD/xAK4y2LeSD8AsM4AgZfVPA+Amo32hAC4y2xcJoPvX5icPAJM5+0UCqOE2l30rbeU/ymlfGIDL3PZFATgvYF8QgLNC9sUAOMjV+sQBKG7fygj+4vYta+kTAsAt1PjEAKgVGHsEATC5h15RALo5lzzCAFwsVPcrDiDIsdsjEEB/aaFfQQB+xo1uoQCSTMccQgFEGc74xALwMJh7wisWgIvjkgK/EgCSmXd7hANIZlxsEw7Aw0nqrU7xAEIMlz7oVAZAD6MlTviVAhBjWHqtT/04K7Z+iP3VvtDGWdk/uPvYW4d3+Tj/XuZ66KCHcF1Kj/Nvwd5GC92Plxiuk5yS9+2a2EEDuwjWdeJySnjWMerYRgP1Kry931l4gyqAgYHBFgxiRFX7a5qTugLHZPc9mHxTQ4BNGHgI4cP/9qvK6h2ltvEgmUAhpQAAAABJRU5ErkJggg==);
 }
 /* Set on the frame: its picture and the light at its edge (below) take it from there. */
-:is(.tw-cover, .profile-np-art, .playing-game-img) { --g2: 14px; }
+:is(.tw-cover, .profile-np-art, .friend-cover, .playing-game-img) { --g2: 14px; }
 .pc-cover { --g2: var(--radius-in); }
 :is(.capture-thumb, .hero-image-wrap, .showcase-icon) { --g2: var(--radius-md); }
 .lib-grid-art { --g2: calc(var(--corner) - var(--inset)); }
@@ -24,7 +24,7 @@
 @media (max-width: 720px) {
     .tw-cover { --g2: 11px; }
 }
-:is(.tw-img, .pc-cover img, .profile-np-art, .playing-game-img, .capture-thumb, .hero-image-wrap, .showcase-icon img, .lib-grid-art img, .lightbox-crop) {
+:is(.tw-img, .pc-cover img, .profile-np-art, .friend-cover, .playing-game-img, .capture-thumb, .hero-image-wrap, .showcase-icon img, .lib-grid-art img, .lightbox-crop) {
     --g2-edge: round(nearest, var(--g2) * 1.296, var(--px, 1px));
     --g2-size: var(--g2-edge) var(--g2-edge);
     mask:
@@ -53,7 +53,7 @@
 .pic { display: block; position: relative; --rim: var(--rim-s); --round: 1; }        /* a circle's corner, like its own */
 .pic > img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 :is(.tw-cover, .pc-cover, .showcase-icon) { position: relative; }
-:is(.tw-cover, .pc-cover, .playing-game-img, .profile-np-art) { --rim: var(--rim-m); --round: 1.296; }
+:is(.tw-cover, .pc-cover, .playing-game-img, .profile-np-art, .friend-cover) { --rim: var(--rim-m); --round: 1.296; }
 .ach-grid-icon-wrap { --g2: calc(var(--radius-md) - var(--inset, 0.65rem)); --rim: var(--rim-s); --round: 1; }
 .lightbox-crop { --rim: var(--rim-xl); }
 :is(.pic, .tw-cover, .pc-cover, .showcase-icon, .capture-thumb, .hero-image-wrap, .lightbox-crop, .lib-grid-art, .ach-grid-icon-wrap) { isolation: isolate; }   /* it looks no further than the picture */

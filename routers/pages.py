@@ -8,6 +8,7 @@ from config import ACHIEVEMENTS_PAGE_SIZE, CAPTURES_PAGE_SIZE, LIBRARY_PAGE_SIZE
 from helpers import (
     LibraryFilters,
     build_heatmap_grid,
+    friends_view,
     get_filters,
     group_events_by_day,
     group_events_by_month,
@@ -17,6 +18,7 @@ from helpers import (
     templates,
     timeline_active_preset,
 )
+from routers.img import is_gone
 
 router = APIRouter()
 
@@ -337,27 +339,21 @@ async def captures_page(request: Request):
 
 @router.get("/friends", response_class=HTMLResponse)
 async def friends_page(request: Request):
-    ctx, friends, game_index = await asyncio.gather(
+    ctx, friends, games, stats = await asyncio.gather(
         page_ctx(request),
         db.get_friends(),
         db.get_game_index(),
+        db.get_dashboard_stats(),
     )
-    # "Same as you" — friend's currently-playing title is in your library.
-    # Title IDs are the reliable match; fall back to lowercase name for older sync rows
-    # where presenceTitleId may be missing.
-    owned_ids = {str(g["title_id"]) for g in game_index if g.get("title_id")}
-    owned_names = {(g.get("name") or "").lower() for g in game_index if g.get("name")}
-    for f in friends:
-        tid = f.get("presenceTitleId")
-        pname = (f.get("presenceGame") or "").lower()
-        f["sameAsYou"] = bool((tid and tid in owned_ids) or (pname and pname in owned_names))
-    ctx.update(
-        {
-            "friends": friends,
-            "online_count": sum(1 for f in friends if f.get("presenceState") == "Online"),
-            # auto_fetch triggers an immediate sync on page load when the friends table is empty
-            # (e.g. first run) so the page isn't blank.
-            "auto_fetch": len(friends) == 0,
-        }
-    )
+    # A picture Xbox no longer has: their initial instead of an empty spot.
+    gone = await asyncio.to_thread(lambda: {f["xuid"] for f in friends if is_gone(f["displayPicRaw"])})
+    friends = [{**f, "displayPicRaw": ""} if f["xuid"] in gone else f for f in friends]
+    me = {
+        "gamertag": ctx["gamertag"],
+        "displayPicRaw": ctx["gamerpic"],
+        "gamerScore": int(stats.get("total_gamerscore") or 0),
+    }
+    ctx.update(friends_view(friends, games, me))
+    # auto_fetch: fetches them as the page loads when there are none (e.g. first run), so it isn't blank.
+    ctx.update({"friends": friends, "auto_fetch": not friends})
     return templates.TemplateResponse(request, "friends.html", ctx)

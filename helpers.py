@@ -277,23 +277,85 @@ def format_timeago(iso_str):
 
 # Xbox words "last seen" in the account's own language, with the time at the end, where a
 # card cuts it off: "Last seen 60d ago: Netflix", "Τελευταία εμφάνιση πριν από 60 ημ.: Netflix".
-_LAST_SEEN = re.compile(r"\D*?(\d+)\s*(m|h|d|λ|ώρ|ημ)[\w.]*(?:\s+ago)?\s*(?::\s*(.+))?")
+_LAST_SEEN = re.compile(r"\D*?(\d+)\s*(m|h|d|λ|ώρ|ημ)[\w.]*(?:\s+ago)?\s*(?::\s*(.*))?")
 _SEEN_HOURS = {"m": 1 / 60, "λ": 1 / 60, "h": 1, "ώρ": 1, "d": 24, "ημ": 24}
 _SEEN_UNITS = (("year", 365 * 24), ("month", 30 * 24), ("day", 24), ("hour", 1), ("minute", 1 / 60))
+# Where somebody was who played nothing. Their console says so in its own language only for "offline".
+_NOWHERE = {"", "home", "online", "xbox app", "microsoft store", "tv", "xbox"}
 
 
 def last_seen(text):
-    """'2 months ago · Netflix' from Xbox's own sentence; wording it doesn't know is left alone."""
-    text = (text or "").replace("\u200d", "").strip()
-    if text in ("", "Offline", "Εκτός σύνδεσης"):
-        return "Offline"
-    m = _LAST_SEEN.fullmatch(text)
+    """(hours ago, what they did) from Xbox's own sentence; None for what it doesn't say."""
+    m = _LAST_SEEN.fullmatch((text or "").replace("\u200d", "").strip())
     if not m:
-        return text
-    hours = int(m[1]) * _SEEN_HOURS[m[2]]
+        return None, None
+    what = (m[3] or "").strip()
+    return int(m[1]) * _SEEN_HOURS[m[2]], None if what.lower() in _NOWHERE else what
+
+
+def hours_ago(hours):
     unit, size = next((u for u in _SEEN_UNITS if hours >= u[1]), _SEEN_UNITS[-1])
     n = max(1, int(hours / size + 1e-6))
-    return f"{n} {unit}{'' if n == 1 else 's'} ago" + (f" · {m[3]}" if m[3] else "")
+    return f"{n} {unit}{'' if n == 1 else 's'} ago"
+
+
+_SEEN_GROUPS = (
+    (24, "Last 24 hours"),
+    (7 * 24, "Last 7 days"),
+    (30 * 24, "Last 30 days"),
+    (365 * 24, "Last 12 months"),
+    (float("inf"), "Longer ago"),
+)
+
+
+def friends_view(friends: list[dict], games: list[dict], me: dict, now: datetime | None = None) -> dict:
+    """The Friends page: what is played now, everybody else by when they were last there, and the ranking.
+
+    `me`: gamertag, gamerpic and gamerScore of whose page this is.
+    """
+    by_id = {str(g["title_id"]): g for g in games}
+    by_name = {(g["name"] or "").lower(): g for g in games}
+    # "4m ago" was true when Xbox said it: it has been longer since.
+    updated = next((f["updatedAt"] for f in friends if f.get("updatedAt")), None)
+    said = _parse_iso(updated) if updated else None
+    since = max(0.0, ((now or datetime.now(UTC)) - said).total_seconds() / 3600) if said else 0.0
+
+    playing: dict[str, dict] = {}
+    groups: dict[str, list[dict]] = {name: [] for name in (*(g[1] for g in _SEEN_GROUPS), "Last seen not shared")}
+    for f in friends:
+        if f["presenceState"] == "Online" and f["presenceGame"]:
+            game = by_id.get(f["presenceTitleId"]) or by_name.get(f["presenceGame"].lower())
+            card = playing.setdefault(f["presenceTitleId"] or f["presenceGame"], {"game": game, "friends": []})
+            card["name"] = game["name"] if game else f["presenceGame"]
+            card["friends"].append(f)
+        elif f["presenceState"] == "Online":
+            groups[_SEEN_GROUPS[0][1]].append({"friend": f, "hours": 0, "ago": "Online", "online": True})
+        else:
+            hours, what = last_seen(f["presenceText"])
+            row = {"friend": f, "hours": hours, "ago": None, "what": what, "game": by_name.get((what or "").lower())}
+            if hours is not None:
+                row["hours"] = hours + since
+                row["ago"] = hours_ago(row["hours"])
+            name = "Last seen not shared" if hours is None else next(g[1] for g in _SEEN_GROUPS if row["hours"] < g[0])
+            groups[name].append(row)
+    for rows in groups.values():
+        rows.sort(key=lambda r: (r["hours"] or 0, -r["friend"]["gamerScore"]))
+
+    everyone = sorted([*friends, {**me, "me": True}], key=lambda p: -p["gamerScore"])
+    top = everyone[0]["gamerScore"] or 1
+    ranks = [{"rank": n + 1, "who": p, "share": round(p["gamerScore"] / top * 100, 1)} for n, p in enumerate(everyone)]
+    at = next(n for n, p in enumerate(everyone) if p.get("me"))
+    return {
+        # Games of yours first, then those with the most friends in them.
+        "playing": sorted(playing.values(), key=lambda c: (not c["game"], -len(c["friends"]))),
+        "groups": [{"name": name, "rows": rows} for name, rows in groups.items() if rows],
+        "updated": updated,
+        # The first eight, or the first three and whoever is around you.
+        "ranks": ranks[:8] if at < 7 else ranks[:3] + ranks[at - 2 : at + 3],
+        "my_rank": at + 1,
+        "ahead": everyone[at - 1] if at else None,
+        "to_pass": everyone[at - 1]["gamerScore"] - me["gamerScore"] + 1 if at else 0,
+    }
 
 
 def from_json(value):
@@ -361,7 +423,6 @@ def register_filters() -> None:
     templates.env.filters["on_disk"] = on_disk
     templates.env.filters["fromjson"] = from_json
     templates.env.filters["timeago"] = format_timeago
-    templates.env.filters["lastseen"] = last_seen
     templates.env.filters["thumb"] = thumb
     templates.env.filters["platform"] = platform_name
     templates.env.filters["tight"] = tight
