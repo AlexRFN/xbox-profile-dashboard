@@ -36,7 +36,7 @@ const Rehearse = (() => {
     const HEAVY = ['palette', 'lift', 'sheet', 'toast'], GIVEN = 2200;    // ms. The viewer comes early enough to have room
     // They push out of that memory what a flight has there: a capture opened up to 3s after one lost 60-250ms. So they
     // wait until the pointer has rested so long (ms), and four times as long on something that opens.
-    const IDLE = 2500, OPENS = ':is(.capture-card, .lib-grid-card, .game-row, .tl-card, .tw-cover, .pc-cover, .near-completion-row):hover';
+    const IDLE = 2500, OPENS = ':is(.capture-card, .lib-grid-card, .game-row, .tl-card, .tw-cover, .pc-cover, .near-completion-row, a.friend-card):hover';
     const done = new Set();
     let timer = 0, last = 0, moved = 0, run = null, ids = 0, wakes = 0, free = 0;
 
@@ -253,8 +253,8 @@ const Rehearse = (() => {
         }) })),
         // Into a game: the panel of its page grows out of a card or a row that is there, and the page
         // behind, with a hole where it is, fades and comes nearer (dive.js)
-        { name: 'dive', here: '.lib-grid-card, .game-row[data-href], .near-completion-row, .tw-cover, .pc-cover, .tl-card', steps: 15, play: () => stage('<div></div>', (box) => {
-            const src = someCover(), all = inSight('.lib-grid-card, .game-row[data-href], .near-completion-row, .tw-cover, .pc-cover, .tl-card')
+        { name: 'dive', here: '.lib-grid-card, .game-row[data-href], .near-completion-row, .tw-cover, .pc-cover, .tl-card, a.friend-card', steps: 15, play: () => stage('<div></div>', (box) => {
+            const src = someCover(), all = inSight('.lib-grid-card, .game-row[data-href], .near-completion-row, .tw-cover, .pc-cover, .tl-card, a.friend-card')
                 .filter((e) => e.querySelector('img')?.complete)
                 .sort((a, b) => !!b.querySelector('.mythic') - !!a.querySelector('.mythic'));     // a finished game's has more to draw
             box.innerHTML = '<div style="position:absolute;inset:0"></div><div style="position:absolute;left:7vw;top:12vh;width:80vw">'

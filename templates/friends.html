@@ -36,6 +36,7 @@
     <small>Click Refresh to fetch your friends list.</small>
 </div>
 {% else %}
+{% filter tight %}
 
 {# A card for each game that is played now, with everybody who is in it. One of yours leads to its page;
    of the others Xbox sends no cover, so theirs is the player's picture. #}
@@ -55,7 +56,7 @@
             {% for f in card.friends %}
             <div class="friend-who">
                 {% if game or not loop.first %}{{ face(f) }}{% endif %}
-                <div class="friend-text">
+                <div class="entry-text">
                     <b>{{ f.gamertag }}{{ star(f) }}</b>
                     {% set doing = f.richPresenceText or (f.presenceDevice | platform) %}
                     {% if doing %}<small>{{ doing }}</small>{% endif %}
@@ -78,11 +79,11 @@
         {% for group in groups %}
         <article class="friends-group anim-blur-rise">
             <h4 class="section-title">{{ group.name }} <span class="ach-count">{{ group.rows | length }}</span></h4>
-            <ul class="friends-rows">
+            <ul class="entries">
                 {% for row in group.rows %}
-                <li class="friend-row">
+                <li class="entry">
                     {{ face(row.friend) }}
-                    <div class="friend-text">
+                    <div class="entry-text">
                         <b>{{ row.friend.gamertag }}{{ star(row.friend) }}</b>
                         {% if row.game %}
                         <a class="friend-did" {{ to_game(row.game) }}>{% if row.game.display_image %}<img src="{{ row.game.display_image|thumb(48) }}" alt="" loading="lazy" decoding="async" width="18" height="18">{% endif %}<span>{{ row.what }}</span></a>
@@ -90,7 +91,7 @@
                         <small>{{ row.what }}</small>
                         {% endif %}
                     </div>
-                    <div class="friend-facts">
+                    <div class="entry-facts">
                         {% if row.ago %}<span{% if row.online %} class="friend-online"{% endif %}>{{ row.ago }}</span>{% endif %}
                         <small>{{ "{:,}".format(row.friend.gamerScore) }}G</small>
                     </div>
@@ -104,14 +105,14 @@
     <aside class="timeline-sidebar">
         <article class="sidebar-widget friends-ranks anim-blur-rise" style="--i: 1">
             <h4 class="sidebar-widget-title">Gamerscore</h4>
-            <p class="ranks-you"><strong>#{{ my_rank }}</strong> of {{ friends | length + 1 }}
+            <p class="ranks-you"><strong class="pc-big">#{{ my_rank }}</strong> of {{ friends | length + 1 }}
                 <span>{% if ahead %}{{ "{:,}".format(to_pass) }}G to pass {{ ahead.gamertag }}{% else %}Nobody is ahead of you{% endif %}</span></p>
             <ol>
                 {% for r in ranks %}
                 <li class="rank{% if r.who.me %} rank-me{% endif %}{% if not loop.first and r.rank > loop.previtem.rank + 1 %} rank-gap{% endif %}">
                     <span class="rank-no">{{ r.rank }}</span>
                     {{ face(r.who) }}
-                    <div class="friend-text"><b>{{ r.who.gamertag }}</b><div class="meter flows" style="--n: {{ loop.index0 }}"><i style="width: {{ r.share }}%"></i></div></div>
+                    <div class="entry-text"><b>{{ r.who.gamertag }}</b><div class="meter flows" style="--n: {{ loop.index0 }}"><i style="width: {{ r.share }}%"></i></div></div>
                     <span class="rank-gs">{{ "{:,}".format(r.who.gamerScore) }}</span>
                 </li>
                 {% endfor %}
@@ -119,6 +120,7 @@
         </article>
     </aside>
 </div>
+{% endfilter %}
 {% endif %}
 {% endblock %}
 
