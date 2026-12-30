@@ -229,6 +229,12 @@ function enterFrom(els, cls) {
     requestAnimationFrame(() => els.forEach((el) => { el.style.transition = ''; }));
 }
 
+// It is put away, far out of sight (sight.js): neither waits for it any more.
+function unwatchReveal(el) {
+    if (_scrollAnimObs) _scrollAnimObs.unobserve(el);
+    if (_appendRevealObs) _appendRevealObs.unobserve(el);
+}
+
 function initScrollAnimations(root, forceStagger = false, keepGen = false) {
     if (_scrollAnimObs) { _scrollAnimObs.disconnect(); _scrollAnimObs = null; }
 

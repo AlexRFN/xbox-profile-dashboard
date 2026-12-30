@@ -10,7 +10,7 @@
 // Images are observed via IntersectionObserver (rootMargin 400px) so off-screen
 // items in long lists never get decoded until they're near the viewport.
 //
-// globals: initBlurhash
+// globals: initBlurhash, watchBlurhash
 
 // ── Worker source (blob-embedded — no separate served file needed) ────────────
 const _BH_WORKER_SRC = /* js */`
@@ -146,6 +146,15 @@ function _getBhObserver() {
         }
     }, { rootMargin: '400px' }); // decode ahead of scroll so placeholder is ready
     return _bhObserver;
+}
+
+// Pictures in `el` are put away far out of sight, or back again (sight.js).
+function watchBlurhash(el, on) {
+    if (!_bhObserver) return;
+    for (const img of el.querySelectorAll('img[data-bh-applied]')) {
+        if (!on) _bhObserver.unobserve(img);
+        else if (!(img.complete && img.naturalWidth > 0)) _bhObserver.observe(img);
+    }
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────

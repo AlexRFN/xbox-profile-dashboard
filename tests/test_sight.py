@@ -18,12 +18,14 @@ globalThis.window = globalThis;
 globalThis.innerHeight = 800;
 globalThis.scrollY = 0;
 const queue = window.__rowMutationQueue = [], on = {}, observed = [];
-let frames = [], swapped, left, resized;
+let frames = [], swapped, left, resized, grown, asked = 0;
+const dropped = [], glass = [];
 const frame = () => { const due = [...frames.splice(0), ...queue.splice(0)]; due.forEach((f) => f()); queue.splice(0).forEach((f) => f()); };
 const settle = () => { for (let i = 0; i < 80; i++) frame(); };
 Object.assign(globalThis, { addEventListener: (k, f) => { on[k] = f; }, requestAnimationFrame: (f) => frames.push(f), pageMoves: () => moving, _scrollingFast: () => flying, setTimeout: (f) => { waiting = f; }, clearTimeout() {},
     onSwapBatch: (f) => { swapped = f; }, onPageLeave: (f) => { left = f; }, ANIM_SEL: '.anim-pop',
-    _appendRevealObserver: () => ({ observe: (el) => observed.push(el) }), ResizeObserver: class { constructor(f) { resized = f; } observe() {} } });
+    _appendRevealObserver: () => ({ observe: (el) => observed.push(el) }), ResizeObserver: class { constructor(f) { resized = f; this.f = f; } observe(el) { if (el === list) grown = this.f; } unobserve() {} disconnect() {} },
+    unwatchReveal: (el) => dropped.push(el), watchBlurhash() {}, glassSight: (items, on) => glass.push([items, on]) });
 let moving = false, flying = false, waiting;
 class El {
     constructor(cls = '', h = 0) { this.names = new Set(cls.split(' ')); this.h = h; this.kids = []; this.style = {}; this.dataset = {}; this.tagName = 'DIV'; const n = this.names;
@@ -53,6 +55,7 @@ class El {
     get offsetHeight() { return this.y === null ? 0 : Math.round(this.h); }
     get offsetWidth() { return this.parent && this.parent.cols ? (this.y === null ? 0 : 100) : this.wide; }
     getBoundingClientRect() {
+        asked++;
         if (this === list) return { top: 300 - scrollY };
         const y = this.y, h = this.names.has('sight-room') ? parseFloat(this.style.height) : this.h;
         return y === null ? { top: 0, bottom: 0, height: 0 } : { top: 300 - scrollY + y, bottom: 300 - scrollY + y + h, height: h };
@@ -127,17 +130,19 @@ def test_a_jump_finds_its_cards_in_the_same_frame():
             to(y); frame();
             out.push(rooms().filter((r) => { const b = r.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; }).length);
         }
-        // While the page moves, little is put away at a time. What comes back never waits.
-        settle(); moving = true; to(0); let n = there().length; const went = [];
-        for (let i = 0; i < 5; i++) { frame(); went.push(n - there().length); n = there().length; }
-        // And none at all while it flies: that comes after.
-        moving = false; settle(); flying = true; to(20000); frame(); n = there().length; settle(); const kept = there().length === n;
-        flying = false; waiting(); settle();
-        console.log(JSON.stringify([out, went.slice(1), kept, there().length < n]));
+        // While the page moves nothing is put away: the browser has to lay it out for that. It goes once it is still.
+        settle(); moving = true; to(20000); settle(); let n = there().length; to(23000); settle(); const kept = there().length > n;
+        n = there().length; moving = false; waiting(); settle(); const went = there().length < n;
+        // Unless it goes on for ever: then one by one, and it ends somewhere.
+        moving = true; for (let y = 0; y < 34000; y += 200) { to(y); frame(); }
+        const most = there().length;
+        // What comes back and is not needed soon comes one part a frame, the nearest first.
+        moving = false; waiting(); settle(); moving = true; const steps = [];
+        for (let y = 33800, m = there().length; y > 32000; y -= 200) { to(y); frame(); steps.push(there().length - m); m = there().length; }
+        console.log(JSON.stringify([out, kept, went, most, Math.max(...steps)]));
     """)
-    assert got[0] == [0, 0, 0]
-    assert all(0 < n <= 9 for n in got[1])
-    assert got[2:] == [True, True]
+    assert got[:3] == [[0, 0, 0], True, True]
+    assert got[3] <= 63 * 9 and got[4] <= 9
 
 
 def test_new_cards_join_and_the_last_row_stays_open():
@@ -205,3 +210,48 @@ def test_every_list_that_grows_is_looked_after():
         assert name in pages, f"{name} is on no page any more"
     css = (ROOT / "static/css/base.css").read_text(encoding="utf-8")
     assert ".put-away { display: none !important; }" in css
+
+
+def test_a_frame_asks_only_the_list_where_it_is():
+    # It asked every part of it, a hundred a frame, and half of what was gained went there.
+    got = _run("""
+        add(900); swapped(); to(9000); settle();
+        to(9040); settle(); asked = 0; to(9041); frame(); const plain = asked;
+        // The list has changed its size: measured anew, once.
+        grown([{ target: list, contentRect: { height: 90000 } }]); frame(); asked = 0; to(9042); frame();
+        // By the fraction a card has that is filled in: not measured at all.
+        asked = 0; grown([{ target: list, contentRect: { height: 90000.4 } }]); frame(); const fraction = asked;
+        console.log(JSON.stringify([plain, fraction]));
+    """)
+    assert got == [1, 1]
+
+
+def test_what_is_away_is_watched_by_nobody():
+    got = _run("""
+        add(900); cards[700].classList.remove('animate-in'); swapped(); settle();
+        const gone = new Set(glass.filter(([, on]) => !on).flatMap(([items]) => items)), off = dropped.includes(cards[700]);
+        glass.length = 0; to(Sight.rect(cards[700]).top + scrollY); frame();
+        const back = new Set(glass.filter(([, on]) => on).flatMap(([items]) => items));
+        console.log(JSON.stringify([gone.size, cards.length - 150 < gone.size, off, back.has(cards[700]), observed.includes(cards[700])]));
+    """)
+    assert got[1:] == [True, True, True, True]
+    glass = (ROOT / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    sight = glass.split("window.glassSight = function", 1)[1].split("\n    };", 1)[0]
+    assert "_glassIO.unobserve" in sight and "_glassRO.unobserve" in sight
+    assert "_inViewport[i] = on ? 1 : 0;" in sight, "back after a jump it is in sight in that very frame"
+    assert "if (_putAway[i]) continue;" in glass.split("function collectPanels", 1)[1]
+
+
+def test_rehearsals_do_not_search_the_page_while_it_scrolls():
+    look = (
+        (SRC / "rehearse.js").read_text(encoding="utf-8").split("    function look() {", 1)[1].split("\n    }\n", 1)[0]
+    )
+    assert look.index("last + QUIET - performance.now()") < look.index("nextTurn()")
+
+
+def test_no_rule_searches_the_whole_page():
+    """`html:has(.lightbox:fullscreen)` went over every element there is, for 1 ms, whenever a card came or went."""
+    for path in (ROOT / "static/css").glob("*.css"):
+        css = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
+        assert not re.search(r"(^|[\s,}])(html|body|:root|main|#main)[\w.:-]*:has\(", css), path.name
+    assert "classList.toggle('is-fullscreen'" in (SRC / "lightbox.js").read_text(encoding="utf-8")

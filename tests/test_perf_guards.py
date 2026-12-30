@@ -277,7 +277,7 @@ def test_frame_loop_sleeps_and_everything_that_needs_it_wakes_it(client):
         "window.setGlassCalm = function",
         "function _markAnim(",
         "function _onTransitionStart(",
-        "new ResizeObserver(function () {",
+        "new ResizeObserver(function (changed) {",
         "function cacheElements() {",
         "function wakeAurora() {",
         "window.updateGlassPanels = function",

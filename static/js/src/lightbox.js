@@ -428,6 +428,8 @@ function _fsMouseMove() { _fsShowControls(); }
 
 // The new size and this event come in the same frame, before it is drawn.
 document.addEventListener('fullscreenchange', () => {
+    // (Asked of the page with :has(), all of it was searched for a full screen again and again while a list scrolled.)
+    document.documentElement.classList.toggle('is-fullscreen', !!document.fullscreenElement);
     const viewer = document.getElementById('lightbox'), from = viewer && _shotOnScreen && _shotFrom();
     if (viewer) viewer.classList.remove('is-turning');
     if (from && document.fullscreenElement === viewer) {

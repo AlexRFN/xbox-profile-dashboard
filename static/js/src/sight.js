@@ -15,10 +15,14 @@
 //   laid(list) the children of a list that are laid out, in order
 // And whether it can be seen is not whether it has a size: away, it has none.
 //
+// What is away is also left alone by everyone who watches cards (watch): the glass, the entrances and the pictures
+// had each of them looked at in every frame, and took one that was put away for one that had changed.
+//
 // Pages that don't grow (the profile, friends, a game) cost the same wherever they are scrolled to, and are
 // left alone.
 // globals: Sight (look, now, rect, show, all, laid)
-// depends on: utils.js (onSwapBatch, onPageLeave), animations.js (_scrollingFast), infinite.js (_appendRevealObserver)
+// depends on: utils.js (onSwapBatch, onPageLeave), animations.js (_scrollingFast, unwatchReveal), infinite.js
+// (_appendRevealObserver), blurhash.js (watchBlurhash), glass-webgpu.js (glassSight)
 
 const Sight = (() => {
     // Every list that grows, and what it is made of. The outer one first.
@@ -34,9 +38,14 @@ const Sight = (() => {
     // Rows that came back just before that did both in one frame, and a fling had its longest frames there.
     const NEAR = 2.2, FAR = 2.9;
     const PART = 300;               // px: the least that comes and goes together. 700 at once was a late frame.
-    const MOVING = 1, RESTING = 4;  // parts put away in one frame. Coming back is never put off.
+    const SOON = 1.3;               // screens: from here on a part is back at once. Further off one a frame comes, or a turn
+                                    // of the wheel brought six of them into one frame.
+    const RESTING = 4;              // parts put away in one frame, once the page is still: the browser has to lay it out for that.
+    const MANY = 60;                // parts there (three times what is needed) before one also goes while the page moves
+    const DRIFT = 120;              // px a list may change its size before its parts are measured again: it does with every
+                                    // card that is filled in, by a fraction of one
 
-    const lists = new Map();        // list → { item, parts, end, width, laid }, of the page that is there
+    const lists = new Map();        // list → { item, parts, end, width, laid, spots }, of the page that is there
     const partOf = new WeakMap();   // item → its part, { list, items, room, at, spare }
     let search = true, asked = false, held = false, later = 0;
 
@@ -47,52 +56,86 @@ const Sight = (() => {
         return { top, bottom };
     };
 
-    // ---- away and back ----------------------------------------------------------------
-    function putAway(rec, part) {
-        const { list, items } = part, next = items[items.length - 1].nextElementSibling;
-        const from = list.getBoundingClientRect().top, first = items[0].getBoundingClientRect().top;
-        const was = next.getBoundingClientRect().top - from;
-        part.at = new Map(items.map((el) => { const r = el.getBoundingClientRect(); return [el, [r.top - first, el.offsetHeight]]; }));
-        const room = part.room = document.createElement(list.tagName === 'TBODY' ? 'tr' : 'div');
-        room.className = 'sight-room';
-        room.setAttribute('aria-hidden', 'true');
-        const tall = next.offsetTop - items[0].offsetTop - (rec.spare || 0);
-        room.style.height = tall + 'px';
-        items[0].before(room);
-        for (const el of items) el.classList.add('put-away');
-        // What follows stays where it is, to a fraction of a pixel: gaps and margins differ from list to list.
-        const off = was - (next.getBoundingClientRect().top - list.getBoundingClientRect().top);
-        if (Math.abs(off) > 0.02) {
-            room.style.height = (tall + off) + 'px';
-            rec.spare = (rec.spare || 0) - Math.round(off);
+    // Where the parts of a list are, from its top. Measured when the list has changed its size, and then only the list
+    // itself is asked where it is: a hundred parts were asked in every frame.
+    const sized = new ResizeObserver((entries) => {
+        for (const { target, contentRect } of entries) {
+            const rec = target._sight;
+            if (rec && Math.abs(contentRect.height - rec.tall) > DRIFT) { rec.spots = null; rec.tall = contentRect.height; }
         }
-        rec.laid = null;
+        look();
+    });
+    function spotsOf(rec, from) {
+        return rec.spots || (rec.spots = rec.parts.map((part) => { const b = boxOf(part); return [b.top - from, b.bottom - from]; }));
+    }
+
+    // Everyone who watches single cards.
+    function watch(items, on) {
+        if (window.glassSight) glassSight(items, on);
+        for (const item of items) {
+            watchBlurhash(item, on);
+            if (item.classList.contains('game-row')) { if (on) item.dataset.revealed = '1'; continue; }
+            for (const el of [item, ...item.querySelectorAll(ANIM_SEL)]) {
+                if (!el.matches(ANIM_SEL) || el.classList.contains('animate-in')) continue;
+                // It has not had its entrance yet. What waits for it to come into view may have passed it by.
+                if (on) _appendRevealObserver().observe(el); else unwatchReveal(el);
+            }
+        }
+    }
+
+    // ---- away and back ----------------------------------------------------------------
+    // Some parts at once: all is read, then all changed, then looked at once. One after the other the browser laid the
+    // page out for each.
+    function putAway(some) {
+        const after = (part) => part.items[part.items.length - 1].nextElementSibling, topOf = (el) => el.getBoundingClientRect().top;
+        const plan = some.map(({ rec, part }) => {
+            const { list, items } = part, first = topOf(items[0]);
+            part.at = new Map(items.map((el) => { const b = el.getBoundingClientRect(); return [el, [b.top - first, el.offsetHeight]]; }));
+            return { rec, part, was: topOf(after(part)) - topOf(list), steps: after(part).offsetTop - items[0].offsetTop };
+        });
+        for (const p of plan) {
+            const { rec, part } = p, tall = p.tall = p.steps - (rec.spare || 0);
+            const { list, items } = part, room = part.room = document.createElement(list.tagName === 'TBODY' ? 'tr' : 'div');
+            room.className = 'sight-room';
+            room.setAttribute('aria-hidden', 'true');
+            room.style.height = tall + 'px';
+            items[0].before(room);
+            for (const el of items) el.classList.add('put-away');
+            watch(items, false);
+            rec.laid = null;
+        }
+        // What follows stays where it is, to a fraction of a pixel: gaps and margins differ from list to list. What is put
+        // right further up in a list moves what is below it.
+        const moved = new Map(), off = plan.map(({ part, was }) => was - (topOf(after(part)) - topOf(part.list)));
+        plan.map((p, i) => [p, off[i]]).sort(([a], [b]) => a.was - b.was).forEach(([{ rec, part, tall, steps }, by]) => {
+            by -= moved.get(part.list) || 0;
+            if (Math.abs(by) <= 0.02) return;
+            moved.set(part.list, (moved.get(part.list) || 0) + by);
+            part.room.style.height = (tall + by) + 'px';
+            rec.spare = steps - Math.round(tall + by);      // the gap that is in it once too often
+        });
     }
     function putBack(part) {
         if (!part.room) return;
         part.room.remove();
         part.room = part.at = null;
-        for (const el of part.items) {
-            el.classList.remove('put-away');
-            // One that has not had its entrance yet. What waits for it to come into view may have passed it by.
-            if (el.classList.contains('game-row')) { el.dataset.revealed = '1'; continue; }
-            for (const e of [el, ...el.querySelectorAll(ANIM_SEL)]) {
-                if (e.matches(ANIM_SEL) && !e.classList.contains('animate-in')) _appendRevealObserver().observe(e);
-            }
-        }
+        for (const el of part.items) el.classList.remove('put-away');
+        watch(part.items, true);
         part.list._sight.laid = null;
     }
 
     // ---- the lists ----------------------------------------------------------------------
     function find() {
         search = false;
-        for (const list of lists.keys()) if (!list.isConnected) lists.delete(list);
+        for (const list of lists.keys()) if (!list.isConnected) { lists.delete(list); sized.unobserve(list); }
         const main = document.getElementById('main');
         if (!main) return;
         for (const [sel, item] of LISTS) {
             for (const list of main.querySelectorAll(sel)) {
                 // A page that was kept comes back with its parts (dive.js).
-                if (!lists.has(list)) lists.set(list, list._sight || (list._sight = { item, parts: [], end: null, width: 0, laid: null }));
+                if (lists.has(list)) continue;
+                lists.set(list, list._sight || (list._sight = { item, parts: [], end: null, width: 0, laid: null, spots: null, tall: 0 }));
+                sized.observe(list);
             }
         }
     }
@@ -100,7 +143,7 @@ const Sight = (() => {
     function divide(list, rec) {
         if (rec.end === list.lastElementChild) return;
         rec.end = list.lastElementChild;
-        rec.laid = null;
+        rec.laid = rec.spots = null;
         const last = rec.parts[rec.parts.length - 1];
         let el = last ? last.items[last.items.length - 1].nextElementSibling : list.firstElementChild;
         let items = [], top = 0, row = 0;
@@ -122,7 +165,7 @@ const Sight = (() => {
     function undo(rec) {
         rec.parts.forEach(putBack);
         rec.parts = [];
-        rec.end = rec.laid = null;
+        rec.end = rec.laid = rec.spots = null;
         rec.spare = 0;
     }
 
@@ -131,6 +174,7 @@ const Sight = (() => {
         if (held) return;
         if (search) find();
         const H = innerHeight, back = [], away = [];
+        let there = 0;
         for (const [list, rec] of lists) {
             if (list.closest('.put-away')) continue;                            // it went with the list it is in
             if (!list.offsetWidth) { undo(rec); continue; }                     // the page's other view
@@ -141,24 +185,32 @@ const Sight = (() => {
                 rec.width = list.offsetWidth;
             }
             divide(list, rec);
-            for (const part of rec.parts) {
-                const { top, bottom } = boxOf(part), far = Math.max(-bottom, top - H) / H;
-                if (isAway(part)) { if (far < NEAR) back.push(part); }
-                else if (far > FAR) away.push([far, rec, part]);
+            const from = list.getBoundingClientRect().top, spots = spotsOf(rec, from);
+            for (let i = 0; i < rec.parts.length; i++) {
+                const part = rec.parts[i], far = Math.max(-from - spots[i][1], from + spots[i][0] - H) / H;
+                if (isAway(part)) { if (far < NEAR) back.push([far, part]); continue; }
+                there++;
+                if (far > FAR) away.push({ far, rec, part });
             }
         }
-        back.forEach(putBack);
-        if (!away.length) return;
-        // Not while the page flies past: that is no time for what can wait.
-        if (_scrollingFast()) { clearTimeout(later); later = setTimeout(look, 150); return; }
-        const focus = document.activeElement, some = pageMoves() ? MOVING : RESTING;
-        away.sort((a, b) => b[0] - a[0]);
+        // The nearest first; what is not needed soon comes one by one.
+        back.sort((a, b) => a[0] - b[0]);
         let n = 0;
-        for (const [, rec, part] of away) {
-            if (focus && focus !== document.body && part.items.some((el) => el.contains(focus))) continue;     // the keyboard is there
-            if (n++ === some) { requestAnimationFrame(look); break; }     // the rest from the next frame on
-            putAway(rec, part);
+        for (const [far, part] of back) {
+            if (far > SOON && n) { requestAnimationFrame(look); break; }
+            putBack(part);
+            n++;
         }
+        if (!away.length) return;
+        // Not while the page moves: that is no time for what can wait.
+        const moving = _scrollingFast() || pageMoves();
+        if (moving && (there < MANY || n || _scrollingFast())) { clearTimeout(later); later = setTimeout(look, 150); return; }
+        const focus = document.activeElement;
+        const some = away.filter(({ part }) => !focus || focus === document.body || !part.items.some((el) => el.contains(focus)))      // the keyboard is there
+            .sort((a, b) => b.far - a.far);
+        if (!some.length) return;
+        putAway(some.slice(0, moving ? 1 : RESTING));
+        if (some.length > RESTING) requestAnimationFrame(look);      // the rest from the next frame on
     }
 
     // In the frame that moves the page, once it is there (__rowMutationQueue, _shell_main_close.html).
@@ -201,7 +253,7 @@ const Sight = (() => {
     window.addEventListener('scroll', look, { passive: true });
     window.addEventListener('resize', look, { passive: true });
     onSwapBatch(() => look(true));
-    onPageLeave(() => { lists.clear(); search = true; held = false; });
+    onPageLeave(() => { lists.clear(); sized.disconnect(); search = true; held = false; });
     // The browser's own search finds only what is rendered: until the page changes, everything is.
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'F3' && !((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f')) return;

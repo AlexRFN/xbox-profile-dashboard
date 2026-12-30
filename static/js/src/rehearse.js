@@ -406,8 +406,12 @@ const Rehearse = (() => {
     }
 
     function look() {
-        const acts = nextTurn();
         if (run) return;
+        // Not before it has been quiet for so long. What is due is looked for all over the page: while it scrolled that was
+        // done every 60ms, for nothing.
+        const wait = last + QUIET - performance.now();
+        if (wait > 0) { timer = setTimeout(look, wait); return; }
+        const acts = nextTurn();
         if (!acts.length) { still(false); return; }       // until a page brings something new (schedule)
         // Somebody who has just come back looks at the page, and goes on: not in the first moments after a flight.
         if (Dive.busy) last = performance.now() + AFTER;

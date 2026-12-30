@@ -438,7 +438,7 @@ body.select-mode main {
 .lightbox:fullscreen { --full: 1; padding: 0; }
 .lightbox:fullscreen.is-flying::backdrop { background: none; }
 .lightbox:fullscreen:not(.is-flying) .lightbox-scrim { display: none; }
-html:has(.lightbox:fullscreen) { scrollbar-gutter: auto; }   /* a strip on the right stayed empty */
+html.is-fullscreen { scrollbar-gutter: auto; }   /* a strip on the right stayed empty */
 .lightbox.is-turning :is(button, .lightbox-info, .blur-layer, .blur-gradient) { opacity: 0 !important; transition: opacity 90ms linear !important; }
 
 .lightbox:fullscreen .lightbox-content {

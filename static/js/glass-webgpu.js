@@ -1004,6 +1004,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     // the graphics card again with every step of a scroll.
     var _stillFor = new Uint8Array(MAX_CACHED);
     var STILL_FRAMES = 10;
+    var _putAway = new Uint8Array(MAX_CACHED);      // far out of sight and not rendered (sight.js)
     var _ancestorIn = new Uint8Array(MAX_CACHED);   // the entrance of what it lies in has been seen
     var _elIndex = new Map(); // element → current index in _cachedEls
     var _ancestorToIdx = new Map(); // ancestor el → Array<idx> of panels nested under it
@@ -1108,14 +1109,35 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     // sibling's position without resizing them, so own-resize alone isn't
     // enough. Uint8Array.fill is effectively free.
     var _glassRO = (typeof ResizeObserver !== 'undefined')
-        ? new ResizeObserver(function () {
+        ? new ResizeObserver(function (changed) {
             if (_cachedEls.length === 0) return;
+            // The first word about one that has just come back is no change of anything.
+            if (changed.every(function (e) { return _cameBack.delete(e.target); })) return;
             _rectFresh.fill(0);
             _anyAnimating = true;  // wake the render loop…
             _forceFrames = 2;      // …and draw: the idle skip only knows entrances/reveals
             wakeFrames();
         })
         : null;
+
+    // Cards that are put away far out of sight, or come back (sight.js). Watched like the others, each that went looked like
+    // a card that changes its size: all were measured anew and two whole frames were drawn. And one that comes back after a
+    // jump is in sight in this very frame, not when the observer gets round to it.
+    var _cameBack = new Set();
+    window.glassSight = function (items, on) {
+        for (var n = 0; n < items.length; n++) {
+            var its = [items[n]].concat(Array.from(items[n].querySelectorAll(GLASS_SEL)));
+            for (var k = 0; k < its.length; k++) {
+                var i = _elIndex.get(its[k]);
+                if (i === undefined || _putAway[i] === (on ? 0 : 1)) continue;
+                _putAway[i] = on ? 0 : 1;
+                _inViewport[i] = on ? 1 : 0;
+                _rectFresh[i] = _animActive[i] = 0;
+                if (on) { _cameBack.add(its[k]); if (_glassIO) _glassIO.observe(its[k]); if (_glassRO) _glassRO.observe(its[k]); }
+                else { _cameBack.delete(its[k]); if (_glassIO) _glassIO.unobserve(its[k]); if (_glassRO) _glassRO.unobserve(its[k]); }
+            }
+        }
+    };
 
     // Walks offsetParents to compute document-relative top. offsetTop is unaffected
     // by sticky displacement (which is a paint-time effect), so this gives the
@@ -1202,6 +1224,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         if (_glassRO) _glassRO.disconnect();
         _elIndex.clear();
         _ancestorToIdx.clear();
+        _cameBack.clear();
         // Default to visible so cold-start first frame renders all panels before
         // IO callback fires. IO will downgrade offscreen panels to 0 shortly after.
         _inViewport.fill(1);
@@ -1260,6 +1283,8 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
                 if (!alist) { alist = []; _ancestorToIdx.set(anc, alist); }
                 alist.push(idx);
             }
+            _putAway[idx] = el.closest('.put-away') ? 1 : 0;
+            if (_putAway[idx]) { _inViewport[idx] = 0; continue; }
             if (_glassIO) _glassIO.observe(el);
             if (_glassRO) _glassRO.observe(el);
         }
@@ -1366,6 +1391,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
 
         for (var i = 0; i < _cachedEls.length; i++) {
             if (visCount >= MAX_PANELS) break;
+            if (_putAway[i]) continue;
             if (_cachedHasAnim[i]) {
                 var hasAnimIn = _cachedEls[i].classList.contains('animate-in');
                 if (!_cachedAnimIn[i]) {
