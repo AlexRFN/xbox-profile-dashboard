@@ -32,7 +32,7 @@ const Rehearse = (() => {
     // 100-280MB of graphics memory, which the browser gives back 2s later. One after another they
     // took 950MB, and graphics without memory of their own spilled over into the computer's.
     const PAGES = ['/', '/timeline', '/library', '/achievements', '/captures', '/friends'];
-    const TURNS = [['press', 'lens'], ['hover', 'top'], ['charts'], ['dive'], ['game'], ['label'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['/library', '/achievements'], ['/captures', '/friends'], ['palette'], ['lift'], ['sheet'], ['toast', 'select'], ['tap', 'light']];
+    const TURNS = [['press', 'lens'], ['hover', 'top'], ['charts'], ['dive'], ['game'], ['label'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['tiles'], ['/library', '/achievements'], ['/captures', '/friends'], ['tap', 'light'], ['palette'], ['lift'], ['sheet'], ['toast', 'select']];
     const HEAVY = ['palette', 'lift', 'sheet', 'toast'], GIVEN = 2200;    // ms. The viewer comes early enough to have room
     // They push out of that memory what a flight has there: a capture opened up to 3s after one lost 60-250ms. So they
     // wait until the pointer has rested so long (ms), and four times as long on something that opens.
@@ -152,7 +152,7 @@ const Rehearse = (() => {
             return stage(`<div style="position:absolute;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px;border-radius:20px"><div class="sweep"></div></div>`,
                 (bar) => { at(1, () => bar.classList.add('is-waiting')); at(28, () => bar.classList.remove('is-waiting')); });
         } },
-        // Once more at the end. This one runs in real time (step), and a held frame, which there
+        // Once more after all that is light. This one runs in real time (step), and a held frame, which there
         // are plenty of at first, swallows the light's short fade
         { name: 'tap', here: 'body', steps: 32, step: FINE, play: () => buttons(2, (all) => all.forEach((b, i) => at(i * 14, () => Press.tap(b)))) },
         // The topbar's buttons: glass that swells and, pulled, stretches (its map is enlarged). It
@@ -184,10 +184,12 @@ const Rehearse = (() => {
             const small = withCopies([real], ([g]) => fly(g));
             return () => { large(); small(); };
         } },
-        // Filter menus, calendars
-        { name: 'panel', here: '.filters-inline, .date-field, .calendar-dropdown', steps: 14, play: () => stage(
-            '<div style="position:absolute;left:30vw;top:30vh"><button type="button" class="outline" style="width:90px;height:32px">Any</button>'
-            + '<div class="fmenu" data-liquid="panel" style="left:0;top:38px;width:240px;height:300px"><div class="fmenu-item">Any</div></div></div>',
+        // Filter menus, calendars. On any page: waiting for one that has them put it into the first look at Captures
+        { name: 'panel', here: 'body', steps: 14, play: () => stage(
+            // A long one, with all it can have: the field and the list that scrolls held Captures' first for up to 117ms.
+            '<div class="filters-inline fbar" style="position:absolute;left:30vw;top:20vh"><button type="button" class="outline" style="width:90px;height:32px">Any</button>'
+            + '<div class="fmenu" data-liquid="panel" style="left:0;top:38px;width:300px"><div class="fmenu-searchwrap"><input type="search" class="fmenu-search" placeholder="Find a game"></div><div class="fmenu-list">'
+            + `<div class="fmenu-item" aria-selected="true"><span class="fmenu-check"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12l5 5 9-10"/></svg></span><span class="fmenu-label">Any</span><span class="fmenu-count">1</span></div>`.repeat(20) + '</div></div></div>',
             (el) => {
                 const menu = el.lastElementChild, g = glass(menu, 'panel');
                 at(0, () => Pour.open(menu, el.firstElementChild));
@@ -304,8 +306,33 @@ const Rehearse = (() => {
         // The captures selection bar, and back to top, forming and dissolving where they are
         { name: 'select', here: '#captures-select-bar:not(.is-open)', steps: 32, step: FINE, play: () => withCopies(
             [document.getElementById('captures-select-bar')], ([b]) => inAndOut(b, 'is-open', 'bar')) },
+        // Pressed as it goes, which is what a click does: glass that swells and dissolves at once took five programs more, 0.5s.
         { name: 'top', here: '#back-to-top:not(.visible)', steps: 32, step: FINE, play: () => withCopies(
-            [document.getElementById('back-to-top')], ([b]) => inAndOut(b, 'visible', 'capsule')) },
+            [document.getElementById('back-to-top')], ([b]) => {
+                const leave = inAndOut(b, 'visible', 'capsule');
+                at(12, () => Press.down(b, 0));
+                at(18, () => Press.up(b));
+                return () => { Press.cancel(b); leave(); };
+            }) },
+        // A program goes by how a thing is drawn, not by what it is or how large: a layer between two pixels, a blur
+        // of the next width, a clip that is round. So these few pixels stand for all the places that need one.
+        { name: 'tiles', here: 'body', steps: 10, play: () => stage('<div style="position:absolute;left:40vw;top:40vh"></div>', (box) => {
+            let n = 0;
+            const tile = (css, tag = 'div') => `<${tag} style="position:absolute;width:28px;height:28px;color:#fff;${css}">${tag === 'div' ? 'Ab' : ''}</${tag}>`;
+            const put = (html, css = '') => `<div style="position:absolute;left:${(n % 12) * 40}px;top:${Math.floor(n++ / 12) * 40}px;width:28px;height:28px;${css}">${html}</div>`;
+            const round = 'border-radius:9px;overflow:hidden', between = 'will-change:transform;transform:translate(0.37px,0.41px) scale(0.985);';
+            box.innerHTML = [
+                ...['', round].flatMap((css) => [put('<div style="height:28px;background:#357;' + between + '"></div>', css), put(tile('will-change:transform', 'canvas'), css)]),
+                put(tile('background:#357') + tile(between + 'mix-blend-mode:overlay;background:linear-gradient(#fff,#000)')),
+                put(tile('will-change:filter;filter:blur(0.2px)')),
+                put(tile('background:#345', 'div')),
+                ...[2, 4, 6, 8, 12, 18, 28, 40].flatMap((r) => [put(tile(`will-change:transform;border-radius:9px;background:#246;box-shadow:0 2px ${r}px #000`)), put(tile(`will-change:transform;text-shadow:0 1px ${r}px #000`))]),
+            ].join('') + `<div style="position:absolute;left:-30vw;top:-30vh;width:880px;height:600px;border-radius:24px;overflow:hidden"><div style="height:600px;background:linear-gradient(#123,#456)">Ab</div></div>`;
+            // Larger than one of the pieces a layer is drawn in, only its outer edges are smoothed.
+            box.lastChild.firstChild.animate([{ transform: 'scale(0.93)', opacity: 0.1 }, { transform: 'scale(1.001)', opacity: 1 }], 350);
+            box.querySelectorAll('canvas').forEach((c) => c.getContext('2d').fillRect(0, 0, 14, 14));
+            box.children[6].firstChild.animate([{ filter: 'blur(8px)' }, { filter: 'blur(0px)' }], 350);     // through all the widths
+        }) },
         // The shortcuts sheet, and the blur of the page round it
         { name: 'sheet', here: '#shortcuts-overlay', steps: 32, step: FINE, play: () => stage('<div></div>', (box) => {
             const all = document.getElementById('shortcuts-overlay').cloneNode(true), panel = all.querySelector('.shortcuts-panel');

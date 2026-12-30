@@ -183,3 +183,46 @@ async def test_slow_pictures_share_a_line_and_other_requests_keep_theirs(monkeyp
     assert [m.split(",")[0] for m in said if "slow pictures" in m] == ["3 slow pictures"]
     assert any(m.startswith("GET /static/css/tokens.css took") for m in said)
     assert not main._slow_pictures
+
+
+FELT = """
+let now = 0, frame; const said = [], heard = {};
+Object.defineProperty(globalThis, 'performance', { value: { now: () => now } });
+globalThis.location = { pathname: '/captures', origin: '', href: 'http://localhost/' };
+globalThis.document = { hidden: false, addEventListener() {} };
+globalThis.window = { addEventListener: (t, f) => { (heard[t] ||= []).push(f); } };
+globalThis.requestAnimationFrame = (f) => { frame = f; };
+globalThis.setInterval = () => {};
+URL.createObjectURL = () => '';
+globalThis.Worker = class { postMessage(m) { if (m[0] === 'say') said.push(m.slice(1)); } };
+const frames = (...ms) => { for (const d of ms) { now += d; const f = frame; frame = null; if (f) f(now); } };
+const hand = (t, e = {}) => heard[t].forEach((f) => f({ target: null, key: '', ...e }));
+const smooth = Array(90).fill(16);
+"""
+
+
+def _felt(code: str):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    page = f"{FELT}{SRC}\n{code}\nconsole.log(JSON.stringify([said, !!frame]));"
+    out = subprocess.run([node, "-"], input=page, capture_output=True, encoding="utf-8", check=True, timeout=20)
+    return json.loads(out.stdout)
+
+
+def test_a_click_that_was_not_answered_smoothly_is_written_down():
+    # The owner's hitches were 33 to 100ms of the graphics card's: no script was slow, and the log said nothing.
+    said, looking = _felt(
+        "hand('pointerdown'); frames(...smooth); hand('pointerdown'); frames(16, 50, 33, 16, 100, ...smooth);"
+    )
+    assert [kind for kind, _ in said] == ["felt"] and not looking, "only while there is something to see"
+    entry = said[0][1]
+    assert entry["did"] == "pointerdown on page" and entry["on"] == "/captures"
+    assert (entry["late"], entry["longest"], entry["lost"], entry["well"]) == (3, 100, 133, 1)
+
+
+def test_one_scroll_is_one_entry_and_a_letter_is_none():
+    said, _ = _felt("for (let i = 0; i < 20; i++) { hand('wheel'); frames(16, 40); } frames(...smooth);")
+    assert [e["did"] for _, e in said] == ["scrolling"] and said[0][1]["late"] == 20
+    said, looking = _felt("hand('keydown', { key: 'a' }); hand('keydown', { key: 'Shift' }); frames(200);")
+    assert said == [] and not looking

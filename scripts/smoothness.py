@@ -64,6 +64,11 @@ def serve(port: int) -> None:
     import scheduler
 
     scheduler.register_jobs = lambda: None
+    # A log of its own: among the owner's visits nobody could tell which was which.
+    import logging_config
+
+    write = logging_config.log_to_file
+    logging_config.log_to_file = lambda folder: write(folder / "tests")
     import main
 
     uvicorn.run(main.app, host="127.0.0.1", port=port, log_level="error")

@@ -10,7 +10,7 @@ from config import DIAG_MAX_BYTES
 router = APIRouter()
 log = logging.getLogger("page")
 _BAD = {"stuck", "error", "crash"}
-_KINDS = _BAD | {"back", "slow", "busy"}
+_KINDS = _BAD | {"back", "slow", "felt", "busy"}
 # Another site can only send these after asking the app, which says no.
 _TYPES = {"application/json", "application/reports+json"}
 
