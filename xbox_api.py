@@ -63,6 +63,10 @@ async def _request(method: str, endpoint: str, body: dict | None = None) -> dict
         log.error("API %s returned %d: %s", endpoint, resp.status_code, resp.text[:200])
     resp.raise_for_status()
     data = resp.json()
+    # Xbox's own answer to OpenXBL is in the envelope: a refused request comes as 200 with "code": 400 in it.
+    if isinstance(data, dict) and isinstance(data.get("code"), int) and data["code"] >= 400:
+        log.error("API %s: Xbox says %d: %s", endpoint, data["code"], str(data.get("content"))[:200])
+        raise RuntimeError(f"Xbox refused the request ({data['code']})")
     # API wraps all responses in {"content": {...}, "code": ...} envelope
     if isinstance(data, dict) and "content" in data and isinstance(data["content"], dict):
         return data["content"]

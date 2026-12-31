@@ -218,3 +218,11 @@ async def test_every_request_asks_for_english(httpx_mock):
     httpx_mock.add_response(json={"content": {}})
     await xbox_api._get("/friends")
     assert httpx_mock.get_requests()[0].headers["accept-language"] == "en-US"
+
+
+async def test_an_error_inside_the_envelope_is_an_error(httpx_mock):
+    """Passed on as an empty answer it read as "no playtime", "no friends" or "no achievements"."""
+    content = {"Description": "Invalid Request", "ErrorType": "InvalidRequestError"}
+    httpx_mock.add_response(json={"content": content, "code": 400})
+    with pytest.raises(RuntimeError, match="400"):
+        await xbox_api.get_playtimes(["1"])
