@@ -362,7 +362,9 @@ const Rehearse = (() => {
     const due = () => ACTS.filter((a) => !done.has(a.name) && document.querySelector(a.here));
     function nextTurn() {
         const all = due();
-        const turns = TURNS.map((names) => all.filter((a) => names.includes(a.name)));
+        // Where there are filters they are what is clicked first: 3s after the page came, and the menu was ninth.
+        const first = document.querySelector('.fchip') ? [TURNS[0], TURNS.find((names) => names.includes('panel'))] : [];
+        const turns = [...first, ...TURNS].map((names) => all.filter((a) => names.includes(a.name)));
         // Among captures the next click opens one, and the first held a frame for 120ms. On a quick
         // way there its turn had not come yet.
         const viewer = all.find((a) => a.name === 'viewer');

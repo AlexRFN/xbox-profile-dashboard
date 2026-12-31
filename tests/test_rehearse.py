@@ -165,3 +165,8 @@ def test_the_page_rests_while_a_heavy_act_waits_for_the_pointer():
         console.log(JSON.stringify(log));
     """)
     assert flows == [], "nothing was rehearsed, so there is nothing to let go"
+
+
+def test_where_there_are_filters_their_menu_comes_right_after_a_game():
+    body = SRC.split("function nextTurn() {")[1].split("\n    }\n")[0]
+    assert "document.querySelector('.fchip') ? [TURNS[0], TURNS.find((names) => names.includes('panel'))]" in body

@@ -333,7 +333,7 @@ const Press = (() => {
 
     function pressable(t) {
         const el = t && t.closest ? t.closest(SEL) : null;
-        if (!el || el.matches(SKIP) || el.closest('[data-no-press]')) return null;
+        if (!el || el.matches(SKIP) || el.closest('[data-no-press], .pours')) return null;      // .pours: the bubble moves it
         // Inline text links press as text, i.e. not at all — scaling a run of
         // text mid-paragraph reads as a glitch.
         const d = getComputedStyle(el).display;

@@ -136,3 +136,21 @@ def test_the_drop_wears_the_same_glass_as_the_panel():
     assert "LiquidGlass.plain('panel')" in POUR and "LiquidGlass.attach(st.glass, 'panel', true)" in POUR
     assert re.search(r"panel: +\{ curve: 'button'", liquid), "and the panel the button's"
     assert "data-liquid" not in POUR, "the page's scan would give a button marked so a second lens"
+
+
+def test_the_press_that_opened_it_lets_go_of_the_button():
+    """It springs back on the same `translate` the label rides with. The bubble takes its place from there, and jumped
+    by up to 65px half way: only with a real press, which no test had."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    code = f"""{PAGE}{POUR}
+    const btn = el({json.dumps(BTN)}), menu = el({json.dumps(MENU)}), let_go = [];
+    window.Press = globalThis.Press = {{ cancel: (e) => let_go.push(e === btn && !btn.classList.contains('pours')) }};
+    Pour.open(menu, btn);
+    Pour.close(menu, btn, () => {{}});
+    console.log(JSON.stringify(let_go));"""
+    out = subprocess.run([node, "-"], input=code, capture_output=True, encoding="utf-8", check=True, timeout=20)
+    assert json.loads(out.stdout) == [True]
+    press = (ROOT / "static/js/src/press.js").read_text(encoding="utf-8")
+    assert "el.closest('[data-no-press], .pours')" in press, "a press on the way would take it over again"

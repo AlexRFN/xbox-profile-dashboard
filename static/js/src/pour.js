@@ -74,6 +74,9 @@ const Pour = (() => {
         const lens = window.LiquidGlass && LiquidGlass.get(panel);
         if (lens) { st.lens = lens; lens.hold(true); }
         panel.classList.add('is-pouring');
+        // The press that opened it still springs back, on the same `translate` the label rides with: the bubble took
+        // its place from there, and jumped by up to 65px half way.
+        if (window.Press) Press.cancel(btn);
         btn.classList.add('pours');
         btn._glassFade = 0;
         moving(btn, true);
