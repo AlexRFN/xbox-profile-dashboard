@@ -99,7 +99,7 @@ graph TD
     subgraph Logic["Business Logic"]
         helpers["helpers.py\nJinja2 · page_ctx · bundles"]
         sync["sync/\n6 modules"]
-        scheduler["scheduler.py\nsync + thumbnail jobs"]
+        scheduler["scheduler.py\nsync, backup, thumbnails"]
     end
 
     subgraph Data["Data Layer"]
@@ -107,7 +107,7 @@ graph TD
         xbox["xbox_api.py\nOpenXBL v2"]
     end
 
-    sqlite[("data/xbox.db")]
+    sqlite[("%LOCALAPPDATA%/xbox-dashboard/xbox.db")]
     imgcache[("%LOCALAPPDATA%/xbox-dashboard/img_cache\nWebP")]
     openxbl(["OpenXBL API\nxbl.io"])
     xboxcdn(["Xbox image CDN\nxboxlive.com"])
@@ -250,7 +250,15 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 
 **Windows:** `start.bat dev` does the same as the first command and opens the browser. Without `dev`, changes to the code show after a restart.
 
-**SQLite backups:** the Sync button first saves a copy of the database in `data/`, as a dated `.bak` file: one per day, the last seven kept. For continuous backups there is a ready `litestream.yml` (local files, or any S3-compatible storage once you uncomment that section), but nothing runs it for you: install [Litestream](https://litestream.io) and start it yourself with `litestream replicate -config litestream.yml`.
+**The database** is `%LOCALAPPDATA%\xbox-dashboard\xbox.db` on Windows, outside this folder: OneDrive would upload it while it is in use. Elsewhere, in a download without Git and in a Git worktree it is `data/xbox.db`. One that is still in `data/` moves by itself at the next start; the old file stays as `data/xbox.db.before-move.bak`.
+
+**Backups:** once a day, and again before each Sync, a copy goes to `data/` as a dated `.bak` file, the last seven kept. To go back to one:
+
+1. Close the app.
+2. Delete `xbox.db`, `xbox.db-wal` and `xbox.db-shm` where the database is. **All three:** a backup next to an old `-wal` counts as damaged.
+3. Copy the `.bak` file there as `xbox.db`, and start the app.
+
+For continuous backups there is a ready `litestream.yml` (local files, or any S3-compatible storage once you uncomment that section), but nothing runs it for you: install [Litestream](https://litestream.io) and start it yourself with `litestream replicate -config litestream.yml`.
 
 If `--reload` misses changes across multiple files, delete `__pycache__/` and restart.
 

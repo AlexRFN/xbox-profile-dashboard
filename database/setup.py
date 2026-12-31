@@ -1,6 +1,7 @@
 import logging
 
-from .connection import DB_PATH, get_connection
+from . import connection
+from .connection import get_connection
 from .rate_limit import _init_rate_limit_from_db
 from .sync import fail_running_syncs
 
@@ -271,7 +272,7 @@ async def _purge_stale_logs(conn) -> None:
 
 
 async def init_db():
-    log.info("Initializing database at %s", DB_PATH)
+    log.info("Initializing database at %s", connection.DB_PATH)
     conn = await get_connection()  # PRAGMAs already set in get_connection()
     try:
         await conn.execute("PRAGMA optimize")

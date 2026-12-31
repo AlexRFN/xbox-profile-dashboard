@@ -1,5 +1,5 @@
 dbs:
-  - path: data/xbox.db
+  - path: data/xbox.db      # Windows: ${LOCALAPPDATA}/xbox-dashboard/xbox.db (see README, Backups)
     replicas:
       # --- Local file backup (works out of the box) ---
       - type: file

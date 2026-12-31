@@ -123,6 +123,7 @@ async def lifespan(app: FastAPI):
     build_css_bundle()
     build_js_bundle()
     _css_watcher = _start_asset_watcher()
+    db.move_db()
     await db.init_db()
     init_client()
     if API_KEY and (not xbox_api.XUID or not xbox_api.GAMERTAG):

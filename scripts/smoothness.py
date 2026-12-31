@@ -7,7 +7,7 @@ Usage (from the project folder; takes about two minutes and opens a browser wind
     python scripts/smoothness.py --cost          # and the work per frame while scrolling
 
 It starts its own copy of the app on a spare port, without the scheduler or an Xbox key,
-and answers every write itself, so your library is only ever read.
+and on a copy of your database that is thrown away.
 
 What fails is counted, not timed. Timings change from run to run (one fling measured
 16ms and 1400ms with the same code); "357 animations still running after a fling" does
@@ -17,13 +17,17 @@ Exits 0 on pass, 1 on any failure.
 """
 
 import base64
+import contextlib
 import json
 import math
 import os
+import shutil
 import socket
+import sqlite3
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from collections import Counter
@@ -63,6 +67,8 @@ def serve(port: int) -> None:
 
     import scheduler
 
+    _own_database(port)
+
     scheduler.register_jobs = lambda: None
     # A log of its own: among the owner's visits nobody could tell which was which.
     import logging_config
@@ -72,6 +78,22 @@ def serve(port: int) -> None:
     import main
 
     uvicorn.run(main.app, host="127.0.0.1", port=port, log_level="error")
+
+
+def _own_database(port: int) -> None:
+    """A copy that is thrown away. A test server that was left behind had the owner's open for hours."""
+    from database import connection
+
+    home = Path(tempfile.gettempdir()) / "xbox-test-db"
+    for old in home.glob("*"):
+        shutil.rmtree(old, ignore_errors=True)  # one still in use stays
+    mine = home / str(port) / "xbox.db"
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    source = next((p for p in (connection.DB_PATH, ROOT / "data" / "xbox.db") if p.exists()), None)
+    if source:
+        with contextlib.closing(sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True)) as db:
+            db.execute("VACUUM INTO ?", (str(mine),))
+    connection.DB_PATH = mine
 
 
 def free_port() -> int:

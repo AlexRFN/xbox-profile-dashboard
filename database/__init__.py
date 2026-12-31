@@ -10,7 +10,7 @@ from .achievements import (
     warm_stats_cache,
 )
 from .cache import _cache_clear_all, _cache_get, _cache_invalidate, _cache_invalidate_prefix, _cache_set
-from .connection import close_connection, get_connection, run_optimize, snapshot_db
+from .connection import close_connection, get_connection, has_backup_of_today, move_db, run_optimize, snapshot_db
 from .friends import get_friends, upsert_friends
 from .games import (
     get_all_games,
@@ -120,11 +120,13 @@ __all__ = [
     "get_timeline_events",
     "get_timeline_stats_and_months",
     "get_unlocked_icon_urls",
+    "has_backup_of_today",
     # setup
     "init_db",
     "invalidate_timeline",
     "mark_game_fetched",
     "mark_timeline_dirty",
+    "move_db",
     "recalc_game_from_achievements",
     "run_optimize",
     "set_setting",

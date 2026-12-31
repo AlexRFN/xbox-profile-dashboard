@@ -137,6 +137,14 @@ async def scheduled_db_optimize():
         log.warning("PRAGMA optimize failed: %s", e)
 
 
+async def scheduled_backup():
+    """One copy of the database a day. What was typed in after the last press on Sync was in none."""
+    import database as db
+
+    if not db.has_backup_of_today():
+        await db.snapshot_db()
+
+
 async def scheduled_capture_thumbs():
     """Make missing capture card thumbs. No Xbox API calls."""
     from sync import warm_capture_thumbs
@@ -170,6 +178,13 @@ def register_jobs():
         trigger=IntervalTrigger(hours=6),
         id="db_optimize",
         name="SQLite optimize (6h)",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        scheduled_backup,
+        trigger=IntervalTrigger(hours=1, start_date=datetime.now(UTC) + timedelta(seconds=40)),
+        id="backup",
+        name="Backup of the day",
         replace_existing=True,
     )
     scheduler.add_job(

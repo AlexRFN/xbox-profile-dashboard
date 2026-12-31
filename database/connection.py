@@ -1,6 +1,7 @@
 import contextlib
 import logging
 import os
+import sqlite3
 from datetime import date
 from pathlib import Path
 
@@ -8,7 +9,13 @@ import aiosqlite
 
 log = logging.getLogger("xbox.db")
 
-DB_PATH = Path(__file__).parent.parent / "data" / "xbox.db"
+_ROOT = Path(__file__).parent.parent
+_IN_PROJECT = _ROOT / "data" / "xbox.db"
+_LOCAL = os.getenv("LOCALAPPDATA")
+# Not in the project's folder: OneDrive uploads the file and its -wal one by one while both are in use, and a pair that
+# doesn't match is a damaged database. A second working copy (git worktree: its .git is a file) keeps one of its own.
+_HOME = Path(_LOCAL) / "xbox-dashboard" / "xbox.db" if _LOCAL and (_ROOT / ".git").is_dir() else _IN_PROJECT
+DB_PATH = _HOME
 
 _conn: aiosqlite.Connection | None = None
 
@@ -78,8 +85,58 @@ async def get_connection() -> aiosqlite.Connection:
     return _conn
 
 
+def _contents(conn: sqlite3.Connection) -> dict[str, int]:
+    tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+    return {t: conn.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0] for t in tables}
+
+
+def move_db() -> None:
+    """Bring the database out of the project's folder, where it used to be. Before anything opens it.
+
+    Copied, checked, and only then is the old one set aside, as a backup. If any of it fails, or another copy of the app
+    has the old one open, it is used where it is and the next start tries again.
+    """
+    global DB_PATH
+    if DB_PATH != _HOME or _HOME == _IN_PROJECT or _HOME.exists() or not _IN_PROJECT.exists():
+        return
+    tmp = _HOME.with_name("xbox.db.tmp")
+    try:
+        _HOME.parent.mkdir(parents=True, exist_ok=True)
+        tmp.unlink(missing_ok=True)
+        with contextlib.closing(sqlite3.connect(_IN_PROJECT)) as old:
+            old.execute("VACUUM INTO ?", (str(tmp),))  # what still waits in the -wal included
+            before = _contents(old)
+        with contextlib.closing(sqlite3.connect(tmp)) as new:
+            if new.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or _contents(new) != before:
+                raise sqlite3.DatabaseError("the copy is not the same")
+        os.replace(tmp, _HOME)
+        try:
+            os.replace(
+                _IN_PROJECT, _IN_PROJECT.with_name("xbox.db.before-move.bak")
+            )  # fails while somebody has it open
+        except OSError:
+            _HOME.unlink()
+            raise
+        log.info("Database moved to %s", _HOME)
+    except (OSError, sqlite3.Error):
+        log.warning("Database not moved, it is used where it is", exc_info=True)
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        DB_PATH = _IN_PROJECT
+
+
+def _backup_path() -> Path:
+    # In the project's folder still: a finished file is safe with OneDrive, and is a copy on another computer.
+    folder = _IN_PROJECT.parent if DB_PATH == _HOME else DB_PATH.parent
+    return folder / f"xbox.db.{date.today()}.bak"
+
+
+def has_backup_of_today() -> bool:
+    return _backup_path().exists()
+
+
 async def snapshot_db() -> Path | None:
-    """Write a consistent backup of the live DB next to it as ``<name>.<day>.bak``.
+    """Write a consistent backup of the live DB into data/ as ``xbox.db.<day>.bak``.
 
     One file per day, the newest _BACKUPS_KEPT of them; a later run on the same day
     replaces that day's file. It is written under a temporary name first, so a
@@ -92,9 +149,10 @@ async def snapshot_db() -> Path | None:
     Best-effort by design — a backup must never block or fail a sync. Errors are
     logged and swallowed. Returns the backup path on success, None on failure.
     """
-    backup_path = DB_PATH.with_name(f"{DB_PATH.name}.{date.today()}.bak")
-    tmp_path = DB_PATH.with_name(f"{DB_PATH.name}.tmp.bak")
+    backup_path = _backup_path()
+    tmp_path = backup_path.with_name("xbox.db.tmp.bak")
     try:
+        backup_path.parent.mkdir(exist_ok=True)
         tmp_path.unlink(missing_ok=True)  # VACUUM INTO refuses to overwrite an existing file
         # Dedicated short-lived connection: VACUUM INTO rewrites the entire DB
         # file and can run for seconds. On the shared write connection every
@@ -108,7 +166,7 @@ async def snapshot_db() -> Path | None:
         os.replace(tmp_path, backup_path)
         log.info("DB snapshot written to %s", backup_path.name)
         # The newest ones by count, not by age: after a month without a sync the older ones still matter.
-        dated = sorted(DB_PATH.parent.glob(f"{DB_PATH.name}.[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].bak"))
+        dated = sorted(backup_path.parent.glob("xbox.db.[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].bak"))
         for old in dated[:-_BACKUPS_KEPT]:
             with contextlib.suppress(OSError):  # in use: the next snapshot tries again
                 old.unlink()
