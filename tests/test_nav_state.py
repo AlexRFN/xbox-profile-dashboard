@@ -579,7 +579,8 @@ def test_saved_by_game_and_the_button_share_the_first_request():
         globalThis.leaveView = (from, to, forward, show) => show(0);
         const frames = [];
         globalThis.requestAnimationFrame = fn => frames.push(fn);
-        let reply, entrances = 0;
+        let reply, entrances = 0, looks = [];
+        globalThis.Sight = { look: (anew) => looks.push(anew) };
         _gamesComeIn = () => { entrances++; };
         globalThis.fetch = url => { calls.push(url); return new Promise(r => { reply = r; }); };
         """
@@ -592,6 +593,8 @@ def test_saved_by_game_and_the_button_share_the_first_request():
         frames.forEach(fn => fn());
         assert.strictEqual(games.innerHTML, '<div>group</div>');
         assert.strictEqual(entrances, 1);
+        // Or all 713 cards of an opened game stayed laid out: nobody knew of its list.
+        assert.deepStrictEqual(looks, [true]);
         assert.deepStrictEqual(toasts, []);
         """,
     )

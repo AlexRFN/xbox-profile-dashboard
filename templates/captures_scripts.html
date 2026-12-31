@@ -22,6 +22,7 @@
                 }).then(function(html) {
                     if (!here()) return;
                     byGameWrap.innerHTML = html;
+                    if (typeof Sight !== 'undefined') Sight.look(true);     // new lists (sight.js); before app.js it looks by itself
                     if (typeof _lightboxDirty !== 'undefined') _lightboxDirty = true;
                     if (typeof initRevealHighlight === 'function') initRevealHighlight(byGameWrap);
                     requestAnimationFrame(function() {
