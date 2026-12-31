@@ -244,7 +244,7 @@ async def get_near_completion_games(threshold: int = 80, limit: int = 6) -> list
     conn = await get_read_connection()
     cursor = await conn.execute(
         """
-        SELECT name, title_id, display_image, blurhash, progress_percentage, status, is_mythic, is_gamepass,
+        SELECT name, title_id, display_image, blurhash, progress_percentage, status, is_mythic, is_gamepass, leaves_gamepass,
                current_gamerscore, total_gamerscore,
                current_achievements, total_achievements,
                CASE WHEN known_total > 0 THEN MAX(known_total - current_achievements, 0) END

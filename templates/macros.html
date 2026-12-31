@@ -48,15 +48,17 @@
 {% endmacro %}
 
 {# Device/platform tags — reusable across library table and game detail.
-   devices: raw value (string or list), is_gamepass: bool, gp_label: "GP" or "Game Pass" #}
-{% macro device_tags(devices, is_gamepass=false, gp_label="GP") %}
+   devices: raw value (string or list), is_gamepass: bool, gp_label: "GP" or "Game Pass",
+   leaves: it leaves Game Pass soon #}
+{% macro device_tags(devices, is_gamepass=false, gp_label="GP", leaves=false) %}
 {% set devs = devices | fromjson if devices is string else (devices or []) %}
-{% if devs or is_gamepass %}
+{% if devs or is_gamepass or leaves %}
 <div class="device-tags">
     {% for dev in devs %}
     <span class="tag">{{ dev | platform }}</span>
     {% endfor %}
-    {% if is_gamepass %}<span class="tag">{{ gp_label }}</span>{% endif %}
+    {% if leaves %}<span class="tag is-leaving">Leaving Game Pass</span>
+    {% elif is_gamepass %}<span class="tag">{{ gp_label }}</span>{% endif %}
 </div>
 {% endif %}
 {% endmacro %}
@@ -122,7 +124,9 @@ href="/game/{{ id }}" hx-get="/game/{{ id }}" hx-target="#main" hx-swap="innerHT
         {% if game.is_mythic %}
         {{ mythic(28, 'lib-grid-mythic') }}
         {% endif %}
-        {% if game.is_gamepass %}
+        {% if game.leaves_gamepass %}
+        <span class="lib-grid-gp is-leaving">Leaving GP</span>
+        {% elif game.is_gamepass %}
         <span class="lib-grid-gp">GP</span>
         {% endif %}
     </div>

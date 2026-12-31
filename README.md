@@ -180,7 +180,7 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
 
 Ten tables: `games`, `achievements`, `screenshots`, `friends`, `sync_log`, `sync_failures` (no longer used), `rate_limit_log`, `settings`, `timeline_events` (rebuilt from the others), `schema_migrations`.
 
-**`games`** — `title_id` (PK), `name`, `display_image`, `devices` (JSON), `current/total_gamerscore`, `progress_percentage`, `minutes_played`, `last_played`, `is_gamepass`, `is_mythic` (every achievement the game came with: that is what counts as finished), `blurhash`
+**`games`** — `title_id` (PK), `name`, `display_image`, `devices` (JSON), `current/total_gamerscore`, `progress_percentage`, `minutes_played`, `last_played`, `is_gamepass`, `leaves_gamepass`, `numbers` (JSON: the game's own statistics), `is_mythic` (every achievement the game came with: that is what counts as finished), `blurhash`
 Manual tracking (never overwritten by sync): `status` (unset/backlog/playing/finished/dropped), `notes`, `rating`, `finished_date`
 
 **`achievements`** — `achievement_id` + `title_id` (composite PK), `name`, `gamerscore`, `progress_state` (Achieved/NotStarted/InProgress), `time_unlocked`, `rarity_category` (Common/Rare/Epic/Legendary), `rarity_percentage`, `is_secret`
@@ -196,7 +196,8 @@ To add a column: add an `ALTER TABLE` entry to the `MIGRATIONS` list in `databas
 **Useful endpoints:**
 - `/titles/{xuid}` — full game list with achievements, Game Pass flag and `isMythic`
 - `/achievements/player/{xuid}/{titleId}` — achievements with rarity, media, progress and `time_unlocked` (`/achievements/title/{titleId}` gives the same list)
-- `POST /player/stats` — `MinutesPlayed` of a hundred games in one call
+- `POST /player/stats` — `MinutesPlayed` of a hundred games in one call, or what up to six games count themselves (kills, wins: the `Hero` group)
+- `/gamepass/leaving` and `POST /gamepass/products` — the games that leave Game Pass soon
 
 **Gotchas:**
 - `displayImage` URLs come back as `http://` — rewritten to `https://` on ingest

@@ -232,6 +232,18 @@ def _parse_iso(iso_str: str) -> datetime | None:
         return None
 
 
+def format_game_number(number: dict) -> str:
+    """A statistic of a game's own, as Xbox means it: {"value": "3723", "format": "Integer"} -> 3,723."""
+    value, kind = str(number["value"]), number.get("format") or ""
+    try:
+        n = round(float(value), 2)
+    except ValueError:  # "$100,250": the game wrote it out itself
+        return value
+    if kind.endswith("TimeSpan"):  # seconds
+        return format_playtime(round(n / 60)) or "0m"
+    return (f"{n:,.0f}" if n == int(n) else f"{n:,}") + "%" * (kind == "Percentage")
+
+
 def format_playtime(minutes):
     if not minutes:
         return None
@@ -447,6 +459,7 @@ def tight(html):
 def register_filters() -> None:
     """Attach Jinja2 filters and globals to the templates environment."""
     templates.env.filters["playtime"] = format_playtime
+    templates.env.filters["game_number"] = format_game_number
     templates.env.filters["shortdate"] = format_date
     templates.env.filters["on_disk"] = on_disk
     templates.env.filters["fromjson"] = from_json

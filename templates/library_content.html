@@ -83,6 +83,7 @@
             hx-include="#filters">
         <option value="">Game Pass</option>
         <option value="yes" {% if gamepass == "yes" %}selected{% endif %}>On Game Pass</option>
+        <option value="leaving" {% if gamepass == "leaving" %}selected{% endif %}>Leaving soon</option>
         <option value="no" {% if gamepass == "no" %}selected{% endif %}>Not on Game Pass</option>
     </select>
     <select name="sort_by" data-fb="sort" data-fb-dir="sort_dir" data-fb-asc="name"

@@ -11,7 +11,14 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from sync.games import detect_changed_games, games_out_of_date, playtimes_to_ask, sync_game_selective, sync_playtimes
+from sync.games import (
+    detect_changed_games,
+    games_out_of_date,
+    playtimes_to_ask,
+    sync_game_numbers,
+    sync_game_selective,
+    sync_playtimes,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -307,3 +314,13 @@ def test_the_games_fetched_longest_ago_are_fetched_again():
     assert [c["game"]["title_id"] for c in old] == ["OLDER", "OLD"]
     with patch("sync.games.REFRESH_GAMES", 1):
         assert len(games_out_of_date(api, [], known)) == 1
+
+
+async def test_game_numbers_are_asked_for_by_the_six_and_never_fail_a_sync():
+    fetch = AsyncMock(side_effect=[{"0": []}, RuntimeError("Xbox refused the request (400)")])
+    with (
+        patch("sync.games.get_game_numbers", fetch),
+        patch("sync.games.set_game_numbers", new_callable=AsyncMock) as store,
+    ):
+        assert await sync_game_numbers([str(i) for i in range(14)]) == 1
+    assert [len(c.args[0]) for c in fetch.call_args_list] == [6, 6] and store.call_count == 1

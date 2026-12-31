@@ -139,6 +139,8 @@ async def get_all_games(
 
     if gamepass == "yes":
         where_clauses.append("is_gamepass = 1")
+    elif gamepass == "leaving":
+        where_clauses.append("leaves_gamepass = 1")
     elif gamepass == "no":
         where_clauses.append("is_gamepass = 0")
 
@@ -171,7 +173,7 @@ async def get_all_games(
     cursor = await conn.execute(
         f"""SELECT title_id, name, display_image, blurhash, devices,
                    current_gamerscore, total_gamerscore, progress_percentage,
-                   status, last_played, minutes_played, is_gamepass, is_mythic,
+                   status, last_played, minutes_played, is_gamepass, leaves_gamepass, is_mythic,
                    stats_last_fetched, notes, rating
             FROM games {where_sql}
             ORDER BY {order_sql}
@@ -199,6 +201,22 @@ async def update_playtimes(minutes: dict[str, int]):
     await conn.commit()
     if cursor.rowcount > 0:
         _cache_invalidate(CacheKey.DASHBOARD_STATS)
+
+
+async def set_game_numbers(numbers: dict[str, list[dict]]):
+    conn = await get_connection()
+    await conn.executemany(
+        "UPDATE games SET numbers = ? WHERE title_id = ?", [(dumps(found), t) for t, found in numbers.items() if found]
+    )
+    await conn.commit()
+
+
+async def set_leaving_gamepass(title_ids: list[str]):
+    conn = await get_connection()
+    await conn.execute(
+        "UPDATE games SET leaves_gamepass = title_id IN (SELECT value FROM json_each(?))", (dumps(title_ids),)
+    )
+    await conn.commit()
 
 
 async def mark_game_fetched(title_id: str):

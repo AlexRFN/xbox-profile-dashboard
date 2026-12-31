@@ -21,6 +21,8 @@ from .games import (
     get_random_backlog_game,
     mark_game_fetched,
     recalc_game_from_achievements,
+    set_game_numbers,
+    set_leaving_gamepass,
     update_game_blurhash,
     update_playtimes,
     update_tracking,
@@ -129,6 +131,8 @@ __all__ = [
     "move_db",
     "recalc_game_from_achievements",
     "run_optimize",
+    "set_game_numbers",
+    "set_leaving_gamepass",
     "set_setting",
     "snapshot_db",
     # rate_limit

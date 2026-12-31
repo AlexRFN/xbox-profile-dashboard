@@ -320,6 +320,8 @@ async def test_a_scheduled_run_asks_once_for_the_library_the_playtimes_and_the_c
         patch("sync.games._merge_modern_achievements", details),
         patch("sync.screenshots.get_screenshots", captures),
         patch("sync.backfill_game_art", new_callable=AsyncMock),
+        patch("sync.sync_leaving_gamepass", new_callable=AsyncMock),
+        patch("sync.sync_game_numbers", new_callable=AsyncMock) as numbers,
         patch("sync.screenshots.warm_capture_thumbs", new_callable=AsyncMock),
     ):
         await scheduled_detail_sync()  # both are new
@@ -328,4 +330,5 @@ async def test_a_scheduled_run_asks_once_for_the_library_the_playtimes_and_the_c
         await scheduled_detail_sync()
     assert [c.args[0] for c in details.call_args_list[2:]] == ["B"]
     assert (library.call_count, playtimes.call_count, captures.call_count) == (2, 2, 2)
+    assert [c.args[0] for c in numbers.call_args_list] == [["A", "B"], ["B"]]
     assert (await db.get_game("A"))["minutes_played"] == 60

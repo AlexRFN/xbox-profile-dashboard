@@ -3,11 +3,14 @@
 from datetime import date, timedelta
 from itertools import pairwise
 
+import pytest
+
 import helpers
 from helpers import (
     _compute_streaks,
     _quartile_level_fn,
     build_heatmap_grid,
+    format_game_number,
 )
 
 
@@ -141,3 +144,18 @@ class TestBuildHeatmapGrid:
         flat = [cell for week in result["grid"] for cell in week if cell["date"] == future]
         for cell in flat:
             assert cell["hidden"] is True
+
+
+@pytest.mark.parametrize(
+    ("value", "kind", "shown"),
+    [
+        ("1265008", "Integer", "1,265,008"),
+        ("61", "Percentage", "61%"),
+        ("1.234", "Decimal", "1.23"),
+        ("131748", "LongTimeSpan", "36h 36m"),
+        ("$100,250", "Integer", "$100,250"),
+        ("7", None, "7"),
+    ],
+)
+def test_game_number(value, kind, shown):
+    assert format_game_number({"name": "x", "value": value, "format": kind}) == shown

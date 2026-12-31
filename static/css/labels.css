@@ -65,3 +65,6 @@
 .status-pill.status-pill-unset { opacity: 0.8; }
 .status-pill.status-pill-unset::before { display: none; }
 .game-row:hover .status-pill-unset, .status-pill.status-pill-unset:focus-visible { opacity: 1; }
+
+/* Leaves Game Pass soon. */
+.tag.is-leaving, .lib-grid-gp.is-leaving { --hue: #ff9f0a; }

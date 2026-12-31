@@ -1,18 +1,21 @@
 import asyncio
 import logging
+from datetime import date
 
 from config import IMG_WARM_WIDTHS, SCHEDULED_SYNC_CONCURRENCY, CacheKey
 from database import (
     _cache_invalidate,
     get_games_with_art,
+    get_setting,
     invalidate_timeline,
+    set_leaving_gamepass,
     set_setting,
     update_game_blurhash,
     upsert_friends,
 )
 from helpers import normalize_image_url
 from xbox_api import get_friends as api_get_friends
-from xbox_api import get_profile
+from xbox_api import get_profile, get_titles_leaving_gamepass
 
 log = logging.getLogger("xbox.sync")
 
@@ -122,3 +125,18 @@ async def sync_friends() -> int:
     count = await upsert_friends(friends)
     log.info("Friends synced: %d loaded", count)
     return count
+
+
+async def sync_leaving_gamepass() -> None:
+    """Which games leave Game Pass soon. Xbox changes the list twice a month: once a day is enough (2 API calls)."""
+    today = str(date.today())
+    if await get_setting("gamepass_checked") == today:
+        return
+    try:
+        titles = await get_titles_leaving_gamepass()
+    except Exception as e:
+        log.warning("Games leaving Game Pass: not fetched: %s", e)
+        return
+    await set_leaving_gamepass(titles)
+    await set_setting("gamepass_checked", today)
+    log.info("Games leaving Game Pass: %d", len(titles))

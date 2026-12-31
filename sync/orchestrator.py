@@ -19,7 +19,7 @@ from models import SyncResult
 from xbox_api import RateLimitExceeded, get_all_games
 
 from .core import _guarded_sync, _json, cancel_tasks, close_sync_log, fire_and_forget, fit_changes_to_budget
-from .games import detect_changed_games, keep_progress, sync_game_selective, sync_playtimes
+from .games import detect_changed_games, keep_progress, sync_game_numbers, sync_game_selective, sync_playtimes
 from .profile import backfill_game_art, sync_friends, sync_profile
 from .screenshots import _sync_screenshots_inner, warm_achievement_icons
 
@@ -232,6 +232,9 @@ async def _unified_sync_steps(sync_id: int):
                         phase_warnings.append(f"captures sync failed: {data['message']}")
                 else:
                     yield item
+
+    # Last: the captures matter more, should the calls run out.
+    total_api_calls += await sync_game_numbers([c["game"]["title_id"] for c in batch])
 
     # ========== Final summary ==========
     batch_size = len(batch) if changes and games_budget > 0 else 0

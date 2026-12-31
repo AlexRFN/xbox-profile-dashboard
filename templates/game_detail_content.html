@@ -30,7 +30,7 @@
                 {{ mythic(36) }}
                 {% endif %}
             </h1>
-            {{ device_tags(game.devices, game.is_gamepass, "Game Pass") }}
+            {{ device_tags(game.devices, game.is_gamepass, "Game Pass", game.leaves_gamepass) }}
             <div class="profile-hero-milestone">
                 <div class="meter" role="progressbar" aria-label="Completion"
                      aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}"><i style="width: {{ pct }}%"></i></div>
@@ -88,6 +88,19 @@
     <textarea id="track-notes" class="anim-drop" style="--i: 4" rows="1" maxlength="5000" placeholder="Anything worth remembering about this game…" aria-label="Notes"
               oninput="trackNotes(this)" onblur="trackNotes(this, true)">{{ game.notes or "" }}</textarea>
 </div>
+
+{% set numbers = game.numbers | fromjson %}
+{% if numbers %}
+<!-- What the game itself counts -->
+<section class="game-section">
+    <h4 class="section-title anim-drop">In the game</h4>
+    <div class="game-numbers anim-stagger">
+        {% for n in numbers %}
+        <div class="profile-hero-stat anim-drop" style="--i: {{ loop.index0 }}"><div class="v">{{ n | game_number }}</div><div class="l">{{ n.name }}</div></div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
 
 {% if screenshots %}
 <!-- Captures -->

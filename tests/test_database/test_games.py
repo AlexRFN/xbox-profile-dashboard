@@ -1,6 +1,15 @@
+from unittest.mock import AsyncMock, patch
+
 import pytest
 
-from database.games import get_all_games, get_game, update_playtimes, update_tracking, upsert_games_bulk
+from database.games import (
+    get_all_games,
+    get_game,
+    set_leaving_gamepass,
+    update_playtimes,
+    update_tracking,
+    upsert_games_bulk,
+)
 
 
 @pytest.mark.asyncio
@@ -139,3 +148,23 @@ async def test_update_playtimes():
     assert game["minutes_played"] == 120
     # The playtime is only half of a detail fetch.
     assert game["stats_last_fetched"] is None
+
+
+async def test_games_leaving_gamepass_are_marked_until_they_are_off_the_list():
+    await upsert_games_bulk([{"title_id": t, "name": t, "is_gamepass": True} for t in ("1", "2")])
+    await set_leaving_gamepass(["2", "999"])
+    await upsert_games_bulk([{"title_id": "2", "name": "2", "is_gamepass": True}])  # a sync leaves the mark alone
+    games, total = await get_all_games(gamepass="leaving")
+    assert total == 1 and games[0]["title_id"] == "2" and games[0]["leaves_gamepass"]
+    await set_leaving_gamepass([])
+    assert (await get_all_games(gamepass="leaving"))[1] == 0
+
+
+async def test_gamepass_is_asked_once_a_day_and_again_after_a_failure():
+    from sync import sync_leaving_gamepass
+
+    fetch = AsyncMock(side_effect=[ConnectionError("down"), ["1"], ["1"]])
+    with patch("sync.profile.get_titles_leaving_gamepass", fetch):
+        for _ in range(3):
+            await sync_leaving_gamepass()
+    assert fetch.call_count == 2

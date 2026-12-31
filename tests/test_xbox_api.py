@@ -226,3 +226,30 @@ async def test_an_error_inside_the_envelope_is_an_error(httpx_mock):
     httpx_mock.add_response(json={"content": content, "code": 400})
     with pytest.raises(RuntimeError, match="400"):
         await xbox_api.get_playtimes(["1"])
+
+
+async def test_titles_leaving_gamepass(httpx_mock):
+    leaving = [{"siglId": "x", "title": "Leaving soon"}, {"id": "9A"}, {"id": "9B"}]
+    products = {"9A": {"XboxTitleId": "123"}, "9B": {"XboxTitleId": None}}
+    httpx_mock.add_response(url=f"{BASE}/gamepass/leaving", json={"content": leaving, "code": 200})
+    httpx_mock.add_response(
+        method="POST", url=f"{BASE}/gamepass/products", json={"content": {"Products": products}, "code": 200}
+    )
+    assert await xbox_api.get_titles_leaving_gamepass() == ["123"]
+    assert json.loads(httpx_mock.get_requests()[1].content) == {"productIds": ["9A", "9B"]}
+
+
+async def test_game_numbers_leave_out_what_has_no_value(httpx_mock):
+    def stat(name, value, **shown):
+        return {"name": name, "value": value, "groupproperties": shown}
+
+    stats = [
+        stat("Kills", "3559", DisplayName="Total Kills.", DisplayFormat="Integer"),
+        stat("Wins", "0", DisplayName="Wins"),
+        {"name": "Rank"},
+        stat("MinutesPlayed", "90"),
+    ]
+    groups = [{"name": "Hero", "titleid": "1", "statlistscollection": [{"stats": stats}]}]
+    httpx_mock.add_response(json={"content": {"groups": groups, "statlistscollection": []}, "code": 200})
+    kills = {"name": "Total Kills", "value": "3559", "format": "Integer"}
+    assert await xbox_api.get_game_numbers(["1", "2"]) == {"1": [kills], "2": []}

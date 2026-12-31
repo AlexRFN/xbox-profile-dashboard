@@ -155,6 +155,27 @@ async def get_playtimes(title_ids: list[str]) -> dict[str, int]:
     }
 
 
+async def get_game_numbers(title_ids: list[str]) -> dict[str, list[dict]]:
+    """What the games themselves count: kills, wins, distance. At most GAME_NUMBERS_BATCH games; many have nothing."""
+    data = await _request(
+        "POST",
+        "/player/stats",
+        {"xuids": [str(XUID)], "groups": [{"name": "Hero", "titleId": t} for t in title_ids], "stats": []},
+    )
+    numbers: dict[str, list[dict]] = {t: [] for t in title_ids}
+    for group in data["groups"]:
+        stats = [s for stat_list in group.get("statlistscollection", []) for s in stat_list.get("stats", [])]
+        for stat in stats:
+            shown = stat.get("groupproperties") or {}
+            if stat["name"] == "MinutesPlayed" or stat.get("value") in (None, "", "0"):
+                continue
+            name = (shown.get("DisplayName") or stat["name"]).strip().rstrip(".")
+            numbers[str(group["titleid"])].append(
+                {"name": name, "value": stat["value"], "format": shown.get("DisplayFormat")}
+            )
+    return numbers
+
+
 async def get_player_achievements(title_id: str) -> tuple[list[dict], int]:
     """A game's achievements with the player's progress and how rare they are. Returns (achievements, api_calls).
 
@@ -188,6 +209,16 @@ async def get_x360_achievements(title_id: str) -> list[dict]:
     achs = data.get("achievements", [])
     log.info("X360 achievements for %s: %d returned (unlocked only)", title_id, len(achs))
     return achs
+
+
+async def get_titles_leaving_gamepass() -> list[str]:
+    """Title ids. Two calls: the list itself holds only store ids."""
+    data = await _get("/gamepass/leaving")
+    store_ids = [entry["id"] for entry in data["content"] if "id" in entry]  # a list keeps its envelope in _request()
+    if not store_ids:
+        return []
+    products = (await _request("POST", "/gamepass/products", {"productIds": store_ids}))["Products"]
+    return [str(p["XboxTitleId"]) for p in products.values() if p.get("XboxTitleId")]
 
 
 async def get_friends() -> list[dict]:

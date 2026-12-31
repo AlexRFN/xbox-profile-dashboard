@@ -2,17 +2,18 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
-from config import PLAYTIME_BATCH, REFRESH_AFTER_DAYS, REFRESH_GAMES
+from config import GAME_NUMBERS_BATCH, PLAYTIME_BATCH, REFRESH_AFTER_DAYS, REFRESH_GAMES
 from database import (
     can_make_requests,
     create_sync_log,
     get_game,
     mark_game_fetched,
+    set_game_numbers,
     update_playtimes,
     update_sync_log,
 )
 from models import SyncResult
-from xbox_api import get_playtimes
+from xbox_api import get_game_numbers, get_playtimes
 
 from .achievements import (
     _check_x360,
@@ -65,6 +66,19 @@ async def sync_playtimes(title_ids: list[str]) -> tuple[set[str], int]:
     return done, api_calls
 
 
+async def sync_game_numbers(title_ids: list[str]) -> int:
+    """The games' own statistics. An extra: without them a game is still up to date. Returns the API calls."""
+    api_calls = 0
+    for i in range(0, len(title_ids), GAME_NUMBERS_BATCH):
+        try:
+            await set_game_numbers(await get_game_numbers(title_ids[i : i + GAME_NUMBERS_BATCH]))
+        except Exception as e:
+            log.warning("Game numbers not fetched from game %d of %d on: %s", i + 1, len(title_ids), e)
+            break
+        api_calls += 1
+    return api_calls
+
+
 async def sync_game_details(title_id: str, devices=None, playtimes: set[str] | None = None) -> SyncResult:
     """`playtimes`: the games whose playtime this sync has fetched already. Without it, it is fetched here."""
     if devices is not None:
@@ -72,7 +86,7 @@ async def sync_game_details(title_id: str, devices=None, playtimes: set[str] | N
     else:
         game = await get_game(title_id)
         is_x360 = _check_x360(game.get("devices", "[]")) if game else False
-    needed_calls = 2 if playtimes is None else 1
+    needed_calls = 3 if playtimes is None else 1
     log.info("sync_game_details(%s) — x360=%s, need %d calls", title_id, is_x360, needed_calls)
 
     if not can_make_requests(needed_calls):
@@ -89,7 +103,7 @@ async def sync_game_details(title_id: str, devices=None, playtimes: set[str] | N
     async def _fetch_stats():
         if playtimes is None:
             await update_playtimes(await get_playtimes([title_id]))
-            return 1
+            return 1 + await sync_game_numbers([title_id])
         if title_id not in playtimes:
             raise RuntimeError("playtime not fetched")
         return 0

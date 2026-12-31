@@ -50,8 +50,10 @@ async def scheduled_detail_sync():
         games_out_of_date,
         keep_progress,
         playtimes_to_ask,
+        sync_game_numbers,
         sync_game_selective,
         sync_guard,
+        sync_leaving_gamepass,
         sync_new_captures,
         sync_playtimes,
     )
@@ -89,6 +91,7 @@ async def scheduled_detail_sync():
         changes += games_out_of_date(api_games, changes, db_snapshot)
         playtimes, _ = await sync_playtimes(playtimes_to_ask(api_games, changes, db_snapshot))
         await sync_new_captures(SCHEDULED_CAPTURE_CALLS)
+        await sync_leaving_gamepass()
         if not changes:
             log.debug("Scheduled detail sync — no changes detected")
             return
@@ -114,6 +117,7 @@ async def scheduled_detail_sync():
 
         results = await asyncio.gather(*[_run(c) for c in batch])
         fetched = sum(1 for r in results if r)
+        await sync_game_numbers([c["game"]["title_id"] for c in batch])
         log.info("Scheduled detail sync complete: %d/%d games updated", fetched, len(batch))
 
 

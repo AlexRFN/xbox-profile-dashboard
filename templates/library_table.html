@@ -22,7 +22,7 @@
                 {{ mythic(22) }}
                 {% endif %}
             </div>
-            {{ device_tags(game.devices, game.is_gamepass) }}
+            {{ device_tags(game.devices, game.is_gamepass, leaves=game.leaves_gamepass) }}
         </div>
     </td>
     <td class="gs-cell">{{ gamerscore_display(game.current_gamerscore, game.total_gamerscore) }}</td>

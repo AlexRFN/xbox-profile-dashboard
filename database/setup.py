@@ -238,6 +238,8 @@ async def _run_migrations(conn) -> None:
         (12, "Games at 100% are Mythic", "UPDATE games SET is_mythic = 1 WHERE progress_percentage = 100"),
         # Games were "started" in 1753, in the timeline.
         (13, "No made-up unlock dates", "UPDATE achievements SET time_unlocked = NULL WHERE time_unlocked < '2005'"),
+        (14, "Add leaves_gamepass column to games", "ALTER TABLE games ADD COLUMN leaves_gamepass INTEGER DEFAULT 0"),
+        (15, "Add numbers column to games", "ALTER TABLE games ADD COLUMN numbers TEXT"),
     ]
     for version, description, sql in MIGRATIONS:
         if version not in applied:

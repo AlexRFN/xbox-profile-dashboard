@@ -75,6 +75,8 @@
 .game-refresh #fetch-status { margin: 0; }
 
 .game-section { margin-top: 2rem; }
+.game-numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1.25rem 1.5rem; }
+.game-numbers .v { font-size: 1.4rem; }
 .game-section .view-all-link { margin: 0 0 0 auto; text-transform: none; letter-spacing: 0; }
 .game-captures { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
 .game-meta { margin: 2rem 0 0; font-size: var(--text-xs); color: var(--text-secondary); text-align: center; }

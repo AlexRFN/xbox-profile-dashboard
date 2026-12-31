@@ -5,11 +5,12 @@ from .games import (
     keep_progress,
     playtimes_to_ask,
     sync_game_details,
+    sync_game_numbers,
     sync_game_selective,
     sync_playtimes,
 )
 from .orchestrator import unified_sync
-from .profile import backfill_game_art, sync_friends, sync_profile
+from .profile import backfill_game_art, sync_friends, sync_leaving_gamepass, sync_profile
 from .screenshots import sync_new_captures, sync_screenshots, warm_achievement_icons, warm_capture_thumbs
 
 __all__ = [
@@ -23,8 +24,10 @@ __all__ = [
     "playtimes_to_ask",
     "sync_friends",
     "sync_game_details",
+    "sync_game_numbers",
     "sync_game_selective",
     "sync_guard",
+    "sync_leaving_gamepass",
     "sync_new_captures",
     "sync_playtimes",
     "sync_profile",
