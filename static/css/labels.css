@@ -34,7 +34,6 @@
 .rarity.rarity-rare { --hue: #60a5fa; }
 .rarity.rarity-epic { --hue: #a78bfa; }
 .rarity.rarity-legendary { --hue: #fbbf24; }
-.rarity.rarity-diamond { --hue: var(--cyan); }
 
 /* What happened, and how much of it */
 .showcase-label-recent, .lib-grid-gp { --hue: var(--xbox-green); }

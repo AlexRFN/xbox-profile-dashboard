@@ -5,6 +5,7 @@ import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 from brotli_asgi import BrotliMiddleware
@@ -240,8 +241,11 @@ class ResponseHeaders:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        # A page of another website may not start a sync or change a game here.
-        if scope["method"] not in ("GET", "HEAD") and Headers(scope=scope).get("sec-fetch-site") == "cross-site":
+        # A page of another website may not start a sync or change a game here. Browsers say with every such request where
+        # it comes from (Sec-Fetch-Site only on localhost and https); what is no browser has no other page open.
+        sent = Headers(scope=scope)
+        origin = sent.get("origin")
+        if scope["method"] not in ("GET", "HEAD") and origin and urlsplit(origin).netloc != sent.get("host"):
             await Response(status_code=403)(scope, receive, send)
             return
         start = time.perf_counter()
@@ -290,9 +294,7 @@ app.add_middleware(ResponseHeaders)
 
 @app.get("/sw.js", include_in_schema=False)
 async def service_worker():
-    # Service workers must be served from the root scope they control.
-    # StaticFiles serves from /static/, so we need a dedicated route at /.
-    # no-cache ensures the browser always checks for updates.
+    # The app has none any more; this one removes the old one from browsers that still have it (static/sw.js).
     return FileResponse(
         BASE_DIR / "static" / "sw.js",
         media_type="application/javascript",

@@ -427,6 +427,9 @@ const Rehearse = (() => {
     // Nothing on the page moves by itself while there is something to rehearse.
     function still(on) {
         clearTimeout(wakes);
+        // Said again and again while a heavy act waits for the pointer to rest, it woke the background each time: with a hand
+        // on the mouse the page drew 54 frames a second for good.
+        if (!on && !document.documentElement.classList.contains('rehearsing')) return;
         document.documentElement.classList.toggle('rehearsing', on);
         if (window.holdAurora) window.holdAurora(on);
         if (on) wakes = setTimeout(still, PATIENCE, false);

@@ -52,7 +52,7 @@ def _build_bundle(files: list[str], out_path: Path, file_header: str) -> str:
     default streaming-grade quality.
     """
     static_dir = BASE_DIR / "static"
-    parts, max_mtime = [], 0
+    parts = []
     for f in files:
         p = static_dir / f
         if p.exists():
@@ -61,20 +61,20 @@ def _build_bundle(files: list[str], out_path: Path, file_header: str) -> str:
             # load, and the one preloaded (_shell_head.html) would have been another file.
             for name in re.findall(r"url\('/static/([^'?]+)'\)", text):
                 text = text.replace(f"url('/static/{name}')", f"url('{static_url(name)}')")
-                if (static_dir / name).exists():
-                    max_mtime = max(max_mtime, int((static_dir / name).stat().st_mtime))
             parts.append(file_header.format(f) + "\n" + text)
-            max_mtime = max(max_mtime, int(p.stat().st_mtime))
     body = "\n".join(parts)
-    url = f"/static/{out_path.relative_to(static_dir).as_posix()}?v={max_mtime}"
+
+    def url() -> str:  # its own time, not its parts': without one of them, or in another order, it is another file too
+        return f"/static/{out_path.relative_to(static_dir).as_posix()}?v={int(out_path.stat().st_mtime)}"
+
     br_path = out_path.with_suffix(out_path.suffix + ".br")
 
     # Skip the quality-11 Brotli pass (the expensive part of startup) when the
     # bundle content is byte-identical to what's already on disk.
     try:
         if br_path.exists() and out_path.read_text(encoding="utf-8") == body:
-            log.info("Bundle unchanged, reusing: %s", url)
-            return url
+            log.info("Bundle unchanged, reusing: %s", url())
+            return url()
     except OSError:
         pass  # unreadable previous bundle — rebuild it
 
@@ -86,12 +86,12 @@ def _build_bundle(files: list[str], out_path: Path, file_header: str) -> str:
     os.utime(br_path, (out_path.stat().st_atime, out_path.stat().st_mtime))
     log.info(
         "Bundle built: %s (%d files, %d bytes raw, %d bytes br)",
-        url,
+        url(),
         len(parts),
         out_path.stat().st_size,
         br_path.stat().st_size,
     )
-    return url
+    return url()
 
 
 _CSS_FILES = [

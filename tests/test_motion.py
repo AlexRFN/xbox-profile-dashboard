@@ -200,7 +200,7 @@ def test_nothing_comes_in_with_a_jump():
         for k, v in re.findall(r"(--ease-[a-z-]+): linear\((.*?)\);", _read("static/css/tokens.css"))
     }
     comes = re.findall(r"(opacity|transform|clip-path) var\((--dur-[a-z-]+)\) var\((--ease-[a-z-]+)\)", css)
-    assert len(comes) == 12
+    assert len(comes) == 10
     for prop, dur, ease in comes:
         pts = curves[ease]
         at = 1000 / 60 / ms[dur] * (len(pts) - 1)

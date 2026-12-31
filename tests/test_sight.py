@@ -374,6 +374,4 @@ def test_the_background_comes_to_rest_sooner_on_battery():
     assert "_lastActive < _awakeFor" in glass
     # What is out of sight is asked nothing more: first of all, not after its classes.
     panels = glass.split("function collectPanels(", 1)[1]
-    assert panels.index("if (!_inViewport[i] && !_cachedSticky[i]) continue;") < panels.index(
-        "classList.contains('animate-in')"
-    )
+    assert panels.index("if (!_inViewport[i]) continue;") < panels.index("classList.contains('animate-in')")

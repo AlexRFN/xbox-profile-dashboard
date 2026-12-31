@@ -33,6 +33,7 @@ function prewarmCapturesOffView() {
                     built.append(tpl.content);
                     if (games.length) { _appendIdle(step); return; }
                     byGameWrap.append(built);
+                    Sight.look(true);
                     if (typeof _lightboxDirty !== 'undefined') _lightboxDirty = true;
                     if (typeof initRevealHighlight === 'function') initRevealHighlight(byGameWrap);
                 };
@@ -63,10 +64,12 @@ const _SHOT_BATCH = 12;      // cards added per frame
 const _SHOT_FIRST = 36;      // cards that cascade in as the game opens: a screenful
 const _nextFrame = () => new Promise((r) => requestAnimationFrame(r));
 
-// Every capture on the page in reading order, with the ones still waiting to be added.
+// Every capture of the view that is shown, in reading order, with the ones still waiting to be added. (The other one is
+// there as well, hidden: a capture in both was downloaded twice, and the viewer went on into it.)
 function _captureCards() {
-    const cards = Array.from(document.querySelectorAll('.capture-card[data-content-id]'));
-    document.querySelectorAll('.captures-more-end').forEach((end) => {
+    const shown = (el) => el.closest('#captures-all-wrap, #captures-by-game-wrap')?.style.display !== 'none';
+    const cards = Array.from(document.querySelectorAll('.capture-card[data-content-id]')).filter(shown);
+    Array.from(document.querySelectorAll('.captures-more-end')).filter(shown).forEach((end) => {
         const rest = end.parentElement._more?.rest;
         if (rest?.length) cards.splice(cards.indexOf(end.previousElementSibling) + 1, 0, ...rest);
     });
@@ -257,6 +260,7 @@ function setCapturesView(view) {
     leaveView(hideWrap, showWrap, view === 'by-game', (enter) => {
         hideWrap.style.display = 'none';
         showWrap.style.display = '';
+        _lightboxDirty = true;
 
         // Lazy-load by-game content on first toggle
         if (view === 'by-game' && !byGameWrap.children.length) {
@@ -264,6 +268,7 @@ function setCapturesView(view) {
                 .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
                 .then(html => {
                     byGameWrap.innerHTML = html;
+                    Sight.look(true);
                     _lightboxDirty = true;
                     initRevealHighlight(byGameWrap);
                     requestAnimationFrame(() => {

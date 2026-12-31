@@ -148,7 +148,7 @@ async function fetchFriends() {
             span.textContent = String(data.message || 'Updated').replace(/\.$/, '');
             updateRateBadge(data.rate_used);
             Morph.finish(btn, { html: _CHECK_ICON + span.outerHTML }, 'ok', -1);
-            softRefresh(1200);
+            if (data.count) softRefresh(1200);      // with none the page asks for them as it loads: again and again
         } else {
             showToast(data.message, true);
             Morph.finish(btn, 'Failed', 'err', 2600);

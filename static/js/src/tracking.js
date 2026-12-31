@@ -112,6 +112,7 @@ async function trackSave(fields, titleId = document.getElementById('track-card')
         }
         say('Saved');
     } catch (e) {
+        if ('notes' in fields) _trackNotesPending ??= { titleId, notes: fields.notes };     // again on leaving the field or the page
         say('Not saved: ' + e.message, 'is-err');
     }
 }

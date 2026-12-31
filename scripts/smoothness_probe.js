@@ -2,7 +2,7 @@
 // the same code always starts the same animations, on any computer, however busy.
 (() => {
     const NEAR = 120;       // px outside the window that still counts as in sight
-    const ANIM = '.anim-blur-rise, .anim-blur-scale, .anim-slide-blur, .anim-drop, .anim-pop, .anim-grow';
+    const ANIM = '.anim-blur-rise, .anim-blur-scale, .anim-slide-blur, .anim-drop, .anim-pop';
     let seen, started, unseen, frames, last = 0, tick = 0;
     const errors = [], covers = {};
     const reset = () => { seen = new WeakSet(document.getAnimations ? document.getAnimations() : []); started = 0; unseen = {}; frames = []; };

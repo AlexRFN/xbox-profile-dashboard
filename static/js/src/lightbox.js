@@ -110,7 +110,7 @@ function _formatDateTime(isoStr) {
     if (!isoStr) return '';
     try {
         const dt = new Date(isoStr);
-        return dt.toLocaleDateString() + ' ' + dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return _fmtShortDate(_localDateStr(dt)) + ' ' + dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     } catch (e) { return isoStr; }
 }
 

@@ -107,12 +107,12 @@ def test_nobody_else_writes_in_the_log(client, caplog):
             == 415
         )
         assert (
-            client.post("/api/diag", json=[{"kind": "error"}], headers={"Sec-Fetch-Site": "cross-site"}).status_code
+            client.post("/api/diag", json=[{"kind": "error"}], headers={"Origin": "https://example.com"}).status_code
             == 403
         )
         assert not [m for m in caplog.records if m.name == "page"]
         client.post("/api/diag", json=[{"kind": "x\nERROR made up"}, {"kind": ["stuck"]}])
-        report = {"Content-Type": "application/reports+json", "Sec-Fetch-Site": "same-origin"}
+        report = {"Content-Type": "application/reports+json", "Origin": "http://testserver"}
         assert client.post("/api/diag", content='[{"type": "crash"}]', headers=report).status_code == 204
     lines = [m.getMessage() for m in caplog.records if m.name == "page"]
     assert lines == ["? {}", "? {}", "crash {}"]

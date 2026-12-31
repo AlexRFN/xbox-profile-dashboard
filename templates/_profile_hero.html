@@ -3,14 +3,14 @@
     <div class="profile-hero-grid">
         <div class="profile-hero-pic" data-light="green">
             {% if gamerpic %}
-            <img src="{{ gamerpic|thumb(160) }}" alt="{{ gamertag }} gamerpic" width="120" height="120"
+            <img src="{{ gamerpic|thumb(160) }}" alt="{{ gamertag or 'Xbox User' }} gamerpic" width="120" height="120"
                  loading="eager" decoding="async">
             {% else %}
             <div class="profile-hero-pic-fallback">{{ gamertag[:1] | upper if gamertag else 'X' }}</div>
             {% endif %}
         </div>
         <div class="profile-hero-meta">
-            <h1 class="profile-hero-name">{{ gamertag | default('Xbox User') }}</h1>
+            <h1 class="profile-hero-name">{{ gamertag or 'Xbox User' }}</h1>
             <div class="profile-hero-milestone">
                 <div class="meter flows" role="progressbar"
                      aria-valuemin="{{ stats.milestone_floor }}"

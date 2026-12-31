@@ -98,7 +98,7 @@
                value="{{ q }}"
                class="library-filter-input anim-drop" style="--i: 0"
                hx-get="/api/achievements/grid"
-               hx-trigger="keyup changed delay:300ms"
+               hx-trigger="input changed delay:300ms"
                hx-target="#ach-grid-wrap"
                hx-include="#ach-filters">
         <select name="rarity" data-fb="filter" data-fb-label="Rarity"

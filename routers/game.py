@@ -42,6 +42,7 @@ async def timeline_events(
             "game_search": game_search,
             "date_from": date_from,
             "date_to": date_to,
+            "until": until,
             "timeline_stats": timeline_stats,
         },
     )

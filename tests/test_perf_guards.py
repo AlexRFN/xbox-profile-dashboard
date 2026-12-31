@@ -22,6 +22,7 @@ Properties pinned here (and the commit that introduced each):
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -30,6 +31,7 @@ from pathlib import Path
 import pytest
 
 import database as db
+import helpers
 
 BASE_DIR = Path(__file__).parent.parent
 
@@ -1282,3 +1284,18 @@ def test_a_view_leaves_before_the_other_comes_and_can_turn_round():
     assert got["round"] == got["after"] == [[], [], []], "turned round, it just goes back"
     assert got["twice"][0] == [["grid", 1]], "once"
     assert got["unseen"][0] == [["table", 0]] and got["still"][0] == [["grid", 0]], "at once"
+
+
+def test_a_bundle_that_changed_has_another_address(tmp_path, monkeypatch):
+    # By the newest of its parts: with one taken out it was the same address, which a browser keeps for a year.
+    monkeypatch.setattr(helpers, "BASE_DIR", tmp_path)
+    (tmp_path / "static").mkdir()
+    out = tmp_path / "static" / "out.css"
+    for name in ("a.css", "b.css"):
+        (tmp_path / "static" / name).write_text(name)
+        os.utime(tmp_path / "static" / name, (100, 100))
+    helpers._build_bundle(["a.css", "b.css"], out, "/* {} */")
+    os.utime(out, (1, 1))
+    both = helpers._build_bundle(["a.css", "b.css"], out, "/* {} */")
+    assert both == helpers._build_bundle(["a.css", "b.css"], out, "/* {} */"), "one that did not change keeps it"
+    assert helpers._build_bundle(["a.css"], out, "/* {} */") != both

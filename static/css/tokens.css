@@ -205,9 +205,7 @@ table { border-collapse: collapse; width: 100%; }
 
     /* Rarity */
     --rarity-common: #9ca3af;
-    --rarity-epic: #8b5cf6;
     --rarity-legendary: #f59e0b;
-    --rarity-diamond: #22d3ee;
 
     /* Liquid Glass — specular + edge lighting (visible, not just tinting) */
     --liquid-inner-glow: rgba(0, 210, 106, 0.06);

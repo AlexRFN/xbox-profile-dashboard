@@ -147,9 +147,7 @@
         prefetch(url);
     }, { passive: true });
 
-    // Short-circuit htmx XHR when cache has a fresh response. The real request
-    // would fire ~250ms after click (post-exit animation); by then the fetch
-    // started on hover is usually complete.
+    // Short-circuit htmx XHR when cache has a fresh response: the fetch started on hover is usually complete.
     //
     // We dispatch a synthetic htmx:afterSwap instead of calling htmx.swap —
     // htmx.swap's event shape differs from the XHR-driven path enough that
@@ -211,7 +209,7 @@
         try { history.pushState(entryFor(path), '', path); } catch (_) {}
     });
     // After it, so the entry is there.
-    document.body.addEventListener('htmx:afterSwap', (evt) => { if (evt.target.id === 'main') nameBackLink(); });
+    document.body.addEventListener('htmx:afterSwap', (evt) => { if (evt.detail?.target?.id === 'main') nameBackLink(); });
 
     // Stamp the initial entry so Back from page #2 lands here (otherwise
     // popstate sees state=null and does nothing, and the browser just shows
@@ -226,8 +224,6 @@
     // Own popstate: fetch a fresh SPA partial and swap it into #main.
     // Never a full-page reload (which would lose client state); never a
     // DOM diff against potentially-stale cache (which gave us nested navs).
-    let popInFlight = 0;   // generation shared by popstate and refreshMain: newest wins
-
     // `page`: its text or its elements. `kept`: elements that have been on the page before (dive.js).
     function swapMain(main, page, url, { elt = main, kept = null } = {}) {
         const detail = { target: main, elt: main, requestConfig: { path: url, elt, verb: 'get' }, kept };
@@ -264,7 +260,7 @@
         const main = document.getElementById('main');
         if (!main) return;
         const url = location.pathname + location.search;
-        const gen = ++popInFlight;
+        _callOffPage();
 
         if (Dive.turn(url) || Dive.back(url)) return;     // the page this game was opened from, as it was left
         Dive.stop();
@@ -272,10 +268,10 @@
         clearTimeout(_pendingSpaNavTimer);
         _pendingSpaNavTimer = null;
         _spaNavInFlight = false;
-        _spaNavGen++;
+        const gen = ++_spaNavGen;      // the newest page wins, whoever asked for it
 
         const run = (text) => {
-            if (gen !== popInFlight) return; // superseded by a newer pop
+            if (gen !== _spaNavGen) return;
             swapMain(main, text, url);
         };
 
@@ -297,18 +293,19 @@
         const main = document.getElementById('main');
         if (!main) { location.reload(); return; }
         const url = location.pathname + location.search;
-        const gen = ++popInFlight;
+        _callOffPage();
+        const gen = ++_spaNavGen;
+        _spaNavInFlight = true;       // or a click on this page's own tab left it faded
         cache.clear();
         Dive.stop();
         if (!own) Dive.forget();      // the page kept behind this one has old numbers
         const exitMs = typeof _cssDur === 'function' ? _cssDur('--dur-micro') : 180;
-        main.style.transition = 'opacity var(--dur-micro) var(--ease-out)';
-        main.style.opacity = '0';
+        _fadePage(main);
         const exited = new Promise(r => setTimeout(r, exitMs));
         // A note still being typed is saved first, or the fresh page comes without it.
         Promise.all([Promise.resolve(_trackNotesFlush()).then(() => fetchPartial(url)), exited])
             .then(([text]) => {
-                if (gen !== popInFlight) return;   // a back/forward nav took over
+                if (gen !== _spaNavGen) return;   // another page took over
                 if (text == null) { location.reload(); return; }
                 swapMain(main, text, url);
             })

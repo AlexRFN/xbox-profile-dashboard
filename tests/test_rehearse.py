@@ -152,3 +152,16 @@ def test_opening_a_game_comes_first():
     # The owner clicks "Last played" 2 to 4s after the start: rehearsed at 4.9s, it lost 311ms, 233 of them in one frame.
     first = re.findall(r"const TURNS = \[\[(.*?)\]", SRC)[0]
     assert re.findall(r"'(\w+)'", first) == ["dive", "game"]
+
+
+def test_the_page_rests_while_a_heavy_act_waits_for_the_pointer():
+    # Told ten times a second that the background may move, it never stopped: 54 frames a second with a hand on the mouse.
+    flows = _run("""
+        ACTED.splice(0, 9, act('toast', 4));
+        Rehearse.open(); Rehearse.schedule();
+        for (let i = 0; i < 60; i++) await tick(16);
+        log.length = 0;
+        for (let i = 0; i < 400; i++) { if (i % 20 === 0) heard.pointermove[0]({ type: 'pointermove' }); await tick(50); }
+        console.log(JSON.stringify(log));
+    """)
+    assert flows == [], "nothing was rehearsed, so there is nothing to let go"

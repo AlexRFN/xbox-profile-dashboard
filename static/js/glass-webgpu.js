@@ -2,8 +2,8 @@
  * WebGPU Liquid Glass — single GPU pipeline for aurora + glass material.
  *
  * Architecture:
- *   Pass 1: Aurora → RT_AURORA (half-res)
- *   Pass 2: Kawase Blur → RT_BLUR (half-res, ping-pong, 2 passes)
+ *   Pass 1: Aurora → RT_AURORA (a quarter of the screen's pixels)
+ *   Pass 2: Gaussian blur → RT_BLUR (the same, across and then down, at each level)
  *   Pass 3: Composite → Screen (full viewport)
  *            - Full-screen quad draws aurora from RT_AURORA
  *            - Glass panel quads: complete glass material (blur + saturate + tint + specular)
@@ -517,7 +517,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     // ====================================================================
     // mipmapFilter 'linear' lets the glass shader's textureSampleLevel sample
     // fractional LODs across the blur mip chain (per-tier backdrop blur). Single-
-    // mip-view consumers (aurora blit, Kawase, downsample) are unaffected.
+    // mip-view consumers (aurora blit, blur, downsample) are unaffected.
     var linearSampler = device.createSampler({
         magFilter: 'linear',
         minFilter: 'linear',
@@ -537,7 +537,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     });
     var auroraUniformData = new Float32Array(4 + flow.INKS * 8);
 
-    // Glass uniforms: vec2 viewport + vec2 mouse + f32 time + f32 scrollY = 24 bytes (round to 32)
+    // Glass uniforms: 20 floats, the same as `uniforms` in the shaders.
     var glassUniformBuf = device.createBuffer({
         label: 'glass uniforms',
         size: 80,
@@ -881,9 +881,9 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         var url = flow.currentArt();
         if (url === _flowUrl) return Promise.resolve();
         _flowUrl = url;
-        var got = url ? flow.loadField(url).catch(function () { return flow.defaultField(); }) : Promise.resolve(flow.defaultField());
+        var got = url ? flow.loadField(url).catch(function () { _flowUrl = null; }) : Promise.resolve(flow.defaultField());
         return got.then(function (field) {
-            if (url !== _flowUrl) return;           // a newer page asked meanwhile
+            if (url !== _flowUrl) return;           // a newer page asked meanwhile, or it failed: the next page asks again
             var oldFrom = _flowFrom, oldTo = _flowTo;
             if (_flowMix > 0 && _flowMix < 1) {
                 // Another page before the last blend finished: carry on from what is on screen.
@@ -904,8 +904,8 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             wakeAurora();
         });
     }
-    document.addEventListener('htmx:afterSwap', function (e) {
-        if (e.target && e.target.id === 'main') syncFlowArt();
+    document.addEventListener('htmx:afterSwap', function (e) {      // on what was put in, not on <main> itself
+        if (e.detail && e.detail.target && e.detail.target.id === 'main') syncFlowArt();
     });
 
     // ====================================================================
@@ -937,16 +937,8 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     var _drawnNow = new Uint8Array(MAX_CACHED);
     var _cachedZIndex = new Float32Array(MAX_CACHED);
     var _cachedLight = [];                              // cover light per panel (glass-light.js), or null
-    var _cachedSticky = new Uint8Array(MAX_CACHED);   // 1 = sticky, viewport top derived arithmetically each frame
     var _cachedFixed  = new Uint8Array(MAX_CACHED);   // 1 = fixed, viewport rect is scroll-invariant
     var _cachedStickyAnc = new Uint8Array(MAX_CACHED); // 1 = has a sticky ancestor — visual position drifts with scroll independent of own docTop, so stable-cache path is unsafe
-    // Sticky-specific cache: doc-relative geometry of the natural (un-stuck) position
-    // and the bottom of the containing block. Allows arithmetic per-frame viewport-top
-    // computation: clamp(stickyOffset, naturalDocTop - scrollY, parentDocBottom - h - scrollY).
-    // Avoids one getBoundingClientRect per sticky panel per frame.
-    var _stickyTopOffset      = new Float32Array(MAX_CACHED);
-    var _stickyNaturalDocTop  = new Float32Array(MAX_CACHED);
-    var _stickyParentDocBottom = new Float32Array(MAX_CACHED);
     var _mainEl = null;
     // Another page's <main>, not shown yet. What is known here is all of the old one, which is still to be seen: taken for
     // the new page's, its glass and its glow went out for some frames and came back.
@@ -1142,21 +1134,6 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         }
     };
 
-    // Walks offsetParents to compute document-relative top. offsetTop is unaffected
-    // by sticky displacement (which is a paint-time effect), so this gives the
-    // panel's "at-rest" position regardless of current scroll.
-    function _refreshStickyDocGeom(idx, el) {
-        var top = 0;
-        var node = el;
-        while (node) { top += node.offsetTop || 0; node = node.offsetParent; }
-        _stickyNaturalDocTop[idx] = top;
-        var parent = el.parentElement || document.body;
-        var pTop = 0;
-        var pNode = parent;
-        while (pNode) { pTop += pNode.offsetTop || 0; pNode = pNode.offsetParent; }
-        _stickyParentDocBottom[idx] = pTop + (parent.offsetHeight || 0);
-    }
-
     // Style-derived statics memo: radius, z-index, sticky/fixed, sticky-ancestor
     // and tier name never change for an element's lifetime here, but deriving
     // them costs getComputedStyle calls — including an ancestor walk that paid
@@ -1192,9 +1169,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
                 (parseFloat(style.borderBottomLeftRadius) || 0) +
                 (parseFloat(style.borderBottomRightRadius) || 0)) * 0.25,
             z: parseFloat(style.zIndex) || 0,
-            sticky: pos === 'sticky' ? 1 : 0,
             fixed: pos === 'fixed' ? 1 : 0,
-            stickyTop: pos === 'sticky' ? (parseFloat(style.top) || 0) : 0,
             stickyAnc: 0,
             tierName: getTierName(el)
         };
@@ -1203,7 +1178,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         // of FIXED parents (captures select-bar buttons) are viewport-anchored:
         // without inheriting the fixed flag they get doc-space coordinates
         // (rect.top + scrollY) and render as glass pinned mid-document.
-        if (!m.sticky && !m.fixed) {
+        if (!m.fixed) {
             var held = _heldBy(el.parentElement);
             if (held === 'sticky') m.stickyAnc = 1;
             else if (held === 'fixed') m.fixed = 1;
@@ -1262,20 +1237,15 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             _cachedTierValues[idx] = getTierValues(st.tierName);
             _cachedZIndex[idx] = st.z;
             _cachedLight[idx] = lights.of(el);
-            _cachedSticky[idx] = st.sticky;
             _cachedFixed[idx] = st.fixed;
-            if (st.sticky) {
-                _stickyTopOffset[idx] = st.stickyTop;
-                _refreshStickyDocGeom(idx, el);
-            }
             _cachedStickyAnc[idx] = st.stickyAnc;
             var cl = el.classList;
             _cachedHasAnim[idx] = (cl.contains('anim-blur-rise') || cl.contains('anim-drop') ||
                 cl.contains('anim-pop') || cl.contains('anim-blur-scale') ||
-                cl.contains('anim-slide-blur') || cl.contains('anim-grow')) ? 1 : 0;
+                cl.contains('anim-slide-blur')) ? 1 : 0;
             _cachedAnimIn[idx] = cl.contains('animate-in') ? 1 : 0;
             _cachedAnimAncestor[idx] = _cachedHasAnim[idx] ? null
-                : el.parentElement && el.parentElement.closest('.anim-blur-rise,.anim-drop,.anim-pop,.anim-blur-scale,.anim-slide-blur,.anim-grow');
+                : el.parentElement && el.parentElement.closest('.anim-blur-rise,.anim-drop,.anim-pop,.anim-blur-scale,.anim-slide-blur');
             _ancestorIn[idx] = _cachedAnimAncestor[idx] && _cachedAnimAncestor[idx].classList.contains('animate-in') ? 1 : 0;
             _cachedInMain[idx] = (_mainEl && _mainEl.contains(el)) ? 1 : 0;
             _cachedEls.push(el);
@@ -1384,8 +1354,8 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             if (visCount >= MAX_PANELS) break;
             if (_putAway[i]) continue;
             // Out of sight, says the observer: nothing more is asked of it. (Whether it has come in was asked of each of up
-            // to 512 first; it is found out when it is in sight.) A sticky one's place changes between its reports.
-            if (!_inViewport[i] && !_cachedSticky[i]) continue;
+            // to 512 first; it is found out when it is in sight.)
+            if (!_inViewport[i]) continue;
             if (_cachedHasAnim[i]) {
                 var hasAnimIn = _cachedEls[i].classList.contains('animate-in');
                 if (!_cachedAnimIn[i]) {
@@ -1427,16 +1397,10 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             // Skip main children only when fully invisible (opacity ≈ 0)
             if (mainExiting && _cachedInMain[i] && mainOpacity < 0.01) continue;
 
-            // Exiting elements (e.g. toast dismiss): read computed opacity so glass fades with CSS transition
-            var isExiting = _cachedEls[i].classList.contains('exit');
-
             // Use cached rects when scroll-only; always re-read for fresh frames or animating panels.
             // Fixed panels keep the same viewport rect across scroll, so their cached
             // viewport-space top can be reused until some other invalidation lands.
-            // Sticky panels: refresh doc geometry on layout-dirty, then derive viewport-top
-            // arithmetically each frame (no per-frame getBoundingClientRect).
             var rLeft, rTop, rWidth, rHeight, pose = null;
-            var stickyArith = _cachedSticky[i] && !_animActive[i] && !isExiting && !freshRead;
             // PERF NOTE (measured 2026-11-28): DevTools' "Forced reflow" insight pins
             // ~490ms on this getBoundingClientRect across two tab switches. That is
             // misattribution, not waste: this is merely the *first* reader in each
@@ -1446,7 +1410,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             // 170ms (no change), style 625 vs 538ms (+87ms ≈ 0.4ms/frame, transitions
             // only). Don't "fix" this by having the renderer re-implement CSS motion
             // in JS — there's <0.5ms/frame to win and a lot of correctness to lose.
-            if (!stickyArith && (freshRead || isExiting || _animActive[i] || _cachedStickyAnc[i] || !_rectFresh[i])) {
+            if (freshRead || _animActive[i] || _cachedStickyAnc[i] || !_rectFresh[i]) {
                 pose = !_cachedEls[i]._glassRect && _animActive[i] && window.glassPoseOf ? window.glassPoseOf(_cachedEls[i]) : null;      // animations.js
                 if (pose && pose.o < 0.004) { _rectFresh[i] = 0; continue; }        // its turn has not come, or it has gone
                 var rect = _cachedEls[i]._glassRect || pose || _cachedEls[i].getBoundingClientRect();
@@ -1471,25 +1435,6 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
                 _rectWidth[i]  = rWidth;
                 _rectHeight[i] = rHeight;
                 _rectFresh[i]  = 1;   // time-consistent rect/scrollY pair now cached
-            } else if (stickyArith) {
-                // Refresh sticky doc geometry once after layout-dirty (also primes width/height/left).
-                if (!_rectFresh[i]) {
-                    _refreshStickyDocGeom(i, _cachedEls[i]);
-                    var sRect = _cachedEls[i].getBoundingClientRect();
-                    _rectLeft[i]   = sRect.left;
-                    _rectWidth[i]  = sRect.width;
-                    _rectHeight[i] = sRect.height;
-                    _rectFresh[i]  = 1;
-                }
-                rLeft   = _rectLeft[i];
-                rWidth  = _rectWidth[i];
-                rHeight = _rectHeight[i];
-                // viewportTop = clamp(stickyOffset, naturalDocTop - scrollY, parentDocBottom - h - scrollY)
-                var unstuckTop = _stickyNaturalDocTop[i] - curScrollY;
-                var pushedTop  = _stickyParentDocBottom[i] - rHeight - curScrollY;
-                var stuckTop   = _stickyTopOffset[i];
-                var capped     = stuckTop < pushedTop ? stuckTop : pushedTop;
-                rTop           = unstuckTop > capped ? unstuckTop : capped;
             } else {
                 rLeft   = _rectLeft[i];
                 rTop    = _cachedFixed[i] ? _rectDocTop[i] : (_rectDocTop[i] - curScrollY);
@@ -1505,7 +1450,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             // Stable = no per-frame rect drift on the CPU. Buffer entry stores doc-top
             // and scrollMul=1; shader subtracts uScrollY each frame. Cull/hit-test still
             // use viewport rTop locally on the CPU.
-            var stable = !_cachedSticky[i] && !_cachedFixed[i] && !_animActive[i] && !isExiting && !_cachedStickyAnc[i];
+            var stable = !_cachedFixed[i] && !_animActive[i] && !_cachedStickyAnc[i];
             var idx4 = visCount * 4;
             _sortRects[idx4]     = rLeft;
             _sortRects[idx4 + 1] = stable ? _rectDocTop[i] : rTop;
@@ -1521,23 +1466,9 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             _sortBlur[visCount]  = tv.blur;
 
             _drawnNow[i] = 1;
-            var animTarget = isExiting ? _cachedEls[i]
-                : (_cachedHasAnim[i] ? _cachedEls[i] : _cachedAnimAncestor[i]);
+            var animTarget = (_cachedHasAnim[i] ? _cachedEls[i] : _cachedAnimAncestor[i]);
             var or2 = visCount * 2;
-            if (isExiting) {
-                // Always read opacity during exit — element is fading out
-                _fullyOpaque[i] = 0;
-                // Exit elements are unique targets per panel (the panel itself), so
-                // cache here is functionally a passthrough but keeps the lookup path
-                // uniform — no extra cost.
-                var exitEl = _cachedEls[i];
-                var cachedExit = _opacityCache.get(exitEl);
-                if (cachedExit === undefined) {
-                    cachedExit = parseFloat(getComputedStyle(exitEl).opacity);
-                    _opacityCache.set(exitEl, cachedExit);
-                }
-                _sortOR[or2] = cachedExit;
-            } else if (pose) {
+            if (pose) {
                 _sortOR[or2] = pose.out ? pose.o * pose.o : pose.o;       // glass and its glow are seen for longer than words that fade as much: empty plates were left
                 _fullyOpaque[i] = 0;
             } else if (animTarget && !_fullyOpaque[i]) {
@@ -1584,11 +1515,6 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         if (freshRead) _rectValid = true;
 
         // Z-sort (painter's algorithm)
-        var needsSort = false;
-        for (var zi = 0; zi < visCount; zi++) {
-            if (_sortZ[zi] !== 0) { needsSort = true; break; }
-        }
-
         panelCount = visCount;
         // Cells beyond the previous upload boundary hold stale data that
         // was never on the GPU. Conditional-compare would falsely register them as
@@ -1596,61 +1522,38 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         if (panelCount > _lastBuffPanelCount) _buffDirty = true;
 
         // Pack into storage buffer format: rect(4) + extra(4) + opac(2) + scrollPad(2) + light(4) = 16 floats.
-        // CONTRACT: keep the cell list below in sync across BOTH branches here
-        // (sorted + unsorted pack). Also update PANEL_STRIDE,
-        // the WGSL PanelData struct, and panelStorageBuf size if cell count changes.
-        if (needsSort) {
-            for (var a = 1; a < visCount; a++) {
-                var keyIdx = _sortIndices[a];
-                var keyZ = _sortZ[keyIdx];
-                var b = a - 1;
-                while (b >= 0 && _sortZ[_sortIndices[b]] > keyZ) {
-                    _sortIndices[b + 1] = _sortIndices[b];
-                    b--;
-                }
-                _sortIndices[b + 1] = keyIdx;
+        // With the cells change PANEL_STRIDE, the WGSL PanelData struct, and panelStorageBuf size if cell count changes.
+        for (var a = 1; a < visCount; a++) {
+            var keyIdx = _sortIndices[a];
+            var keyZ = _sortZ[keyIdx];
+            var b = a - 1;
+            while (b >= 0 && _sortZ[_sortIndices[b]] > keyZ) {
+                _sortIndices[b + 1] = _sortIndices[b];
+                b--;
             }
-            // Conditional writes — only overwrite a cell if its new value
-            // differs from the existing one (which mirrors the GPU's current contents).
-            // Any miss flips _buffDirty=true; render() uploads only if dirty.
-            for (var s = 0; s < visCount; s++) {
-                var si = _sortIndices[s];
-                var dOff = s * PANEL_STRIDE;
-                var s4 = si * 4, s2 = si * 2;
-                var nv;
-                nv = _sortRects[s4];      if (panelStorageData[dOff]      !== nv) { panelStorageData[dOff]      = nv; _buffDirty = true; }
-                nv = _sortRects[s4 + 1];  if (panelStorageData[dOff + 1]  !== nv) { panelStorageData[dOff + 1]  = nv; _buffDirty = true; }
-                nv = _sortRects[s4 + 2];  if (panelStorageData[dOff + 2]  !== nv) { panelStorageData[dOff + 2]  = nv; _buffDirty = true; }
-                nv = _sortRects[s4 + 3];  if (panelStorageData[dOff + 3]  !== nv) { panelStorageData[dOff + 3]  = nv; _buffDirty = true; }
-                nv = _sortExtra[s4];      if (panelStorageData[dOff + 4]  !== nv) { panelStorageData[dOff + 4]  = nv; _buffDirty = true; }
-                nv = _sortExtra[s4 + 1];  if (panelStorageData[dOff + 5]  !== nv) { panelStorageData[dOff + 5]  = nv; _buffDirty = true; }
-                nv = _sortExtra[s4 + 2];  if (panelStorageData[dOff + 6]  !== nv) { panelStorageData[dOff + 6]  = nv; _buffDirty = true; }
-                nv = _sortExtra[s4 + 3];  if (panelStorageData[dOff + 7]  !== nv) { panelStorageData[dOff + 7]  = nv; _buffDirty = true; }
-                nv = _sortOR[s2];         if (panelStorageData[dOff + 8]  !== nv) { panelStorageData[dOff + 8]  = nv; _buffDirty = true; }
-                nv = _sortOR[s2 + 1];     if (panelStorageData[dOff + 9]  !== nv) { panelStorageData[dOff + 9]  = nv; _buffDirty = true; }
-                nv = _sortMul[si];        if (panelStorageData[dOff + 10] !== nv) { panelStorageData[dOff + 10] = nv; _buffDirty = true; }
-                nv = _sortBlur[si];       if (panelStorageData[dOff + 11] !== nv) { panelStorageData[dOff + 11] = nv; _buffDirty = true; }
-                for (var lk = 0; lk < 4; lk++) { nv = _sortLight[s4 + lk]; if (panelStorageData[dOff + 12 + lk] !== nv) { panelStorageData[dOff + 12 + lk] = nv; _buffDirty = true; } }
-            }
-        } else {
-            for (var p = 0; p < visCount; p++) {
-                var pOff = p * PANEL_STRIDE;
-                var p4 = p * 4, p2 = p * 2;
-                var nv2;
-                nv2 = _sortRects[p4];      if (panelStorageData[pOff]      !== nv2) { panelStorageData[pOff]      = nv2; _buffDirty = true; }
-                nv2 = _sortRects[p4 + 1];  if (panelStorageData[pOff + 1]  !== nv2) { panelStorageData[pOff + 1]  = nv2; _buffDirty = true; }
-                nv2 = _sortRects[p4 + 2];  if (panelStorageData[pOff + 2]  !== nv2) { panelStorageData[pOff + 2]  = nv2; _buffDirty = true; }
-                nv2 = _sortRects[p4 + 3];  if (panelStorageData[pOff + 3]  !== nv2) { panelStorageData[pOff + 3]  = nv2; _buffDirty = true; }
-                nv2 = _sortExtra[p4];      if (panelStorageData[pOff + 4]  !== nv2) { panelStorageData[pOff + 4]  = nv2; _buffDirty = true; }
-                nv2 = _sortExtra[p4 + 1];  if (panelStorageData[pOff + 5]  !== nv2) { panelStorageData[pOff + 5]  = nv2; _buffDirty = true; }
-                nv2 = _sortExtra[p4 + 2];  if (panelStorageData[pOff + 6]  !== nv2) { panelStorageData[pOff + 6]  = nv2; _buffDirty = true; }
-                nv2 = _sortExtra[p4 + 3];  if (panelStorageData[pOff + 7]  !== nv2) { panelStorageData[pOff + 7]  = nv2; _buffDirty = true; }
-                nv2 = _sortOR[p2];         if (panelStorageData[pOff + 8]  !== nv2) { panelStorageData[pOff + 8]  = nv2; _buffDirty = true; }
-                nv2 = _sortOR[p2 + 1];     if (panelStorageData[pOff + 9]  !== nv2) { panelStorageData[pOff + 9]  = nv2; _buffDirty = true; }
-                nv2 = _sortMul[p];         if (panelStorageData[pOff + 10] !== nv2) { panelStorageData[pOff + 10] = nv2; _buffDirty = true; }
-                nv2 = _sortBlur[p];        if (panelStorageData[pOff + 11] !== nv2) { panelStorageData[pOff + 11] = nv2; _buffDirty = true; }
-                for (var lj = 0; lj < 4; lj++) { nv2 = _sortLight[p4 + lj]; if (panelStorageData[pOff + 12 + lj] !== nv2) { panelStorageData[pOff + 12 + lj] = nv2; _buffDirty = true; } }
-            }
+            _sortIndices[b + 1] = keyIdx;
+        }
+        // Conditional writes — only overwrite a cell if its new value
+        // differs from the existing one (which mirrors the GPU's current contents).
+        // Any miss flips _buffDirty=true; render() uploads only if dirty.
+        for (var s = 0; s < visCount; s++) {
+            var si = _sortIndices[s];
+            var dOff = s * PANEL_STRIDE;
+            var s4 = si * 4, s2 = si * 2;
+            var nv;
+            nv = _sortRects[s4];      if (panelStorageData[dOff]      !== nv) { panelStorageData[dOff]      = nv; _buffDirty = true; }
+            nv = _sortRects[s4 + 1];  if (panelStorageData[dOff + 1]  !== nv) { panelStorageData[dOff + 1]  = nv; _buffDirty = true; }
+            nv = _sortRects[s4 + 2];  if (panelStorageData[dOff + 2]  !== nv) { panelStorageData[dOff + 2]  = nv; _buffDirty = true; }
+            nv = _sortRects[s4 + 3];  if (panelStorageData[dOff + 3]  !== nv) { panelStorageData[dOff + 3]  = nv; _buffDirty = true; }
+            nv = _sortExtra[s4];      if (panelStorageData[dOff + 4]  !== nv) { panelStorageData[dOff + 4]  = nv; _buffDirty = true; }
+            nv = _sortExtra[s4 + 1];  if (panelStorageData[dOff + 5]  !== nv) { panelStorageData[dOff + 5]  = nv; _buffDirty = true; }
+            nv = _sortExtra[s4 + 2];  if (panelStorageData[dOff + 6]  !== nv) { panelStorageData[dOff + 6]  = nv; _buffDirty = true; }
+            nv = _sortExtra[s4 + 3];  if (panelStorageData[dOff + 7]  !== nv) { panelStorageData[dOff + 7]  = nv; _buffDirty = true; }
+            nv = _sortOR[s2];         if (panelStorageData[dOff + 8]  !== nv) { panelStorageData[dOff + 8]  = nv; _buffDirty = true; }
+            nv = _sortOR[s2 + 1];     if (panelStorageData[dOff + 9]  !== nv) { panelStorageData[dOff + 9]  = nv; _buffDirty = true; }
+            nv = _sortMul[si];        if (panelStorageData[dOff + 10] !== nv) { panelStorageData[dOff + 10] = nv; _buffDirty = true; }
+            nv = _sortBlur[si];       if (panelStorageData[dOff + 11] !== nv) { panelStorageData[dOff + 11] = nv; _buffDirty = true; }
+            for (var lk = 0; lk < 4; lk++) { nv = _sortLight[s4 + lk]; if (panelStorageData[dOff + 12 + lk] !== nv) { panelStorageData[dOff + 12 + lk] = nv; _buffDirty = true; } }
         }
     }
 
@@ -2077,7 +1980,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         // list of panels waits.
         var waits = _layoutCooldown > 0;
         if (waits) _layoutCooldown--;
-        if (waits && !_jsMoving.size && !(window.glassMovers && window.glassMovers.size)) { render(doAurora, _cachedScrollY); return; }
+        if (waits && !_jsMoving.size && !(window.glassMovers && window.glassMovers.size)) { render(doAurora, syNow); return; }
 
         // Read scroll from Lenis's tracked value. Reading window.scrollY here forces
         // a synchronous layout because lenis.raf above has dirtied style state with
@@ -2113,7 +2016,8 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         // Scroll frames never take the idle early-return above, so this check
         // runs on every frame where it could possibly flip.
         if (core.cacheWindowStale(frameScrollY, window.innerHeight)) _layoutDirty = true;
-        if (_layoutDirty && !waits) cacheElements();
+        // Not a page that is still hidden: nothing of it is drawn, and it is scanned as it is shown (prewarmGlassPanels).
+        if (_layoutDirty && !waits && !(_mainEl && _mainEl.style.opacity === '0' && !(window.glassMovers && window.glassMovers.size))) cacheElements();
 
         collectPanels(frameScrollY);
         // A cover's colour spreading, fading or scrolling along: the background can't wait its turn.
@@ -2234,6 +2138,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         // The cover is a small local file, so it is nearly always here first; if not, the
         // page starts on the default colours and blends over.
         Promise.race([syncFlowArt(), new Promise(function (ok) { setTimeout(ok, 400); })]).then(function () { requestAnimationFrame(function () {
+            if (_lost) return;          // the shaders of a card that was reset meanwhile come all the same
             resizeTargets();
             _flowShown = true;
             cacheElements();

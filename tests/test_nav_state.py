@@ -449,3 +449,73 @@ def test_a_failed_view_is_never_put_in_the_page():
 def test_back_is_answered_once():
     # htmx restores entries marked { htmx: true } itself, on top of preload.js.
     assert not re.search(r"(push|replace)State\(\{ htmx", _read("static/js/src/preload.js"))
+
+
+@needs_node
+def test_a_note_that_was_not_saved_is_sent_again():
+    _run(
+        ["tracking"],
+        TRACK
+        + r"""
+        const a = card('A');
+        ok = false;
+        trackNotes({ value: 'kept', closest: () => a });
+        trackNotes({}, true); await settle();
+        ok = true; calls.length = 0;
+        swap(); await settle();
+        assert.deepStrictEqual(calls[0], ['/api/game/A/tracking', '{"notes":"kept"}', true]);
+        // But never over what was typed since.
+        ok = false;
+        trackNotes({ value: 'old', closest: () => a }); trackNotes({}, true);
+        trackNotes({ value: 'new', closest: () => a }); await settle();
+        ok = true; calls.length = 0; trackNotes({}, true); await settle();
+        assert.strictEqual(calls[0][1], '{"notes":"new"}');
+        """,
+    )
+
+
+@needs_node
+def test_a_page_no_longer_wanted_is_called_off():
+    """Its answer came all the same: over the page Back led to, over a game that was opened, over the page one had stayed on."""
+    _run(
+        ["utils", "nav"],
+        r"""
+        const link = (path, o = {}) => ({ hasAttribute: () => true, getAttribute: (k) => (k === 'hx-get' ? path : '#main'), matches: () => false, closest: () => null, ...o });
+        const aborted = [], opened = [];
+        globalThis.htmx = { trigger: (el, what) => aborted.push([el, what]) };
+        globalThis.location = { pathname: '/library', search: '' };
+        globalThis.sessionStorage = { setItem() {}, removeItem() {}, getItem: () => null };
+        globalThis.requestAnimationFrame = () => 0; globalThis.scrollY = 9;
+        globalThis.Dive = { leaving() {}, open: (el, p) => { opened.push(p); return true; }, stop() {} };
+        globalThis._cssDur = () => 1; globalThis._reducedMotion = false;
+        els['#main'] = els.main = { style: {}, classList: classes() };
+        const go = (el) => document.body.fire('htmx:confirm', event({ detail: { elt: el, issueRequest() {} } }));
+        const timeline = link('/timeline'), called = () => aborted.splice(0).map(([el, what]) => [el === timeline, what]);
+
+        go(timeline); assert.deepStrictEqual(called(), []);
+        go(link('/library')); assert.deepStrictEqual(called(), [[true, 'htmx:abort']], 'the tab one is on');
+        go(timeline); called();
+        go(link('/game/1')); assert.deepStrictEqual([called(), opened], [[[true, 'htmx:abort']], ['/game/1']], 'a game');
+        go(timeline); called();
+        go(link('/friends')); assert.deepStrictEqual(called(), [[true, 'htmx:abort']], 'another tab');
+        """,
+    )
+    back = (
+        _read("static/js/src/preload.js")
+        .split("window.addEventListener('popstate'", 1)[1]
+        .split("Dive.turn(url)", 1)[0]
+    )
+    assert "_callOffPage();" in back
+
+
+@needs_node
+def test_a_capture_that_is_in_both_views_is_taken_once():
+    _run(
+        ["captures"],
+        r"""
+        const wrap = (display) => ({ style: { display } }), all = wrap(''), games = wrap('none');
+        const shot = (id, w) => ({ dataset: { contentId: id }, closest: () => w });
+        document.querySelectorAll = (s) => (s.startsWith('.capture-card') ? [shot('1', all), shot('2', all), shot('1', games)] : []);
+        assert.deepStrictEqual(_captureCards().map((c) => c.dataset.contentId), ['1', '2']);
+        """,
+    )

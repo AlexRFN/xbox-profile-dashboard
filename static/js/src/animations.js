@@ -5,7 +5,7 @@
 //          initCaptureGroupAnimations, _resetAnimations, _reapplyEntranceDir, leaveView
 
 // ─── Shared selector ──────────────────────────────────────────────────────────
-const ANIM_SEL = '.anim-blur-rise, .anim-blur-scale, .anim-slide-blur, .anim-drop, .anim-pop, .anim-grow';
+const ANIM_SEL = '.anim-blur-rise, .anim-blur-scale, .anim-slide-blur, .anim-drop, .anim-pop';
 
 // ─── Directional entrance state ───────────────────────────────────────────────
 // Written by initPageEntrance() (nav.js) before initScrollAnimations() runs.
@@ -492,7 +492,6 @@ function initScrollAnimations(root, forceStagger = false, keepGen = false) {
 // instantly, hidden behind their parent's opacity until the parent animates in.
 // gen is passed through to setTimeout guards so stale timers from superseded calls bail early.
 function _cascadeAboveFold(aboveFold, unit, isFirstPaint, gen) {
-    const MAX_CASCADE = 500;
     const aboveFoldSet = new Set(aboveFold);
     const dir = _enterDir;
 

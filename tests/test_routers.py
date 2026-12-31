@@ -259,8 +259,10 @@ def test_error_shape_does_not_leak_internals():
 
 def test_another_website_can_change_nothing(client):
     """The app has no login: any page open in the same browser could start a sync, or write over a note."""
-    other = {"Sec-Fetch-Site": "cross-site"}
-    assert client.post("/api/sync/game/G1", headers=other).status_code == 403
-    assert client.put("/api/game/G1/tracking", json={"notes": ""}, headers=other).status_code == 403
-    assert client.get("/api/rate-limit", headers=other).status_code == 200
-    assert client.put("/api/game/G1/tracking", json={}, headers={"Sec-Fetch-Site": "same-origin"}).status_code == 200
+    for origin in ("https://example.com", "http://testserver:3000", "null"):  # "null": a page in a sandbox
+        other = {"Origin": origin}
+        assert client.post("/api/sync/game/G1", headers=other).status_code == 403
+        assert client.put("/api/game/G1/tracking", json={"notes": ""}, headers=other).status_code == 403
+        assert client.get("/api/rate-limit", headers=other).status_code == 200
+    for own in ({"Origin": "http://testserver"}, {}):
+        assert client.put("/api/game/G1/tracking", json={}, headers=own).status_code == 200

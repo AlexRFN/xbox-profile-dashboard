@@ -115,19 +115,6 @@
     transform: none;
 }
 
-/* Grow: rarity strips */
-.scroll-ready .anim-grow {
-    opacity: 0;
-    clip-path: inset(0 100% 0 0);
-    transition: opacity var(--dur-fast) var(--ease-out),
-                clip-path var(--dur-spring-slow) var(--ease-out);
-}
-
-.scroll-ready .anim-grow.animate-in {
-    opacity: 1;
-    clip-path: inset(0 0 0 0);
-}
-
 /* Stagger cascade — per-element delay for cascading entrance */
 .anim-stagger > .anim-blur-rise,
 .anim-stagger > .anim-blur-scale,
@@ -144,8 +131,7 @@
     .scroll-ready .anim-blur-scale,
     .scroll-ready .anim-slide-blur,
     .scroll-ready .anim-drop,
-    .scroll-ready .anim-pop,
-    .scroll-ready .anim-grow {
+    .scroll-ready .anim-pop {
         opacity: 1;
         transform: none;
         clip-path: none;

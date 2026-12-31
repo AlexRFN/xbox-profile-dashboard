@@ -14,7 +14,7 @@ No React. No Node.js. Server-rendered HTML, htmx for SPA-like interactivity, and
 - **Friends** — online presence status and gamerscore, sorted by activity
 - **Activity heatmap** — GitHub-style calendar of your achievement unlocks, by month or year
 - **Background sync** — APScheduler syncs the library with what changed in it (every 2h) and friends (30m)
-- **PWA** — installable, with service worker and manifest
+- **Installable** — as an app of its own (manifest)
 - **WebGPU glass renderer** — physically-based glass panels with refraction, Fresnel and rim light, a slowly folding background in the colours of a game's cover, and covers that light the page around them; CSS acrylic fallback where WebGPU is unavailable or reduced motion is asked for; iOS 27-style Liquid Glass chrome that refracts the live page
 
 ## Quick Start

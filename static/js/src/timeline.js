@@ -542,7 +542,7 @@ function _fmtShortDate(iso) {
     // Match Python shortdate filter ("Apr 18, 2026")
     const d = new Date(iso + 'T00:00:00');
     if (isNaN(d)) return iso;
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
 }
 
 let _calDayCache = null;

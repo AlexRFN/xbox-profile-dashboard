@@ -150,11 +150,7 @@ function startFullNav(urlish) {
 
     try { sessionStorage.setItem('pill-from-path', _navActivePath(location.pathname)); } catch (e) {}
 
-    const main = _getMain();
-    if (main) {
-        main.style.transition = 'opacity var(--dur-micro) var(--ease-out)';
-        main.style.opacity = '0';
-    }
+    _fadePage(_getMain());
     setTimeout(() => { window.location.href = href; }, _cssDur('--dur-micro'));
 }
 
@@ -176,9 +172,7 @@ function startSpaNav(urlish) {
     document.body.appendChild(a);
     try { htmx.process(a); } catch (_) {}
     a.click();
-    // Must outlive htmx's confirm→exit-delay→issueRequest chain. Directional
-    // nav waits --dur-fast (~250ms) before firing the request; removing the
-    // source element before then aborts the flow mid-exit (frozen page).
+    // Must outlive htmx's confirm→issueRequest chain: removed before, it takes the request with it.
     setTimeout(() => { try { a.remove(); } catch (_) {} }, 2000);
 }
 window.startSpaNav = startSpaNav;
@@ -248,6 +242,13 @@ document.addEventListener('htmx:beforeSwap', (e) => {
     e.detail.target = _getMain();       // htmx puts the page in there; so does preload.js
 });
 
+// A page asked for before may still be coming, and took the place of the one asked for now: also of the page Back led
+// to, of a game that was opened meanwhile, and of the one whose own tab was clicked.
+function _callOffPage() {
+    if (_spaNavEl) htmx.trigger(_spaNavEl, 'htmx:abort');
+    _spaNavEl = _leavesTo = null;
+}
+
 // ─── htmx:confirm — intercept SPA nav clicks ─────────────────────────────────
 document.body.addEventListener('htmx:confirm', (evt) => {
     const el = evt.detail.elt;
@@ -265,6 +266,7 @@ document.body.addEventListener('htmx:confirm', (evt) => {
 
     if (_pendingSpaNavTimer) { clearTimeout(_pendingSpaNavTimer); _pendingSpaNavTimer = null; }
     _spaNavGen++;
+    if (_spaNavEl !== el) _callOffPage();
 
     const main = _getMain();
 
@@ -272,9 +274,7 @@ document.body.addEventListener('htmx:confirm', (evt) => {
 
     // Same-page nav (e.g. clicking Library while already on Library).
     if (toPath === location.pathname) {
-        // Clicked away and straight back: the timer that would have swapped the page
-        // was just cancelled, but this page is already sliding out. Bring it back, or
-        // it stays blank.
+        // Clicked away and straight back: the other page is called off, and this one may be fading already.
         if (_spaNavInFlight && main) {
             _clearExitState(main);
             _spaNavInFlight = false;
@@ -300,16 +300,14 @@ document.body.addEventListener('htmx:confirm', (evt) => {
     // The old page leaves once the new one is there, beside it (_keepLeaving).
     const travels = !!dir && !_reducedMotion;
     _leavesTo = travels ? { dir: dir === 'forward' ? 1 : -1, far: Math.min(1, (Math.abs(NAV_ORDER[_navActivePath(toPath)] - NAV_ORDER[_navActivePath(location.pathname)]) - 1) / 4) } : null;
-    // A page asked for before this click may still be coming, and would take the place of the one asked for now.
-    if (_spaNavEl && _spaNavEl !== el) htmx.trigger(_spaNavEl, 'htmx:abort');
     _spaNavEl = el;
 
     // Pause glass before the exit animation starts — removes GPU glass work from
     // the INP presentation-delay critical path on nav interactions.
     if (window.pauseGlass && !travels) window.pauseGlass();
     if (!travels) _fadePage(main);
-    // Resume in the next rAF so glass still tracks panels during the slide/fade out.
-    requestAnimationFrame(() => { if (window.resumeGlass) window.resumeGlass(); });
+    // Resume in the next rAF so glass still tracks panels during the fade out.
+    if (!travels) requestAnimationFrame(() => { if (window.resumeGlass) window.resumeGlass(); });
 
     if (scrollY < 1) _restTopBlur(true);
     _spaNavInFlight = true;
@@ -575,6 +573,7 @@ function _enterMain(main) {
     // mid-cascade pause — "1-3 tiles appear, freeze, then the rest animate".
     const CASCADE_WAIT = 680;
     setTimeout(() => Frame.add([
+        () => { LiquidGlass.scan(main); requestGlassPanelsUpdate(); },      // lets go of the page that was left
         initTimelineCalendar,
         restoreLibraryView,
         () => { if (typeof prewarmCapturesOffView === 'function') prewarmCapturesOffView(); },
@@ -628,6 +627,7 @@ function _restoreMain(main, kept) {
             initTrophyWall(main);
             initHeatmapTooltip();
             initTimelineCalendar();
+            FilterBar.enter(main);
             Rehearse.schedule();
         };
         inFrame(next);
@@ -668,7 +668,11 @@ document.body.addEventListener('htmx:afterSettle', (evt) => {
 function _recoverSpaNav(evt) {
     if (evt.detail.target?.id !== 'main') return;
     _spaNavInFlight = false;
+    _leavesTo = null;
+    sessionStorage.removeItem('nav-dir');
     _clearExitState(_getMain());
+    _updateNavActive(location.pathname, true);      // the pill was on its way to the page that failed
+    if (window.resumeGlass) window.resumeGlass();   // paused for it: it stood still, and was drawn all the time
 }
 
 document.body.addEventListener('htmx:responseError', _recoverSpaNav);

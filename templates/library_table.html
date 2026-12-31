@@ -6,7 +6,7 @@
 {% for game in games %}
 {# reveal-item in markup (not added by JS) so infinite-scroll appends need no
    per-row reveal pass. #}
-<tr class="game-row anim-blur-rise reveal-item" style="--i: {{ loop.index0 }}" data-href="/game/{{ game.title_id }}">
+<tr class="game-row anim-blur-rise reveal-item" style="--i: {{ loop.index0 }}" data-href="/game/{{ game.title_id }}" role="link" tabindex="0">
     <td>
         <span class="pic game-thumb"><img src="{{ game.display_image|thumb(48) }}" alt="{{ game.name }}"
              {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}

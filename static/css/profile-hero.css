@@ -151,7 +151,6 @@
 
 /* Content layer. The stretched-link overlay still wins
    z-index for click handling. */
-.profile-np > .profile-np-head,
 .profile-np > .profile-np-body {
     position: relative;
     z-index: 1;

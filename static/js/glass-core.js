@@ -256,22 +256,6 @@
         // backdrops from being dulled by the tint. Below it, use the mapped value as-is.
         TINT_FLOOR_LUM:               { type: 'float', value: 0.50 },
 
-
-        // Fraction of bezel width across which the inner shadow fades.
-
-        // Cursor-driven rim highlight band.
-        // Backdrop-adaptive highlight intensity smoothstep band.
-
-
-        // How much of the crest takes its colour from what's behind the glass
-        // (same idea as the DOM liquid layer's rim): 0 = flat white, 1 = pure
-        // backdrop colour. The backdrop sample is lifted so a dark aurora still
-        // yields a visible, faintly tinted glint rather than none.
-
-        // Directional dark falloff (perpendicular to light direction).
-
-        // Inner rim hairline ramp (px from edge).
-
         ENV_COLOR_LOW:                { type: 'vec3',  value: [0.6, 0.65, 0.75] },
         ENV_COLOR_HIGH:               { type: 'vec3',  value: [0.85, 0.9, 1.0] },
         ENV_INTENSITY:                { type: 'float', value: 0.03 },
@@ -675,7 +659,8 @@
         for (var i = 0; i < els.length; i++) {
             var r = els[i].getBoundingClientRect();
             if (!r.width && typeof Sight !== 'undefined') r = Sight.rect(els[i]);     // put away: where it would be
-            scored[i] = { i: i, el: els[i], d: Math.abs(scrollY + r.top + r.height / 2 - viewCenter) };
+            // A view that is hidden comes last: at no place at all, its 517 rows counted as in the middle of the window.
+            scored[i] = { i: i, el: els[i], d: r.width ? Math.abs(scrollY + r.top + r.height / 2 - viewCenter) : Infinity };
         }
         scored.sort(function (a, b) { return a.d - b.d; });
         var keep = scored.slice(0, max);
@@ -703,12 +688,9 @@
         // Algorithm constants
         HALF_RES: HALF_RES,
         BLUR_MIP_MAX: BLUR_MIP_MAX,
-        DENSE_RADIUS_PX: DENSE_RADIUS_PX,
         GAUSS: GAUSS,
         MAX_PANELS: MAX_PANELS,
         MAX_CACHED: MAX_CACHED,
-        IOR: IOR,
-        SHADOW_MARGIN: SHADOW_MARGIN,
         LIGHT_REACH_PX: GLASS_TUNING.LIGHT_REACH.value,
         // Selectors
         GLASS_SEL: GLASS_SEL,
@@ -716,8 +698,6 @@
         selectCacheWindow: selectCacheWindow,
         cacheWindowStale: cacheWindowStale,
         // Tiers
-        TIER_VALUES: TIER_VALUES,
-        reducedTransparency: _reducedTransparency,
         getTierName: getTierName,
         getTierValues: getTierValues,
         GLASS_TUNING: GLASS_TUNING,

@@ -100,7 +100,9 @@
         var boxes = new Map();          // kind and shape of card → where its cover sits
         var layers = new Map();         // cover url → { layer, used } ; layer -1 while loading
         var free = [], queue = [], busyLoads = 0, hot = null, rest = REST;
-        for (var i = LAYERS - 1; i >= 0; i--) free.push(i);
+        // The first three are for the two greens and the mixture: after 93 covers there was none left for them, and a frame
+        // without its green threw, each time.
+        for (var i = LAYERS - 1; i >= 3; i--) free.push(i);
         // Reading a cover on the page's own thread cost a fast scroll a dozen frames.
         var worker = null, waiting = new Map();
         function read(url, done) {
@@ -162,16 +164,13 @@
         }
         // Two covers in one layer, `t` of the second: what a card turns into on its way to another
         // picture's light. One went out before the other came on, and the page flared through.
-        var mixed = -1;
         function blend(a, b, t) {
-            if (mixed < 0) mixed = free.length ? free.shift() : -1;
-            if (mixed < 0) return t < 0.5 ? a.layer : b.layer;
-            hooks.upload(mixed, a.levels.map(function (l, i) {
+            hooks.upload(2, a.levels.map(function (l, i) {
                 var d = new Uint8Array(l.data.length), o = b.levels[i].data;
                 for (var n = 0; n < d.length; n++) d[n] = Math.round(l.data[n] + (o[n] - l.data[n]) * t);
                 return { size: l.size, data: d };
             }));
-            return mixed;
+            return 2;
         }
 
         // One layer of green, as bright as asked, for as long as the page lives.
@@ -185,7 +184,7 @@
                 for (var i = 0; i < size * size; i++) d.set([c[0], c[1], c[2], 255], i * 4);
                 levels.push({ size: size, data: d });
             }
-            greens[bright] = free.shift();
+            greens[bright] = Object.keys(greens).length;
             hooks.upload(greens[bright], levels.slice(0, MIPS));
             return greens[bright];
         }

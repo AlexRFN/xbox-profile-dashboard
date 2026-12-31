@@ -1,14 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
-    <symbol id="icon-star" viewBox="0 0 12 12">
-        <path d="M6 1l1.5 3 3.5.5-2.5 2.5.5 3.5L6 9l-3 1.5.5-3.5L1 4.5 4.5 4z" fill="currentColor"/>
-    </symbol>
-    <symbol id="icon-star-half" viewBox="0 0 12 12">
-        <path d="M6 1l1.5 4H11l-3.5 2.5 1.5 4L6 9.5 2 11.5l1.5-4L0 5h3.5z" fill="currentColor"/>
-    </symbol>
-    <symbol id="icon-circle-dot" viewBox="0 0 12 12">
-        <circle cx="6" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="6" cy="6" r="2" fill="currentColor"/>
-    </symbol>
     <symbol id="icon-clock" viewBox="0 0 16 16">
         <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
         <path d="M8 4v4l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
@@ -29,10 +19,6 @@
     </symbol>
     <symbol id="icon-trophy" viewBox="0 0 24 24">
         <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z" fill="none" stroke="currentColor" stroke-width="1.5"/>
-    </symbol>
-    <symbol id="icon-edit" viewBox="0 0 24 24">
-        <path d="M14 2l4 4-10 10H4v-4L14 2z" fill="none" stroke="currentColor" stroke-width="2"/>
-        <path d="M3 22h18" fill="none" stroke="currentColor" stroke-width="2"/>
     </symbol>
     <symbol id="icon-x" viewBox="0 0 24 24">
         <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>

@@ -1,6 +1,6 @@
 {# Inside #timeline when page 1 has no events: the page and its filter swaps (timeline_events.html). #}
 <div class="empty-state anim-blur-rise">
-    {% if event_type or game_search or date_from %}
+    {% if event_type or game_search or date_from or until %}
     <svg viewBox="0 0 64 64" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3">
         <circle cx="27" cy="27" r="18"/><path d="M49 49l-12-12"/><path d="M21 27h12M27 21v12" stroke-width="2"/>
     </svg>

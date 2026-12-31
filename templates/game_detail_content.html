@@ -120,7 +120,7 @@
     <div class="filters-inline anim-stagger" id="ach-filters" data-filterbar>
         <input type="hidden" name="game" value="{{ game.title_id }}">
         <input type="hidden" name="in_game" value="1">
-        <input type="search" name="q" placeholder="Search achievements..." hx-trigger="keyup changed delay:300ms" {{ fb_attrs(0) }}>
+        <input type="search" name="q" placeholder="Search achievements..." hx-trigger="input changed delay:300ms" {{ fb_attrs(0) }}>
         <select name="status" data-fb="filter" data-fb-label="Status" hx-trigger="change" {{ fb_attrs(1) }}>
             <option value="">All Status</option>
             <option value="unlocked">Unlocked</option>

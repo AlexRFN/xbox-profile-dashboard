@@ -37,7 +37,7 @@
            value="{{ q }}"
            class="library-filter-input anim-drop" style="--i: 0"
            hx-get="/api/library/table"
-           hx-trigger="keyup changed delay:300ms"
+           hx-trigger="input changed delay:300ms"
            hx-target="#game-table-body"
            hx-include="#filters">
     <select name="status" data-fb="filter" data-fb-label="Status"

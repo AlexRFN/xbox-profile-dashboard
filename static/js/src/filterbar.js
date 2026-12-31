@@ -146,7 +146,7 @@ const FilterBar = (() => {
     const narrow = () => window.matchMedia('(max-width: 768px)').matches;
     function checkFit(st) {
         if (!st.foldBtn) return;
-        if (!st.root.isConnected) { if (st.ro) { st.ro.disconnect(); st.ro = null; } return; }
+        if (!st.root.isConnected) return;       // kept behind a game: it comes back
         const folded = st.root.classList.contains('fb-folded');
         const gap = parseFloat(getComputedStyle(st.root).columnGap) || 8;
         if (!folded) {
@@ -304,7 +304,7 @@ const FilterBar = (() => {
             list.map((it, i) => it.head != null
                 ? `<div class="fmenu-head" role="presentation">${esc(it.head)}</div>`
                 :
-                `<div class="fmenu-item" role="option" id="fmenu-opt-${i}" data-value="${esc(it.value)}"` +
+                `<div class="fmenu-item" role="option" id="fmenu-opt-${st.menus.indexOf(m)}-${i}" data-value="${esc(it.value)}"` +
                 (it.chip != null ? ` data-chip="${it.chip}"` : '') +
                 ` data-q="${esc(it.text.toLowerCase())}"${it.sepAfter ? ' data-keep' : ''} aria-selected="${it.selected}">` +
                 // Only the current option carries the check SVG: the selection never
@@ -431,7 +431,7 @@ const FilterBar = (() => {
     }
 
     function build(root) {
-        if (root._fbar) { sync(root._fbar, false); return; }
+        if (root._fbar) { sync(current = root._fbar, false); return; }
         const st = {
             root, chips: [], sources: [], open: null, menu: null, menus: [], active: 0, clearOn: null,
             search: root.querySelector('input[type="search"]'),
@@ -528,7 +528,7 @@ const FilterBar = (() => {
         // The menu element and its lens are built in idle time, not on the first
         // open (attaching the liquid panel was ~15ms of that first click).
         const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
-        idle(() => { while (root.isConnected && st.menus.length < 2) st.menu = makeMenu(st); });      // one closes as another opens
+        idle(() => { while (root.isConnected && st.menus.length < 2) makeMenu(st); });      // one closes as another opens
     }
 
     function clearAll(st) {

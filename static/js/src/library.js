@@ -261,11 +261,6 @@ function setLibraryView(view) {
 let _clickableRowsDelegated = false;
 
 function initClickableRows() {
-    // Set ARIA attributes on new rows
-    document.querySelectorAll('.game-row[data-href]').forEach(row => {
-        row.setAttribute('role', 'link');
-        row.setAttribute('tabindex', '0');
-    });
     // Delegate once on document.body — survives htmx swaps
     if (_clickableRowsDelegated) return;
     _clickableRowsDelegated = true;
@@ -277,8 +272,8 @@ function initClickableRows() {
     });
     document.body.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        const row = e.target.closest('.game-row[data-href]');
-        if (!row) return;
+        const row = e.target;           // not a button in it: its status can be changed by keyboard too
+        if (!row.matches('.game-row[data-href]')) return;
         e.preventDefault();
         startSpaNav(row.dataset.href);
     });
@@ -347,7 +342,7 @@ function _showCachedGridView(gridWrap) {
     _resetAnimations(gridWrap, () => {
         if (_currentLibView !== 'grid' || !gridWrap.isConnected || gridWrap.style.display === 'none') return;
         updateExportLinks();
-        if (window.invalidateGlassRects) window.invalidateGlassRects();
+        if (window.updateGlassPanelsNow) window.updateGlassPanelsNow();      // the other view's are hidden now
         initRevealHighlight(gridWrap);
         _reapplyEntranceDir(gridWrap);
         initBlurhash(gridWrap);
@@ -359,12 +354,11 @@ function _showCachedTableView(tableWrap) {
     if (!tbody) return;
     _resetAnimations(tbody, () => {
         if (_currentLibView !== 'table' || !tbody.isConnected || tableWrap.style.display === 'none') return;
-        initClickableRows();
         initScrollAnimations(tbody, true);
         initEdgeScale();
         _syncLibraryResultCount(tbody);
         updateExportLinks();
-        if (window.invalidateGlassRects) window.invalidateGlassRects();
+        if (window.updateGlassPanelsNow) window.updateGlassPanelsNow();
         initRevealHighlight(tbody);
         initBlurhash(tbody);
     });
@@ -382,7 +376,6 @@ function _filteredIn(target) {
 function _handleLibraryTableSwap(target) {
     _tableDirty = false;
     if (!_viewToggleSwap) _gridDirty = true; // filter change → grid is now stale
-    initClickableRows();
     if (_viewToggleSwap) initScrollAnimations(target, true); else _filteredIn(target);
     initEdgeScale();
     _syncLibraryResultCount(target);
@@ -473,7 +466,6 @@ function _handleInfiniteAppend(sentinelId) {
         revealAppended(tbody);
         _appendSteps(tbody,
             () => requestGlassPanelsUpdate(),
-            () => initClickableRows(),
             () => initEdgeScale(),   // new rows in sight already, with no scroll to notice them
             () => initBlurhash(tbody));
     } else if (sentinelId === 'library-grid-sentinel') {

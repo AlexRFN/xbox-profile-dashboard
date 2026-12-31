@@ -253,7 +253,7 @@ const Sight = (() => {
 
     // ---- when ------------------------------------------------------------------------------
     document.addEventListener('DOMContentLoaded', () => {
-        const grown = new ResizeObserver(() => look(true));         // cards came, or something above them grew
+        const grown = new ResizeObserver(() => look());             // cards came, or something above them grew
         onNewMain((main) => { grown.disconnect(); grown.observe(main); search = true; });
         if (window.lenis) lenis.on('scroll', look);
         look(true);

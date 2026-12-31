@@ -8,7 +8,7 @@ function animateCountUp() {
         if (el.dataset.countupInit) return;
         el.dataset.countupInit = '1';
 
-        const container = el.closest('.anim-blur-rise, .anim-drop, .anim-pop, .anim-blur-scale, .anim-slide-blur, .anim-grow');
+        const container = el.closest('.anim-blur-rise, .anim-drop, .anim-pop, .anim-blur-scale, .anim-slide-blur');
         if (!container || container.classList.contains('animate-in')) { Roll.arrive(el); return; }
         const obs = new MutationObserver(() => {
             if (!container.classList.contains('animate-in')) return;

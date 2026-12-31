@@ -807,7 +807,7 @@ def test_panel_data_matches_the_shader():
     struct = gpu.split("struct PanelData {", 1)[1].split("};", 1)[0]
     floats = 4 * struct.count(": vec4f") + 2 * struct.count(": vec2f")
     assert f"var PANEL_STRIDE = {floats};" in gpu
-    assert gpu.count("dOff + 12 + lk] = nv") == gpu.count("pOff + 12 + lj] = nv2") == 1, "sorted and unsorted packing"
+    assert gpu.count("dOff + 12 + lk] = nv") == 1, "packed in one place"
 
 
 def test_a_control_grows_in_at_its_own_opacity():

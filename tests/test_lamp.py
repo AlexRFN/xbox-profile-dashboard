@@ -122,3 +122,46 @@ def test_the_profile_card_is_green_whatever_its_picture():
     assert len(layers) == 2 and all(g > 2 * r and g > 1.4 * b for r, g, b in layers), (
         "its own and the buttons' brighter one"
     )
+
+
+def test_there_is_a_place_for_the_green_after_any_number_of_covers():
+    # All 96 were taken by covers: the profile's green had none, and each frame with it threw, so all glass stood still.
+    placed, others = _run("""
+        globalThis.Worker = class { constructor() { queueMicrotask(() => {}); } postMessage(url) { queueMicrotask(() => this.onmessage({ data: { url, levels: [{ size: 1, data: new Uint8Array(4) }] } })); } };
+        globalThis.URL = { createObjectURL: () => '', revokeObjectURL() {} }; globalThis.Blob = class {};
+        const img = (n) => { const e = panel('card'), i = { tagName: 'IMG', complete: true, naturalWidth: 99, src: 'cover' + n }; e.hasAttribute = () => true; e.tagName = 'DIV'; e.querySelector = () => i; e.getAttribute = () => ''; return e; };
+        (async () => {
+            const cards = Array.from({ length: 120 }, (_, n) => lights.of(img(n)));
+            for (let t = 0; t < 40; t++) { for (const c of cards) lights.step(c, 1 / 60); await new Promise((r) => setTimeout(r, 2)); }
+            const others = uploads.map(([l]) => l); uploads.length = 0;
+            lights.step(lights.of(panel('lamp')), 1 / 60);
+            console.log(JSON.stringify([uploads.map(([l]) => l), others]));
+        })();
+    """)
+    assert placed == [0] and len(others) > 80, others
+    assert min(others) == 3, "0 and 1 are for the greens, 2 for what a card has between two pictures"
+
+
+def test_a_hidden_view_does_not_take_the_place_of_what_is_seen():
+    # 517 rows of the hidden table, at no place at all, counted as in the middle of the window: cards had no glass.
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    page = """
+        globalThis.window = globalThis; globalThis.innerHeight = 730; globalThis.scrollY = 0;
+        globalThis.matchMedia = () => ({ matches: false }); globalThis.document = { documentElement: {} };
+    """
+    code = """
+        const el = (top, width) => ({ width, getBoundingClientRect: () => ({ top: width ? top : 0, height: width ? 200 : 0, width }) });
+        const all = [...Array.from({ length: 517 }, () => el(0, 0)), ...Array.from({ length: 140 }, (_, i) => el(Math.floor(i / 7) * 220, 180))];
+        const kept = __glassCore.selectCacheWindow(all, 512);
+        console.log(JSON.stringify([kept.length, kept.filter((e) => e.width).length, __glassCore.cacheWindowStale(4000, 730)]));
+    """
+    out = subprocess.run(
+        [node, "-"],
+        input=page + _read("static/js/glass-core.js") + code,
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    )
+    assert json.loads(out.stdout) == [512, 140, False], "all that can be seen, and nothing to look for again"
