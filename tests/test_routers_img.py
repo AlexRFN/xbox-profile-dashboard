@@ -1,7 +1,7 @@
 """Tests for the /img proxy router — input validation and disk-cache hits.
 
 A real upstream fetch is too brittle to test inline (network + binary decode),
-so the cache-hit path is covered by pre-seeding `data/img_cache/` with a
+so the cache-hit path is covered by pre-seeding the cache folder with a
 known file and asserting the route serves it without a network call.
 """
 

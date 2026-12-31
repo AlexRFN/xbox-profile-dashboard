@@ -8,10 +8,9 @@ from database import (
     mark_game_fetched,
     update_game_stats,
     update_sync_log,
-    upsert_games_bulk,
 )
 from models import SyncResult
-from xbox_api import RateLimitExceeded, get_all_games, get_game_stats
+from xbox_api import get_game_stats
 
 from .achievements import (
     _check_x360,
@@ -19,40 +18,8 @@ from .achievements import (
     _merge_x360_achievements,
 )
 from .core import close_sync_log
-from .profile import sync_profile
 
 log = logging.getLogger("xbox.sync")
-
-
-async def full_library_sync() -> SyncResult:
-    log.info("Starting full library sync")
-    sync_id = await create_sync_log("full_library")
-    try:
-        games = await get_all_games()
-        count = await upsert_games_bulk(games)
-        profile_ok = await sync_profile()  # store gamerpic (non-critical, +1 API call)
-        await update_sync_log(
-            sync_id,
-            "success" if profile_ok else "partial",
-            games_updated=count,
-            api_calls_used=2,
-            error_message=None if profile_ok else "profile sync failed",
-        )
-        log.info("Full library sync complete: %d games", count)
-        return SyncResult(
-            success=True,
-            message=f"Synced {count} games from Xbox Live.",
-            games_updated=count,
-            api_calls_used=2,
-        )
-    except RateLimitExceeded as e:
-        log.warning("Full library sync blocked by rate limit: %s", e)
-        await update_sync_log(sync_id, "failed", error_message=str(e))
-        return SyncResult(success=False, message=str(e))
-    except Exception as e:
-        log.error("Full library sync failed: %s", e, exc_info=True)
-        await update_sync_log(sync_id, "failed", error_message=str(e))
-        return SyncResult(success=False, message=f"Sync failed: {e}")
 
 
 async def sync_game_details(title_id: str, devices=None) -> SyncResult:

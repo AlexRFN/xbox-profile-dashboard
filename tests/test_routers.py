@@ -11,7 +11,6 @@ import pytest
 
 import database as db
 from models import SyncResult
-from sync import full_library_sync
 from sync.core import _get_sync_gate
 
 # ---------------------------------------------------------------------------
@@ -119,7 +118,7 @@ async def test_tracking_update_persists(client):
 
 
 # ---------------------------------------------------------------------------
-# full_library_sync (the scheduled library scan) and /api/sync/game, API calls stubbed
+# /api/sync/game, API calls stubbed
 # ---------------------------------------------------------------------------
 
 
@@ -146,45 +145,6 @@ def _patch_background_tasks():
         patch("sync.orchestrator.warm_achievement_icons", new_callable=AsyncMock),
     ):
         yield
-
-
-@pytest.mark.asyncio
-async def test_full_library_sync_success():
-    api_games = [{"title_id": "SYNC1", "name": "Synced Game", "last_played": "2024-01-01T00:00:00Z"}]
-    with (
-        patch("sync.games.get_all_games", new_callable=AsyncMock, return_value=api_games),
-        patch("sync.games.sync_profile", new_callable=AsyncMock, return_value=True),
-    ):
-        result = await full_library_sync()
-    assert result.success is True
-    assert result.games_updated == 1
-
-    game = await db.get_game("SYNC1")
-    assert game["name"] == "Synced Game"
-    row = await _last_sync_log()
-    assert row["status"] == "success"
-
-
-@pytest.mark.asyncio
-async def test_full_library_sync_profile_failure_marks_partial():
-    with (
-        patch("sync.games.get_all_games", new_callable=AsyncMock, return_value=[]),
-        patch("sync.games.sync_profile", new_callable=AsyncMock, return_value=False),
-    ):
-        result = await full_library_sync()
-    assert result.success is True  # games synced fine; profile is non-critical
-    row = await _last_sync_log()
-    assert row["status"] == "partial"
-    assert "profile" in row["error_message"]
-
-
-@pytest.mark.asyncio
-async def test_full_library_sync_failure():
-    with patch("sync.games.get_all_games", new_callable=AsyncMock, side_effect=RuntimeError("API down")):
-        result = await full_library_sync()
-    assert result.success is False
-    row = await _last_sync_log()
-    assert row["status"] == "failed"
 
 
 @pytest.mark.asyncio
@@ -295,3 +255,12 @@ def test_error_shape_does_not_leak_internals():
     body = resp.json()
     assert "Traceback" not in body.get("error", "")
     assert "File " not in body.get("error", "")
+
+
+def test_another_website_can_change_nothing(client):
+    """The app has no login: any page open in the same browser could start a sync, or write over a note."""
+    other = {"Sec-Fetch-Site": "cross-site"}
+    assert client.post("/api/sync/game/G1", headers=other).status_code == 403
+    assert client.put("/api/game/G1/tracking", json={"notes": ""}, headers=other).status_code == 403
+    assert client.get("/api/rate-limit", headers=other).status_code == 200
+    assert client.put("/api/game/G1/tracking", json={}, headers={"Sec-Fetch-Site": "same-origin"}).status_code == 200

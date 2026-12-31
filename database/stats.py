@@ -355,7 +355,7 @@ async def get_page_context_data() -> dict:
         return dict(cached)
     conn = await get_read_connection()
     cursor = await conn.execute(
-        """SELECT * FROM sync_log WHERE sync_type IN ('full_library', 'smart_sync', 'unified_sync')
+        """SELECT * FROM sync_log WHERE sync_type = 'unified_sync'
            ORDER BY started_at DESC LIMIT 1"""
     )
     sync_row = await cursor.fetchone()

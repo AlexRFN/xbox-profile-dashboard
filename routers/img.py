@@ -37,7 +37,10 @@ from config import ICON_WARM_WIDTHS
 log = logging.getLogger("xbox.img")
 router = APIRouter()
 
-CACHE_DIR = Path("data/img_cache")
+# Beside the app's packages (start.bat), not in its folder: that one may lie in OneDrive, which uploaded 14,000 copies
+# of pictures that can be made again. On other systems: data/.
+_LOCAL = os.getenv("LOCALAPPDATA")
+CACHE_DIR = (Path(_LOCAL) / "xbox-dashboard" if _LOCAL else Path(__file__).parent.parent / "data") / "img_cache"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 

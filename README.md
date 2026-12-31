@@ -13,7 +13,7 @@ No React. No Node.js. Server-rendered HTML, htmx for SPA-like interactivity, and
 - **Screenshots** — gallery of Xbox clips and captures grouped by game
 - **Friends** — online presence status and gamerscore, sorted by activity
 - **Activity heatmap** — GitHub-style calendar of your achievement unlocks, by month or year
-- **Background sync** — APScheduler syncs library (every 4h), game details (2h), and friends (30m)
+- **Background sync** — APScheduler syncs the library with what changed in it (every 2h) and friends (30m)
 - **PWA** — installable, with service worker and manifest
 - **WebGPU glass renderer** — physically-based glass panels with refraction, Fresnel and rim light, a slowly folding background in the colours of a game's cover, and covers that light the page around them; CSS acrylic fallback where WebGPU is unavailable or reduced motion is asked for; iOS 27-style Liquid Glass chrome that refracts the live page
 
@@ -108,7 +108,7 @@ graph TD
     end
 
     sqlite[("data/xbox.db")]
-    imgcache[("data/img_cache/\nWebP")]
+    imgcache[("%LOCALAPPDATA%/xbox-dashboard/img_cache\nWebP")]
     openxbl(["OpenXBL API\nxbl.io"])
     xboxcdn(["Xbox image CDN\nxboxlive.com"])
 

@@ -20,8 +20,6 @@ async def api_diag(request: Request):
     """The recorder's entries, or a report of Chrome's own (Reporting-Endpoints, main.py)."""
     if request.headers.get("content-type", "").split(";")[0].strip().lower() not in _TYPES:
         return Response(status_code=415)
-    if request.headers.get("sec-fetch-site") == "cross-site":
-        return Response(status_code=403)
     body = bytearray()
     async for part in request.stream():
         body += part

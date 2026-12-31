@@ -158,7 +158,7 @@ async def test_cancelled_game_fetch_marks_its_row():
 
 async def test_startup_marks_rows_left_running_by_a_crash():
     await db.create_sync_log("unified_sync")
-    done = await db.create_sync_log("full_library")
+    done = await db.create_sync_log("unified_sync")
     await db.update_sync_log(done, "success")
     await init_db()
     assert await _statuses() == ["failed", "success"]

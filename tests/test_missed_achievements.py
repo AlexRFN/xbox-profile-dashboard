@@ -7,7 +7,7 @@ import pytest
 import database as db
 import xbox_api
 from database.connection import get_connection
-from sync.games import detect_changed_games, full_library_sync, sync_game_details
+from sync.games import detect_changed_games, sync_game_details
 
 
 def _api(gs=100, ach=5, total_ach=10, last_played="2024-05-01T10:00:00Z", devices=("XboxSeries",)):
@@ -28,15 +28,6 @@ async def _scan(game):
     snapshot = await db.get_games_for_change_detection()
     await db.upsert_games_bulk([game])
     return detect_changed_games([game], snapshot)
-
-
-async def _library_scan(game):
-    """The 4-hourly scan, which fetches no details."""
-    with (
-        patch("sync.games.get_all_games", new_callable=AsyncMock, return_value=[game]),
-        patch("sync.games.sync_profile", new_callable=AsyncMock, return_value=True),
-    ):
-        assert (await full_library_sync()).success
 
 
 async def _set_fetched(when):
@@ -74,7 +65,7 @@ async def test_change_seen_by_a_library_scan_is_fetched_by_the_next_detail_sync(
     await _fetch_details()
     assert await _scan(_api()) == []
 
-    await _library_scan(_api(gs=150, ach=6))
+    await db.upsert_games_bulk([_api(gs=150, ach=6)])
     changes = await _scan(_api(gs=150, ach=6))
     assert [c["sync_type"] for c in changes] == ["full"]
 
@@ -95,7 +86,7 @@ async def test_half_a_fetch_leaves_the_game_due(failure):
 async def test_play_later_on_the_day_of_the_last_fetch_is_noticed():
     await _scan(_api())
     await _set_fetched("2024-05-01 12:00:00")
-    await _library_scan(_api(last_played="2024-05-01T18:00:00.123Z"))
+    await db.upsert_games_bulk([_api(last_played="2024-05-01T18:00:00.123Z")])
     changes = await _scan(_api(last_played="2024-05-01T18:00:00.123Z"))
     assert [c["sync_type"] for c in changes] == ["full"]
 
@@ -103,7 +94,7 @@ async def test_play_later_on_the_day_of_the_last_fetch_is_noticed():
 async def test_zero_total_achievements_is_not_a_change():
     await _scan(_api())
     await _fetch_details()
-    await _library_scan(_api(total_ach=0))
+    await db.upsert_games_bulk([_api(total_ach=0)])
     assert await _scan(_api(total_ach=0)) == []
 
 

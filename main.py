@@ -7,13 +7,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-import sentry_sdk
 from brotli_asgi import BrotliMiddleware
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sentry_sdk.integrations.fastapi import FastApiIntegration
-from sentry_sdk.integrations.logging import LoggingIntegration, ignore_logger
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import Response
 from starlette.staticfiles import NotModifiedResponse
@@ -30,19 +27,6 @@ from xbox_api import API_KEY, close_client, init_client
 configure_logging()
 log = logging.getLogger("xbox.app")
 
-_SENTRY_DSN = os.getenv("SENTRY_DSN")
-if _SENTRY_DSN:
-    sentry_sdk.init(
-        dsn=_SENTRY_DSN,
-        integrations=[
-            FastApiIntegration(),
-            LoggingIntegration(level=logging.INFO, event_level=logging.ERROR),
-        ],
-        traces_sample_rate=0.05,
-        send_default_pii=False,
-    )
-    ignore_logger("page")  # what the page notes (routers/diag.py) stays on this computer
-    log.info("Sentry enabled")
 BASE_DIR = Path(__file__).parent
 
 
@@ -255,6 +239,10 @@ class ResponseHeaders:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
+            return
+        # A page of another website may not start a sync or change a game here.
+        if scope["method"] not in ("GET", "HEAD") and Headers(scope=scope).get("sec-fetch-site") == "cross-site":
+            await Response(status_code=403)(scope, receive, send)
             return
         start = time.perf_counter()
 

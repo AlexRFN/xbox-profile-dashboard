@@ -10,8 +10,6 @@ Brotli>=1.2.1
 Pillow>=13.0.0
 blurhash>=1.1.0
 apscheduler>=3.10.0,<4
-structlog>=24.0.0
-sentry-sdk>=3.0.0
 
 # Testing
 pytest>=9.0.3

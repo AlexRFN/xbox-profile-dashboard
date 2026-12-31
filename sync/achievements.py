@@ -16,15 +16,15 @@ def _check_x360(devices) -> bool:
     return devices == ["Xbox360"]
 
 
+def _real_time(ts: str | None) -> str | None:
+    """None for what Xbox sends when it doesn't know: the year 0001, or 1753."""
+    return ts if ts and ts >= "2005" else None
+
+
 def _parse_player_achievement(pa: dict) -> dict:
     pa_id = str(pa.get("id", ""))
     progress = pa.get("progressState", "NotStarted")
-    progression = pa.get("progression", {})
-    time_unlocked = None
-    if progression and progression.get("timeUnlocked"):
-        ts = progression["timeUnlocked"]
-        if ts != "0001-01-01T00:00:00.0000000Z":
-            time_unlocked = ts
+    progression = pa.get("progression") or {}
 
     rewards = pa.get("rewards", [])
     gs = next((int(r.get("value", 0)) for r in rewards if r.get("type") == "Gamerscore"), 0)
@@ -32,7 +32,7 @@ def _parse_player_achievement(pa: dict) -> dict:
     return {
         "achievement_id": pa_id,
         "progress_state": progress,
-        "time_unlocked": time_unlocked,
+        "time_unlocked": _real_time(progression.get("timeUnlocked")),
         "gamerscore": gs,
     }
 
@@ -81,10 +81,6 @@ async def _merge_x360_achievements(title_id: str) -> tuple[int, int]:
     merged = []
     for a in achs:
         a_id = str(a.get("id", ""))
-        time_unlocked = a.get("timeUnlocked")
-        if time_unlocked and time_unlocked.startswith("0001"):
-            time_unlocked = None
-
         rarity = a.get("rarity", {})
 
         merged.append(
@@ -95,7 +91,7 @@ async def _merge_x360_achievements(title_id: str) -> tuple[int, int]:
                 "locked_description": a.get("lockedDescription", ""),
                 "gamerscore": a.get("gamerscore", 0),
                 "progress_state": "Achieved" if a.get("unlocked") else "NotStarted",
-                "time_unlocked": time_unlocked,
+                "time_unlocked": _real_time(a.get("timeUnlocked")),
                 "is_secret": a.get("isSecret", False),
                 "rarity_category": rarity.get("currentCategory"),
                 "rarity_percentage": rarity.get("currentPercentage"),

@@ -212,9 +212,6 @@ def static_url(path: str) -> str:
 
 # --- Jinja2 filters ---
 
-# Captured once at startup — local timezone is stable for the lifetime of the process
-_LOCAL_TZ = datetime.now(UTC).astimezone().tzinfo
-
 
 @lru_cache(maxsize=4096)
 def _parse_iso(iso_str: str) -> datetime | None:
@@ -230,8 +227,8 @@ def _parse_iso(iso_str: str) -> datetime | None:
         dt = datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
         if not dt.tzinfo:
             dt = dt.replace(tzinfo=UTC)
-        return dt.astimezone(_LOCAL_TZ)
-    except (ValueError, TypeError):
+        return dt.astimezone()  # by the clock of that day: with today's offset, summer evenings were a day early
+    except (ValueError, TypeError, OSError):  # OSError: Windows, before 1970
         return None
 
 

@@ -1,5 +1,7 @@
 import contextlib
 import os
+import shutil
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -7,6 +9,8 @@ import pytest
 # Override the database path BEFORE any application code is imported
 test_db_path = Path(__file__).parent / "test_xbox.db"
 os.environ["TEST_DB_PATH"] = str(test_db_path)
+# The picture cache too (routers/img.py): not the owner's.
+os.environ["LOCALAPPDATA"] = tempfile.mkdtemp(prefix="xbox-tests-")
 
 # These imports must come after DB_PATH is patched — noqa: E402 is intentional.
 import database.connection  # noqa: E402
@@ -33,6 +37,7 @@ async def setup_test_db():
     # Teardown: close the writer AND the read pool — aiosqlite worker threads
     # are non-daemon, so any unclosed connection blocks interpreter exit.
     await close_connection()
+    shutil.rmtree(os.environ["LOCALAPPDATA"], ignore_errors=True)
     if test_db_path.exists():
         with contextlib.suppress(OSError):  # Windows might still hold a lock briefly
             test_db_path.unlink()

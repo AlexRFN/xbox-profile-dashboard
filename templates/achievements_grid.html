@@ -18,7 +18,7 @@
             </span>
             <span class="entry-facts">
                 <span>{{ rarity_pill(ach.rarity_percentage) }} <span class="ach-gs">{{ ach.gamerscore }}G</span></span>
-                <small>{% if not there %}{{ icon('lock', 12) }}{% elif ach.time_unlocked and ach.time_unlocked[:4] != '0001' %}{{ ach.time_unlocked | shortdate }}{% endif %}</small>
+                <small>{% if not there %}{{ icon('lock', 12) }}{% elif ach.time_unlocked %}{{ ach.time_unlocked | shortdate }}{% endif %}</small>
             </span>
         </{{ 'div' if in_game else 'a' }}>
         {% endfor %}

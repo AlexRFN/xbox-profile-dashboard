@@ -1,9 +1,8 @@
 """Scheduled background sync using APScheduler.
 
-Three periodic jobs:
-  1. Library scan — every 4 hours (2 API calls)
-  2. Smart detail sync — every 2 hours, offset 1h (variable API calls)
-  3. Friends refresh — every 30 minutes (1 API call)
+Those that ask Xbox:
+  1. Smart detail sync — the library and what changed in it, every 2 hours (variable API calls)
+  2. Friends refresh — every 30 minutes (1 API call)
 
 All jobs respect rate limits, skip if a user-triggered sync is running,
 and only consume up to 50% of remaining budget.
@@ -28,26 +27,6 @@ log = logging.getLogger("xbox.scheduler")
 scheduler = AsyncIOScheduler(timezone="UTC")
 
 
-async def scheduled_library_sync():
-    """Full library scan — cheap (2 API calls), runs every 4 hours."""
-    from database import can_make_requests
-    from sync import backfill_game_art, fire_and_forget, full_library_sync, sync_guard
-
-    async with sync_guard("scheduled_library") as acquired:
-        if not acquired:
-            log.debug("Skipping scheduled library sync — another sync is in progress")
-            return
-        if not can_make_requests(2):
-            log.info("Skipping scheduled library sync — insufficient budget")
-            return
-
-        log.info("Scheduled library sync starting")
-        result = await full_library_sync()
-        log.info("Scheduled library sync: %s", result.message)
-
-    fire_and_forget(backfill_game_art(30))
-
-
 async def scheduled_detail_sync():
     """Smart detail sync — detects changed games and fetches only what's needed.
 
@@ -60,7 +39,9 @@ async def scheduled_detail_sync():
         upsert_games_bulk,
     )
     from sync import (
+        backfill_game_art,
         detect_changed_games,
+        fire_and_forget,
         fit_changes_to_budget,
         sync_game_selective,
         sync_guard,
@@ -91,6 +72,7 @@ async def scheduled_detail_sync():
         # current. The upsert keeps changed games due until their details are fetched.
         db_snapshot = await get_games_for_change_detection()
         await upsert_games_bulk(api_games)
+        fire_and_forget(backfill_game_art(30))  # covers of new games
 
         # Detect what changed (comparing pre-upsert snapshot vs fresh API)
         changes = detect_changed_games(api_games, db_snapshot)
@@ -168,16 +150,8 @@ async def scheduled_capture_thumbs():
 def register_jobs():
     """Register all scheduled jobs. Called once during app startup."""
     scheduler.add_job(
-        scheduled_library_sync,
-        trigger=IntervalTrigger(hours=4),
-        id="library_sync",
-        name="Library scan (4h)",
-        replace_existing=True,
-    )
-    scheduler.add_job(
         scheduled_detail_sync,
-        # start_date offsets the first run by 1h so detail sync doesn't fire at the same
-        # time as library sync (which runs at the top of each 4h window).
+        # At every odd hour, not two hours after the start: the app is seldom open that long.
         trigger=IntervalTrigger(hours=2, start_date="2000-01-01 01:00:00"),
         id="detail_sync",
         name="Smart detail sync (2h)",

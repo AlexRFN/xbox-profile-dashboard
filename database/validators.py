@@ -10,7 +10,8 @@ from config import RARITY_STEPS
 def valid_ts_sql(alias: str = "") -> str:
     """Return a SQL fragment that filters out null/invalid achievement timestamps.
 
-    Xbox returns '0001-01-01T00:00:00.0000000Z' for locked or unset achievements.
+    Xbox returns the year 0001 for locked or unset achievements, and 1753 for some of Xbox 360 games
+    (sync/achievements.py stores neither). Its first achievements are from 2005.
     Every query that filters on real unlock times must include this fragment.
 
     Args:
@@ -22,7 +23,7 @@ def valid_ts_sql(alias: str = "") -> str:
           AND {valid_ts_sql('a')}
     """
     col = f"{alias}.time_unlocked" if alias else "time_unlocked"
-    return f"{col} IS NOT NULL AND {col} != '' AND {col} NOT LIKE '0001%'"
+    return f"{col} >= '2005'"
 
 
 def rarity_step_sql(alias: str = "") -> str:

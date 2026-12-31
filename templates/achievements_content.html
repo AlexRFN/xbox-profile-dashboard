@@ -61,7 +61,7 @@
                         <div class="showcase-meta">
                             <span class="ach-gs">{{ ach.gamerscore }}G</span>
                             {{ rarity_pill(ach.rarity_percentage) }}
-                            {% if ach.time_unlocked and ach.time_unlocked[:4] != '0001' %}
+                            {% if ach.time_unlocked %}
                             <span class="ach-date">{{ ach.time_unlocked | shortdate }}</span>
                             {% endif %}
                         </div>
