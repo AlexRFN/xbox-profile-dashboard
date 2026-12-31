@@ -44,6 +44,7 @@
 }
 .friend-who { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
 .friend-who .friend-avatar { width: 32px; height: 32px; }
+.friend-more { justify-self: start; padding-left: calc(32px + 0.65rem); font-size: 0.8rem; color: var(--text-secondary); }      /* under the names */
 
 /* ---------- Somebody ---------- */
 .friend-avatar { flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }

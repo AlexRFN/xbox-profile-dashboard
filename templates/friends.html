@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import cover, rarity_pill, to_game %}
+{% from "macros.html" import cover, in_parts, rarity_pill, to_game %}
 {% from "people.html" import face, rank_rows %}
 {% block title %}Friends - Xbox{% endblock %}
 
@@ -38,9 +38,9 @@
    of the others Xbox sends no cover, so theirs is the player's picture. #}
 {% if playing %}
 <div class="friends-playing anim-stagger">
-    {% for card in playing %}
+    {% call(card, at) in_parts(playing, 24, 24) %}
     {% set game = card.game %}
-    <{% if game %}a {{ to_game(game.title_id) }}{% else %}div{% endif %} class="friend-card reveal-item anim-slide-blur" style="--i: {{ loop.index0 }}">
+    <{% if game %}a {{ to_game(game.title_id) }}{% else %}div{% endif %} class="friend-card reveal-item anim-slide-blur" style="--i: {{ at % 24 }}">
         {% set first = card.friends[0] %}
         <span class="pic friend-cover" data-light>
             {%- if game and game.display_image %}<img {{ cover(game.display_image, 80, 160, 112, false) }} alt="" decoding="async" width="112" height="112">
@@ -49,7 +49,7 @@
         </span>
         <div class="friend-playing">
             <div class="friend-game">{{ card.name }}</div>
-            {% for f in card.friends %}
+            {% for f in card.friends[:4] %}
             <div class="friend-who">
                 {% if game or not loop.first %}{{ face(f) }}{% endif %}
                 <div class="entry-text">
@@ -59,13 +59,15 @@
                 </div>
             </div>
             {% endfor %}
+            {% set others = card.friends[4:] %}
+            {% if others %}<small class="friend-more" title="{{ others | map(attribute='gamertag') | join(', ') }}">+{{ "{:,}".format(others | length) }} more</small>{% endif %}
             {% if game %}
             {% set pct = [game.progress_percentage or 0, 100] | min %}
             <div class="progress-line"><span>You</span><div class="meter flows"><i style="width: {{ pct }}%"></i></div><span>{{ pct }}%</span></div>
             {% endif %}
         </div>
     </{{ 'a' if game else 'div' }}>
-    {% endfor %}
+    {% endcall %}
 </div>
 {% endif %}
 
@@ -97,7 +99,7 @@
         <article class="friends-group anim-blur-rise">
             <h4 class="section-title">{{ group.name }} <span class="ach-count">{{ group.rows | length }}</span></h4>
             <ul class="entries">
-                {% for row in group.rows %}
+                {% call(row, at) in_parts(group.rows, 40, 40) %}
                 <li class="entry">
                     {{ face(row.friend) }}
                     <div class="entry-text">
@@ -113,7 +115,7 @@
                         <small>{{ "{:,}".format(row.friend.gamerScore) }}G</small>
                     </div>
                 </li>
-                {% endfor %}
+                {% endcall %}
             </ul>
         </article>
         {% endfor %}

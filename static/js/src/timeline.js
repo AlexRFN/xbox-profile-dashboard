@@ -320,7 +320,7 @@ document.addEventListener('click', (e) => {
 });
 const TL_LINE = 42;         // px: a line of the open list and the gap under it, or more
 function _toggleTimelineCard(card) {
-    const list = card.querySelector('.tl-list'), items = [...list.children], open = !card.classList.contains('open');
+    const list = card.querySelector('.tl-list'), items = [...list.children].filter((el) => el.localName !== 'template'), open = !card.classList.contains('open');
     // Give the words their closed style before the first measurement, so they can fade in.
     list.classList.add('has-text');
     const from = items.map((el) => {
@@ -335,6 +335,8 @@ function _toggleTimelineCard(card) {
     // Open at the sides: the pictures swing up to 12px past their column, and its edge cut them beside the cover.
     Unfold.slide(list, () => card.classList.toggle('open', open), { overflow: 'visible clip' });
     _askLate();                 // the pictures behind "+26"
+    const rest = list.querySelector('template');
+    if (open && rest) watchRest(rest);
     if (LiquidMotion.reduced()) return;
     const to = items.map((el) => [el.offsetLeft, el.offsetTop]);        // all of them before the first moves, or each is laid out anew
     items.forEach((el, i) => {

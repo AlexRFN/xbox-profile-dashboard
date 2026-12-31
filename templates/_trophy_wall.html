@@ -1,4 +1,4 @@
-{% from "macros.html" import cover %}
+{% from "macros.html" import cover, in_parts %}
 {# Every finished (Mythic) game, as a wall of covers in the order they were finished. The years are tiles
    of their own, so a year with one game leaves no empty row. The details of the cover under the
    pointer (or keyboard focus) are written in the header by trophywall.js, which also lets the
@@ -15,8 +15,8 @@
         </p>
     </header>
     <div class="tw-wall">
-        {% for game in stats.completed_list %}
-        {% if loop.changed(game.done_year) %}
+        {% call(game, at) in_parts(stats.completed_list, 160, 60) %}
+        {% if not at or game.done_year != stats.completed_list[at - 1].done_year %}
         {% set n = stats.completed_years[game.done_year] %}
         <div class="tw-tile tw-year"><b>{{ game.done_year or "Earlier" }}</b><span>{{ n }} game{{ "" if n == 1 else "s" }}</span></div>
         {% endif %}
@@ -31,6 +31,6 @@
                  {% if game.blurhash %}data-blurhash="{{ game.blurhash }}"{% endif %}
                  loading="lazy" decoding="async" width="160" height="160">
         </a>
-        {% endfor %}
+        {% endcall %}
     </div>
 </article>

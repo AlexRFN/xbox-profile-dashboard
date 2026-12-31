@@ -14,7 +14,7 @@
 // Sentinels inside a display:none view (library table/grid toggle) have no
 // layout box, so the observer never reports them intersecting; they arm
 // automatically when their view becomes visible.
-// globals: initInfiniteScroll, revealAppended, _mergeAchGroupContinuations, _mergeTimelineMonths, _mergeCaptureMonths
+// globals: initRest, watchRest, takeAllRest, initInfiniteScroll, revealAppended, _mergeAchGroupContinuations, _mergeTimelineMonths, _mergeCaptureMonths
 // depends on: animations.js (ANIM_SEL, _revealTogether, _arriveFinished)
 
 const _INF_MARGIN = '1200px 0px';
@@ -174,6 +174,43 @@ document.body.addEventListener('htmx:beforeSwap', (evt) => {
     const stale = target.querySelectorAll(ANIM_SEL);
     for (let i = 0; i < stale.length; i++) _appendRevealObs.unobserve(stale[i]);
 });
+
+// ─── What waits in a <template> ─────────────────────────────────────────────
+// A list that came whole (macros.html `in_parts`): 1,000 friends, every game with captures, the covers of all finished
+// games. All of it was styled and laid out for the few that are seen. The last one that is there is watched, and as it
+// comes near the next ones follow it. Without a request, so they are there before they are looked for.
+const _restLast = new Set();            // the elements watched
+const _restObs = new IntersectionObserver((entries) => {
+    for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        _restObs.unobserve(target);
+        _restLast.delete(target);
+        // A closed day of the Timeline: its lines are wanted once it is open (timeline.js).
+        if (target.nextElementSibling?.dataset.rest && !target.closest('.tl-card:not(.open)')) _takeRest(target.nextElementSibling);
+    }
+}, { rootMargin: _INF_MARGIN });
+function watchRest(tpl) {
+    const last = tpl.previousElementSibling;
+    if (!last || _restLast.has(last)) return;
+    _restLast.add(last);
+    _restObs.observe(last);
+}
+function _takeRest(tpl, all) {
+    const list = tpl.parentElement, added = [...tpl.content.children].slice(0, all ? undefined : +tpl.dataset.rest);
+    tpl.before(...added);
+    if (tpl.content.childElementCount) watchRest(tpl); else tpl.remove();
+    added.forEach((el) => { htmx.process(el); initBlurhash(el); });
+    if (list.matches('.tw-wall')) initTrophyWall();
+    else revealAppended(list, added.flatMap((el) => [el, ...el.querySelectorAll(ANIM_SEL)]).filter((el) => el.matches(ANIM_SEL)));
+    if (list.id === 'captures-by-game-wrap') { _lightboxDirty = true; initRevealHighlight(list); }
+    // To everybody else it is a list that has grown.
+    list.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true, detail: { target: list, elt: list } }));
+}
+const initRest = () => document.querySelectorAll('#main template[data-rest]').forEach(watchRest);
+const takeAllRest = () => document.querySelectorAll('#main template[data-rest]').forEach((tpl) => _takeRest(tpl, true));
+onSwapBatch(initRest);
+document.addEventListener('DOMContentLoaded', initRest);
+onPageGone((gone) => { for (const el of _restLast) if (gone(el)) { _restObs.unobserve(el); _restLast.delete(el); } });
 
 // After a grouped-achievements append, the new batch can start with the same
 // group (game/rarity) the previous page ended with. Merge adjacent duplicate

@@ -659,7 +659,7 @@ def test_by_game_switch_uses_the_work_already_under_way():
         let parsed = '', enters = 0;
         globalThis._lightboxDirty = false;
         globalThis.Sight = { look() {} };
-        globalThis.initRevealHighlight = globalThis.requestGlassPanelsUpdate = () => {};
+        globalThis.initRest = globalThis.initRevealHighlight = globalThis.requestGlassPanelsUpdate = () => {};
         globalThis.requestAnimationFrame = cb => frames.push(cb);
         globalThis.leaveView = (from, to, forward, show) => show(1);
         window.requestIdleCallback = globalThis.requestIdleCallback = globalThis._appendIdle = cb => idle.push(cb);

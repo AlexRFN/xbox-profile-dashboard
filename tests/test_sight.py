@@ -14,6 +14,7 @@ SRC = ROOT / "static/js/src"
 # A list of cards in rows, `cols` beside each other and `gap` apart, in a window 800px high. Whole
 # pixels for offsetTop, as in a browser, and fractions for the rectangles.
 PAGE = """
+globalThis.takeAllRest = () => {};
 globalThis.window = globalThis;
 globalThis.innerHeight = 800;
 globalThis.scrollY = 0;
@@ -39,6 +40,7 @@ class El {
     get children() { return this.kids; } get childElementCount() { return this.kids.length; }
     get firstElementChild() { return this.kids[0]; } get lastElementChild() { return this.kids.at(-1); }
     get nextElementSibling() { return this.parent.kids[this.parent.kids.indexOf(this) + 1]; }
+    get previousElementSibling() { return this.parent.kids[this.parent.kids.indexOf(this) - 1]; }
     before(el) { el.parent = this.parent; this.parent.kids.splice(this.parent.kids.indexOf(this), 0, el); }
     remove() { this.parent.kids.splice(this.parent.kids.indexOf(this), 1); this.parent = null; }
     get y() {
@@ -156,6 +158,17 @@ def test_new_cards_join_and_the_last_row_stays_open():
         console.log(JSON.stringify([tail, y, cards[602].y - cards[601].y]));
     """)
     assert got[0] == 601 and abs(got[1]) < 0.1 and got[2] == 0
+
+
+def test_a_list_with_more_waiting_at_its_end_is_looked_after_too():
+    """The <template> (infinite.js) stays the last child: cards put before it were never counted, and never went."""
+    got = _run("""
+        const tpl = new El(); tpl.localName = 'template'; tpl.parent = list; tpl.names.add('put-away');
+        add(100); list.kids.push(tpl); swapped(); settle();
+        for (let i = 0; i < 6; i++) { list.kids.pop(); add(100); list.kids.push(tpl); swapped(); settle(); }
+        console.log(JSON.stringify(there().length));
+    """)
+    assert got < 200
 
 
 def test_whoever_needs_a_card_gets_it():

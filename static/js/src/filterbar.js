@@ -203,7 +203,7 @@ const FilterBar = (() => {
         });
         m.addEventListener('pointermove', (e) => {
             const item = e.target.closest('.fmenu-item:not(.is-active)');
-            if (item) setActive(st, items(st).indexOf(item), false);
+            if (item) setActive(st, st.win ? +item.dataset.at : items(st).indexOf(item), false);
         });
         m.addEventListener('keydown', (e) => menuKey(st, e));
         st.menus.push(m);
@@ -254,35 +254,59 @@ const FilterBar = (() => {
         });
     }
 
-    // The items the keyboard and pointer act on: the visible ones.
-    const items = (st) => [...st.menu.querySelectorAll('.fmenu-item:not([hidden])')];
+    // The items the keyboard and pointer act on.
+    const items = (st) => [...st.menu.querySelectorAll('.fmenu-item')];
 
-    // Searchable menus: case-insensitive substring of the option text; the
-    // placeholder ("All Games") always stays; the first match becomes active.
+    // `at`: its place among those that match (only in a list with a search field).
+    function itemHtml(st, it, i, at, of) {
+        return `<div class="fmenu-item" role="option" id="fmenu-opt-${st.menus.indexOf(st.menu)}-${i}" data-value="${esc(it.value)}"` +
+            (it.chip != null ? ` data-chip="${it.chip}"` : '') +
+            (at != null ? ` data-at="${at}" aria-setsize="${of}" aria-posinset="${at + 1}"` : '') + ` aria-selected="${it.selected}">` +
+            // Only the current option carries the check SVG: the selection never
+            // changes while the menu is open, and 460 inline SVGs cost ~25ms to parse.
+            `<span class="fmenu-check">${it.selected ? CHECK : ''}</span><span class="fmenu-label" title="${esc(it.text)}">${esc(it.text)}</span>${it.trail}</div>`;
+    }
+
+    // ---- Every game: only the rows around those in sight are there ----
+    // With 5,000 games 20,000 elements were made for the twelve that are seen. All rows are equally high, so where one is
+    // follows from its number. `keep`: the placeholder ("All Games"), always the first; `rows`: what matches.
+    const WINDOW = 40, STEP = 8;
+    function drawWindow(st, anew) {
+        const w = st.win, x = Math.floor((w.box.scrollTop - w.lead) / w.tall / STEP) * STEP - STEP;
+        const first = Math.max(0, Math.min(x, w.rows.length - WINDOW));
+        if (!anew && first === w.first) return;
+        w.first = first;
+        const k = w.keep.length, of = k + w.rows.length;
+        w.room.style.height = w.rows.length * w.tall + 'px';
+        w.room.style.paddingTop = first * w.tall + 'px';
+        w.room.innerHTML = w.rows.slice(first, first + WINDOW).map((it, i) => itemHtml(st, it, w.all.indexOf(it), k + first + i, of)).join('');
+        mark(st);
+    }
+    const rowAt = (st, i) => st.win.box.querySelector(`[data-at="${i}"]`);
+    function mark(st) {
+        const el = rowAt(st, st.active);
+        if (el) { el.classList.add('is-active'); st.menu.setAttribute('aria-activedescendant', el.id); }
+        else st.menu.removeAttribute('aria-activedescendant');
+    }
+    function reach(st, i) {
+        const w = st.win, k = w.keep.length, top = i < k ? 0 : w.lead + (i - k) * w.tall, end = i < k ? w.lead : top + w.tall;
+        if (top < w.box.scrollTop) w.box.scrollTop = top;
+        else if (end > w.box.scrollTop + w.box.clientHeight) w.box.scrollTop = end - w.box.clientHeight;
+        drawWindow(st);
+    }
+
+    // Case-insensitive substring of the option text; the placeholder always stays; the first match becomes active.
     function filterItems(st, query) {
-        const q = query.trim().toLowerCase();
-        let matches = 0;
-        for (const el of st.menu.querySelectorAll('.fmenu-item')) {
-            const keep = el.hasAttribute('data-keep');
-            const hit = keep || !q || el.dataset.q.includes(q);
-            el.hidden = !hit;
-            if (hit && !keep) matches++;
-        }
+        const w = st.win, q = query.trim().toLowerCase(), k = w.keep.length;
+        w.rows = w.all.filter((it) => !w.keep.includes(it) && (!q || it.text.toLowerCase().includes(q)));
+        st.active = -1;
+        drawWindow(st, true);
         const sep = st.menu.querySelector('.fmenu-sep');
-        if (sep) sep.hidden = !matches;
-        const empty = st.menu.querySelector('.fmenu-empty');
-        if (empty) empty.hidden = matches > 0;
-        const list = items(st);
-        if (!q) {
-            const cur = list.findIndex((el) => el.getAttribute('aria-selected') === 'true');
-            setActive(st, cur < 0 ? 0 : cur);
-        } else {
-            const first = list.findIndex((el) => !el.hasAttribute('data-keep'));
-            // No matches: nothing active, so Enter doesn't pick the kept "All" item
-            // and silently clear the filter.
-            if (first < 0) setActive(st, -1);
-            else setActive(st, first);
-        }
+        if (sep) sep.hidden = !w.rows.length;
+        st.menu.querySelector('.fmenu-empty').hidden = w.rows.length > 0;
+        // No matches: nothing active, so Enter doesn't pick the kept "All" item and silently clear the filter.
+        if (q) setActive(st, w.rows.length ? k : -1);
+        else setActive(st, Math.max(0, [...w.keep, ...w.rows].findIndex((it) => it.selected)));
     }
 
     function open(st, c) {
@@ -293,7 +317,6 @@ const FilterBar = (() => {
 
         const list = itemsFor(st, c);
         // Long lists (every game) get a search field above their own scroll area.
-        // One innerHTML write for the whole menu: ~500 games stay inside a frame.
         const searchable = c.kind === 'filter' && c.sel.hasAttribute('data-fb-search');
         const noun = c.label.toLowerCase();
         m.innerHTML =
@@ -301,26 +324,31 @@ const FilterBar = (() => {
                 ? `<div class="fmenu-searchwrap"><input type="search" class="fmenu-search" placeholder="Find a ${esc(noun)}…" aria-label="Find a ${esc(noun)}" autocomplete="off" spellcheck="false"></div>`
                 : '') +
             '<div class="fmenu-list">' +
-            list.map((it, i) => it.head != null
+            (searchable ? list.filter((it) => it.sepAfter) : list).map((it, i) => it.head != null
                 ? `<div class="fmenu-head" role="presentation">${esc(it.head)}</div>`
-                :
-                `<div class="fmenu-item" role="option" id="fmenu-opt-${st.menus.indexOf(m)}-${i}" data-value="${esc(it.value)}"` +
-                (it.chip != null ? ` data-chip="${it.chip}"` : '') +
-                ` data-q="${esc(it.text.toLowerCase())}"${it.sepAfter ? ' data-keep' : ''} aria-selected="${it.selected}">` +
-                // Only the current option carries the check SVG: the selection never
-                // changes while the menu is open, and 460 inline SVGs cost ~25ms to parse.
-                `<span class="fmenu-check">${it.selected ? CHECK : ''}</span><span class="fmenu-label" title="${esc(it.text)}">${esc(it.text)}</span>${it.trail}</div>` +
-                (it.sepAfter ? '<div class="fmenu-sep" role="separator"></div>' : '')
+                : itemHtml(st, it, i, searchable ? 0 : null, list.length) + (it.sepAfter ? '<div class="fmenu-sep" role="separator"></div>' : '')
             ).join('') +
+            (searchable ? '<div class="fmenu-rows" role="presentation"></div>' : '') +
             (searchable ? `<div class="fmenu-empty" hidden>No ${esc(noun)}s match</div>` : '') +
             '</div>';
         m.setAttribute('aria-label', c.kind === 'sort' ? 'Sort by' : c.kind === 'fold' ? 'Filters' : c.label);
+        const box = m.querySelector('.fmenu-list'), room = m.querySelector('.fmenu-rows');
+        const keep = list.filter((it) => it.sepAfter);
+        st.win = searchable ? { box, room, all: list, keep, rows: list.filter((it) => !it.sepAfter), first: -1, tall: 34, lead: 0 } : null;
+        if (searchable) box.addEventListener('scroll', () => { if (st.win && st.win.box === box) drawWindow(st); }, { passive: true });
         const find = m.querySelector('.fmenu-search');
-        if (find) find.addEventListener('input', () => Unfold.slide(m.querySelector('.fmenu-list'), () => filterItems(st, find.value), { whole: false }));
+        if (find) find.addEventListener('input', () => Unfold.slide(box, () => filterItems(st, find.value), { whole: false }));
 
         // In the chip's place: the chip becomes the menu (pour.js). Left-aligned with it,
         // right-aligned when it would overflow the row.
         m.hidden = false;
+        if (searchable) {
+            st.active = -1;
+            drawWindow(st, true);
+            st.win.tall = room.firstElementChild?.getBoundingClientRect().height || 34;
+            st.win.lead = room.offsetTop - box.firstElementChild.offsetTop;
+            drawWindow(st, true);
+        }
         const rr = st.root.getBoundingClientRect(), br = c.btn.getBoundingClientRect();
         const mw = m.offsetWidth;
         let left = br.left - rr.left;
@@ -353,9 +381,15 @@ const FilterBar = (() => {
 
     function setActive(st, i, scroll = true) {
         st.menu.querySelectorAll('.fmenu-item.is-active').forEach((el) => el.classList.remove('is-active'));
-        const list = items(st);
+        const list = st.win ? { length: st.win.keep.length + st.win.rows.length } : items(st);
         if (!list.length || i < 0) { st.active = -1; st.menu.removeAttribute('aria-activedescendant'); return; }
         i = Math.max(0, Math.min(list.length - 1, i));
+        if (st.win) {
+            st.active = i;
+            if (scroll) reach(st, i);
+            mark(st);
+            return;
+        }
         list[i].classList.add('is-active');
         st.active = i;
         st.menu.setAttribute('aria-activedescendant', list[i].id);
@@ -394,7 +428,7 @@ const FilterBar = (() => {
 
     function menuKey(st, e) {
         if (!st.open) return;
-        const n = items(st).length;
+        const n = st.win ? st.win.keep.length + st.win.rows.length : items(st).length;
         // In the search field, Space / Home / End edit the text.
         const typing = e.target.classList && e.target.classList.contains('fmenu-search');
         if (e.key === 'ArrowDown') { e.preventDefault(); if (n) setActive(st, (st.active + 1) % n); }
@@ -403,7 +437,8 @@ const FilterBar = (() => {
         else if (e.key === 'End' && !typing) { e.preventDefault(); setActive(st, n - 1); }
         else if (e.key === 'Enter' || (e.key === ' ' && !typing)) {
             e.preventDefault();
-            const it = items(st)[st.active];
+            if (st.win && st.active >= 0) reach(st, st.active);      // scrolled away from
+            const it = st.win ? rowAt(st, st.active) : items(st)[st.active];
             if (it) choose(st, it);
         } else if (e.key === 'Escape') {
             // Only the menu: not the lightbox / palette / select mode behind it.

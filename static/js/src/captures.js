@@ -40,7 +40,8 @@ async function _loadByGame(wrap, enter) {
         else {
             // All at once took ~40ms in the middle of the entrance. Keep what is
             // built if the button wins the race, and put the groups in together.
-            const games = html.split(/(?=<div class="captures-game-group">)/);
+            const [first, rest = ''] = html.split(/(?=<template data-rest)/);
+            const games = first.split(/(?=<div class="captures-game-group">)/);
             const built = document.createDocumentFragment(), tpl = document.createElement('template');
             while (games.length) {
                 await new Promise(resolve => { job.resume = resolve; _appendIdle(resolve); });
@@ -48,9 +49,11 @@ async function _loadByGame(wrap, enter) {
                 tpl.innerHTML = games.splice(0, shown() ? games.length : 6).join('');
                 built.append(tpl.content);
             }
-            wrap.append(built);
+            tpl.innerHTML = rest;
+            wrap.append(built, tpl.content);
         }
         Sight.look(true);
+        initRest();
         _lightboxDirty = true;
         initRevealHighlight(wrap);
         if (shown()) requestAnimationFrame(() => {

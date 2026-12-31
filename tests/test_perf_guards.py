@@ -1354,6 +1354,21 @@ def test_a_list_that_is_replaced_goes_at_once():
     assert "if (shouldSwap && target.matches(LISTS)) target.replaceChildren();" in src
 
 
+def test_the_wheel_belongs_to_what_scrolls_by_itself():
+    # Over the menu of 463 games, and over a long note, it scrolled the page.
+    root = Path(__file__).resolve().parent.parent
+    shell = (root / "templates/_shell_main_close.html").read_text(encoding="utf-8")
+    css = "".join(p.read_text(encoding="utf-8") for p in (root / "static/css").glob("*.css") if p.name != "bundle.css")
+    own = {
+        m.split("{")[0].strip()
+        for m in re.findall(r"[^{}]+\{[^{}]*overflow-y:\s*(?:auto|scroll)", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+    }
+    assert own == {".fmenu-list", ".cmd-results"}, (
+        "a new one has to be said in lenisOpts.prevent, or wear data-lenis-prevent"
+    )
+    assert "el.localName === 'textarea' || el.className === 'fmenu-list'" in shell and 'id="cmd-palette"' in shell
+
+
 def test_all_are_looked_at_before_the_first_is_changed():
     # In turns, every look has the page worked out anew: Select All of 20,000 captures took 5.7s, closing a day of
     # 2,143 achievements 4.8s.

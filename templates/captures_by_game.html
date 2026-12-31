@@ -1,7 +1,7 @@
-{% from "macros.html" import capture_card %}
+{% from "macros.html" import capture_card, in_parts %}
 {% filter tight %}
 {% if by_game %}
-{% for group in by_game %}
+{% call(group, at) in_parts(by_game, 12, 6) %}
 <div class="captures-game-group">
     <a href="/game/{{ group.title_id }}" class="captures-game-header anim-blur-rise"
        hx-get="/game/{{ group.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
@@ -28,7 +28,7 @@
     </button>
     {% endif %}
 </div>
-{% endfor %}
+{% endcall %}
 {% else %}
 <div class="empty-state">
     <p>No captures yet. Click "Sync Captures" to fetch your Xbox screenshots.</p>

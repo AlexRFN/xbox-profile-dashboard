@@ -62,6 +62,10 @@
         // overlay roots (native fast path + overscroll-behavior:contain from
         // lenis.css) instead of a per-wheel-event closest() callback.
         var lenisOpts = { smoothWheel: !reduced, syncTouch: false, autoRaf: false };
+        // What scrolls by itself, once there is more in it than fits: a filter menu, a long note. The page took the wheel from them.
+        lenisOpts.prevent = function(el) {
+            return (el.localName === 'textarea' || el.className === 'fmenu-list') && el.scrollHeight > el.clientHeight;
+        };
         if (reduced) {
             lenisOpts.lerp = 1;
         } else {

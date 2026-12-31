@@ -1,4 +1,4 @@
-{% from "macros.html" import capture_card, cover %}
+{% from "macros.html" import capture_card, cover, in_parts %}
 
 {% if stats.total_games == 0 %}
 <div class="empty-state anim-blur-rise" style="padding: 4rem 2rem;">
@@ -64,8 +64,8 @@
         Currently playing <span class="ach-count">{{ stats.playing_list | length }}</span>
     </h4>
     <div class="playing-games-grid anim-stagger">
-        {% for game in stats.playing_list %}
-        <a href="/game/{{ game.title_id }}" class="playing-game-card anim-pop" style="--i: {{ loop.index0 }}"
+        {% call(game, at) in_parts(stats.playing_list, 24, 24) %}
+        <a href="/game/{{ game.title_id }}" class="playing-game-card anim-pop" style="--i: {{ at % 24 }}"
            hx-get="/game/{{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
            hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>
             <span class="pic playing-game-img"><img {{ cover(game.display_image, 160, 240, 231) }} alt="{{ game.name }}"
@@ -86,7 +86,7 @@
                 </div>
             </div>
         </a>
-        {% endfor %}
+        {% endcall %}
     </div>
 </article>
 {% endif %}

@@ -149,11 +149,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
 }
-/* Every game is ~460 rows: rows outside the scroll window skip layout/paint. */
-.fmenu-list > .fmenu-item {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 34px;
-}
+.fmenu-rows { box-sizing: border-box; }       /* as high as all of them; only those around what is seen are in it (filterbar.js) */
 .fmenu-searchwrap { padding: 2px 2px 6px; }
 /* Inside the row, so it out-ranks the row's own search box (icon, padding, flex). */
 .filters-inline.fbar .fmenu input.fmenu-search {

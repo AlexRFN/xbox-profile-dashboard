@@ -697,3 +697,32 @@ async def test_the_profile_says_nothing_twice(client):
     assert re.findall(r'data-content-id="(c\d)"', page) == ["c6", "c5", "c4", "c3", "c2"] and 'id="lightbox"' in page
     assert re.search(r'"v">#3</div>\s*<div class="l">Among 3 friends', page)
     assert "profile-kpi" not in page and "perfectionist" not in page
+
+
+async def test_a_long_list_waits_in_a_template(client):
+    """The browser keeps what is in one without styling or drawing it: with 1,000 friends all of them were (infinite.js)."""
+    await db.upsert_friends([{"xuid": str(i), "gamertag": f"Friend {i}", "gamerScore": i} for i in range(150)])
+    before, rest = client.get("/friends").text.split('<template data-rest="40">', 1)
+    rest, after = rest.split("</template>", 1)
+    assert (before.count('<li class="entry"'), rest.count('<li class="entry"')) == (40, 110)
+    assert "<template data-rest" not in after
+
+
+async def test_a_game_many_friends_play_names_four_of_them(client):
+    """With ten in it the card was as tall as the window, and those beside it empty."""
+    playing = {"PresenceText": "Halo", "IsGame": True, "IsPrimary": True, "TitleId": "9"}
+    await db.upsert_friends(
+        [
+            {
+                "xuid": str(i),
+                "gamertag": f"Friend{i}",
+                "gamerScore": 100 - i,
+                "presenceState": "Online",
+                "presenceDetails": [playing],
+            }
+            for i in range(10)
+        ]
+    )
+    page = client.get("/friends").text
+    assert page.count('class="friend-who"') == 4 and "+6 more" in page
+    assert 'title="Friend4, Friend5, Friend6, Friend7, Friend8, Friend9"' in page

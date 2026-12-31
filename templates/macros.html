@@ -30,6 +30,14 @@
 {%- endif -%}
 {%- endmacro %}
 
+{# A long list that is all there from the start: the first ones, and the others in a <template>, which the browser keeps
+   but neither styles nor draws. infinite.js takes `more` of them out as the reader comes near.
+   {% call(item, i) in_parts(items, 60, 40) %}…{% endcall %} #}
+{% macro in_parts(items, first, more) -%}
+{% for item in items[:first] %}{{ caller(item, loop.index0) }}{% endfor %}
+{%- if items | length > first %}<template data-rest="{{ more }}">{% for item in items[first:] %}{{ caller(item, first + loop.index0) }}{% endfor %}</template>{% endif %}
+{%- endmacro %}
+
 {# One date, picked in the glass calendar (datepicker.js). `onchange` runs on the hidden
    input: this.value is "YYYY-MM-DD", or "" when cleared. #}
 {% macro date_field(dom_id, value, label, onchange, empty="Pick a date", cls="", i=0) %}
@@ -198,7 +206,7 @@ href="/game/{{ id }}" hx-get="/game/{{ id }}" hx-target="#main" hx-swap="innerHT
         {% if one %}{{ timeline_ach(one) }}{% elif not achs %}<div class="tl-note">{{ card.completion.event_detail if card.completion else 'Started playing' }}</div>{% endif %}
         {% if rest %}
         <ul class="tl-list">
-            {% for a in rest %}{{ timeline_ach(a, 'li') }}{% endfor %}
+            {% call(a, i) in_parts(rest, 40, 40) %}{{ timeline_ach(a, 'li') }}{% endcall %}
             {% if rest|length > 12 %}<li class="tl-more" aria-hidden="true">+{{ "{:,}".format(rest|length - 12) }}</li>{% endif %}
         </ul>
         {% endif %}

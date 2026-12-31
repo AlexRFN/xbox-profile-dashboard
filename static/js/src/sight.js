@@ -143,8 +143,10 @@ const Sight = (() => {
     }
     // New whole rows make new parts. The last row never does: more may join it.
     function divide(list, rec) {
-        if (rec.end === list.lastElementChild) return;
-        rec.end = list.lastElementChild;
+        // (Behind the last one there may be a <template> with the rest, which stays the last: infinite.js.)
+        const end = list.lastElementChild?.localName === 'template' ? list.lastElementChild.previousElementSibling : list.lastElementChild;
+        if (rec.end === end) return;
+        rec.end = end;
         rec.laid = rec.spots = null;
         const last = rec.parts[rec.parts.length - 1];
         let el = last ? last.items[last.items.length - 1].nextElementSibling : list.firstElementChild;
@@ -268,6 +270,7 @@ const Sight = (() => {
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'F3' && !((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f')) return;
         held = true;
+        takeAllRest();
         all(document);
     }, true);
 
