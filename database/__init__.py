@@ -22,7 +22,7 @@ from .games import (
     mark_game_fetched,
     recalc_game_from_achievements,
     update_game_blurhash,
-    update_game_stats,
+    update_playtimes,
     update_tracking,
     upsert_games_bulk,
 )
@@ -134,7 +134,7 @@ __all__ = [
     # rate_limit
     "sync_rate_limit_from_headers",
     "update_game_blurhash",
-    "update_game_stats",
+    "update_playtimes",
     "update_sync_log",
     "update_tracking",
     "upsert_achievements",

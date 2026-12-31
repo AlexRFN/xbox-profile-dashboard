@@ -28,7 +28,7 @@ def slow_sync():
     games = [{"title_id": t, "name": t} for t in ("QUICK", "SLOW")]
     seen = {}
 
-    async def fetch(title_id, _sync_type):
+    async def fetch(title_id, _sync_type, _playtimes):
         if title_id == "SLOW":
             try:
                 await asyncio.sleep(60)
@@ -43,6 +43,7 @@ def slow_sync():
         patch("sync.orchestrator.sync_profile", new_callable=AsyncMock),
         patch("sync.orchestrator.sync_friends", new_callable=AsyncMock),
         patch("sync.orchestrator.sync_game_selective", new=fetch),
+        patch("sync.orchestrator.sync_playtimes", new_callable=AsyncMock, return_value=(set(), 0)),
     ):
         yield seen
 
@@ -144,7 +145,7 @@ async def test_cancelled_game_fetch_marks_its_row():
         await asyncio.sleep(60)
 
     with (
-        patch("sync.games.get_game_stats", new=hang),
+        patch("sync.games.get_playtimes", new=hang),
         patch("sync.games._merge_modern_achievements", new=hang),
         patch("sync.games.can_make_requests", return_value=True),
     ):

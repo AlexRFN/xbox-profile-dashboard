@@ -8,6 +8,7 @@ Strategy:
   so tests never touch the real database.
 """
 
+import json
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -154,71 +155,36 @@ async def test_get_all_games_maps_fields(httpx_mock):
 
 
 # ---------------------------------------------------------------------------
-# get_game_stats — MinutesPlayed extraction
+# get_playtimes — many games in one call
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
-async def test_get_game_stats_extracts_minutes_played(httpx_mock):
+async def test_playtimes_of_many_games_are_one_call(httpx_mock):
+    stat = {"name": "MinutesPlayed", "titleid": "1", "value": "450"}
+    without = {"name": "MinutesPlayed", "titleid": "2"}
     httpx_mock.add_response(
-        url=f"{BASE}/achievements/stats/123",
-        json={
-            "statlistscollection": [
-                {
-                    "stats": [
-                        {"name": "MinutesPlayed", "value": "450"},
-                        {"name": "SomethingElse", "value": "99"},
-                    ]
-                }
-            ]
-        },
+        method="POST",
+        url=f"{BASE}/player/stats",
+        json={"content": {"groups": [], "statlistscollection": [{"stats": [stat, without]}]}, "code": 200},
     )
-    result = await xbox_api.get_game_stats("123")
-    assert result == {"minutes_played": 450}
-
-
-@pytest.mark.asyncio
-async def test_get_game_stats_returns_none_when_missing(httpx_mock):
-    """Returns None for minutes_played when stat is absent."""
-    httpx_mock.add_response(
-        url=f"{BASE}/achievements/stats/123",
-        json={"statlistscollection": []},
-    )
-    result = await xbox_api.get_game_stats("123")
-    assert result == {"minutes_played": None}
+    assert await xbox_api.get_playtimes(["1", "2"]) == {"1": 450}
+    asked = json.loads(httpx_mock.get_requests()[0].content)["stats"]
+    assert asked == [{"name": "MinutesPlayed", "titleId": "1"}, {"name": "MinutesPlayed", "titleId": "2"}]
 
 
 # ---------------------------------------------------------------------------
-# get_title_achievements — pagination
+# get_player_achievements — pagination
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
-async def test_get_title_achievements_paginates(httpx_mock):
-    """Follows continuationToken across pages and returns all achievements."""
+async def test_player_achievements_are_read_to_the_last_page(httpx_mock):
+    url = f"{BASE}/achievements/player/{XUID}/ABC"
+    httpx_mock.add_response(url=url, json={"achievements": [{"id": "1"}], "pagingInfo": {"continuationToken": "tok1"}})
     httpx_mock.add_response(
-        url=f"{BASE}/achievements/title/ABC",
-        json={"achievements": [{"id": "1"}], "pagingInfo": {"continuationToken": "tok1"}},
-    )
-    httpx_mock.add_response(
-        url=f"{BASE}/achievements/title/ABC?continuationToken=tok1",
+        url=f"{url}?continuationToken=tok1",
         json={"achievements": [{"id": "2"}], "pagingInfo": {"continuationToken": None}},
     )
-    achs, api_calls = await xbox_api.get_title_achievements("ABC")
-    assert len(achs) == 2
-    assert api_calls == 2
-
-
-@pytest.mark.asyncio
-async def test_get_title_achievements_single_page(httpx_mock):
-    """Stops after one page when there is no continuationToken."""
-    httpx_mock.add_response(
-        url=f"{BASE}/achievements/title/ABC",
-        json={"achievements": [{"id": "1"}, {"id": "2"}], "pagingInfo": {}},
-    )
-    achs, api_calls = await xbox_api.get_title_achievements("ABC")
-    assert len(achs) == 2
-    assert api_calls == 1
+    assert await xbox_api.get_player_achievements("ABC") == ([{"id": "1"}, {"id": "2"}], 2)
 
 
 # ---------------------------------------------------------------------------

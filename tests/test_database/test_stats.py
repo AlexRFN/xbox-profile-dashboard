@@ -9,7 +9,7 @@ from database.stats import get_achievement_stats, get_dashboard_stats
 @pytest.mark.asyncio
 async def test_dashboard_stats():
     # Setup state
-    from database.games import update_game_stats, update_tracking
+    from database.games import update_playtimes, update_tracking
 
     await upsert_games_bulk(
         [
@@ -26,7 +26,7 @@ async def test_dashboard_stats():
         ]
     )
     await update_tracking("2", status="playing")
-    await update_game_stats("2", minutes_played=120)
+    await update_playtimes({"2": 120})
 
     _cache_invalidate("dashboard_stats")
     stats = await get_dashboard_stats()

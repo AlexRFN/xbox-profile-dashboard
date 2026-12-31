@@ -1,8 +1,9 @@
 """Scheduled background sync using APScheduler.
 
 Those that ask Xbox:
-  1. Smart detail sync — the library and what changed in it, every 2 hours (variable API calls)
-  2. Friends refresh — every 30 minutes (1 API call)
+  1. Smart detail sync — the library, what changed in it, and new captures, every 30 minutes (3 API calls, one
+     for each changed game, and one for each of ten games fetched longest ago)
+  2. Friends refresh — every 5 minutes (1 API call)
 
 All jobs respect rate limits, skip if a user-triggered sync is running,
 and only consume up to 50% of remaining budget.
@@ -16,7 +17,10 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
 from config import (
+    DETAIL_SYNC_MINUTES,
+    FRIENDS_SYNC_MINUTES,
     MIN_SYNC_BUDGET,
+    SCHEDULED_CAPTURE_CALLS,
     SCHEDULED_GAME_BUDGET_CAP,
     SCHEDULED_GAME_BUDGET_PCT,
     SCHEDULED_SYNC_CONCURRENCY,
@@ -43,8 +47,13 @@ async def scheduled_detail_sync():
         detect_changed_games,
         fire_and_forget,
         fit_changes_to_budget,
+        games_out_of_date,
+        keep_progress,
+        playtimes_to_ask,
         sync_game_selective,
         sync_guard,
+        sync_new_captures,
+        sync_playtimes,
     )
     from xbox_api import get_all_games
 
@@ -71,22 +80,22 @@ async def scheduled_detail_sync():
         # Snapshot DB before upserting, then upsert library data so the games table stays
         # current. The upsert keeps changed games due until their details are fetched.
         db_snapshot = await get_games_for_change_detection()
+        keep_progress(api_games, db_snapshot)
         await upsert_games_bulk(api_games)
         fire_and_forget(backfill_game_art(30))  # covers of new games
 
         # Detect what changed (comparing pre-upsert snapshot vs fresh API)
         changes = detect_changed_games(api_games, db_snapshot)
+        changes += games_out_of_date(api_games, changes, db_snapshot)
+        playtimes, _ = await sync_playtimes(playtimes_to_ask(api_games, changes, db_snapshot))
+        await sync_new_captures(SCHEDULED_CAPTURE_CALLS)
         if not changes:
             log.debug("Scheduled detail sync — no changes detected")
             return
 
-        # Budget: use at most 30 calls or 50% of remaining (minus the 1 we just used)
+        # Budget: use at most 30 calls or 50% of what is left now
         used_now = get_api_calls_last_hour()
         budget = min(SCHEDULED_GAME_BUDGET_CAP, int((get_rate_limit_budget() - used_now) * SCHEDULED_GAME_BUDGET_PCT))
-        if budget < 2:
-            log.info("Scheduled detail sync — budget too low after library scan")
-            return
-
         batch, batch_cost = fit_changes_to_budget(changes, budget)
         log.info("Scheduled detail sync: %d/%d games, %d API calls budgeted", len(batch), len(changes), batch_cost)
 
@@ -95,7 +104,7 @@ async def scheduled_detail_sync():
         async def _run(change):
             async with sem:
                 try:
-                    result = await sync_game_selective(change["game"]["title_id"], change["sync_type"])
+                    result = await sync_game_selective(change["game"]["title_id"], change["sync_type"], playtimes)
                     return result.success
                 except asyncio.CancelledError:
                     raise
@@ -109,7 +118,7 @@ async def scheduled_detail_sync():
 
 
 async def scheduled_friends_sync():
-    """Friends refresh — cheap (1 API call), runs every 30 minutes."""
+    """Friends refresh — cheap (1 API call)."""
     from database import can_make_requests
     from sync import sync_friends, sync_guard
 
@@ -159,18 +168,18 @@ def register_jobs():
     """Register all scheduled jobs. Called once during app startup."""
     scheduler.add_job(
         scheduled_detail_sync,
-        # At every odd hour, not two hours after the start: the app is seldom open that long.
-        trigger=IntervalTrigger(hours=2, start_date="2000-01-01 01:00:00"),
+        # The first a moment after the start: the app is seldom open long.
+        trigger=IntervalTrigger(minutes=DETAIL_SYNC_MINUTES, start_date=datetime.now(UTC) + timedelta(seconds=30)),
         id="detail_sync",
-        name="Smart detail sync (2h)",
+        name="Smart detail sync",
         replace_existing=True,
     )
     scheduler.add_job(
         scheduled_friends_sync,
         # The first a moment after the start: who is playing was known from the evening before.
-        trigger=IntervalTrigger(minutes=30, start_date=datetime.now(UTC) + timedelta(seconds=20)),
+        trigger=IntervalTrigger(minutes=FRIENDS_SYNC_MINUTES, start_date=datetime.now(UTC) + timedelta(seconds=20)),
         id="friends_sync",
-        name="Friends refresh (30m)",
+        name="Friends refresh",
         replace_existing=True,
     )
     scheduler.add_job(

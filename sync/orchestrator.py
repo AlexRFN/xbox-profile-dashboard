@@ -19,19 +19,21 @@ from models import SyncResult
 from xbox_api import RateLimitExceeded, get_all_games
 
 from .core import _guarded_sync, _json, cancel_tasks, close_sync_log, fire_and_forget, fit_changes_to_budget
-from .games import detect_changed_games, sync_game_selective
+from .games import detect_changed_games, keep_progress, sync_game_selective, sync_playtimes
 from .profile import backfill_game_art, sync_friends, sync_profile
 from .screenshots import _sync_screenshots_inner, warm_achievement_icons
 
 log = logging.getLogger("xbox.sync")
 
 
-async def _process_one_change(change: dict, sem: asyncio.Semaphore) -> tuple[str, str, "SyncResult"]:
+async def _process_one_change(
+    change: dict, sem: asyncio.Semaphore, playtimes: set[str]
+) -> tuple[str, str, "SyncResult"]:
     async with sem:
         game = change["game"]
         try:
             result = await asyncio.wait_for(
-                sync_game_selective(game["title_id"], change["sync_type"]),
+                sync_game_selective(game["title_id"], change["sync_type"], playtimes),
                 timeout=120,
             )
             return game["name"], change["reason"], result
@@ -145,6 +147,7 @@ async def _unified_sync_steps(sync_id: int):
     # Snapshot BEFORE upsert: detect_changed_games diffs API vs old DB state.
     # After upsert the DB would match the API, making the diff useless.
     db_snapshot = await get_games_for_change_detection()
+    keep_progress(api_games, db_snapshot)
     games_upserted = await upsert_games_bulk(api_games)
     log.info("Unified sync: library scanned, %d games upserted", games_upserted)
 
@@ -164,6 +167,12 @@ async def _unified_sync_steps(sync_id: int):
         phase_warnings.append(f"friends sync failed: {e}")
 
     # ========== Phase 3: Game Details ==========
+    playtimes: set[str] = set()
+    if changes:
+        yield _json({"type": "phase", "phase": "games", "message": f"Updating {len(changes)} games..."})
+        playtimes, calls = await sync_playtimes([c["game"]["title_id"] for c in changes])
+        total_api_calls += calls
+
     used_now = get_api_calls_last_hour()
     remaining_after_library = get_rate_limit_budget() - used_now
     games_budget = int(remaining_after_library * UNIFIED_GAME_BUDGET_PCT)
@@ -171,8 +180,6 @@ async def _unified_sync_steps(sync_id: int):
 
     batch = []
     if changes and games_budget > 0:
-        yield _json({"type": "phase", "phase": "games", "message": f"Updating {len(changes)} games..."})
-
         batch, batch_cost = fit_changes_to_budget(changes, games_budget)
         log.info("Unified sync: batching %d/%d games (cost %d API calls)", len(batch), len(changes), batch_cost)
 
@@ -180,7 +187,7 @@ async def _unified_sync_steps(sync_id: int):
             fetched = 0
             skipped = 0
             sem = asyncio.Semaphore(UNIFIED_SYNC_CONCURRENCY)
-            tasks = [asyncio.create_task(_process_one_change(c, sem)) for c in batch]
+            tasks = [asyncio.create_task(_process_one_change(c, sem, playtimes)) for c in batch]
 
             # as_completed streams progress events as each game finishes rather than
             # waiting for the whole batch — important for SSE responsiveness.

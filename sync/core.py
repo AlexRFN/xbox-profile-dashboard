@@ -87,8 +87,7 @@ def fit_changes_to_budget(changes: list[dict], budget: int) -> tuple[list[dict],
     """Select as many changes as fit within an API call budget.
 
     Changes are expected to be pre-sorted by priority (most recently played first).
-    The greedy first-fit approach works well here because all items have the same
-    cost (3 calls for full sync, 1 for stats-only), so no bin-packing needed.
+    A game costs one call, or none when only its playtime changed: those always fit.
     """
     batch = []
     cost = 0
@@ -97,8 +96,6 @@ def fit_changes_to_budget(changes: list[dict], budget: int) -> tuple[list[dict],
         if cost + c <= budget:
             batch.append(change)
             cost += c
-        else:
-            break
     return batch, cost
 
 

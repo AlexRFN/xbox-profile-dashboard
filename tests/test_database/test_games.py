@@ -1,6 +1,6 @@
 import pytest
 
-from database.games import get_all_games, get_game, update_game_stats, update_tracking, upsert_games_bulk
+from database.games import get_all_games, get_game, update_playtimes, update_tracking, upsert_games_bulk
 
 
 @pytest.mark.asyncio
@@ -131,9 +131,9 @@ async def test_sync_never_clobbers_manual_tracking():
 
 
 @pytest.mark.asyncio
-async def test_update_game_stats():
+async def test_update_playtimes():
     await upsert_games_bulk([{"title_id": "3", "name": "Stat Game"}])
-    await update_game_stats("3", 120)
+    await update_playtimes({"3": 120})
 
     game = await get_game("3")
     assert game["minutes_played"] == 120

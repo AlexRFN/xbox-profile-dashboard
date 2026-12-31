@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+import database as db
 from json_text import dumps
 from models import SyncResult
 from sync.orchestrator import _process_one_change, _unified_sync_inner
@@ -59,7 +60,7 @@ async def test_process_one_change_success():
         import asyncio
 
         sem = asyncio.Semaphore(1)
-        name, reason, result = await _process_one_change(change, sem)
+        name, reason, result = await _process_one_change(change, sem, set())
 
     assert name == "Game One"
     assert reason == "new"
@@ -78,7 +79,7 @@ async def test_process_one_change_exception_returns_failure():
         import asyncio
 
         sem = asyncio.Semaphore(1)
-        _name, _reason, result = await _process_one_change(change, sem)
+        _name, _reason, result = await _process_one_change(change, sem, set())
 
     assert result.success is False
     assert "network error" in result.message
@@ -94,7 +95,7 @@ async def test_process_one_change_cancelled_error_reraises():
     with patch("sync.orchestrator.sync_game_selective", new_callable=AsyncMock, side_effect=asyncio.CancelledError()):
         sem = asyncio.Semaphore(1)
         with pytest.raises(asyncio.CancelledError):
-            await _process_one_change(change, sem)
+            await _process_one_change(change, sem, set())
 
 
 # ---------------------------------------------------------------------------
@@ -296,3 +297,35 @@ async def _empty_async_gen():
 async def _items_gen(items):
     for item in items:
         yield item
+
+
+# ---------------------------------------------------------------------------
+# The scheduler's run
+# ---------------------------------------------------------------------------
+
+
+async def test_a_scheduled_run_asks_once_for_the_library_the_playtimes_and_the_captures():
+    from scheduler import scheduled_detail_sync
+
+    def game(title_id, gs):
+        return {"title_id": title_id, "name": title_id, "devices": ["XboxSeries"], "current_gamerscore": gs}
+
+    details = AsyncMock(return_value=(1, 1))
+    playtimes = AsyncMock(return_value={"A": 60, "B": 90})
+    captures = AsyncMock(return_value=([], None))
+    library = AsyncMock(return_value=[game("A", 0), game("B", 0)])
+    with (
+        patch("xbox_api.get_all_games", library),
+        patch("sync.games.get_playtimes", playtimes),
+        patch("sync.games._merge_modern_achievements", details),
+        patch("sync.screenshots.get_screenshots", captures),
+        patch("sync.backfill_game_art", new_callable=AsyncMock),
+        patch("sync.screenshots.warm_capture_thumbs", new_callable=AsyncMock),
+    ):
+        await scheduled_detail_sync()  # both are new
+        assert (details.call_count, playtimes.call_count, captures.call_count) == (2, 1, 1)
+        library.return_value = [game("A", 0), game("B", 10)]
+        await scheduled_detail_sync()
+    assert [c.args[0] for c in details.call_args_list[2:]] == ["B"]
+    assert (library.call_count, playtimes.call_count, captures.call_count) == (2, 2, 2)
+    assert (await db.get_game("A"))["minutes_played"] == 60

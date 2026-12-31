@@ -1,19 +1,32 @@
 from .core import fire_and_forget, fit_changes_to_budget, is_sync_running, sync_guard
-from .games import detect_changed_games, sync_game_details, sync_game_selective
+from .games import (
+    detect_changed_games,
+    games_out_of_date,
+    keep_progress,
+    playtimes_to_ask,
+    sync_game_details,
+    sync_game_selective,
+    sync_playtimes,
+)
 from .orchestrator import unified_sync
 from .profile import backfill_game_art, sync_friends, sync_profile
-from .screenshots import sync_screenshots, warm_achievement_icons, warm_capture_thumbs
+from .screenshots import sync_new_captures, sync_screenshots, warm_achievement_icons, warm_capture_thumbs
 
 __all__ = [
     "backfill_game_art",
     "detect_changed_games",
     "fire_and_forget",
     "fit_changes_to_budget",
+    "games_out_of_date",
     "is_sync_running",
+    "keep_progress",
+    "playtimes_to_ask",
     "sync_friends",
     "sync_game_details",
     "sync_game_selective",
     "sync_guard",
+    "sync_new_captures",
+    "sync_playtimes",
     "sync_profile",
     "sync_screenshots",
     "unified_sync",

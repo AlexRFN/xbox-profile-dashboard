@@ -170,10 +170,10 @@
   <text x="430" y="386" text-anchor="middle" fill="#6b4a9a" font-size="9.5">6 modules · SSE · change detection</text>
 </g>
 
-<g class="node" data-tip="scheduler.py|APScheduler, five jobs:|• library_sync — every 4 h|• detail_sync — every 2 h, only what has changed, half of the budget|• friends_sync — every 30 min|• db_optimize — every 6 h|• capture_thumbs — every 6 h, pictures made ready|Jobs skip while a sync runs or the budget is low.">
+<g class="node" data-tip="scheduler.py|APScheduler, five jobs:|• detail_sync — every 30 min: what has changed, new captures, the games fetched longest ago; half of the budget|• friends_sync — every 5 min|• db_optimize — every 6 h|• capture_thumbs — every 6 h, pictures made ready|Jobs skip while a sync runs or the budget is low.">
   <rect x="586" y="350" width="220" height="50" rx="8" fill="#180d30" stroke="#a855f7" stroke-width="1.8"/>
   <text x="696" y="370" text-anchor="middle" fill="#c084fc" font-size="13" font-weight="600">scheduler.py</text>
-  <text x="696" y="386" text-anchor="middle" fill="#6b4a9a" font-size="9.5">APScheduler · 4h/2h/30m/6h jobs</text>
+  <text x="696" y="386" text-anchor="middle" fill="#6b4a9a" font-size="9.5">APScheduler · 30m/5m/1h/6h jobs</text>
 </g>
 
 <g class="node" data-tip="models.py|ApiError, TrackingUpdate (status, notes, finished_date, rating), SyncResult">
@@ -212,7 +212,7 @@
   <text x="265" y="546" text-anchor="middle" fill="#8b6b14" font-size="9.5">14 modules · SQLite WAL · 10 tables · TTL cache</text>
 </g>
 
-<g class="node" data-tip="xbox_api.py|Shared httpx.AsyncClient with 30s timeout. OpenXBL API v2 (xbl.io).|resolve_identity() — called at startup to auto-fetch XUID + gamertag from /account (only OPENXBL_API_KEY required in .env).|Every request: checks can_make_requests() budget → GET → logs call to rate_limit_log.|Endpoints: /titles (game list, with Mythic), /achievements/stats (minutes played), /achievements/title (rarity data, paginated), /achievements/player (progress, paginated), /achievements/x360 (legacy), /friends, /dvr/screenshots (paginated), /account (profile/gamerpic).|Rate limit: 150/hour, budget of 145 with 5-call buffer.">
+<g class="node" data-tip="xbox_api.py|Shared httpx.AsyncClient with 30s timeout. OpenXBL API v2 (xbl.io).|resolve_identity() — called at startup to auto-fetch XUID + gamertag from /account (only OPENXBL_API_KEY required in .env).|Every request: checks can_make_requests() budget → GET → logs call to rate_limit_log.|Endpoints: /titles (game list, with Mythic), /player/stats (minutes played, a hundred games a call), /achievements/player (progress and rarity, paginated), /achievements/x360 (legacy), /friends, /dvr/screenshots (paginated), /account (profile/gamerpic).|Rate limit: 150/hour, budget of 145 with 5-call buffer.">
   <rect x="510" y="510" width="290" height="54" rx="8" fill="#1a0808" stroke="#ef4444" stroke-width="1.8" filter="url(#glow)"/>
   <text x="655" y="530" text-anchor="middle" fill="#f87171" font-size="14" font-weight="700">xbox_api.py</text>
   <text x="655" y="546" text-anchor="middle" fill="#8b3a3a" font-size="9.5">httpx async · OpenXBL v2 · identity resolve</text>

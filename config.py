@@ -20,6 +20,16 @@ UNIFIED_GAME_BUDGET_PCT = 0.85  # Fraction of remaining budget for game details 
 SCHEDULED_GAME_BUDGET_PCT = 0.50  # Fraction of remaining budget for scheduled detail sync
 SCHEDULED_GAME_BUDGET_CAP = 30  # Hard cap on API calls per scheduled detail sync run
 MIN_SYNC_BUDGET = 5  # Minimum remaining calls required to start any sync
+PLAYTIME_BATCH = (
+    100  # Games whose playtime one call asks for. All 517 went into one too, in 29 s; a request may take 30
+)
+DETAIL_SYNC_MINUTES = (
+    30  # How often the library is looked at for what changed: a call for it, one for playtimes, one for captures
+)
+REFRESH_AFTER_DAYS = 30  # A game nobody plays is fetched again after this: how rare its achievements are changes
+REFRESH_GAMES = 10  # so many of them in one scheduled run (1 call each)
+SCHEDULED_CAPTURE_CALLS = 3  # Pages of a hundred captures one scheduled run may read
+FRIENDS_SYNC_MINUTES = 5  # Who is online and what they play (1 call)
 
 # ── Image proxy warming ────────────────────────────────────────────────────────
 # Proxy widths pre-encoded into the /img disk cache at sync time so first page

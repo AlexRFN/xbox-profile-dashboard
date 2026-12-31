@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from sync.games import detect_changed_games, sync_game_selective
+from sync.games import detect_changed_games, games_out_of_date, playtimes_to_ask, sync_game_selective, sync_playtimes
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -70,7 +70,7 @@ def test_new_game_not_in_db():
     assert len(changes) == 1
     assert changes[0]["sync_type"] == "full"
     assert changes[0]["reason"] == "new game"
-    assert changes[0]["api_cost"] == 3
+    assert changes[0]["api_cost"] == 1
 
 
 def test_game_never_fetched():
@@ -167,12 +167,12 @@ def test_total_achievements_real_increase_is_a_change():
 
 
 def test_last_played_change_is_stats_only():
-    """Changed last_played with no score diffs → stats_only sync (1 API call)."""
+    """Changed last_played with no score diffs → stats_only: the playtimes' call covers it."""
     db = {"G1": _db_row(last_played="2024-03-01T00:00:00Z")}
     changes = detect_changed_games([_api_game(last_played="2024-05-01T00:00:00Z")], db)
     assert len(changes) == 1
     assert changes[0]["sync_type"] == "stats_only"
-    assert changes[0]["api_cost"] == 1
+    assert changes[0]["api_cost"] == 0
     assert changes[0]["reason"] == "last_played changed"
 
 
@@ -244,43 +244,66 @@ def test_multiple_games_mixed_states():
 
 
 # ---------------------------------------------------------------------------
-# sync_game_selective — routing
+# Playtimes — a hundred games in one call
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
-async def test_selective_full_delegates_to_sync_game_details():
-    """sync_type='full' must call sync_game_details, not the stats path."""
-    from models import SyncResult
-
-    result = SyncResult(success=True, message="ok", api_calls_used=3)
-    with patch("sync.games.sync_game_details", new_callable=AsyncMock, return_value=result) as mock:
-        out = await sync_game_selective("G1", "full")
-    mock.assert_called_once_with("G1")
-    assert out.success is True
-    assert out.api_calls_used == 3
+def test_the_room_left_in_a_call_goes_to_games_without_a_playtime_then_to_the_last_played():
+    api = [_api_game(f"G{i}", last_played=f"2024-01-{i:02}T00:00:00Z") for i in range(1, 7)]
+    known = {f"G{i}": {**_db_row(f"G{i}"), "minutes_played": 0 if i == 2 else 60} for i in range(1, 7)}
+    with patch("sync.games.PLAYTIME_BATCH", 4):
+        assert playtimes_to_ask(api, [{"game": api[0]}], known) == ["G1", "G2", "G6", "G5"]
+        assert playtimes_to_ask(api, [], known) == ["G2", "G6", "G5", "G4"]
+        assert playtimes_to_ask(api, [{"game": g} for g in api[:4]], known) == ["G1", "G2", "G3", "G4"]
 
 
-@pytest.mark.asyncio
-async def test_selective_stats_only_fetches_stats():
-    """sync_type='stats_only' calls get_game_stats and update_game_stats."""
+async def test_playtimes_are_fetched_by_the_hundred_and_a_failure_keeps_what_came():
+    ids = [str(i) for i in range(250)]
+    fetch = AsyncMock(side_effect=[{"0": 5}, {"100": 7}, ConnectionError("down")])
     with (
-        patch("sync.games.get_game_stats", new_callable=AsyncMock, return_value={"minutes_played": 120}) as mock_stats,
-        patch("sync.games.update_game_stats", new_callable=AsyncMock),
+        patch("sync.games.get_playtimes", fetch),
+        patch("sync.games.update_playtimes", new_callable=AsyncMock) as store,
     ):
-        result = await sync_game_selective("G1", "stats_only")
-    mock_stats.assert_called_once_with("G1")
-    assert result.success is True
-    assert result.api_calls_used == 1
+        done, calls = await sync_playtimes(ids)
+    assert [len(c.args[0]) for c in fetch.call_args_list] == [100, 100, 50]
+    assert (done, calls) == (set(ids[:200]), 2)
+    assert [c.args[0] for c in store.call_args_list] == [{"0": 5}, {"100": 7}]
 
 
-@pytest.mark.asyncio
-async def test_selective_stats_only_error_returns_failure():
-    """Stats fetch failure → SyncResult(success=False) with error in message."""
+@pytest.mark.parametrize("came", [True, False])
+async def test_a_game_that_was_only_played_is_done_with_its_playtime(came):
+    with patch("sync.games.mark_game_fetched", new_callable=AsyncMock) as mark:
+        result = await sync_game_selective("G1", "stats_only", {"G1"} if came else set())
+    assert (result.success, result.api_calls_used, mark.called) == (came, 0, came)
+
+
+@pytest.mark.parametrize("came", [True, False])
+async def test_a_changed_game_costs_one_call_after_the_playtimes(came):
+    """Without its playtime the achievements are stored all the same, and the game stays due."""
+    names = ("get_playtimes", "_merge_modern_achievements", "mark_game_fetched", "create_sync_log", "update_sync_log")
+    mocks = {n: AsyncMock(return_value=(3, 1)) for n in names}
     with (
-        patch("sync.games.get_game_stats", new_callable=AsyncMock, side_effect=ConnectionError("timeout")),
-        patch("sync.games.update_game_stats", new_callable=AsyncMock),
+        patch.multiple("sync.games", **mocks, get_game=AsyncMock(return_value=None)),
+        patch("sync.games.can_make_requests", return_value=True),
     ):
-        result = await sync_game_selective("G1", "stats_only")
-    assert result.success is False
-    assert "timeout" in result.message.lower() or "Stats" in result.message
+        result = await sync_game_selective("G1", "full", {"G1"} if came else set())
+    assert (result.success, result.api_calls_used) == (came, 1)
+    assert not mocks["get_playtimes"].called and mocks["_merge_modern_achievements"].called
+    assert mocks["mark_game_fetched"].called is came
+
+
+def test_the_games_fetched_longest_ago_are_fetched_again():
+    api = [_api_game(i) for i in ("NEW", "RECENT", "OLD", "OLDER", "CHANGED", "X360")]
+    api[-1]["devices"] = ["Xbox360"]
+    fetched = {
+        "RECENT": "2999-01-01",
+        "OLD": "2024-02-01",
+        "OLDER": "2024-01-01",
+        "CHANGED": "2023-01-01",
+        "X360": "2023-01-01",
+    }
+    known = {i: _db_row(i, stats_last_fetched=when + " 00:00:00") for i, when in fetched.items()}
+    old = games_out_of_date(api, [{"game": api[4]}], known)
+    assert [c["game"]["title_id"] for c in old] == ["OLDER", "OLD"]
+    with patch("sync.games.REFRESH_GAMES", 1):
+        assert len(games_out_of_date(api, [], known)) == 1

@@ -1,16 +1,18 @@
 import asyncio
 import logging
+from datetime import UTC, datetime, timedelta
 
+from config import PLAYTIME_BATCH, REFRESH_AFTER_DAYS, REFRESH_GAMES
 from database import (
     can_make_requests,
     create_sync_log,
     get_game,
     mark_game_fetched,
-    update_game_stats,
+    update_playtimes,
     update_sync_log,
 )
 from models import SyncResult
-from xbox_api import get_game_stats
+from xbox_api import get_playtimes
 
 from .achievements import (
     _check_x360,
@@ -22,13 +24,55 @@ from .core import close_sync_log
 log = logging.getLogger("xbox.sync")
 
 
-async def sync_game_details(title_id: str, devices=None) -> SyncResult:
+def games_out_of_date(api_games: list[dict], changes: list[dict], db_snapshot: dict) -> list[dict]:
+    """The unchanged games fetched longest ago, as changes. Xbox 360 games have no rarity that could change."""
+    changed = {c["game"]["title_id"] for c in changes}
+    limit = f"{datetime.now(UTC) - timedelta(days=REFRESH_AFTER_DAYS):%Y-%m-%d %H:%M:%S}"
+    old = [
+        (fetched, g)
+        for g in api_games
+        if g["title_id"] not in changed
+        and not _check_x360(g.get("devices"))
+        and (fetched := (db_snapshot.get(g["title_id"]) or {}).get("stats_last_fetched") or limit) < limit
+    ]
+    old.sort(key=lambda o: o[0])
+    return [{"game": g, "sync_type": "full", "api_cost": 1, "reason": "out of date"} for _, g in old[:REFRESH_GAMES]]
+
+
+def playtimes_to_ask(api_games: list[dict], changes: list[dict], db_snapshot: dict) -> list[str]:
+    """The changed games, and in the room their last call has left those without a playtime, then the last played."""
+    changed = [c["game"]["title_id"] for c in changes]
+    room = -len(changed) % PLAYTIME_BATCH if changed else PLAYTIME_BATCH
+    others = [g for g in api_games if g["title_id"] not in set(changed)]
+    others.sort(key=lambda g: g.get("last_played") or "", reverse=True)
+    others.sort(key=lambda g: bool((db_snapshot.get(g["title_id"]) or {}).get("minutes_played")))
+    return changed + [g["title_id"] for g in others[:room]]
+
+
+async def sync_playtimes(title_ids: list[str]) -> tuple[set[str], int]:
+    """Fetch and store playtimes, a hundred games a call. Returns (the games asked for with success, api_calls)."""
+    done: set[str] = set()
+    api_calls = 0
+    for i in range(0, len(title_ids), PLAYTIME_BATCH):
+        part = title_ids[i : i + PLAYTIME_BATCH]
+        try:
+            await update_playtimes(await get_playtimes(part))
+        except Exception as e:
+            log.error("Playtimes failed after %d of %d games: %s", len(done), len(title_ids), e, exc_info=True)
+            break
+        api_calls += 1
+        done.update(part)
+    return done, api_calls
+
+
+async def sync_game_details(title_id: str, devices=None, playtimes: set[str] | None = None) -> SyncResult:
+    """`playtimes`: the games whose playtime this sync has fetched already. Without it, it is fetched here."""
     if devices is not None:
         is_x360 = _check_x360(devices)
     else:
         game = await get_game(title_id)
         is_x360 = _check_x360(game.get("devices", "[]")) if game else False
-    needed_calls = 2 if is_x360 else 3
+    needed_calls = 2 if playtimes is None else 1
     log.info("sync_game_details(%s) — x360=%s, need %d calls", title_id, is_x360, needed_calls)
 
     if not can_make_requests(needed_calls):
@@ -43,10 +87,12 @@ async def sync_game_details(title_id: str, devices=None) -> SyncResult:
     errors = []
 
     async def _fetch_stats():
-        stats = await get_game_stats(title_id)
-        await update_game_stats(title_id, stats["minutes_played"])
-        log.debug("%s: stats fetched — %s min played", title_id, stats["minutes_played"])
-        return 1
+        if playtimes is None:
+            await update_playtimes(await get_playtimes([title_id]))
+            return 1
+        if title_id not in playtimes:
+            raise RuntimeError("playtime not fetched")
+        return 0
 
     async def _fetch_achievements():
         if is_x360:
@@ -94,6 +140,25 @@ async def sync_game_details(title_id: str, devices=None) -> SyncResult:
     )
 
 
+def keep_progress(api_games: list[dict], db_snapshot: dict) -> None:
+    """Put back what Xbox has lost. Call it before the games are stored or compared.
+
+    For minutes at a time its list says 0 gamerscore, 0 achievements and not Mythic for every game (seen on
+    2026-12-31). Stored, that emptied the library, and every game was due again. Nothing is ever un-earned.
+    """
+    lost = 0
+    for game in api_games:
+        known = db_snapshot.get(game["title_id"])
+        if not known or game.get("current_gamerscore") or game.get("current_achievements"):
+            continue
+        if known["current_gamerscore"] or known["current_achievements"]:
+            for field in ("current_gamerscore", "current_achievements", "progress_percentage", "is_mythic"):
+                game[field] = known[field]
+            lost += 1
+    if lost:
+        log.warning("Xbox gave no progress for %d games that have some: kept ours", lost)
+
+
 def detect_changed_games(api_games: list[dict], db_snapshot: dict) -> list[dict]:
     """Compare API game data against a pre-upsert DB snapshot to decide what needs syncing.
 
@@ -120,11 +185,11 @@ def detect_changed_games(api_games: list[dict], db_snapshot: dict) -> list[dict]
         db = db_snapshot.get(tid)
 
         if db is None:
-            changes.append({"game": game, "sync_type": "full", "api_cost": 3, "reason": "new game"})
+            changes.append({"game": game, "sync_type": "full", "api_cost": 1, "reason": "new game"})
             continue
 
         if db["stats_last_fetched"] is None:
-            changes.append({"game": game, "sync_type": "full", "api_cost": 3, "reason": "never fetched"})
+            changes.append({"game": game, "sync_type": "full", "api_cost": 1, "reason": "never fetched"})
             continue
 
         diffs = []
@@ -141,14 +206,14 @@ def detect_changed_games(api_games: list[dict], db_snapshot: dict) -> list[dict]
                 {
                     "game": game,
                     "sync_type": "full",
-                    "api_cost": 3,
+                    "api_cost": 1,
                     "reason": ", ".join(diffs),
                 }
             )
             continue
 
         if game.get("last_played") != db["last_played"]:
-            changes.append({"game": game, "sync_type": "stats_only", "api_cost": 1, "reason": "last_played changed"})
+            changes.append({"game": game, "sync_type": "stats_only", "api_cost": 0, "reason": "last_played changed"})
             continue
 
         # Catch games played after our last detail fetch even when numeric stats haven't
@@ -161,7 +226,7 @@ def detect_changed_games(api_games: list[dict], db_snapshot: dict) -> list[dict]
                 {
                     "game": game,
                     "sync_type": "full",
-                    "api_cost": 3,
+                    "api_cost": 1,
                     "reason": f"played after last detail sync ({db_played} > {db_fetched})",
                 }
             )
@@ -175,31 +240,12 @@ def detect_changed_games(api_games: list[dict], db_snapshot: dict) -> list[dict]
     return changes
 
 
-async def sync_game_selective(title_id: str, sync_type: str) -> SyncResult:
+async def sync_game_selective(title_id: str, sync_type: str, playtimes: set[str]) -> SyncResult:
+    """What is left to do for a changed game once sync_playtimes() has run."""
     log.debug("sync_game_selective(%s, %s)", title_id, sync_type)
     if sync_type == "full":
-        return await sync_game_details(title_id)
-
-    api_calls = 0
-    errors = []
-
-    try:
-        stats = await get_game_stats(title_id)
-        api_calls += 1
-        await update_game_stats(title_id, stats["minutes_played"])
-    except Exception as e:
-        log.error("%s: selective stats failed: %s", title_id, e, exc_info=True)
-        errors.append(f"Stats: {e}")
-
-    if not errors:
-        await mark_game_fetched(title_id)
-
-    msg = f"Fetched ({api_calls} API calls)."
-    if errors:
-        msg += " Errors: " + "; ".join(errors)
-
-    return SyncResult(
-        success=len(errors) == 0,
-        message=msg,
-        api_calls_used=api_calls,
-    )
+        return await sync_game_details(title_id, playtimes=playtimes)
+    if title_id not in playtimes:
+        return SyncResult(success=False, message="Playtime not fetched.")
+    await mark_game_fetched(title_id)
+    return SyncResult(success=True, message="Playtime fetched.")

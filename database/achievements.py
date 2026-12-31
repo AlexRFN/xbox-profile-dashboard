@@ -83,8 +83,10 @@ async def upsert_achievements(title_id: str, achievements: list[dict]) -> int:
             description = excluded.description,
             locked_description = excluded.locked_description,
             gamerscore = excluded.gamerscore,
-            progress_state = excluded.progress_state,
-            time_unlocked = excluded.time_unlocked,
+            -- Nothing is ever un-earned: now and then Xbox forgets for a while what a player has.
+            progress_state = CASE WHEN achievements.progress_state = 'Achieved' THEN 'Achieved'
+                                  ELSE excluded.progress_state END,
+            time_unlocked = COALESCE(excluded.time_unlocked, achievements.time_unlocked),
             is_secret = excluded.is_secret,
             rarity_category = excluded.rarity_category,
             rarity_percentage = excluded.rarity_percentage,

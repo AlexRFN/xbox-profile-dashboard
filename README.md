@@ -13,7 +13,7 @@ No React. No Node.js. Server-rendered HTML, htmx for SPA-like interactivity, and
 - **Screenshots** — gallery of Xbox clips and captures grouped by game
 - **Friends** — online presence status and gamerscore, sorted by activity
 - **Activity heatmap** — GitHub-style calendar of your achievement unlocks, by month or year
-- **Background sync** — APScheduler syncs the library with what changed in it (every 2h) and friends (30m)
+- **Background sync** — APScheduler looks every 30 minutes for what changed in the library and for new captures, refreshes the games fetched longest ago, and asks every 5 minutes which friends are online
 - **Installable** — as an app of its own (manifest)
 - **WebGPU glass renderer** — physically-based glass panels with refraction, Fresnel and rim light, a slowly folding background in the colours of a game's cover, and covers that light the page around them; CSS acrylic fallback where WebGPU is unavailable or reduced motion is asked for; iOS 27-style Liquid Glass chrome that refracts the live page
 
@@ -195,14 +195,14 @@ To add a column: add an `ALTER TABLE` entry to the `MIGRATIONS` list in `databas
 
 **Useful endpoints:**
 - `/titles/{xuid}` — full game list with achievements, Game Pass flag and `isMythic`
-- `/achievements/player/{xuid}/{titleId}` — player progress including `time_unlocked`
-- `/achievements/title/{titleId}` — achievement definitions with rarity and media
-- `/achievements/stats/{titleId}` — `MinutesPlayed` stat
+- `/achievements/player/{xuid}/{titleId}` — achievements with rarity, media, progress and `time_unlocked` (`/achievements/title/{titleId}` gives the same list)
+- `POST /player/stats` — `MinutesPlayed` of a hundred games in one call
 
 **Gotchas:**
 - `displayImage` URLs come back as `http://` — rewritten to `https://` on ingest
 - `totalAchievements` can be `0` even when achievements exist — use `progressPercentage` instead
 - `time_unlocked` is `"0001-01-01T00:00:00Z"` for locked achievements — use `valid_ts_sql()` to filter
+- For minutes at a time `/titles` gives 0 gamerscore, 0 achievements and not Mythic for every game — `keep_progress()` keeps what is known
 - There is no "first played" or "game started" endpoint — the app approximates it from the earliest achievement unlock
 
 ## Design

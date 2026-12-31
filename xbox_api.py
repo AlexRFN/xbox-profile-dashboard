@@ -43,6 +43,10 @@ async def close_client():
 
 
 async def _get(endpoint: str) -> dict:
+    return await _request("GET", endpoint)
+
+
+async def _request(method: str, endpoint: str, body: dict | None = None) -> dict:
     if _client is None:
         raise RuntimeError("HTTP client not initialized — call init_client() first")
     if not can_make_requests():
@@ -51,8 +55,8 @@ async def _get(endpoint: str) -> dict:
             f"Rate limit budget exhausted ({get_api_calls_last_hour()}/{get_rate_limit()}). Try again later."
         )
     url = f"{BASE_URL}{endpoint}"
-    log.debug("GET %s", url)
-    resp = await _client.get(url)
+    log.debug("%s %s", method, url)
+    resp = await _client.request(method, url, json=body)
     # Update rate limit from API headers (authoritative source)
     await sync_rate_limit_from_headers(resp.headers, endpoint, resp.status_code)
     if resp.status_code != 200:
@@ -132,50 +136,28 @@ async def get_all_games() -> list[dict]:
     return games
 
 
-async def get_game_stats(title_id: str) -> dict:
-    data = await _get(f"/achievements/stats/{title_id}")
-    minutes = None
-    for stat_list in data.get("statlistscollection", []):
-        for stat in stat_list.get("stats", []):
-            if stat.get("name") == "MinutesPlayed":
-                minutes = int(stat.get("value", 0))
-    return {"minutes_played": minutes}
+async def get_playtimes(title_ids: list[str]) -> dict[str, int]:
+    """Minutes played, all games in one call. Those Xbox has no playtime of are left out."""
+    data = await _request(
+        "POST",
+        "/player/stats",
+        {"xuids": [str(XUID)], "groups": [], "stats": [{"name": "MinutesPlayed", "titleId": t} for t in title_ids]},
+    )
+    return {
+        str(stat["titleid"]): int(stat["value"])
+        for stat_list in data.get("statlistscollection", [])
+        for stat in stat_list.get("stats", [])
+        if stat.get("name") == "MinutesPlayed" and stat.get("value")
+    }
 
 
-async def get_title_achievements(title_id: str) -> tuple[list[dict], int]:
-    """Fetch all title achievements, paginating if >150. Returns (achievements, api_calls)."""
+async def get_player_achievements(title_id: str) -> tuple[list[dict], int]:
+    """A game's achievements with the player's progress and how rare they are. Returns (achievements, api_calls).
+
+    /achievements/title/{id} gives the very same list: nothing in it is worth a second call.
+    """
     all_achs = []
     api_calls = 0
-    continuation = None
-
-    while True:
-        url = f"/achievements/title/{title_id}"
-        if continuation:
-            url += "?" + urlencode({"continuationToken": continuation})
-        data = await _get(url)
-        api_calls += 1
-        page_achs = data.get("achievements", [])
-        all_achs.extend(page_achs)
-
-        paging = data.get("pagingInfo", {})
-        continuation = paging.get("continuationToken")
-        if not continuation:
-            break
-
-        log.debug(
-            "Title %s: paginating (%d so far, continuation=%s)",
-            title_id,
-            len(all_achs),
-            continuation[:20] if continuation else "",
-        )
-
-    log.info("Title achievements for %s: %d achievements in %d API call(s)", title_id, len(all_achs), api_calls)
-    return all_achs, api_calls
-
-
-async def get_player_achievements(title_id: str) -> list[dict]:
-    """Fetch player's achievement progress for a title, paginating if needed."""
-    all_achs = []
     continuation = None
 
     while True:
@@ -183,6 +165,7 @@ async def get_player_achievements(title_id: str) -> list[dict]:
         if continuation:
             url += "?" + urlencode({"continuationToken": continuation})
         data = await _get(url)
+        api_calls += 1
         all_achs.extend(data.get("achievements", []))
 
         paging = data.get("pagingInfo", {})
@@ -192,7 +175,7 @@ async def get_player_achievements(title_id: str) -> list[dict]:
 
         log.debug("Player achs %s: paginating (%d so far)", title_id, len(all_achs))
 
-    return all_achs
+    return all_achs, api_calls
 
 
 async def get_x360_achievements(title_id: str) -> list[dict]:

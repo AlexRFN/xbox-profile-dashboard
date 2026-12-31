@@ -122,6 +122,13 @@ def sync_screenshots():
     )
 
 
+async def sync_new_captures(max_api_calls: int) -> None:
+    """The same without a page that listens, for the scheduler, which holds the lock."""
+    async with aclosing(_sync_screenshots_inner(max_api_calls)) as steps:
+        async for _ in steps:
+            pass
+
+
 async def _sync_screenshots_inner(max_api_calls: int = 0):
     """Inner screenshot sync logic. max_api_calls=0 means unlimited (rate-limit only)."""
     log.info("Screenshot sync started (budget=%s)", max_api_calls or "unlimited")

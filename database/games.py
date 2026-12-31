@@ -190,14 +190,14 @@ async def get_game(title_id: str) -> dict | None:
     return dict(row) if row else None
 
 
-async def update_game_stats(title_id: str, minutes_played: int | None):
+async def update_playtimes(minutes: dict[str, int]):
     conn = await get_connection()
-    if minutes_played is not None and minutes_played > 0:
-        await conn.execute(
-            "UPDATE games SET minutes_played = ?, updated_at = datetime('now') WHERE title_id = ?",
-            (minutes_played, title_id),
-        )
-        await conn.commit()
+    cursor = await conn.executemany(
+        "UPDATE games SET minutes_played = ?, updated_at = datetime('now') WHERE title_id = ? AND minutes_played IS NOT ?",
+        [(m, title_id, m) for title_id, m in minutes.items() if m > 0],
+    )
+    await conn.commit()
+    if cursor.rowcount > 0:
         _cache_invalidate(CacheKey.DASHBOARD_STATS)
 
 
@@ -247,7 +247,7 @@ async def get_games_for_change_detection() -> dict:
                COALESCE(api_gamerscore, current_gamerscore) AS current_gamerscore,
                COALESCE(api_achievements, current_achievements) AS current_achievements,
                total_achievements, progress_percentage,
-               stats_last_fetched, last_achievement_unlock
+               stats_last_fetched, last_achievement_unlock, minutes_played, is_mythic
         FROM games
     """)
     rows = await cursor.fetchall()

@@ -2,7 +2,7 @@ import json
 import logging
 
 from database import recalc_game_from_achievements, upsert_achievements
-from xbox_api import get_player_achievements, get_title_achievements, get_x360_achievements
+from xbox_api import get_player_achievements, get_x360_achievements
 
 log = logging.getLogger("xbox.sync")
 
@@ -44,23 +44,14 @@ async def _save_achievements(title_id: str, data: list[dict]) -> int:
 
 
 async def _merge_modern_achievements(title_id: str) -> tuple[int, int]:
-    # Modern Xbox achievements require two API calls: title achievements (definitions + rarity)
-    # and player achievements (progress state + unlock time). Neither endpoint provides both.
-    title_achs, title_api_calls = await get_title_achievements(title_id)
-    player_achs = await get_player_achievements(title_id)
-    log.debug("Merging achievements for %s: %d title, %d player", title_id, len(title_achs), len(player_achs))
-
-    title_lookup = {str(ta.get("id", "")): ta for ta in title_achs}
+    player_achs, api_calls = await get_player_achievements(title_id)
 
     merged = []
     for pa in player_achs:
-        parsed = _parse_player_achievement(pa)
-        ta = title_lookup.get(parsed["achievement_id"], {})
-        rarity = ta.get("rarity", {})
-
+        rarity = pa.get("rarity") or {}
         merged.append(
             {
-                **parsed,
+                **_parse_player_achievement(pa),
                 "name": pa.get("name", ""),
                 "description": pa.get("description", ""),
                 "locked_description": pa.get("lockedDescription", ""),
@@ -72,7 +63,7 @@ async def _merge_modern_achievements(title_id: str) -> tuple[int, int]:
         )
 
     ach_count = await _save_achievements(title_id, merged)
-    return ach_count, title_api_calls + 1
+    return ach_count, api_calls
 
 
 async def _merge_x360_achievements(title_id: str) -> tuple[int, int]:

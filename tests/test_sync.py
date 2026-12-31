@@ -66,11 +66,11 @@ def test_fit_zero_budget():
     assert cost == 0
 
 
-def test_fit_stats_only_changes_cost_one():
-    changes = [_change("A", cost=1) for _ in range(5)]
-    batch, cost = fit_changes_to_budget(changes, 3)
-    assert len(batch) == 3
-    assert cost == 3
+def test_fit_takes_what_costs_nothing_when_the_budget_is_spent():
+    changes = [_change("A", 1), _change("B", 1), _change("C", 0)]
+    batch, cost = fit_changes_to_budget(changes, 1)
+    assert [c["game"]["name"] for c in batch] == ["A", "C"]
+    assert cost == 1
 
 
 # ---------------------------------------------------------------------------

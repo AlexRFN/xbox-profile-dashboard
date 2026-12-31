@@ -7,7 +7,7 @@ import pytest
 import database as db
 import xbox_api
 from database.connection import get_connection
-from sync.games import detect_changed_games, sync_game_details
+from sync.games import detect_changed_games, keep_progress, sync_game_details
 
 
 def _api(gs=100, ach=5, total_ach=10, last_played="2024-05-01T10:00:00Z", devices=("XboxSeries",)):
@@ -26,6 +26,7 @@ def _api(gs=100, ach=5, total_ach=10, last_played="2024-05-01T10:00:00Z", device
 async def _scan(game):
     """What a detail sync does with the library: the changes it finds."""
     snapshot = await db.get_games_for_change_detection()
+    keep_progress([game], snapshot)
     await db.upsert_games_bulk([game])
     return detect_changed_games([game], snapshot)
 
@@ -42,17 +43,11 @@ def _player_achievements(unlocked):
 
 async def _fetch_details(unlocked=5, achievements_error=None, stats_error=None):
     with (
-        patch(
-            "sync.games.get_game_stats",
-            new_callable=AsyncMock,
-            return_value={"minutes_played": 60},
-            side_effect=stats_error,
-        ),
-        patch("sync.achievements.get_title_achievements", new_callable=AsyncMock, return_value=([], 1)),
+        patch("sync.games.get_playtimes", new_callable=AsyncMock, return_value={"G1": 60}, side_effect=stats_error),
         patch(
             "sync.achievements.get_player_achievements",
             new_callable=AsyncMock,
-            return_value=_player_achievements(unlocked),
+            return_value=(_player_achievements(unlocked), 1),
             side_effect=achievements_error,
         ),
         patch("sync.games.can_make_requests", return_value=True),
@@ -118,12 +113,42 @@ async def test_first_scan_after_the_update_compares_with_the_old_columns():
     assert len(await _scan(_api(gs=150))) == 1
 
 
-@pytest.mark.parametrize("fetch", [xbox_api.get_title_achievements, xbox_api.get_player_achievements])
-async def test_achievement_list_cut_off_by_the_budget_is_not_passed_on_as_whole(fetch):
+async def test_achievement_list_cut_off_by_the_budget_is_not_passed_on_as_whole():
     page = {"achievements": [{"id": "1"}], "pagingInfo": {"continuationToken": "more"}}
     with (
         patch("xbox_api._get", new_callable=AsyncMock, side_effect=[page, xbox_api.RateLimitExceeded("budget")]),
         patch("xbox_api.can_make_requests", return_value=False),
         pytest.raises(xbox_api.RateLimitExceeded),
     ):
-        await fetch("G1")
+        await xbox_api.get_player_achievements("G1")
+
+
+async def test_progress_xbox_forgets_for_a_while_is_kept():
+    """2026-12-31: for some minutes the list said 0 for all 363 games with a gamerscore, and none was Mythic."""
+    await _scan({**_api(), "is_mythic": True, "progress_percentage": 100})
+    await _fetch_details()
+    before = await db.get_game("G1")
+    forgotten = {"is_mythic": False, "progress_percentage": 0}
+    assert await _scan({**_api(gs=0, ach=0), **forgotten}) == []
+    after = await db.get_game("G1")
+    for field in (
+        "current_gamerscore",
+        "current_achievements",
+        "progress_percentage",
+        "is_mythic",
+        "stats_last_fetched",
+    ):
+        assert after[field] == before[field]
+    assert after["is_mythic"] and after["current_achievements"] == 5
+    # And what is really new afterwards is seen.
+    assert [c["sync_type"] for c in await _scan(_api(gs=150, ach=6))] == ["full"]
+
+
+async def test_an_achievement_is_never_un_earned():
+    await _scan(_api())
+    earned = {"achievement_id": "1", "name": "A", "progress_state": "Achieved", "time_unlocked": "2024-05-01T10:00:00Z"}
+    await db.upsert_achievements("G1", [earned])
+    await db.upsert_achievements("G1", [{**earned, "progress_state": "NotStarted", "time_unlocked": None}])
+    conn = await get_connection()
+    row = await (await conn.execute("SELECT progress_state, time_unlocked FROM achievements")).fetchone()
+    assert tuple(row) == ("Achieved", "2024-05-01T10:00:00Z")
