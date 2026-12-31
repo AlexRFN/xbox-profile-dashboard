@@ -1883,7 +1883,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     // Also while the first use of everything is rehearsed (rehearse.js), from the first frame.
     var _auroraHeld = document.documentElement.classList.contains('rehearsing');
     // `who`: it flows again once all have let go. The palette can be opened over a capture.
-    var _holders = new Set(_auroraHeld ? ['page'] : []);
+    var _holders = new Set(_auroraHeld ? ['rehearsal'] : []);
     window.holdAurora = function (on, who) {
         if (on) _holders.add(who || 'page'); else _holders.delete(who || 'page');
         _auroraHeld = _holders.size > 0;

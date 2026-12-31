@@ -232,6 +232,7 @@ function _cmdPour(el, opening) {
 function _cmdRehearse() {
     const real = document.getElementById('cmd-palette');
     if (!real || !_cmdCanPour() || !document.documentElement.classList.contains('liquid-glass')) return;
+    if (_cmdOpen) return;       // it would put the first list in place of what is being searched for
     renderCmdResults('');
     const stage = real.cloneNode(true);
     stage.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));

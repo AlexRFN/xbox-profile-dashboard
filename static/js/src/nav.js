@@ -592,6 +592,7 @@ function _restoreMain(main, kept) {
     const inFrame = (fn) => requestAnimationFrame(() => { if (swap === _mainSwap) fn(); });
 
     Dive.still();
+    if (window.trackGlassMotion) trackGlassMotion(main, false);     // the flight says so again. Or a tab clicked now left it moving for good: 60 frames a second
     _restTopBlur(false);        // it comes back scrolled
     Object.assign(main.style, { transition: 'none', opacity: '0', transform: '', transformOrigin: '' });
     main.classList.add('is-staged');

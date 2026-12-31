@@ -54,7 +54,11 @@ const Unfold = (() => {
         const seen = list.getBoundingClientRect().height, was = halt(list);
         change();
         const to = opts.to ?? list.getBoundingClientRect().height, from = opts.from ?? (was ? was[0] : seen);
-        if (LiquidMotion.reduced() || Math.abs(to - from) < 1) { if (opts.each) opts.each(); return; }
+        if (LiquidMotion.reduced() || Math.abs(to - from) < 1) {
+            if (was && opts.whole !== false && window.trackGlassMotion) trackGlassMotion(document.getElementById('main'), false);    // halt() ended what would have said so
+            if (opts.each) opts.each();
+            return;
+        }
         run(list, from, to, was ? was[1] : 0, opts.overflow || 'hidden', opts);
     }
 

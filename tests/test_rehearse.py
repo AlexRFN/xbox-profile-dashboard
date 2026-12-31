@@ -31,6 +31,8 @@ let tab = null; const told = [];
 globalThis.BroadcastChannel = class { constructor() { tab = this; } postMessage(m) { told.push(m); } };
 globalThis.document = { hidden: false, querySelector: (s) => s === 'body', getAnimations: () => [], documentElement: { classList: {
     toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), contains: (c) => cls.has(c) } } };
+globalThis._cmdOpen = globalThis._shortcutsOpen = false; globalThis.moving = false;
+globalThis.Motion = { busy: () => moving };
 globalThis.window = { LiquidGlass, holdAurora: (on) => log.push('aurora ' + (on ? 'rests' : 'flows')),
     addEventListener: (t, f) => { (heard[t] ||= []).push(f); } };
 // One frame, `ms` after the last.
@@ -170,3 +172,17 @@ def test_the_page_rests_while_a_heavy_act_waits_for_the_pointer():
 def test_where_there_are_filters_their_menu_comes_right_after_a_game():
     body = SRC.split("function nextTurn() {")[1].split("\n    }\n")[0]
     assert "document.querySelector('.fchip') ? [TURNS[0], TURNS.find((names) => names.includes('panel'))]" in body
+
+
+@pytest.mark.parametrize("what", ["_cmdOpen", "_shortcutsOpen", "moving"])
+def test_nothing_is_rehearsed_while_a_menu_or_the_search_is_open(what):
+    """Five seconds after "hal" was typed the results turned into the first list, with "hal" still in the field."""
+    out = _run(f"""
+    globalThis.{what} = true;
+    Rehearse.open(); Rehearse.schedule();
+    for (let i = 0; i < 200; i++) await tick(16);
+    const meanwhile = ran.length;
+    globalThis.{what} = false;
+    for (let i = 0; i < 200; i++) await tick(16);
+    console.log(JSON.stringify([meanwhile, ran.length > 0]));""")
+    assert out == [0, True]

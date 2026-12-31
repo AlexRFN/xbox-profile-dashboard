@@ -344,7 +344,7 @@ document.body.addEventListener('htmx:beforeSwap', (evt) => {
     if (evt.detail?.target?.id === 'main' && (document.querySelector('.lightbox.active') || document.querySelector('.lightbox.is-flying'))) closeLightbox(true);
 });
 
-onPageLeave(() => { _lightboxItems = []; _lightboxDirty = true; });
+onPageLeave(() => { _lightboxItems = []; _lightboxDirty = true; _blurred = null; });
 
 function closeLightboxOutside(event) {
     // Close only when clicking the backdrop or the content area (not the image itself)

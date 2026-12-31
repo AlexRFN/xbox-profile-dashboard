@@ -464,7 +464,7 @@ def test_first_use_effects_are_rehearsed():
     for f in ("init.js", "nav.js"):
         assert re.search(r"Rehearse\.schedule\b", (root / "static/js/src" / f).read_text(encoding="utf-8")), f
     assert "Rehearse.open();" in (root / "static/js/src/init.js").read_text(encoding="utf-8")
-    assert "|| moving();" in src and "holdAurora(on)" in src
+    assert "|| moving();" in src and "holdAurora(on, 'rehearsal')" in src
     gpu = (root / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
     assert "var _auroraHeld = document.documentElement.classList.contains('rehearsing');" in gpu
 
@@ -931,7 +931,7 @@ def test_no_page_is_held_once_it_is_gone():
     src = {
         f: (js / f"src/{f}.js").read_text(encoding="utf-8") for f in ("lightbox", "heatmap", "timeline", "segmented")
     }
-    assert "onPageLeave(() => { _lightboxItems = []; _lightboxDirty = true; });" in src["lightbox"]
+    assert "onPageLeave(() => { _lightboxItems = []; _lightboxDirty = true; _blurred = null; });" in src["lightbox"]
     assert "_hmObsRef = _hmFinishDrag = _hmDrag = null;" in src["heatmap"].split("onPageLeave(", 1)[1]
     assert "el: null, dropdown: null, from: null" in src["timeline"].split("onPageLeave(", 1)[1]
     assert "onPageGone((gone) =>" in src["segmented"]

@@ -202,7 +202,7 @@ const FilterBar = (() => {
             if (item) choose(st, item);
         });
         m.addEventListener('pointermove', (e) => {
-            const item = e.target.closest('.fmenu-item');
+            const item = e.target.closest('.fmenu-item:not(.is-active)');
             if (item) setActive(st, items(st).indexOf(item), false);
         });
         m.addEventListener('keydown', (e) => menuKey(st, e));

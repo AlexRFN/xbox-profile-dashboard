@@ -433,7 +433,7 @@ const Rehearse = (() => {
         // on the mouse the page drew 54 frames a second for good.
         if (!on && !document.documentElement.classList.contains('rehearsing')) return;
         document.documentElement.classList.toggle('rehearsing', on);
-        if (window.holdAurora) window.holdAurora(on);
+        if (window.holdAurora) window.holdAurora(on, 'rehearsal');
         if (on) wakes = setTimeout(still, PATIENCE, false);
     }
 
@@ -470,6 +470,9 @@ const Rehearse = (() => {
         if (!acts.length) { still(false); return; }       // until a page brings something new (schedule)
         // Somebody who has just come back looks at the page, and goes on: not in the first moments after a flight.
         if (Dive.busy) last = performance.now() + AFTER;
+        // Nor while a menu or Ctrl+K is open or on its way (Motion.busy: they move by script, which getAnimations doesn't
+        // know): it began in the middle of them.
+        else if (_cmdOpen || _shortcutsOpen || Motion.busy()) last = performance.now();
         const busy = performance.now() - last < QUIET || document.hidden || Dive.busy || glassMovers.size > 0 || Frame.busy
             || pageMoves()
             || document.querySelector('.lightbox.active:not([data-rehearsal] *), .lightbox.is-flying:not([data-rehearsal] *)') || moving();
