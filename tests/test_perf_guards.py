@@ -1018,10 +1018,18 @@ def test_the_same_picture_is_not_drawn_twice():
         after(() => { _glassPaused = true; }, () => { _glassPaused = false; }),
         after(() => { vpW = 1500; }, () => { vpW = 1536; }),
     ]));
+    // Only the background: it doesn't move with the page, but it does fill the window.
+    panelCount = _drawnPanels = 0; _fieldShown = false;
+    setGlassUniforms(100.3, false); _drawnUniforms.set(glassUniformData);
+    const scrolled = setGlassUniforms(900, false); vpH = 700;
+    console.log(JSON.stringify([scrolled, setGlassUniforms(100.3, false)]));
     """
     done = subprocess.run([node, "-"], input=news + script, capture_output=True, encoding="utf-8", check=True)
-    same, *changed = json.loads(done.stdout)
+    full, bare = map(json.loads, done.stdout.splitlines())
+    same, *changed = full
     assert same is False and all(changed)
+    # Deep in Captures no glass is in sight: of 60 pictures a second 30 were the one before.
+    assert bare == [False, True]
 
 
 def test_the_css_glass_comes_back_when_the_gpus_cannot():

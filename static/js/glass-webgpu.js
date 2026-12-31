@@ -1646,7 +1646,9 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         glassUniformData[11] = touch.on ? touch.reach : 0;
         var news = _buffDirty || _coversNew || panelCount !== _drawnPanels || _glassPaused !== _drawnHidden ||
             lightOn !== _fieldShown || lightOn && _fieldDirty;
-        for (var u = 0; u < 12; u++) if (glassUniformData[u] !== _drawnUniforms[u]) news = true;
+        // With no glass and no light in the window it is the background alone, and that doesn't move with the page.
+        var still = !panelCount && !lightOn;
+        for (var u = 0; u < 12; u++) if (glassUniformData[u] !== _drawnUniforms[u] && !(still && u === 2)) news = true;
         return news;
     }
 
