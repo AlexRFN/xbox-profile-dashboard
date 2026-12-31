@@ -339,15 +339,24 @@ document.body.addEventListener('htmx:beforeSwap', (evt) => {
     document.body.classList.remove('select-mode', 'select-exiting');
 });
 
-function toggleSelectMode() {
-    _selectMode = !_selectMode;
-    // Rings, dimming and ticks animate on the cards in sight; the rest just change.
-    const far = Array.from(document.querySelectorAll('.capture-card')).filter((el) => {
+// Rings, dimming and ticks animate on the cards in sight; the rest just change.
+let _farCards = null;       // still for now: leaving select mode clears the selection as well
+function _stillFarCards() {
+    if (_farCards) return;
+    _farCards = Array.from(document.querySelectorAll('.capture-card')).filter((el) => {
         const r = el.getBoundingClientRect();
         return r.bottom < -100 || r.top > window.innerHeight + 100;
     });
-    far.forEach((el) => el.classList.add('is-far'));
-    requestAnimationFrame(() => requestAnimationFrame(() => far.forEach((el) => el.classList.remove('is-far'))));
+    _farCards.forEach((el) => el.classList.add('is-far'));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        _farCards.forEach((el) => el.classList.remove('is-far'));
+        _farCards = null;
+    }));
+}
+
+function toggleSelectMode() {
+    _selectMode = !_selectMode;
+    _stillFarCards();
     // Leaving: .select-exiting carries the cards' transitions for the way out
     // (they lived only under .select-mode, so dimming, rings and checks snapped).
     clearTimeout(_selExitTimer);
@@ -402,6 +411,7 @@ function toggleCaptureCard(card) {
 }
 
 function selectAllCaptures() {
+    _stillFarCards();
     _captureCards().forEach(card => {
         // Only the open view's cards, those put away too; one still waiting to be added is off the page.
         if (!card.isConnected || Sight.rect(card).height) {
@@ -413,6 +423,7 @@ function selectAllCaptures() {
 }
 
 function clearCaptureSelection() {
+    _stillFarCards();
     _selectedCaptures.clear();
     _captureCards().forEach(c => c.classList.remove('selected'));
     updateSelectCount();

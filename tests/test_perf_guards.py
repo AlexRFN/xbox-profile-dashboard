@@ -528,7 +528,10 @@ def test_one_rule_decides_what_animates():
 def test_select_mode_animates_only_the_cards_in_sight():
     # With a 713-capture game open it was up to 3900 animations, and 170-270ms frames.
     root = Path(__file__).resolve().parent.parent
-    assert "el.classList.add('is-far')" in (root / "static/js/src/captures.js").read_text(encoding="utf-8")
+    src = (root / "static/js/src/captures.js").read_text(encoding="utf-8")
+    assert "el.classList.add('is-far')" in src
+    for name in ("toggleSelectMode", "selectAllCaptures", "clearCaptureSelection"):  # 774 of 990 were out of sight
+        assert "_stillFarCards();" in src.split(f"function {name}() {{", 1)[1].split("\n}\n", 1)[0], name
     css = (root / "static/css/captures.css").read_text(encoding="utf-8")
     # Matching every descendant restyled pictures and captions twice per switch.
     assert ".capture-card.is-far *" not in css

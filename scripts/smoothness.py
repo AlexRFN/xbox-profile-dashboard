@@ -357,6 +357,8 @@ def stop_captures(t: Tour) -> None:
         time.sleep(0.7)
         t.step(f"show all {big}", lambda: t.click("#biggest"), 4.5)  # the far ones are put away one by one
         t.step("select mode: on", lambda: t.page.js("toggleSelectMode(); 1"))
+        t.step("select all", lambda: t.page.js("selectAllCaptures(); 1"))
+        t.step("select none", lambda: t.page.js("clearCaptureSelection(); 1"))
         t.step("select mode: off", lambda: t.page.js("toggleSelectMode(); 1"))
         t.step(f"through all {big}: fast scroll", t.fling, fling=True)
 
