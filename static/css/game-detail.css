@@ -81,6 +81,8 @@
 .game-section { margin-top: 2rem; }
 .game-numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1.25rem 1.5rem; }
 .game-numbers .v { font-size: 1.4rem; }
+.game-numbers .place { margin-top: 0.15rem; font-size: 0.75rem; color: var(--text-tertiary); }
+.game-numbers .place.first { color: var(--gold); }
 /* Both together are higher than the window, and what sticks is cut off there. */
 .page-game-detail .timeline-sidebar:has(.ach-next + .friends-ranks) { position: static; max-height: none; }
 .game-section .view-all-link { margin: 0 0 0 auto; text-transform: none; letter-spacing: 0; }

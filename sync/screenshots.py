@@ -4,6 +4,7 @@ import logging
 import time
 from collections.abc import Iterable, Sequence
 from contextlib import aclosing
+from datetime import UTC, datetime
 
 from PIL import UnidentifiedImageError
 
@@ -147,6 +148,7 @@ async def _screenshot_steps(sync_id: int, max_api_calls: int):
     page_num = 0
     caught_up = False
     complete = False
+    started = datetime.now(UTC).isoformat()
 
     yield _json({"type": "phase", "phase": "captures", "message": "Fetching screenshots..."})
 
@@ -239,6 +241,7 @@ async def _screenshot_steps(sync_id: int, max_api_calls: int):
         if complete:
             await set_setting(_SKIPPED, _json(skipped))
             await set_setting(_INCOMPLETE, "")
+            await set_setting("captures_looked_at", started)
 
     except Exception as e:
         if isinstance(e, RateLimitExceeded):

@@ -257,17 +257,27 @@ async def test_game_numbers_leave_out_what_has_no_value(httpx_mock):
     assert [g["titleId"] for g in asked["groups"]] == [s["titleId"] for s in asked["stats"]] == ["1", "2"]
 
 
-async def test_friends_playtimes_of_one_game_are_one_call(httpx_mock):
-    def player(xuid, value):
-        return {
-            "arrangebyfield": "xuid",
-            "arrangebyfieldid": xuid,
-            "stats": [{"name": "MinutesPlayed", "value": value}],
-        }
+async def test_a_game_among_friends_is_one_call(httpx_mock, monkeypatch):
+    monkeypatch.setattr(xbox_api, "XUID", "me")
 
-    lists = [player("1", "90"), player("2", "0"), {"arrangebyfieldid": "3", "stats": [{"name": "MinutesPlayed"}]}]
-    httpx_mock.add_response(json={"content": {"groups": [], "statlistscollection": lists}, "code": 200})
-    assert await xbox_api.get_friends_playtimes("77", ["1", "2", "3"]) == {"1": 90}
+    def stat(name, value, order="Descending"):
+        return {"name": name, "value": value, "groupproperties": {"DisplayName": name, "SortOrder": order}}
+
+    def of(xuid, *stats):
+        return {"arrangebyfield": "xuid", "arrangebyfieldid": xuid, "stats": list(stats)}
+
+    lists = [of(x, {"name": "MinutesPlayed", "value": m}) for x, m in (("me", "50"), ("1", "90"), ("2", "0"))]
+    mine = of("me", stat("Kills", "20"), stat("Deaths", "3", "Ascending"), stat("Cash", "$1,000"), stat("Alone", "5"))
+    one = of("1", stat("Kills", "30"), stat("Deaths", "9", "Ascending"), stat("Cash", "$2,000"))
+    two = of("2", stat("Kills", "0"), stat("Deaths", "2", "Ascending"))
+    groups = [{"name": "Hero", "titleid": "77", "statlistscollection": [mine, one, two]}]
+    httpx_mock.add_response(json={"content": {"groups": groups, "statlistscollection": lists}, "code": 200})
+    minutes, numbers, places = await xbox_api.get_game_among_friends("77", ["1", "2"])
+    assert minutes == {"1": 90}
+    assert [n["name"] for n in numbers] == ["Kills", "Deaths", "Cash", "Alone"]
+    # Fewer deaths are better; who has none doesn't count, nor a number nobody else has.
+    assert places == {"Kills": [2, 2], "Deaths": [2, 3]}
+    assert json.loads(httpx_mock.get_requests()[0].content)["xuids"] == ["me", "1", "2"]
 
 
 async def test_friends_unlocks_are_the_achievements_in_the_feed(httpx_mock):

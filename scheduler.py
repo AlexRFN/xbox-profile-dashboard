@@ -17,10 +17,12 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
 from config import (
-    CAPTURES_AFTER_PLAYING_HOURS,
+    CAPTURES_LATE_HOURS,
     DETAIL_SYNC_MINUTES,
     FRIENDS_SYNC_MINUTES,
     MIN_SYNC_BUDGET,
+    PLAYTIME_BATCH,
+    PLAYTIME_DAYS,
     SCHEDULED_CAPTURE_CALLS,
     SCHEDULED_GAME_BUDGET_CAP,
     SCHEDULED_GAME_BUDGET_PCT,
@@ -42,6 +44,7 @@ async def scheduled_detail_sync():
         get_api_calls_last_hour,
         get_games_for_change_detection,
         get_rate_limit_budget,
+        get_setting,
         upsert_games_bulk,
     )
     from sync import (
@@ -95,10 +98,16 @@ async def scheduled_detail_sync():
         if await due("rarity"):
             changes += games_out_of_date(api_games, changes, db_snapshot)
             await done("rarity")
-        lately = f"{datetime.now(UTC) - timedelta(hours=CAPTURES_AFTER_PLAYING_HOURS):%Y-%m-%dT%H:%M:%S}"
-        if any((g.get("last_played") or "") > lately for g in api_games):
+        looked = datetime.fromisoformat(await get_setting("captures_looked_at") or "2000-01-01T00:00:00+00:00")
+        since = f"{looked - timedelta(hours=CAPTURES_LATE_HOURS):%Y-%m-%dT%H:%M:%S}"
+        if any((g.get("last_played") or "") > since for g in api_games):
             await sync_new_captures(SCHEDULED_CAPTURE_CALLS)
         await sync_leaving_gamepass()
+        if await due("playtimes", PLAYTIME_DAYS):
+            without = [g for g in api_games if not (db_snapshot.get(g["title_id"]) or {}).get("minutes_played")]
+            without.sort(key=lambda g: g.get("last_played") or "", reverse=True)
+            await sync_playtimes([g["title_id"] for g in without[:PLAYTIME_BATCH]], with_numbers=0)
+            await done("playtimes")
         playtimes, _ = await sync_playtimes([c["game"]["title_id"] for c in changes])
         if not changes:
             log.debug("Scheduled detail sync — no changes detected")

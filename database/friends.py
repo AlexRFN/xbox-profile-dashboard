@@ -122,14 +122,17 @@ async def get_friends() -> list[dict]:
     return result
 
 
-async def set_friends_playtimes(title_id: str, minutes: dict[str, int]):
+async def set_friends_playtimes(title_id: str, minutes: dict[str, int], places: dict):
+    """`places`: which place the player's numbers in this game are, among them."""
     conn = await get_connection()
     await conn.execute("DELETE FROM friend_playtimes WHERE title_id = ?", (title_id,))
     await conn.executemany(
         "INSERT INTO friend_playtimes (title_id, xuid, minutes) VALUES (?, ?, ?)",
         [(title_id, xuid, m) for xuid, m in minutes.items()],
     )
-    await conn.execute("UPDATE games SET friends_checked = datetime('now') WHERE title_id = ?", (title_id,))
+    await conn.execute(
+        "UPDATE games SET friends_checked = datetime('now'), places = ? WHERE title_id = ?", (dumps(places), title_id)
+    )
     await conn.commit()
 
 

@@ -36,47 +36,60 @@ async def _open_twice():
         await fetch_store_details(game)
 
 
-@pytest.mark.parametrize("answer", [({"1": 30}, {"genre": "Racing"}), (xbox_api.XboxRefused("400"), {})])
+_WINS = {"name": "Wins", "value": "9", "format": "Integer"}
+
+
+@pytest.mark.parametrize(
+    "answer", [(({"1": 30}, [_WINS], {"Wins": [2, 5]}), {"genre": "Racing"}), (xbox_api.XboxRefused("400"), {})]
+)
 async def test_an_opened_game_asks_once(game, answer):
     """Also where Xbox has nothing: that is an answer."""
-    with _xbox(get_friends_playtimes=answer[0], get_store_details=answer[1]):
+    with _xbox(get_game_among_friends=answer[0], get_store_details=answer[1]):
         await _open_twice()
-        xbox_api.get_friends_playtimes.assert_awaited_once_with("A", ["1", "2"])
+        xbox_api.get_game_among_friends.assert_awaited_once_with("A", ["1", "2"])
         xbox_api.get_store_details.assert_awaited_once_with("A")
-    assert await db.get_friends_playtimes("A") == (answer[0] if isinstance(answer[0], dict) else {})
+    came = isinstance(answer[0], tuple)
+    assert await db.get_friends_playtimes("A") == ({"1": 30} if came else {})
+    game = await db.get_game("A")
+    assert game["places"] == ('{"Wins":[2,5]}' if came else "{}") and bool(game["numbers"]) is came
 
 
 async def test_an_opened_game_asks_again_after_a_failure(game):
-    with _xbox(get_friends_playtimes=ConnectionError("down"), get_store_details=ConnectionError("down")):
+    with _xbox(get_game_among_friends=ConnectionError("down"), get_store_details=ConnectionError("down")):
         await _open_twice()
-        assert xbox_api.get_friends_playtimes.await_count == xbox_api.get_store_details.await_count == 2
+        assert xbox_api.get_game_among_friends.await_count == xbox_api.get_store_details.await_count == 2
 
 
 async def test_an_opened_game_leaves_the_last_calls_for_sync(game):
     with (
-        _xbox(get_friends_playtimes={}, get_store_details={}),
+        _xbox(get_game_among_friends=({}, [], {}), get_store_details={}),
         patch("sync.extras.can_make_requests", side_effect=lambda n: n <= 20),
     ):
         await _open_twice()
-        assert not xbox_api.get_friends_playtimes.called and not xbox_api.get_store_details.called
+        assert not xbox_api.get_game_among_friends.called and not xbox_api.get_store_details.called
 
 
 async def test_without_a_key_nothing_is_asked(game):
-    with _xbox(get_friends_playtimes={}, get_store_details={}), patch("xbox_api.API_KEY", None):
+    with _xbox(get_game_among_friends=({}, [], {}), get_store_details={}), patch("xbox_api.API_KEY", None):
         await _open_twice()
-        assert not xbox_api.get_friends_playtimes.called and not xbox_api.get_store_details.called
+        assert not xbox_api.get_game_among_friends.called and not xbox_api.get_store_details.called
 
 
 async def test_the_page_of_a_game_asks_only_for_what_is_missing(client, game):
     """Not when it is rendered: pointing at a link loads the page ahead."""
-    with _xbox(get_friends_playtimes={"1": 90}, get_store_details={"genre": "Racing", "developer": "Studio"}):
+    with _xbox(
+        get_game_among_friends=({"1": 90}, [_WINS], {"Wins": [1, 5]}),
+        get_store_details={"genre": "Racing", "developer": "Studio"},
+    ):
         page = client.get("/game/A").text
         assert "/api/game/A/players" in page and "/api/game/A/store" in page
-        assert not xbox_api.get_friends_playtimes.called and not xbox_api.get_store_details.called
+        assert not xbox_api.get_game_among_friends.called and not xbox_api.get_store_details.called
         assert "31m to pass One" in client.get("/api/game/A/players").text
         assert "Racing · Studio" in client.get("/api/game/A/store").text
         page = client.get("/game/A").text
-        assert "/api/game/A/" not in page and "Racing · Studio" in page and "31m to pass One" in page
+        assert (
+            "#1 of 5" in page and "/api/game/A/" not in page and "Racing · Studio" in page and "31m to pass One" in page
+        )
         assert client.get("/api/game/NONE/players").status_code == 404
 
 
@@ -159,23 +172,39 @@ def test_the_app_is_in_use_for_a_while_after_a_page(client, monkeypatch):
     assert not helpers.in_use()
 
 
-@pytest.mark.parametrize(("hours", "asked"), [(1, True), (5, False)])
-async def test_captures_are_looked_for_only_after_playing(hours, asked, monkeypatch):
+@pytest.mark.parametrize(
+    ("played", "looked", "asked"),
+    [
+        (1, None, True),  # never looked
+        (12, 20, True),  # in the evening, and the app is opened in the morning
+        (4, 2, True),  # a capture can come up to three hours later
+        (6, 2, False),
+        (12, 1, False),
+    ],
+)
+async def test_captures_are_looked_for_when_one_played_since(played, looked, asked, monkeypatch):
     import scheduler
 
+    def ago(hours):
+        return datetime.now(UTC) - timedelta(hours=hours)
+
     monkeypatch.setattr(scheduler, "in_use", lambda: True)
-    played = f"{datetime.now(UTC) - timedelta(hours=hours):%Y-%m-%dT%H:%M:%S}.000Z"
-    library = AsyncMock(return_value=[{"title_id": "A", "name": "A", "last_played": played}])
-    captures = AsyncMock()
+    if looked:
+        await db.set_setting("captures_looked_at", ago(looked).isoformat())
+    game = {"title_id": "A", "name": "A", "last_played": f"{ago(played):%Y-%m-%dT%H:%M:%S}.000Z"}
+    pages = AsyncMock(return_value=([], None))
     with (
-        patch("xbox_api.get_all_games", library),
-        patch("sync.sync_new_captures", captures),
+        patch("xbox_api.get_all_games", AsyncMock(return_value=[game])),
+        patch("sync.screenshots.get_screenshots", pages),
+        patch("sync.screenshots.warm_capture_thumbs", AsyncMock()),
         patch.multiple("sync", sync_leaving_gamepass=AsyncMock(), backfill_game_art=AsyncMock()),
         patch("sync.sync_playtimes", AsyncMock(return_value=(set(), 0))),
         patch("sync.sync_game_selective", AsyncMock()),
     ):
         await scheduler.scheduled_detail_sync()
-    assert captures.called is asked
+    assert pages.called is asked
+    if asked:
+        assert datetime.fromisoformat(await db.get_setting("captures_looked_at") or "") > ago(0.1)
 
 
 def test_ranking_shows_the_first_three_and_who_is_around_you():

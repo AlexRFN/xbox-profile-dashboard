@@ -322,10 +322,14 @@ async def test_a_scheduled_run_asks_for_what_has_changed_and_no_more(monkeypatch
         patch.multiple("sync", backfill_game_art=AsyncMock(), sync_leaving_gamepass=AsyncMock()),
     ):
         await scheduler.scheduled_detail_sync()  # both are new
-        assert (details.call_count, playtimes.call_count) == (2, 1)
+        # Once a month also those without a playtime, together.
+        assert details.call_count == 2 and [c.args for c in playtimes.call_args_list] == [
+            (["A", "B"], False),
+            (["A", "B"], True),
+        ]
         library.return_value = [game("A", 0), game("B", 10)]
         await scheduler.scheduled_detail_sync()
         await scheduler.scheduled_detail_sync()  # nothing has changed: the library only
     assert [c.args[0] for c in details.call_args_list[2:]] == ["B"]
-    assert (library.call_count, playtimes.call_count) == (3, 2)
+    assert (library.call_count, playtimes.call_count) == (3, 3)
     assert (await db.get_game("A"))["minutes_played"] == 60

@@ -28,10 +28,13 @@ NUMBERS_A_SYNC = 60  # Changed games that are asked for with it; the rest of a f
 IN_USE_MINUTES = 30  # since a page was last opened
 DETAIL_SYNC_MINUTES = 30  # The library, for what has changed (1 call)
 FRIENDS_SYNC_MINUTES = 15  # Who is online and what they play (1 call)
-CAPTURES_AFTER_PLAYING_HOURS = 3  # New captures come from playing: asked for only so long after it
+CAPTURES_LATE_HOURS = (
+    3  # New captures come from playing, up to so long after it: asked for if one played since the last look
+)
 SCHEDULED_CAPTURE_CALLS = 3  # Pages of a hundred captures one scheduled run may read
 REFRESH_AFTER_DAYS = 90  # A game nobody plays is fetched again after this: how rare its achievements are changes
 REFRESH_GAMES = 10  # so many of them a day (1 call each)
+PLAYTIME_DAYS = 30  # Games without a playtime: asked for it all together (1 call)
 GAMEPASS_DAYS = 3  # Which games leave Game Pass (2 calls); Xbox changes the list twice a month
 FRIENDS_PLAYTIME_DAYS = (
     30  # How long friends have played a game: asked for when its page is opened, after so long again

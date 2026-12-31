@@ -91,13 +91,14 @@
 </div>
 
 {% set numbers = game.numbers | fromjson %}
+{% set places = game.places | fromjson or {} %}
 {% if numbers %}
 <!-- What the game itself counts -->
 <section class="game-section">
-    <h4 class="section-title anim-drop">In the game</h4>
+    <h4 class="section-title anim-drop">In the game{% if places %} <span class="ach-count">your place among friends</span>{% endif %}</h4>
     <div class="game-numbers anim-stagger">
         {% for n in numbers %}
-        <div class="profile-hero-stat anim-drop" style="--i: {{ loop.index0 }}"><div class="v">{{ n | game_number }}</div><div class="l">{{ n.name }}</div></div>
+        <div class="profile-hero-stat anim-drop" style="--i: {{ loop.index0 }}"><div class="v">{{ n | game_number }}</div><div class="l">{{ n.name }}</div>{% if places[n.name] %}<div class="place{% if places[n.name][0] == 1 %} first{% endif %}">#{{ places[n.name][0] }} of {{ places[n.name][1] }}</div>{% endif %}</div>
         {% endfor %}
     </div>
 </section>

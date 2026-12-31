@@ -157,6 +157,18 @@ async def get_all_games() -> list[dict]:
     return games
 
 
+def _numbers(of_one: dict) -> list[dict]:
+    """What a game counts for one player, without what is empty: {name, value, format}."""
+    found = []
+    for stat in of_one.get("stats", []):
+        shown = stat.get("groupproperties") or {}
+        if stat["name"] == "MinutesPlayed" or stat.get("value") in (None, "", "0"):
+            continue
+        name = (shown.get("DisplayName") or stat["name"]).strip().rstrip(".")
+        found.append({"name": name, "value": stat["value"], "format": shown.get("DisplayFormat")})
+    return found
+
+
 async def get_playtimes(title_ids: list[str], numbers: bool = False) -> tuple[dict[str, int], dict[str, list[dict]]]:
     """One call: the minutes played, and with `numbers` what the games themselves count (kills, wins, distance).
 
@@ -179,15 +191,8 @@ async def get_playtimes(title_ids: list[str], numbers: bool = False) -> tuple[di
     }
     counted: dict[str, list[dict]] = {}
     for group in data.get("groups", []):
-        stats = [s for stat_list in group.get("statlistscollection", []) for s in stat_list.get("stats", [])]
-        for stat in stats:
-            shown = stat.get("groupproperties") or {}
-            if stat["name"] == "MinutesPlayed" or stat.get("value") in (None, "", "0"):
-                continue
-            name = (shown.get("DisplayName") or stat["name"]).strip().rstrip(".")
-            counted.setdefault(str(group["titleid"]), []).append(
-                {"name": name, "value": stat["value"], "format": shown.get("DisplayFormat")}
-            )
+        if found := [n for of_one in group.get("statlistscollection", []) for n in _numbers(of_one)]:
+            counted[str(group["titleid"])] = found
     return minutes, counted
 
 
@@ -241,19 +246,45 @@ async def get_friends() -> list[dict]:
     return data.get("people", [])
 
 
-async def get_friends_playtimes(title_id: str, xuids: list[str]) -> dict[str, int]:
-    """Minutes in one game, of everybody who has any. One call, however many friends."""
+async def get_game_among_friends(title_id: str, xuids: list[str]) -> tuple[dict[str, int], list[dict], dict]:
+    """One call, however many friends: the minutes of those who have any, what the game counts for the player, and
+    which place that is among all who have some: {name: [place, players]}."""
     data = await _request(
         "POST",
         "/player/stats",
-        {"xuids": xuids, "groups": [], "stats": [{"name": "MinutesPlayed", "titleId": title_id}]},
+        {
+            "xuids": [str(XUID), *xuids],
+            "groups": [{"name": "Hero", "titleId": title_id}],
+            "stats": [{"name": "MinutesPlayed", "titleId": title_id}],
+        },
     )
-    return {
+    minutes = {
         str(of_one["arrangebyfieldid"]): int(stat["value"])
         for of_one in data["statlistscollection"]
         for stat in of_one.get("stats", [])
         if stat.get("value") not in (None, "", "0")
     }
+    minutes.pop(str(XUID), None)
+    lists = [of_one for group in data.get("groups", []) for of_one in group.get("statlistscollection", [])]
+    mine = [n for of_one in lists if str(of_one["arrangebyfieldid"]) == str(XUID) for n in _numbers(of_one)]
+    # Fewer deaths are better: the game says which way round.
+    upwards = {
+        (s["groupproperties"].get("DisplayName") or s["name"]).strip().rstrip(".")
+        for of_one in lists
+        for s in of_one.get("stats", [])
+        if (s.get("groupproperties") or {}).get("SortOrder") == "Ascending"
+    }
+    places = {}
+    for number in mine:
+        try:
+            own = float(number["value"])
+            all_have = [float(n["value"]) for of_one in lists for n in _numbers(of_one) if n["name"] == number["name"]]
+        except ValueError:  # "$100,250"
+            continue
+        ahead = sum(v < own if number["name"] in upwards else v > own for v in all_have)
+        if len(all_have) > 1:
+            places[number["name"]] = [ahead + 1, len(all_have)]
+    return minutes, mine, places
 
 
 async def get_friends_unlocks() -> list[dict]:

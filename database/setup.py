@@ -248,6 +248,7 @@ async def _run_migrations(conn) -> None:
         ),
         (17, "When they were asked for", "ALTER TABLE games ADD COLUMN friends_checked TEXT"),
         (18, "Add store column to games", "ALTER TABLE games ADD COLUMN store TEXT"),
+        (19, "Add places column to games", "ALTER TABLE games ADD COLUMN places TEXT"),
     ]
     for version, description, sql in MIGRATIONS:
         if version not in applied:

@@ -10,6 +10,7 @@ from database import (
     get_friends,
     get_setting,
     set_friends_playtimes,
+    set_game_numbers,
     set_leaving_gamepass,
     set_setting,
     set_store_details,
@@ -30,7 +31,8 @@ async def done(what: str) -> None:
 
 def friends_playtimes_due(game: dict) -> bool:
     old = f"{datetime.now(UTC) - timedelta(days=FRIENDS_PLAYTIME_DAYS):%Y-%m-%d %H:%M:%S}"
-    return bool(game["minutes_played"]) and (game["friends_checked"] or "") < old
+    # `places` came later: a game asked for before it was there is asked for once more.
+    return bool(game["minutes_played"]) and ((game["friends_checked"] or "") < old or game["places"] is None)
 
 
 def _may_ask() -> bool:
@@ -38,16 +40,17 @@ def _may_ask() -> bool:
 
 
 async def fetch_friends_playtimes(game: dict) -> None:
-    """How long friends have played the game somebody has opened (1 API call)."""
+    """How long friends have played the game somebody has opened, and what it counts for you and them (1 API call)."""
     if not friends_playtimes_due(game) or not _may_ask():
         return
     try:
         if xuids := [f["xuid"] for f in await get_friends()]:
             try:
-                minutes = await xbox_api.get_friends_playtimes(game["title_id"], xuids)
+                minutes, mine, places = await xbox_api.get_game_among_friends(game["title_id"], xuids)
             except xbox_api.XboxRefused:  # not for this game: an answer too
-                minutes = {}
-            await set_friends_playtimes(game["title_id"], minutes)
+                minutes, mine, places = {}, [], {}
+            await set_friends_playtimes(game["title_id"], minutes, places)
+            await set_game_numbers({game["title_id"]: mine})
     except Exception as e:
         log.warning("Friends' playtimes of %s not fetched: %s", game["title_id"], e)
 

@@ -40,10 +40,10 @@ def games_out_of_date(api_games: list[dict], changes: list[dict], db_snapshot: d
     return [{"game": g, "sync_type": "full", "api_cost": 1, "reason": "out of date"} for _, g in old[:REFRESH_GAMES]]
 
 
-async def sync_playtimes(title_ids: list[str]) -> tuple[set[str], int]:
+async def sync_playtimes(title_ids: list[str], with_numbers: int = NUMBERS_A_SYNC) -> tuple[set[str], int]:
     """Fetch and store playtimes, and of the first games what they count themselves: six of those a call, a hundred
     of the others. Returns (the games asked for with success, api_calls)."""
-    first, others = title_ids[:NUMBERS_A_SYNC], title_ids[NUMBERS_A_SYNC:]
+    first, others = title_ids[:with_numbers], title_ids[with_numbers:]
     parts = [(first[i : i + NUMBERS_BATCH], True) for i in range(0, len(first), NUMBERS_BATCH)]
     parts += [(others[i : i + PLAYTIME_BATCH], False) for i in range(0, len(others), PLAYTIME_BATCH)]
     done: set[str] = set()
