@@ -8,6 +8,7 @@
 
 /* A view on its way out can't be opened any more. */
 .leaving { pointer-events: none; }
+.view-leaves :is(.game-row, .lib-grid-card):not(.leaving) { opacity: 0 !important; transition: none !important; }
 
 /* ========== Hover highlight ========== */
 .reveal-item {

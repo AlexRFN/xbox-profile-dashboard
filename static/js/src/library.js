@@ -219,6 +219,9 @@ function prewarmLibraryOffView() {
 }
 
 function setLibraryView(view) {
+    const asked = document.querySelector(_libraryViewConfig(view).target);
+    // The one that is there: it stays as it is, as with a tab (nav.js). One that is still to be fetched, or failed, is not.
+    if (view === _currentLibView && asked?.children.length && !(view === 'grid' ? _gridDirty : _tableDirty)) return;
     _currentLibView = view;
     localStorage.setItem('libraryView', view);
 
@@ -229,11 +232,20 @@ function setLibraryView(view) {
     _syncLibraryRequestBindings(view, filtersEl);
 
     const grid = view === 'grid';
+    const old = grid ? tableWrap : gridWrap, far = window.lenis && scrollY > innerHeight;
     // Up while the old view leaves: done with the new one there, its rows came in on a page that still moved.
-    if (window.lenis) lenis.scrollTo(0, { duration: 0.25 });
-    leaveView(grid ? tableWrap : gridWrap, grid ? gridWrap : tableWrap, grid, (enter) => {
+    if (window.lenis && !far) lenis.scrollTo(0, { duration: 0.25 });
+    leaveView(old, grid ? gridWrap : tableWrap, grid, (enter) => {
+        if (far) {
+            // From further down it goes out where it is. Its first rows are put back while it is still laid out: for when it returns.
+            lenis.scrollTo(0, { immediate: true });
+            Sight.look();
+            Sight.now();
+        }
+        old.style.display = 'none';
+        // The title and the filters were out of sight: they come with the new view.
+        if (far && enter) _allComeIn(_inSightOf(_getMain()).own, enter, 0, 0, { within: 240 });
         if (grid) {
-            tableWrap.style.display = 'none';
             if (enter) { _lastEnterDir = enter; _enterWithin = 240; }
             if (!_gridDirty && gridWrap.children.length > 0) {
                 gridWrap.style.display = '';
@@ -243,7 +255,6 @@ function setLibraryView(view) {
                 _loadLibraryGridView(gridWrap);
             }
         } else {
-            gridWrap.style.display = 'none';
             if (enter) { _enterDir = enter; _enterWithin = 240; }
             if (!_tableDirty && document.querySelector('#game-table-body .game-row')) {
                 tableWrap.style.display = '';

@@ -519,3 +519,56 @@ def test_a_capture_that_is_in_both_views_is_taken_once():
         assert.deepStrictEqual(_captureCards().map((c) => c.dataset.contentId), ['1', '2']);
         """,
     )
+
+
+@needs_node
+def test_the_same_view_again_does_nothing():
+    """As with a tab. It went out and came in again, table, captures and ranges alike."""
+    page = r"""
+    const left = [], wrap = (n, display = '') => ({ style: { display }, children: Array(n), querySelectorAll: () => [], querySelector: () => null });
+    globalThis.leaveView = (from, to) => left.push(to);
+    globalThis.innerHeight = 700; globalThis.scrollY = 0; globalThis.requestAnimationFrame = () => 0;
+    """
+    _run(
+        ["library"],
+        page
+        + r"""
+        els['#library-table-wrap'] = wrap(1); els['#game-table-body'] = wrap(9);
+        const grid = els['#library-grid-wrap'] = wrap(0, 'none');
+        setLibraryView('table'); assert.strictEqual(left.length, 0);
+        setLibraryView('grid'); assert.deepStrictEqual(left.splice(0), [grid]);
+        // Not there yet, or gone stale: it is asked for.
+        setLibraryView('grid'); assert.strictEqual(left.splice(0).length, 1);
+        grid.children = Array(5); setLibraryView('grid'); assert.strictEqual(left.splice(0).length, 1);
+        _gridDirty = false; setLibraryView('grid'); assert.strictEqual(left.length, 0);
+        setLibraryView('table'); assert.strictEqual(left.length, 1, 'the other one, also half way');
+        """,
+    )
+    _run(
+        ["captures"],
+        page
+        + r"""
+        const all = els['#captures-all-wrap'] = wrap(9), games = els['#captures-by-game-wrap'] = wrap(0, 'none'), lit = { dataset: { view: 'all' } };
+        els['.view-toggle-captures .view-btn.active'] = lit;
+        setCapturesView('all'); assert.strictEqual(left.length, 0);
+        setCapturesView('by-game'); assert.deepStrictEqual(left.splice(0), [games]);
+        lit.dataset.view = 'by-game'; setCapturesView('by-game'); assert.strictEqual(left.splice(0).length, 1, 'it could not be loaded');
+        games.children = Array(3); setCapturesView('by-game'); assert.strictEqual(left.length, 0);
+        """,
+    )
+    _run(
+        ["utils", "timeline"],
+        r"""
+        for (const id of ['timeline-date-from', 'timeline-date-to', 'timeline-until']) els['#' + id] = { value: '' };
+        const all = { dataset: { range: 'all' }, classList: classes('active'), closest: () => ({ querySelectorAll: () => [] }) };
+        els['#timeline-filters [name="event_type"]'] = 'list'; globalThis.htmx = { trigger: () => calls.push('list') };
+        globalThis.location = 'http://localhost/timeline'; window.location = location; history.replaceState = () => {};
+        setTimelineRange(all); assert.strictEqual(calls.length, 0);
+        // It is lit with days of the calendar too, and is the way out of them.
+        els['#timeline-date-from'].value = '2026-01-01'; setTimelineRange(all);
+        assert.strictEqual(calls.length, 1); assert.strictEqual(els['#timeline-date-from'].value, '');
+        """,
+    )
+    seg = _read("static/js/src/segmented.js").split("select(b) {", 1)[1].split("},", 1)[0]
+    assert "pick(" not in seg, "lit before its click, the calendar's switch would take itself for the one that is there"
+    assert "matches('.hm-tab.active')) e.preventDefault()" in _read("static/js/src/heatmap.js")

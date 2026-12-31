@@ -138,3 +138,22 @@ def test_the_old_page_stays_until_it_has_faded():
     gpu = _read("static/js/glass-webgpu.js")
     assert "addEventListener('newmain'" in gpu
     assert "if (waits && !_jsMoving.size &&" in gpu, "its glass goes with it while the new page is put in"
+
+
+def test_show_all_opens_in_place_and_show_less_leaves_no_hole():
+    css, js = _read("static/css/captures.css"), _read("static/js/src/captures.js")
+    grid = css.split("\n.captures-preview-grid {", 1)[1].split("}", 1)[0]
+    # Less high than its rows while it opens: they shared what there was, and the pictures lay on top of each other.
+    assert "grid-auto-rows: max-content;" in grid and "position: relative;" in grid
+    assert "position: absolute;" in css.split("\n.captures-more-end {", 1)[1].split("}", 1)[0], "no row, no jolt"
+    less = js.split("function collapseCaptureGame(", 1)[1].split("\n}\n", 1)[0]
+    assert "--dur-normal" not in less and "}, ms);" in less, "half a second of nothing"
+    assert "_risesIn(el, -1" in js.split("function _finishCollapse(", 1)[1].split("\n}\n", 1)[0], (
+        "what comes into sight"
+    )
+
+
+def test_what_lies_in_a_panel_that_comes_in_comes_with_it():
+    # The wall's title had a movement of its own, 22px into its first covers.
+    apply = _read("static/js/src/animations.js").split("function _applyReveal(", 1)[1].split("\n}\n", 1)[0]
+    assert "_moving.has(on)" in apply and "if (!on) _risesIn(el" in apply

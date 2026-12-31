@@ -368,11 +368,16 @@ body.select-mode main {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
     gap: 0.75rem;
+    position: relative;
+    grid-auto-rows: max-content;    /* as it opens it is less high than its rows: they shared what there was, and lay on top of each other */
+    align-content: start;
     overflow-clip-margin: 24px;     /* it is clipped as it opens (unfold.js): not the card that rises */
 }
 
 .captures-more-end {   /* where the next cards of an open game go (captures.js) */
-    grid-column: 1 / -1;
+    position: absolute;     /* no row of its own, with a gap: the button gave a jolt before anything opened */
+    bottom: 0;
+    width: 100%;
     height: 1px;
 }
 

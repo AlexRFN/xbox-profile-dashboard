@@ -43,7 +43,6 @@ const Sight = (() => {
     const PART = 300;               // px: the least that comes and goes together. 700 at once was a late frame.
     const SOON = 1.3;               // screens: from here on a part is back at once. Further off one a frame comes, or a turn
                                     // of the wheel brought six of them into one frame.
-    const RESTING = 3;              // parts put away in one frame, once the page is still: the browser has to lay it out for each.
     const MANY = 60;                // parts there (three times what is needed) before one also goes while the page moves
     const DRIFT = 120;              // px a list may change its size before its parts are measured again: it does with every
                                     // card that is filled in, by a fraction of one
@@ -94,7 +93,9 @@ const Sight = (() => {
     // sliding in was compared with a room, which never does. Rooms came out 42px wrong, and the page jumped as rows came back.
     function putAway(rec, part) {
         const { list, items } = part, next = items[items.length - 1].nextElementSibling, topOf = (el) => el.getBoundingClientRect().top;
-        const was = topOf(next) - topOf(list), first = topOf(items[0]), steps = next.offsetTop - items[0].offsetTop, tall = steps - (rec.spare || 0);
+        const was = topOf(next) - topOf(list), first = topOf(items[0]), whole = next.offsetTop - items[0].offsetTop, exact = topOf(next) - first;
+        // To the fraction, or it is corrected below and the list laid out once more. Not if one of the two is just sliding in.
+        const steps = Math.abs(exact - whole) < 1 ? exact : whole, tall = steps - (rec.spare || 0);
         part.at = new Map(items.map((el) => {
             const b = el.getBoundingClientRect(), y = el.offsetTop - items[0].offsetTop;
             return [el, [Math.abs(b.top - first - y) > 1 ? y : b.top - first, el.offsetHeight]];      // or it is just sliding in
@@ -113,7 +114,7 @@ const Sight = (() => {
         const off = was - (topOf(next) - topOf(list));
         if (Math.abs(off) <= 0.02) return;
         room.style.height = (tall + off) + 'px';
-        rec.spare = steps - Math.round(tall + off);      // the gap that is in it once too often
+        rec.spare = steps - (tall + off);      // the gap that is in it once too often
     }
     function putBack(part) {
         if (!part.room) return;
@@ -179,7 +180,8 @@ const Sight = (() => {
         let there = 0;
         for (const [list, rec] of lists) {
             if (list.closest('.put-away')) continue;                            // it went with the list it is in
-            if (!list.offsetWidth) { undo(rec); continue; }                     // the page's other view
+            if (!list.offsetWidth) continue;                                    // the page's other view: it stays divided. All of it was put back,
+                                                                                // laid out and put away again at every switch
             if (list.dataset.collapsing) continue;                              // captures.js takes cards out
             // Other columns, or cards taken out: it is divided anew, as soon as it is laid out.
             const count = list.childElementCount, changed = searched || count !== rec.count;       // or nobody has to look
@@ -215,8 +217,8 @@ const Sight = (() => {
         const some = away.filter(({ part }) => !focus || focus === document.body || !part.items.some((el) => el.contains(focus)))      // the keyboard is there
             .sort((a, b) => b.far - a.far);
         if (!some.length) return;
-        for (const { rec, part } of some.slice(0, moving ? 1 : RESTING)) putAway(rec, part);
-        if (some.length > RESTING) requestAnimationFrame(look);      // the rest from the next frame on
+        for (const { rec, part } of some.slice(0, 1)) putAway(rec, part);
+        if (some.length > 1) requestAnimationFrame(look);       // one a frame: the browser lays the list out for each
     }
 
     // In the frame that moves the page, once it is there (__rowMutationQueue, _shell_main_close.html).

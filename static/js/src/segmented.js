@@ -67,14 +67,12 @@ const Segmented = (() => {
                 thumb.style.width = w.toFixed(2) + 'px';
             },
             select(b) {
-                // Server-rendered toggles (heatmap) re-render on the response;
-                // move the selection now so the drop slides on the tap, not
-                // on the network.
-                if (g.hasAttribute('data-seg-instant')) pick(b);
                 b.click();
             },
         });
         const pick = (b) => { for (const s of itemsOf(g)) s.classList.toggle('active', s === b); };
+        // Server-rendered toggles (heatmap) re-render on the response: the selection moves now, so the drop slides on the tap,
+        // not on the network. After the button's own click, which asks whether it was the one already (heatmap.js).
         if (g.hasAttribute('data-seg-instant')) {
             g.addEventListener('click', (e) => {
                 const b = e.target.closest('button');

@@ -15,6 +15,9 @@ function setTimelineRange(btn) {
     const fromEl = document.getElementById('timeline-date-from');
     const toEl = document.getElementById('timeline-date-to');
     if (!fromEl || !toEl) return;
+    // The one that is there stays as it is, as with a tab. (All Time is lit with days of the calendar too, and clears them.)
+    const days = fromEl.value || document.getElementById('timeline-until').value;
+    if (btn.classList.contains('active') && !(range === 'all' && days)) return;
 
     const now = new Date();
     let dateFrom = '', dateTo = '';

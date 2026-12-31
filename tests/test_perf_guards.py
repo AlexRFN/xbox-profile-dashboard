@@ -1263,25 +1263,26 @@ def test_a_view_leaves_before_the_other_comes_and_can_turn_round():
     page = """
         const timers = [], shown = [];
         let reduced = false;
-        const Sight = { all() {} };
-        const LiquidMotion = { reduced: () => reduced }, _markLeaving = () => 180, _settle = () => {};
+        const Sight = { look() {} }, back = [];
+        const LiquidMotion = { reduced: () => reduced }, _markLeaving = (v) => { v.on = true; return 180; }, _settle = () => {}, _turnBack = (el) => back.push(el);
         const requestAnimationFrame = (f) => f(), setTimeout = (f, ms) => timers.push([f, ms]), run = () => timers.splice(0).forEach(([f]) => f());
-        const view = (offsetWidth) => { const c = new Set(); return { offsetWidth, c, querySelectorAll: () => [], classList: { add: (n) => c.add(n), remove: (...n) => n.forEach((x) => c.delete(x)) } }; };
+        const view = (offsetWidth) => { const c = new Set(); return { offsetWidth, c, querySelectorAll() { return this.on ? (this.on = false, [this]) : []; }, classList: { add: (n) => c.add(n), remove: (...n) => n.forEach((x) => c.delete(x)) } }; };
         const table = view(900), grid = view(0), say = (n) => (enter) => shown.push([n, enter]), out = {};
         const take = () => [shown.splice(0), [...table.c], [...grid.c]];
         leaveView(table, grid, true, say('grid')); out.leaving = [...take(), timers[0][1]]; run(); out.there = take();
-        leaveView(table, grid, true, say('grid')); leaveView(grid, table, false, say('table')); out.round = take(); run(); out.after = take();
+        leaveView(table, grid, true, say('grid')); leaveView(grid, table, false, say('table')); out.round = take(); out.glides = back.splice(0).length; run(); out.after = take();
         leaveView(table, grid, true, say('grid')); leaveView(table, grid, true, say('grid')); run(); out.twice = take();
         leaveView(grid, table, false, say('table')); out.unseen = take();
-        reduced = true; leaveView(table, grid, true, say('grid')); out.still = take();
+        reduced = true; leaveView(table, grid, true, say('grid')); out.still = take(); out.others = back.length;
         console.log(JSON.stringify(out));
     """
     got = json.loads(
         subprocess.run([node, "-"], input=code + page, capture_output=True, encoding="utf-8", check=True).stdout
     )
-    assert got["leaving"] == [[], [], [], 120], "nothing is shown yet"
+    assert got["leaving"] == [[], [], [], 168], "nothing is shown yet, and nothing cut off while it fades"
     assert got["there"] == [[["grid", 1]], [], []]
     assert got["round"] == got["after"] == [[], [], []], "turned round, it just goes back"
+    assert got["glides"] == 1 and got["others"] == 0, "from where it is: it was set in its place, in one frame"
     assert got["twice"][0] == [["grid", 1]], "once"
     assert got["unseen"][0] == [["table", 0]] and got["still"][0] == [["grid", 0]], "at once"
 

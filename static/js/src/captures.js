@@ -175,6 +175,12 @@ async function expandCaptureGame(titleId, btn) {
     requestGlassPanelsUpdate();
 }
 
+// What of the games is in the window: not what lies just above it.
+function _shotsInSight() {
+    const { own, where } = _inSightOf(document.getElementById('captures-by-game-wrap'));
+    return new Set(own.filter((el) => where.get(el).bottom > 0 && where.get(el).top < innerHeight));
+}
+
 function collapseCaptureGame(titleId, btn) {
     const grid = document.getElementById(`game-captures-${titleId}`);
     if (!grid || grid.dataset.collapsing) return;
@@ -189,28 +195,26 @@ function collapseCaptureGame(titleId, btn) {
     grid.dataset.collapsing = '1';
 
     // Only the ones on screen are seen leaving, last first. The rest go with them.
-    const seen = extra.filter((el) => {
-        const r = el.getBoundingClientRect();
-        return r.bottom > 0 && r.top < window.innerHeight;
-    }).reverse();
-    const unit = Math.min(8, 200 / (seen.length || 1));
-    seen.forEach((el, idx) => {
-        setTimeout(() => {
-            el.style.transitionDelay = '0ms';
-            el.classList.remove('animate-in');
-        }, idx * unit);
+    const there = _shotsInSight(), seen = extra.filter((el) => there.has(el)).reverse();
+    const unit = Math.min(8, 120 / (seen.length || 1)), gone = { ..._REST, z: _FRONT_OUT.size };
+    let ms = 0;
+    if (!LiquidMotion.reduced()) seen.forEach((el, i) => {
+        if (_moving.has(el)) { _turnBack(el, gone, 0); ms = Math.max(ms, _TURNS.fade); return; }     // it was only just coming in
+        _move(el, _REST, gone, _FRONT_OUT.spring, 0, _FRONT_OUT.fade, [1, 0], i * unit);
+        ms = Math.max(ms, i * unit + _FRONT_OUT.fade);
     });
     setTimeout(() => {
+        extra.forEach((el) => _settle(el));
         const range = document.createRange();
         range.setStartAfter(cards[_SHOT_PREVIEWS - 1]);
         range.setEndAfter(grid.lastChild);
         range.deleteContents();
         delete grid.dataset.collapsing;
-        _finishCollapse(titleId, grid, fromTop);
-    }, seen.length * unit + _cssDur('--dur-normal') + 30);
+        _finishCollapse(titleId, grid, fromTop, there);
+    }, ms);
 }
 
-function _finishCollapse(titleId, grid, fromTop) {
+function _finishCollapse(titleId, grid, fromTop, there) {
     const wrap = grid.closest('.captures-game-group');
     const sab = wrap?.querySelector('.captures-show-all');
     if (!sab) return;
@@ -224,6 +228,13 @@ function _finishCollapse(titleId, grid, fromTop) {
             window.lenis.dimensions.resize();
             window.lenis.scrollTo(window.scrollY + moved, { immediate: true });
         } else window.scrollBy(0, moved);
+    }
+    // What lay above the window until now comes down into it, the nearest first: it stood there from one frame to the next.
+    if (there && !LiquidMotion.reduced()) {
+        Sight.look();
+        Sight.now();
+        const own = [..._shotsInSight()].filter((el) => !there.has(el)).reverse();
+        own.forEach((el, i) => _risesIn(el, -1, i * Math.min(24, 200 / own.length)));
     }
     // What the page was too short to scroll, the button and all below it glide up.
     const left = fromTop == null ? 0 : fromTop - sab.getBoundingClientRect().top;
@@ -241,6 +252,9 @@ function _gamesComeIn(wrap, enter) {
 
 // --- Captures view toggle ---
 function setCapturesView(view) {
+    // The one that is there stays as it is, as with a tab. If it could not be loaded, it is asked for again.
+    const there = document.getElementById(view === 'by-game' ? 'captures-by-game-wrap' : 'captures-all-wrap');
+    if (there?.children.length && document.querySelector('.view-toggle-captures .view-btn.active')?.dataset.view === view) return;
     localStorage.setItem('capturesView', view);
     if (_selectMode) toggleSelectMode();
     const allWrap = document.getElementById('captures-all-wrap');

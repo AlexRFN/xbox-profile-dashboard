@@ -21,7 +21,7 @@ const queue = window.__rowMutationQueue = [], on = {}, observed = [];
 let frames = [], swapped, left, resized, grown, asked = 0;
 const dropped = [], glass = [];
 const frame = () => { const due = [...frames.splice(0), ...queue.splice(0)]; due.forEach((f) => f()); queue.splice(0).forEach((f) => f()); };
-const settle = () => { for (let i = 0; i < 80; i++) frame(); };
+const settle = () => { for (let i = 0; i < 400; i++) frame(); };
 Object.assign(globalThis, { addEventListener: (k, f) => { on[k] = f; }, requestAnimationFrame: (f) => frames.push(f), pageMoves: () => moving, _scrollingFast: () => flying, setTimeout: (f) => { waiting = f; }, clearTimeout() {},
     onSwapBatch: (f) => { swapped = f; }, onPageLeave: (f) => { left = f; }, ANIM_SEL: '.anim-pop',
     _appendRevealObserver: () => ({ observe: (el) => observed.push(el) }), ResizeObserver: class { constructor(f) { resized = f; this.f = f; } observe(el) { if (el === list) grown = this.f; } unobserve() {} disconnect() {} },
@@ -171,8 +171,8 @@ def test_whoever_needs_a_card_gets_it():
         settle(); list.wide = 700; list.cols = 2; on.resize(); settle(); const again = there().length;
         on.keydown({ key: 'f', ctrlKey: true }); settle(); const search = there().length;
         left(); settle(); swapped(); settle(); const next = there().length;
-        list.wide = 0; to(5); settle();
-        console.log(JSON.stringify({ away, shown, focused, waits, again: again < 200, search, next: next < 200, hidden: there().length }));
+        list.wide = 0; glass.length = 0; to(5); settle(); const hidden = glass.length; list.wide = 700; to(6); settle();
+        console.log(JSON.stringify({ away, shown, focused, waits, again: again < 200, search, next: next < 200, hidden, whole: Math.max(...rooms().map((r) => parseFloat(r.style.height))) < 400 }));
     """)
     assert got == {
         "away": True,
@@ -182,7 +182,8 @@ def test_whoever_needs_a_card_gets_it():
         "again": True,
         "search": 900,
         "next": True,
-        "hidden": 900,
+        "hidden": 0,
+        "whole": True,
     }
 
 
@@ -261,8 +262,10 @@ def test_what_asks_where_a_card_is_knows_it_may_be_away():
     assert "Sight.show(card)" in js("zoom.js") and "Sight.show(card)" in js("dive.js")
     edge = js("animations.js").split("function initEdgeScale() {", 1)[1].split("\n}\n", 1)[0]
     assert edge.index("Sight.now()") < edge.index("Sight.laid(tbody)") and "tbody.children" not in edge
-    # A view is whole again once it is hidden, or its entrance would pass over what has no size.
-    assert js("animations.js").count("Sight.all(from)") == 2
+    # The other view keeps what was away when it was hidden: all 517 rows were laid out and put away again at every switch.
+    # What is needed of it is put back in the frame before its entrance is worked out, which would pass over what has no size.
+    leave = js("animations.js").split("function leaveView(", 1)[1].split("\n}\n", 1)[0]
+    assert "Sight.all" not in leave and leave.index("show(forward ? 1 : -1);") < leave.rindex("Sight.look();")
 
 
 def test_every_list_that_grows_is_looked_after():

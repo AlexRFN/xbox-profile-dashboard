@@ -108,7 +108,10 @@ function _applyReveal(el, snap) {
     }
     el.style.transition = 'none';
     el.classList.add('animate-in');
-    _risesIn(el, window.lenis && lenis.direction < 0 && scrollY > 1 ? -1 : 1);
+    // Not on its own in a panel that is coming in, or is about to: the title of the wall lay over its first covers on the way.
+    let on = el.parentElement;
+    while (on && !_moving.has(on) && !(on.matches(ANIM_SEL) && !on.classList.contains('animate-in'))) on = on.parentElement;
+    if (!on) _risesIn(el, window.lenis && lenis.direction < 0 && scrollY > 1 ? -1 : 1);
     requestAnimationFrame(() => { el.style.transition = ''; el.style.transitionDelay = '0ms'; });
 }
 // ─── What gets to animate ────────────────────────────────────────────────────
@@ -213,6 +216,7 @@ const _SPRING_S = 0.5;                  // s of that spring
 const _FRONT_IN = { fade: 190, down: 400, across: 280 };    // ms: the fade; what the front takes from the top of the window to its bottom, and
                                                             // across it: one by one goes for the cards of a row as well, 38ms each
 const _FRONT_OUT = { fade: 110, down: 90, across: 60, size: 0.92, spring: Motion.spring(0.42, 0) };
+const _VIEW_OUT = { ..._FRONT_OUT, down: 45, across: 30 };       // a view: nothing comes while it goes, so all of it is gone sooner
 const _TURNS = { fade: 190, spring: Motion.spring(0.85, 0) };       // what was still coming in: it slows down before it goes the other way
 const _SHOWN = 10;                      // ms from the click on another tab until what is changed there is on the screen
 const _PAGE_TOP = 64;                   // px: under the topbar, where a page begins
@@ -333,7 +337,7 @@ function _risesIn(el, up, delay = 0) {
 // Out of the way, with the front. Returns ms until they are gone.
 // A page that is still coming in goes from where it is, as fast and as large as it is, and all of it now: made to wait
 // for the front, what was moving stood still first and then shot off.
-function _allGoOut(els, dir, far, where) {
+function _allGoOut(els, dir, far, where, k = _FRONT_OUT) {
     const to = { ..._REST, x: -dir * _mix(_FROM_SIDE.way, far), z: _FRONT_OUT.size };
     if (els.some((el) => _moving.has(el))) {
         // The screen goes on while the page is at work, and here it is still the time of the last frame: cards that were half
@@ -348,7 +352,7 @@ function _allGoOut(els, dir, far, where) {
         }
         return _TURNS.fade;
     }
-    const turns = _inTurn(els, dir, _FRONT_OUT, _PAGE_TOP, where);
+    const turns = _inTurn(els, dir, k, _PAGE_TOP, where);
     for (const [el, wait] of turns) _move(el, _REST, to, _FRONT_OUT.spring, 0, _FRONT_OUT.fade, [1, 0], wait);
     return Math.max(0, ...turns.map(([, wait]) => wait)) + _FRONT_OUT.fade;
 }
@@ -367,7 +371,19 @@ function _inSightOf(root) {
 function _markLeaving(view, dir) {
     const { seen, own, where } = _inSightOf(view);      // asked before it is marked: after that, all of it is styled anew for the answer
     seen.forEach((el) => el.classList.add('leaving'));
-    return _allGoOut(own, dir, 0, where);
+    view.classList.add('view-leaves');      // what only comes in sight now, on the way to the top, is not shown any more
+    return _allGoOut(own, dir, 0, where, _VIEW_OUT);
+}
+
+// It was on its way out and is wanted after all: back from where it is, as fast as it is. Or the other way round (`to`, `o1`).
+function _turnBack(el, to = _REST, o1 = 1) {
+    const was = _moving.get(el);
+    if (!was) return;
+    const then = performance.now() + _SHOWN, ahead = then - document.timeline.currentTime, from = _where(was, ahead), o = _seen(was, ahead);
+    _settle(el);
+    const now = _turn(el, from, to, _TURNS.spring, _TURNS.fade, [o, o1]);
+    now.anim.startTime = now.fade.startTime = now.t0 = then;
+    if (o1) now.anim.onfinish = () => _settle(el, now);
 }
 
 // One view makes way for another on the same page (table and grid, All and By Game): what is in sight of `from`
@@ -379,24 +395,26 @@ function leaveView(from, to, forward, show) {
     if (was && was.to === to) return;
     _viewExit = null;
     if (was) {
-        _stopLeaving(was.from);
-        if (was.from === to) return;
+        const back = was.from === to;
+        _stopLeaving(was.from, back ? _turnBack : _settle);
+        if (back) return;
     }
-    if (!from.offsetWidth || LiquidMotion.reduced()) { show(0); Sight.all(from); return; }
+    if (!from.offsetWidth || LiquidMotion.reduced()) { show(0); Sight.look(); return; }
     const mine = _viewExit = { from, to };
     const gone = _markLeaving(from, forward ? 1 : -1);
-    // Counted from the first frame that shows it, or a slow one swallows it. It has faded after two thirds of
-    // its time: waiting for the rest left the page empty.
+    // Counted from the first frame that shows it, or a slow one swallows it. Not before all of it has faded: after two
+    // thirds of the time the last cards were cut off at 70%.
     requestAnimationFrame(() => setTimeout(() => {
         if (_viewExit !== mine) return;
         _viewExit = null;
         show(forward ? 1 : -1);
         _stopLeaving(from);         // it is hidden by now
-        Sight.all(from);            // whole again for when it comes back: that costs nothing unseen
-    }, gone * 2 / 3));
+        Sight.look();               // what was away in the other has stayed away: what is needed of it now is put back
+    }, gone - 12));
 }
-function _stopLeaving(view) {
-    view.querySelectorAll('.leaving').forEach((el) => { el.classList.remove('leaving'); _settle(el); });
+function _stopLeaving(view, how = _settle) {
+    view.classList.remove('view-leaves');
+    view.querySelectorAll('.leaving').forEach((el) => { el.classList.remove('leaving'); how(el); });
 }
 onPageLeave(() => { _viewExit = null; });
 
@@ -810,7 +828,7 @@ function _resetAnimations(scope, onReady) {
     // hidden elements don't need class removal or a transition override,
     // which shrinks the pending-style-invalidation batch the staged reset must commit.
     const els = Array.from(scope.querySelectorAll(
-        '.animate-in, .reveal-top, [data-revealed]'
+        ':is(.animate-in, .reveal-top, [data-revealed]):not(.put-away)'
     ));
     if (!els.length) {
         if (typeof onReady === 'function') onReady();

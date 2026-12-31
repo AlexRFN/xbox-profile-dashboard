@@ -7,6 +7,8 @@ let _hmDrag = null;
 let _hmObsRef = null;
 let _hmFinishDrag = null;   // the current card's; the page's one mouseup listener below calls it
 document.addEventListener('mouseup', () => { if (_hmDrag) _hmFinishDrag(); });
+// The one that is there stays as it is, as with a tab.
+document.addEventListener('htmx:confirm', (e) => { if (e.detail.elt.matches('.hm-tab.active')) e.preventDefault(); });
 
 // It forms over the first day and glides along from day to day. One width for all it says: another would be another
 // map for its glass, at every day.

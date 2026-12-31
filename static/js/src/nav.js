@@ -800,8 +800,12 @@ function initScrollNav() {
 
     if (backTop) {
         backTop.addEventListener('click', () => {
-            if (window.lenis) window.lenis.scrollTo(0);
-            else window.scrollTo({ top: 0, behavior: 'smooth' });
+            if (!window.lenis) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+            // From far away the first frame already passes screens of the page: they are skipped, or every row on the way
+            // was rendered for the one frame it is in sight, and put away again when the page had arrived.
+            const flies = 8 * innerHeight;
+            if (scrollY > flies) lenis.scrollTo(flies, { immediate: true });
+            lenis.scrollTo(0);
         });
     }
 
