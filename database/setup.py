@@ -240,6 +240,14 @@ async def _run_migrations(conn) -> None:
         (13, "No made-up unlock dates", "UPDATE achievements SET time_unlocked = NULL WHERE time_unlocked < '2005'"),
         (14, "Add leaves_gamepass column to games", "ALTER TABLE games ADD COLUMN leaves_gamepass INTEGER DEFAULT 0"),
         (15, "Add numbers column to games", "ALTER TABLE games ADD COLUMN numbers TEXT"),
+        (
+            16,
+            "Friends' playtimes",
+            "CREATE TABLE IF NOT EXISTS friend_playtimes "
+            "(title_id TEXT NOT NULL, xuid TEXT NOT NULL, minutes INTEGER NOT NULL, PRIMARY KEY (title_id, xuid))",
+        ),
+        (17, "When they were asked for", "ALTER TABLE games ADD COLUMN friends_checked TEXT"),
+        (18, "Add store column to games", "ALTER TABLE games ADD COLUMN store TEXT"),
     ]
     for version, description, sql in MIGRATIONS:
         if version not in applied:

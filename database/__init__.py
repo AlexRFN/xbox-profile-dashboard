@@ -11,7 +11,7 @@ from .achievements import (
 )
 from .cache import _cache_clear_all, _cache_get, _cache_invalidate, _cache_invalidate_prefix, _cache_set
 from .connection import close_connection, get_connection, has_backup_of_today, move_db, run_optimize, snapshot_db
-from .friends import get_friends, upsert_friends
+from .friends import get_friends, get_friends_playtimes, set_friends_playtimes, upsert_friends
 from .games import (
     get_all_games,
     get_game,
@@ -23,6 +23,7 @@ from .games import (
     recalc_game_from_achievements,
     set_game_numbers,
     set_leaving_gamepass,
+    set_store_details,
     update_game_blurhash,
     update_playtimes,
     update_tracking,
@@ -94,6 +95,7 @@ __all__ = [
     "get_dashboard_stats",
     "get_existing_screenshot_ids",
     "get_friends",
+    "get_friends_playtimes",
     "get_game",
     "get_game_index",
     "get_games_for_change_detection",
@@ -131,9 +133,11 @@ __all__ = [
     "move_db",
     "recalc_game_from_achievements",
     "run_optimize",
+    "set_friends_playtimes",
     "set_game_numbers",
     "set_leaving_gamepass",
     "set_setting",
+    "set_store_details",
     "snapshot_db",
     # rate_limit
     "sync_rate_limit_from_headers",

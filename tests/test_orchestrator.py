@@ -36,7 +36,7 @@ def _base_patches(*, api_games=None, changes=None, db_snapshot=None):
         "sync.orchestrator.get_all_games": AsyncMock(return_value=api_games or []),
         "sync.orchestrator.create_sync_log": AsyncMock(return_value=1),
         "sync.orchestrator.update_sync_log": AsyncMock(),
-        "sync.orchestrator.sync_profile": AsyncMock(),
+        "sync.orchestrator.sync_profile": AsyncMock(return_value=1),
         "sync.orchestrator.sync_friends": AsyncMock(),
         "sync.orchestrator.get_games_for_change_detection": AsyncMock(return_value=db_snapshot or {}),
         "sync.orchestrator.upsert_games_bulk": AsyncMock(return_value=len(api_games or [])),
@@ -119,7 +119,7 @@ async def test_unified_sync_with_one_successful_game():
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=[api_game]),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock),
-        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock),
+        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.sync_friends", new_callable=AsyncMock),
         patch("sync.orchestrator.get_games_for_change_detection", new_callable=AsyncMock, return_value={}),
         patch("sync.orchestrator.upsert_games_bulk", new_callable=AsyncMock, return_value=1),
@@ -154,7 +154,7 @@ async def test_unified_sync_with_one_failed_game():
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=[api_game]),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock),
-        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock),
+        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.sync_friends", new_callable=AsyncMock),
         patch("sync.orchestrator.get_games_for_change_detection", new_callable=AsyncMock, return_value={}),
         patch("sync.orchestrator.upsert_games_bulk", new_callable=AsyncMock, return_value=1),
@@ -186,7 +186,7 @@ async def test_unified_sync_screenshots_phase_yields_progress():
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=[]),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock),
-        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock),
+        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.sync_friends", new_callable=AsyncMock),
         patch("sync.orchestrator.get_games_for_change_detection", new_callable=AsyncMock, return_value={}),
         patch("sync.orchestrator.upsert_games_bulk", new_callable=AsyncMock, return_value=0),
@@ -217,7 +217,7 @@ async def test_unified_sync_friends_failure_is_non_critical():
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=[]),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock),
-        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock),
+        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.sync_friends", new_callable=AsyncMock, side_effect=RuntimeError("friends API down")),
         patch("sync.orchestrator.get_games_for_change_detection", new_callable=AsyncMock, return_value={}),
         patch("sync.orchestrator.upsert_games_bulk", new_callable=AsyncMock, return_value=0),
@@ -267,7 +267,7 @@ async def test_unified_sync_partial_status_when_changes_remain():
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=api_games),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock) as mock_update,
-        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock),
+        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.sync_friends", new_callable=AsyncMock),
         patch("sync.orchestrator.get_games_for_change_detection", new_callable=AsyncMock, return_value={}),
         patch("sync.orchestrator.upsert_games_bulk", new_callable=AsyncMock, return_value=10),
@@ -304,31 +304,28 @@ async def _items_gen(items):
 # ---------------------------------------------------------------------------
 
 
-async def test_a_scheduled_run_asks_once_for_the_library_the_playtimes_and_the_captures():
-    from scheduler import scheduled_detail_sync
+async def test_a_scheduled_run_asks_for_what_has_changed_and_no_more(monkeypatch):
+    import scheduler
+
+    monkeypatch.setattr(scheduler, "in_use", lambda: True)
 
     def game(title_id, gs):
         return {"title_id": title_id, "name": title_id, "devices": ["XboxSeries"], "current_gamerscore": gs}
 
     details = AsyncMock(return_value=(1, 1))
-    playtimes = AsyncMock(return_value={"A": 60, "B": 90})
-    captures = AsyncMock(return_value=([], None))
+    playtimes = AsyncMock(return_value=({"A": 60, "B": 90}, {}))
     library = AsyncMock(return_value=[game("A", 0), game("B", 0)])
     with (
         patch("xbox_api.get_all_games", library),
         patch("sync.games.get_playtimes", playtimes),
         patch("sync.games._merge_modern_achievements", details),
-        patch("sync.screenshots.get_screenshots", captures),
-        patch("sync.backfill_game_art", new_callable=AsyncMock),
-        patch("sync.sync_leaving_gamepass", new_callable=AsyncMock),
-        patch("sync.sync_game_numbers", new_callable=AsyncMock) as numbers,
-        patch("sync.screenshots.warm_capture_thumbs", new_callable=AsyncMock),
+        patch.multiple("sync", backfill_game_art=AsyncMock(), sync_leaving_gamepass=AsyncMock()),
     ):
-        await scheduled_detail_sync()  # both are new
-        assert (details.call_count, playtimes.call_count, captures.call_count) == (2, 1, 1)
+        await scheduler.scheduled_detail_sync()  # both are new
+        assert (details.call_count, playtimes.call_count) == (2, 1)
         library.return_value = [game("A", 0), game("B", 10)]
-        await scheduled_detail_sync()
+        await scheduler.scheduled_detail_sync()
+        await scheduler.scheduled_detail_sync()  # nothing has changed: the library only
     assert [c.args[0] for c in details.call_args_list[2:]] == ["B"]
-    assert (library.call_count, playtimes.call_count, captures.call_count) == (2, 2, 2)
-    assert [c.args[0] for c in numbers.call_args_list] == [["A", "B"], ["B"]]
+    assert (library.call_count, playtimes.call_count) == (3, 2)
     assert (await db.get_game("A"))["minutes_played"] == 60

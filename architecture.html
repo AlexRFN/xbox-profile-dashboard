@@ -170,10 +170,10 @@
   <text x="430" y="386" text-anchor="middle" fill="#6b4a9a" font-size="9.5">6 modules · SSE · change detection</text>
 </g>
 
-<g class="node" data-tip="scheduler.py|APScheduler, five jobs:|• detail_sync — every 30 min: what has changed, new captures, the games fetched longest ago; half of the budget|• friends_sync — every 5 min|• db_optimize — every 6 h|• capture_thumbs — every 6 h, pictures made ready|Jobs skip while a sync runs or the budget is low.">
+<g class="node" data-tip="scheduler.py|APScheduler, five jobs:|• detail_sync — every 30 min while the app is in use: what has changed, new captures after playing; half of the budget|• friends_sync — every 15 min while in use|• db_optimize — every 6 h|• capture_thumbs — every 6 h, pictures made ready|Jobs skip while a sync runs or the budget is low.">
   <rect x="586" y="350" width="220" height="50" rx="8" fill="#180d30" stroke="#a855f7" stroke-width="1.8"/>
   <text x="696" y="370" text-anchor="middle" fill="#c084fc" font-size="13" font-weight="600">scheduler.py</text>
-  <text x="696" y="386" text-anchor="middle" fill="#6b4a9a" font-size="9.5">APScheduler · 30m/5m/1h/6h jobs</text>
+  <text x="696" y="386" text-anchor="middle" fill="#6b4a9a" font-size="9.5">APScheduler · 30m/15m/1h/6h jobs</text>
 </g>
 
 <g class="node" data-tip="models.py|ApiError, TrackingUpdate (status, notes, finished_date, rating), SyncResult">

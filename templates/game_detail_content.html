@@ -30,6 +30,7 @@
                 {{ mythic(36) }}
                 {% endif %}
             </h1>
+            <p class="game-made"{% if game.store is none %} hx-get="/api/game/{{ game.title_id }}/store" hx-trigger="load"{% endif %}>{% include "game_store.html" %}</p>
             {{ device_tags(game.devices, game.is_gamepass, "Game Pass", game.leaves_gamepass) }}
             <div class="profile-hero-milestone">
                 <div class="meter" role="progressbar" aria-label="Completion"
@@ -153,13 +154,15 @@
             <option value="name_asc">Name A-Z</option>
         </select>
     </div>
-    <div{% if left.count and ach_unlocked %} class="timeline-layout"{% endif %}>
+    {% set next = left.count and ach_unlocked %}
+    <div{% if next or game.minutes_played %} class="timeline-layout"{% endif %}>
         <div class="ach-grid timeline-main" id="ach-grid-wrap">
             {% set oob = false %}
             {% include "achievements_grid.html" %}
         </div>
-        {% if left.count and ach_unlocked %}
+        {% if next or game.minutes_played %}
         <aside class="timeline-sidebar">
+            {% if next %}
             <article class="sidebar-widget ach-next anim-blur-rise" style="--i: 1">
                 <h4 class="sidebar-widget-title">Easiest next</h4>
                 <p class="ms-score"><span class="ms-gs">{{ left.count }} left</span>{% if left.gamerscore %}{{ "{:,}".format(left.gamerscore) }}G{% endif %}</p>
@@ -170,6 +173,13 @@
                 </div>
                 {% endfor %}
             </article>
+            {% endif %}
+            {% if game.minutes_played %}
+            <article class="sidebar-widget friends-ranks anim-blur-rise" style="--i: 2"
+                     {% if players_due %}hx-get="/api/game/{{ game.title_id }}/players" hx-trigger="load"{% endif %}>
+                {% include "game_players.html" %}
+            </article>
+            {% endif %}
         </aside>
         {% endif %}
     </div>

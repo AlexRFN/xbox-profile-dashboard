@@ -2,7 +2,7 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
-from config import GAME_NUMBERS_BATCH, PLAYTIME_BATCH, REFRESH_AFTER_DAYS, REFRESH_GAMES
+from config import NUMBERS_A_SYNC, NUMBERS_BATCH, PLAYTIME_BATCH, REFRESH_AFTER_DAYS, REFRESH_GAMES
 from database import (
     can_make_requests,
     create_sync_log,
@@ -13,7 +13,7 @@ from database import (
     update_sync_log,
 )
 from models import SyncResult
-from xbox_api import get_game_numbers, get_playtimes
+from xbox_api import get_playtimes
 
 from .achievements import (
     _check_x360,
@@ -40,43 +40,25 @@ def games_out_of_date(api_games: list[dict], changes: list[dict], db_snapshot: d
     return [{"game": g, "sync_type": "full", "api_cost": 1, "reason": "out of date"} for _, g in old[:REFRESH_GAMES]]
 
 
-def playtimes_to_ask(api_games: list[dict], changes: list[dict], db_snapshot: dict) -> list[str]:
-    """The changed games, and in the room their last call has left those without a playtime, then the last played."""
-    changed = [c["game"]["title_id"] for c in changes]
-    room = -len(changed) % PLAYTIME_BATCH if changed else PLAYTIME_BATCH
-    others = [g for g in api_games if g["title_id"] not in set(changed)]
-    others.sort(key=lambda g: g.get("last_played") or "", reverse=True)
-    others.sort(key=lambda g: bool((db_snapshot.get(g["title_id"]) or {}).get("minutes_played")))
-    return changed + [g["title_id"] for g in others[:room]]
-
-
 async def sync_playtimes(title_ids: list[str]) -> tuple[set[str], int]:
-    """Fetch and store playtimes, a hundred games a call. Returns (the games asked for with success, api_calls)."""
+    """Fetch and store playtimes, and of the first games what they count themselves: six of those a call, a hundred
+    of the others. Returns (the games asked for with success, api_calls)."""
+    first, others = title_ids[:NUMBERS_A_SYNC], title_ids[NUMBERS_A_SYNC:]
+    parts = [(first[i : i + NUMBERS_BATCH], True) for i in range(0, len(first), NUMBERS_BATCH)]
+    parts += [(others[i : i + PLAYTIME_BATCH], False) for i in range(0, len(others), PLAYTIME_BATCH)]
     done: set[str] = set()
     api_calls = 0
-    for i in range(0, len(title_ids), PLAYTIME_BATCH):
-        part = title_ids[i : i + PLAYTIME_BATCH]
+    for part, numbers in parts:
         try:
-            await update_playtimes(await get_playtimes(part))
+            minutes, counted = await get_playtimes(part, numbers)
+            await update_playtimes(minutes)
+            await set_game_numbers(counted)
         except Exception as e:
             log.error("Playtimes failed after %d of %d games: %s", len(done), len(title_ids), e, exc_info=True)
             break
         api_calls += 1
         done.update(part)
     return done, api_calls
-
-
-async def sync_game_numbers(title_ids: list[str]) -> int:
-    """The games' own statistics. An extra: without them a game is still up to date. Returns the API calls."""
-    api_calls = 0
-    for i in range(0, len(title_ids), GAME_NUMBERS_BATCH):
-        try:
-            await set_game_numbers(await get_game_numbers(title_ids[i : i + GAME_NUMBERS_BATCH]))
-        except Exception as e:
-            log.warning("Game numbers not fetched from game %d of %d on: %s", i + 1, len(title_ids), e)
-            break
-        api_calls += 1
-    return api_calls
 
 
 async def sync_game_details(title_id: str, devices=None, playtimes: set[str] | None = None) -> SyncResult:
@@ -86,7 +68,7 @@ async def sync_game_details(title_id: str, devices=None, playtimes: set[str] | N
     else:
         game = await get_game(title_id)
         is_x360 = _check_x360(game.get("devices", "[]")) if game else False
-    needed_calls = 3 if playtimes is None else 1
+    needed_calls = 2 if playtimes is None else 1
     log.info("sync_game_details(%s) — x360=%s, need %d calls", title_id, is_x360, needed_calls)
 
     if not can_make_requests(needed_calls):
@@ -102,8 +84,10 @@ async def sync_game_details(title_id: str, devices=None, playtimes: set[str] | N
 
     async def _fetch_stats():
         if playtimes is None:
-            await update_playtimes(await get_playtimes([title_id]))
-            return 1 + await sync_game_numbers([title_id])
+            minutes, counted = await get_playtimes([title_id], True)
+            await update_playtimes(minutes)
+            await set_game_numbers(counted)
+            return 1
         if title_id not in playtimes:
             raise RuntimeError("playtime not fetched")
         return 0
@@ -154,6 +138,17 @@ async def sync_game_details(title_id: str, devices=None, playtimes: set[str] | N
     )
 
 
+# The totals as well: they come out different at such a time, and 73 games were fetched again for it.
+_PROGRESS = (
+    "current_gamerscore",
+    "current_achievements",
+    "progress_percentage",
+    "is_mythic",
+    "total_gamerscore",
+    "total_achievements",
+)
+
+
 def keep_progress(api_games: list[dict], db_snapshot: dict) -> None:
     """Put back what Xbox has lost. Call it before the games are stored or compared.
 
@@ -166,7 +161,7 @@ def keep_progress(api_games: list[dict], db_snapshot: dict) -> None:
         if not known or game.get("current_gamerscore") or game.get("current_achievements"):
             continue
         if known["current_gamerscore"] or known["current_achievements"]:
-            for field in ("current_gamerscore", "current_achievements", "progress_percentage", "is_mythic"):
+            for field in _PROGRESS:
                 game[field] = known[field]
             lost += 1
     if lost:

@@ -120,3 +120,20 @@ async def get_friends() -> list[dict]:
         result.append(friend)
     _cache_set(CacheKey.FRIENDS, result)
     return result
+
+
+async def set_friends_playtimes(title_id: str, minutes: dict[str, int]):
+    conn = await get_connection()
+    await conn.execute("DELETE FROM friend_playtimes WHERE title_id = ?", (title_id,))
+    await conn.executemany(
+        "INSERT INTO friend_playtimes (title_id, xuid, minutes) VALUES (?, ?, ?)",
+        [(title_id, xuid, m) for xuid, m in minutes.items()],
+    )
+    await conn.execute("UPDATE games SET friends_checked = datetime('now') WHERE title_id = ?", (title_id,))
+    await conn.commit()
+
+
+async def get_friends_playtimes(title_id: str) -> dict[str, int]:
+    conn = await get_read_connection()
+    cursor = await conn.execute("SELECT xuid, minutes FROM friend_playtimes WHERE title_id = ?", (title_id,))
+    return {r["xuid"]: r["minutes"] for r in await cursor.fetchall()}

@@ -1,6 +1,7 @@
 import asyncio
+import json
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 import database as db
@@ -9,6 +10,7 @@ from helpers import (
     LibraryFilters,
     achievement_groups,
     build_heatmap_grid,
+    friends_unlocks_view,
     friends_view,
     get_filters,
     group_captures,
@@ -16,11 +18,13 @@ from helpers import (
     is_spa_nav,
     month_label,
     page_ctx,
+    ranking,
     stream_shell_response,
     templates,
     timeline_active_preset,
 )
 from routers.img import is_gone
+from sync import fetch_friends_playtimes, fetch_store_details, friends_playtimes_due
 
 router = APIRouter()
 
@@ -132,6 +136,8 @@ async def game_detail(request: Request, title_id: str):
         ctx.update(
             {
                 "game": game,
+                "players": await _playtime_ranking(game, ctx),
+                "players_due": friends_playtimes_due(game),
                 # The browse grid's own context (achievements_grid.html), for this game.
                 "achievements": achievements,
                 "groups": achievement_groups(achievements, "", "date_desc", in_game=True),
@@ -160,6 +166,29 @@ async def game_detail(request: Request, title_id: str):
         overlay_template="captures_overlay.html",
         body_class="page-game-detail",
     )
+
+
+async def _game_or_404(title_id: str) -> dict:
+    game = await db.get_game(title_id)
+    if not game:
+        raise HTTPException(404)
+    return game
+
+
+@router.get("/api/game/{title_id}/players", response_class=HTMLResponse)
+async def game_players(request: Request, title_id: str):
+    """The friends in this game. The page asks when what is stored is missing or old; only then is Xbox asked."""
+    await fetch_friends_playtimes(await _game_or_404(title_id))
+    game, ctx = await asyncio.gather(_game_or_404(title_id), page_ctx(request))
+    ctx.update({"game": game, "players": await _playtime_ranking(game, ctx), "players_due": False})
+    return templates.TemplateResponse(request, "game_players.html", ctx)
+
+
+@router.get("/api/game/{title_id}/store", response_class=HTMLResponse)
+async def game_store(request: Request, title_id: str):
+    """Genre and studio, the first time a game is opened."""
+    await fetch_store_details(await _game_or_404(title_id))
+    return templates.TemplateResponse(request, "game_store.html", {"game": await _game_or_404(title_id)})
 
 
 @router.get("/timeline", response_class=HTMLResponse)
@@ -352,6 +381,22 @@ async def captures_page(request: Request, game: str = ""):
     )
 
 
+async def _with_pictures(friends: list[dict]) -> list[dict]:
+    """A picture Xbox no longer has: their initial instead of an empty spot."""
+    gone = await asyncio.to_thread(lambda: {f["xuid"] for f in friends if is_gone(f["displayPicRaw"])})
+    return [{**f, "displayPicRaw": ""} if f["xuid"] in gone else f for f in friends]
+
+
+async def _playtime_ranking(game: dict, ctx: dict) -> dict | None:
+    """You and the friends who played this game, by how long."""
+    minutes, friends = await asyncio.gather(db.get_friends_playtimes(game["title_id"]), db.get_friends())
+    players = [{**f, "minutes": minutes[f["xuid"]]} for f in friends if f["xuid"] in minutes]
+    if not players:
+        return None
+    me = {"gamertag": ctx["gamertag"] or "You", "displayPicRaw": ctx["gamerpic"], "me": True}
+    return ranking([*await _with_pictures(players), {**me, "minutes": game["minutes_played"] or 0}], "minutes")
+
+
 @router.get("/friends", response_class=HTMLResponse)
 async def friends_page(request: Request):
     ctx, friends, games, stats = await asyncio.gather(
@@ -360,9 +405,7 @@ async def friends_page(request: Request):
         db.get_game_index(),
         db.get_dashboard_stats(),
     )
-    # A picture Xbox no longer has: their initial instead of an empty spot.
-    gone = await asyncio.to_thread(lambda: {f["xuid"] for f in friends if is_gone(f["displayPicRaw"])})
-    friends = [{**f, "displayPicRaw": ""} if f["xuid"] in gone else f for f in friends]
+    friends = await _with_pictures(friends)
     me = {
         "gamertag": ctx["gamertag"] or "You",
         "displayPicRaw": ctx["gamerpic"],
@@ -370,5 +413,8 @@ async def friends_page(request: Request):
     }
     ctx.update(friends_view(friends, games, me))
     # auto_fetch: fetches them as the page loads when there are none (e.g. first run), so it isn't blank.
-    ctx.update({"friends": friends, "auto_fetch": not friends})
+    unlocks = json.loads(await db.get_setting("friends_unlocks") or "[]")
+    ctx.update(
+        {"friends": friends, "auto_fetch": not friends, "unlocks": friends_unlocks_view(unlocks, friends, games)}
+    )
     return templates.TemplateResponse(request, "friends.html", ctx)

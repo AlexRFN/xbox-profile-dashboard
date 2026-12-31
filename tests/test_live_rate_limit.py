@@ -51,10 +51,12 @@ async def test_unified_sync_uses_the_live_budget():
     assert "reached" in events[-1]["message"]
 
 
-async def test_scheduled_detail_sync_uses_the_live_budget():
-    from scheduler import scheduled_detail_sync
+async def test_scheduled_detail_sync_uses_the_live_budget(monkeypatch):
+    import scheduler
+
+    monkeypatch.setattr(scheduler, "in_use", lambda: True)
 
     await _respond(spent=200, limit=500)
     with patch("xbox_api.get_all_games", new_callable=AsyncMock, return_value=[]) as scan:
-        await scheduled_detail_sync()
+        await scheduler.scheduled_detail_sync()
     scan.assert_awaited_once()

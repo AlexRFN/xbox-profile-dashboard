@@ -167,7 +167,7 @@ async def test_playtimes_of_many_games_are_one_call(httpx_mock):
         url=f"{BASE}/player/stats",
         json={"content": {"groups": [], "statlistscollection": [{"stats": [stat, without]}]}, "code": 200},
     )
-    assert await xbox_api.get_playtimes(["1", "2"]) == {"1": 450}
+    assert await xbox_api.get_playtimes(["1", "2"]) == ({"1": 450}, {})
     asked = json.loads(httpx_mock.get_requests()[0].content)["stats"]
     assert asked == [{"name": "MinutesPlayed", "titleId": "1"}, {"name": "MinutesPlayed", "titleId": "2"}]
 
@@ -252,4 +252,65 @@ async def test_game_numbers_leave_out_what_has_no_value(httpx_mock):
     groups = [{"name": "Hero", "titleid": "1", "statlistscollection": [{"stats": stats}]}]
     httpx_mock.add_response(json={"content": {"groups": groups, "statlistscollection": []}, "code": 200})
     kills = {"name": "Total Kills", "value": "3559", "format": "Integer"}
-    assert await xbox_api.get_game_numbers(["1", "2"]) == {"1": [kills], "2": []}
+    assert await xbox_api.get_playtimes(["1", "2"], True) == ({}, {"1": [kills]})
+    asked = json.loads(httpx_mock.get_requests()[0].content)
+    assert [g["titleId"] for g in asked["groups"]] == [s["titleId"] for s in asked["stats"]] == ["1", "2"]
+
+
+async def test_friends_playtimes_of_one_game_are_one_call(httpx_mock):
+    def player(xuid, value):
+        return {
+            "arrangebyfield": "xuid",
+            "arrangebyfieldid": xuid,
+            "stats": [{"name": "MinutesPlayed", "value": value}],
+        }
+
+    lists = [player("1", "90"), player("2", "0"), {"arrangebyfieldid": "3", "stats": [{"name": "MinutesPlayed"}]}]
+    httpx_mock.add_response(json={"content": {"groups": [], "statlistscollection": lists}, "code": 200})
+    assert await xbox_api.get_friends_playtimes("77", ["1", "2", "3"]) == {"1": 90}
+
+
+async def test_friends_unlocks_are_the_achievements_in_the_feed(httpx_mock):
+    unlock = {
+        "activityItemType": "Achievement",
+        "userXuid": "1",
+        "achievementName": "Human After All",
+        "isSecret": "False",
+        "rarityPercentage": "16",
+        "titleId": "77",
+        "contentTitle": "Directive 8020",
+        "date": "2026-12-31T14:48:41Z",
+    }
+    feed = [{"activityItemType": "Screenshot", "userXuid": "1"}, unlock]
+    httpx_mock.add_response(json={"content": {"activityItems": feed}, "code": 200})
+    [got] = await xbox_api.get_friends_unlocks()
+    assert (got["xuid"], got["name"], got["rarity"], got["secret"]) == ("1", "Human After All", 16.0, False)
+
+
+@pytest.mark.parametrize(
+    ("answer", "details"),
+    [
+        (
+            {
+                "Products": [
+                    {
+                        "LocalizedProperties": [{"DeveloperName": "", "PublisherName": "Bethesda"}],
+                        "Properties": {"Category": "Role playing"},
+                    }
+                ]
+            },
+            {"genre": "Role playing", "developer": "Bethesda"},
+        ),
+        ({"Products": [{}]}, {}),
+        ({"Products": []}, {}),
+    ],
+)
+async def test_store_details(httpx_mock, answer, details):
+    httpx_mock.add_response(json={"content": answer, "code": 200})
+    assert await xbox_api.get_store_details("77") == details
+
+
+@pytest.mark.parametrize("no", [{"status_code": 404}, {"json": {"content": {}, "code": 404}}])
+async def test_a_game_the_store_does_not_have_is_not_an_error(httpx_mock, no):
+    httpx_mock.add_response(**no)
+    assert await xbox_api.get_store_details("77") == {}

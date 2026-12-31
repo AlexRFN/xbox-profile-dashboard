@@ -43,7 +43,9 @@ def _player_achievements(unlocked):
 
 async def _fetch_details(unlocked=5, achievements_error=None, stats_error=None):
     with (
-        patch("sync.games.get_playtimes", new_callable=AsyncMock, return_value={"G1": 60}, side_effect=stats_error),
+        patch(
+            "sync.games.get_playtimes", new_callable=AsyncMock, return_value=({"G1": 60}, {}), side_effect=stats_error
+        ),
         patch(
             "sync.achievements.get_player_achievements",
             new_callable=AsyncMock,
@@ -128,7 +130,7 @@ async def test_progress_xbox_forgets_for_a_while_is_kept():
     await _scan({**_api(), "is_mythic": True, "progress_percentage": 100})
     await _fetch_details()
     before = await db.get_game("G1")
-    forgotten = {"is_mythic": False, "progress_percentage": 0}
+    forgotten = {"is_mythic": False, "progress_percentage": 0, "total_achievements": 37}
     assert await _scan({**_api(gs=0, ach=0), **forgotten}) == []
     after = await db.get_game("G1")
     for field in (

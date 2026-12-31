@@ -1,9 +1,9 @@
 """Scheduled background sync using APScheduler.
 
-Those that ask Xbox:
-  1. Smart detail sync — the library, what changed in it, and new captures, every 30 minutes (3 API calls, one
-     for each changed game, and one for each of ten games fetched longest ago)
-  2. Friends refresh — every 5 minutes (1 API call)
+Those that ask Xbox do so only while the app is in use:
+  1. Smart detail sync — the library, every 30 minutes (1 API call). More only for what has changed: a call for the
+     playtimes, one for each changed game, one for new captures after playing; ten long untouched games once a day
+  2. Friends refresh — every 15 minutes (1 API call, 1 more when one of them unlocked something)
 
 All jobs respect rate limits, skip if a user-triggered sync is running,
 and only consume up to 50% of remaining budget.
@@ -17,6 +17,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
 from config import (
+    CAPTURES_AFTER_PLAYING_HOURS,
     DETAIL_SYNC_MINUTES,
     FRIENDS_SYNC_MINUTES,
     MIN_SYNC_BUDGET,
@@ -25,6 +26,7 @@ from config import (
     SCHEDULED_GAME_BUDGET_PCT,
     SCHEDULED_SYNC_CONCURRENCY,
 )
+from helpers import in_use
 
 log = logging.getLogger("xbox.scheduler")
 
@@ -45,12 +47,12 @@ async def scheduled_detail_sync():
     from sync import (
         backfill_game_art,
         detect_changed_games,
+        done,
+        due,
         fire_and_forget,
         fit_changes_to_budget,
         games_out_of_date,
         keep_progress,
-        playtimes_to_ask,
-        sync_game_numbers,
         sync_game_selective,
         sync_guard,
         sync_leaving_gamepass,
@@ -59,6 +61,8 @@ async def scheduled_detail_sync():
     )
     from xbox_api import get_all_games
 
+    if not in_use():
+        return
     async with sync_guard("scheduled_detail") as acquired:
         if not acquired:
             log.debug("Skipping scheduled detail sync — another sync is in progress")
@@ -88,10 +92,14 @@ async def scheduled_detail_sync():
 
         # Detect what changed (comparing pre-upsert snapshot vs fresh API)
         changes = detect_changed_games(api_games, db_snapshot)
-        changes += games_out_of_date(api_games, changes, db_snapshot)
-        playtimes, _ = await sync_playtimes(playtimes_to_ask(api_games, changes, db_snapshot))
-        await sync_new_captures(SCHEDULED_CAPTURE_CALLS)
+        if await due("rarity"):
+            changes += games_out_of_date(api_games, changes, db_snapshot)
+            await done("rarity")
+        lately = f"{datetime.now(UTC) - timedelta(hours=CAPTURES_AFTER_PLAYING_HOURS):%Y-%m-%dT%H:%M:%S}"
+        if any((g.get("last_played") or "") > lately for g in api_games):
+            await sync_new_captures(SCHEDULED_CAPTURE_CALLS)
         await sync_leaving_gamepass()
+        playtimes, _ = await sync_playtimes([c["game"]["title_id"] for c in changes])
         if not changes:
             log.debug("Scheduled detail sync — no changes detected")
             return
@@ -117,7 +125,6 @@ async def scheduled_detail_sync():
 
         results = await asyncio.gather(*[_run(c) for c in batch])
         fetched = sum(1 for r in results if r)
-        await sync_game_numbers([c["game"]["title_id"] for c in batch])
         log.info("Scheduled detail sync complete: %d/%d games updated", fetched, len(batch))
 
 
@@ -126,6 +133,8 @@ async def scheduled_friends_sync():
     from database import can_make_requests
     from sync import sync_friends, sync_guard
 
+    if not in_use():
+        return
     async with sync_guard("scheduled_friends") as acquired:
         if not acquired:
             return

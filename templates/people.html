@@ -1,0 +1,18 @@
+{# Who somebody is: their picture, or their initial where Xbox has none. #}
+{% macro face(who) %}
+{% if who.displayPicRaw %}<img src="{{ who.displayPicRaw|thumb(48) }}" alt="" class="friend-avatar" loading="lazy" decoding="async" width="40" height="40">{% else %}<span class="friend-avatar friend-initial" aria-hidden="true">{{ who.gamertag[:1] }}</span>{% endif %}
+{% endmacro %}
+
+{# The places in a ranking (helpers.py ranking()). What each has is what the caller writes: {% call(who) rank_rows(ranks) %} #}
+{% macro rank_rows(ranks) %}
+<ol>
+    {% for r in ranks %}
+    <li class="rank{% if r.who.me %} rank-me{% endif %}{% if not loop.first and r.rank > loop.previtem.rank + 1 %} rank-gap{% endif %}">
+        <span class="rank-no">{{ r.rank }}</span>
+        {{ face(r.who) }}
+        <div class="entry-text"><b>{{ r.who.gamertag }}</b><div class="meter flows" style="--n: {{ loop.index0 }}"><i style="width: {{ r.share }}%"></i></div></div>
+        <span class="rank-gs">{{ caller(r.who) }}</span>
+    </li>
+    {% endfor %}
+</ol>
+{% endmacro %}

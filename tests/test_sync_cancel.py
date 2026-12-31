@@ -40,7 +40,7 @@ def slow_sync():
     with (
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=games),
         patch("sync.orchestrator.snapshot_db", new_callable=AsyncMock),
-        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock),
+        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.sync_friends", new_callable=AsyncMock),
         patch("sync.orchestrator.sync_game_selective", new=fetch),
         patch("sync.orchestrator.sync_playtimes", new_callable=AsyncMock, return_value=(set(), 0)),
@@ -140,7 +140,7 @@ async def test_close_after_the_end_leaves_a_finished_row_alone():
 async def test_cancelled_game_fetch_marks_its_row():
     started = asyncio.Event()
 
-    async def hang(_title_id):
+    async def hang(*_args):
         started.set()
         await asyncio.sleep(60)
 

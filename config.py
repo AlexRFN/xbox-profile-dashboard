@@ -21,13 +21,22 @@ SCHEDULED_GAME_BUDGET_PCT = 0.50  # Fraction of remaining budget for scheduled d
 SCHEDULED_GAME_BUDGET_CAP = 30  # Hard cap on API calls per scheduled detail sync run
 MIN_SYNC_BUDGET = 5  # Minimum remaining calls required to start any sync
 PLAYTIME_BATCH = 100  # Games whose playtime one call asks for: 5 s. All 517 took 29 s, and a request may take 30
-GAME_NUMBERS_BATCH = 6  # Games whose own statistics one call asks for. Xbox refuses twelve
-# How often the library is looked at for changes: a call for it, one for playtimes, one for captures
-DETAIL_SYNC_MINUTES = 30
-REFRESH_AFTER_DAYS = 30  # A game nobody plays is fetched again after this: how rare its achievements are changes
-REFRESH_GAMES = 10  # so many of them in one scheduled run (1 call each)
+NUMBERS_BATCH = 6  # With what the games count themselves in the same call. Xbox refuses twelve
+NUMBERS_A_SYNC = 60  # Changed games that are asked for with it; the rest of a first sync gets its playtime only
+
+# As few calls as possible: none while nobody uses the app, and none for what can't have changed.
+IN_USE_MINUTES = 30  # since a page was last opened
+DETAIL_SYNC_MINUTES = 30  # The library, for what has changed (1 call)
+FRIENDS_SYNC_MINUTES = 15  # Who is online and what they play (1 call)
+CAPTURES_AFTER_PLAYING_HOURS = 3  # New captures come from playing: asked for only so long after it
 SCHEDULED_CAPTURE_CALLS = 3  # Pages of a hundred captures one scheduled run may read
-FRIENDS_SYNC_MINUTES = 5  # Who is online and what they play (1 call)
+REFRESH_AFTER_DAYS = 90  # A game nobody plays is fetched again after this: how rare its achievements are changes
+REFRESH_GAMES = 10  # so many of them a day (1 call each)
+GAMEPASS_DAYS = 3  # Which games leave Game Pass (2 calls); Xbox changes the list twice a month
+FRIENDS_PLAYTIME_DAYS = (
+    30  # How long friends have played a game: asked for when its page is opened, after so long again
+)
+CALLS_KEPT_FOR_SYNC = 20  # An opened page asks for nothing when there are only so many left in the hour
 
 # ── Image proxy warming ────────────────────────────────────────────────────────
 # Proxy widths pre-encoded into the /img disk cache at sync time so first page

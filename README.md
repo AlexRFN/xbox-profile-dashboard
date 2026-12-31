@@ -13,7 +13,7 @@ No React. No Node.js. Server-rendered HTML, htmx for SPA-like interactivity, and
 - **Screenshots** — gallery of Xbox clips and captures grouped by game
 - **Friends** — online presence status and gamerscore, sorted by activity
 - **Activity heatmap** — GitHub-style calendar of your achievement unlocks, by month or year
-- **Background sync** — APScheduler looks every 30 minutes for what changed in the library and for new captures, refreshes the games fetched longest ago, and asks every 5 minutes which friends are online
+- **Background sync** — while you use the app, APScheduler looks every 30 minutes for what changed in the library and every 15 minutes which friends are online. Everything else is asked for only when it can have changed: about 6 API calls an hour, and none while nobody uses the app
 - **Installable** — as an app of its own (manifest)
 - **WebGPU glass renderer** — physically-based glass panels with refraction, Fresnel and rim light, a slowly folding background in the colours of a game's cover, and covers that light the page around them; CSS acrylic fallback where WebGPU is unavailable or reduced motion is asked for; iOS 27-style Liquid Glass chrome that refracts the live page
 
@@ -180,7 +180,7 @@ The app is a single FastAPI process. Routers handle HTTP — pages render Jinja2
 
 Ten tables: `games`, `achievements`, `screenshots`, `friends`, `sync_log`, `sync_failures` (no longer used), `rate_limit_log`, `settings`, `timeline_events` (rebuilt from the others), `schema_migrations`.
 
-**`games`** — `title_id` (PK), `name`, `display_image`, `devices` (JSON), `current/total_gamerscore`, `progress_percentage`, `minutes_played`, `last_played`, `is_gamepass`, `leaves_gamepass`, `numbers` (JSON: the game's own statistics), `is_mythic` (every achievement the game came with: that is what counts as finished), `blurhash`
+**`games`** — `title_id` (PK), `name`, `display_image`, `devices` (JSON), `current/total_gamerscore`, `progress_percentage`, `minutes_played`, `last_played`, `is_gamepass`, `leaves_gamepass`, `numbers` (JSON: the game's own statistics), `store` (JSON: genre and studio), `friends_checked`, `is_mythic` (every achievement the game came with: that is what counts as finished), `blurhash`
 Manual tracking (never overwritten by sync): `status` (unset/backlog/playing/finished/dropped), `notes`, `rating`, `finished_date`
 
 **`achievements`** — `achievement_id` + `title_id` (composite PK), `name`, `gamerscore`, `progress_state` (Achieved/NotStarted/InProgress), `time_unlocked`, `rarity_category` (Common/Rare/Epic/Legendary), `rarity_percentage`, `is_secret`
@@ -197,6 +197,9 @@ To add a column: add an `ALTER TABLE` entry to the `MIGRATIONS` list in `databas
 - `/titles/{xuid}` — full game list with achievements, Game Pass flag and `isMythic`
 - `/achievements/player/{xuid}/{titleId}` — achievements with rarity, media, progress and `time_unlocked` (`/achievements/title/{titleId}` gives the same list)
 - `POST /player/stats` — `MinutesPlayed` of a hundred games in one call, or what up to six games count themselves (kills, wins: the `Hero` group)
+- `POST /player/stats` with several `xuids` — how long each friend has played a game, one call for all of them
+- `/activity/feed` — what friends unlocked last
+- `/marketplace/title/{titleId}` — genre and studio (its release date is the newest edition's)
 - `/gamepass/leaving` and `POST /gamepass/products` — the games that leave Game Pass soon
 
 **Gotchas:**

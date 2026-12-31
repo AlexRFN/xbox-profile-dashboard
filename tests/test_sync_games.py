@@ -14,8 +14,6 @@ import pytest
 from sync.games import (
     detect_changed_games,
     games_out_of_date,
-    playtimes_to_ask,
-    sync_game_numbers,
     sync_game_selective,
     sync_playtimes,
 )
@@ -255,26 +253,18 @@ def test_multiple_games_mixed_states():
 # ---------------------------------------------------------------------------
 
 
-def test_the_room_left_in_a_call_goes_to_games_without_a_playtime_then_to_the_last_played():
-    api = [_api_game(f"G{i}", last_played=f"2024-01-{i:02}T00:00:00Z") for i in range(1, 7)]
-    known = {f"G{i}": {**_db_row(f"G{i}"), "minutes_played": 0 if i == 2 else 60} for i in range(1, 7)}
-    with patch("sync.games.PLAYTIME_BATCH", 4):
-        assert playtimes_to_ask(api, [{"game": api[0]}], known) == ["G1", "G2", "G6", "G5"]
-        assert playtimes_to_ask(api, [], known) == ["G2", "G6", "G5", "G4"]
-        assert playtimes_to_ask(api, [{"game": g} for g in api[:4]], known) == ["G1", "G2", "G3", "G4"]
-
-
-async def test_playtimes_are_fetched_by_the_hundred_and_a_failure_keeps_what_came():
-    ids = [str(i) for i in range(250)]
-    fetch = AsyncMock(side_effect=[{"0": 5}, {"100": 7}, ConnectionError("down")])
+async def test_playtimes_come_with_the_numbers_by_the_six_and_then_by_the_hundred():
+    """A failure keeps what came."""
+    ids = [str(i) for i in range(180)]
+    fetch = AsyncMock(side_effect=[({"0": 5}, {"0": ["n"]})] * 11 + [ConnectionError("down")])
+    names = ("update_playtimes", "set_game_numbers")
     with (
         patch("sync.games.get_playtimes", fetch),
-        patch("sync.games.update_playtimes", new_callable=AsyncMock) as store,
+        patch.multiple("sync.games", **{n: AsyncMock() for n in names}),
     ):
         done, calls = await sync_playtimes(ids)
-    assert [len(c.args[0]) for c in fetch.call_args_list] == [100, 100, 50]
-    assert (done, calls) == (set(ids[:200]), 2)
-    assert [c.args[0] for c in store.call_args_list] == [{"0": 5}, {"100": 7}]
+    assert [(len(c.args[0]), c.args[1]) for c in fetch.call_args_list] == [(6, True)] * 10 + [(100, False), (20, False)]
+    assert (done, calls) == (set(ids[:160]), 11)
 
 
 @pytest.mark.parametrize("came", [True, False])
@@ -314,13 +304,3 @@ def test_the_games_fetched_longest_ago_are_fetched_again():
     assert [c["game"]["title_id"] for c in old] == ["OLDER", "OLD"]
     with patch("sync.games.REFRESH_GAMES", 1):
         assert len(games_out_of_date(api, [], known)) == 1
-
-
-async def test_game_numbers_are_asked_for_by_the_six_and_never_fail_a_sync():
-    fetch = AsyncMock(side_effect=[{"0": []}, RuntimeError("Xbox refused the request (400)")])
-    with (
-        patch("sync.games.get_game_numbers", fetch),
-        patch("sync.games.set_game_numbers", new_callable=AsyncMock) as store,
-    ):
-        assert await sync_game_numbers([str(i) for i in range(14)]) == 1
-    assert [len(c.args[0]) for c in fetch.call_args_list] == [6, 6] and store.call_count == 1

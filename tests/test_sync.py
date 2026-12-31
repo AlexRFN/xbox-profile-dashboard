@@ -217,7 +217,7 @@ async def test_unified_sync_empty_library():
         patch("sync.orchestrator.get_all_games", new_callable=AsyncMock, return_value=[]),
         patch("sync.orchestrator.create_sync_log", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.update_sync_log", new_callable=AsyncMock),
-        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock),
+        patch("sync.orchestrator.sync_profile", new_callable=AsyncMock, return_value=1),
         patch("sync.orchestrator.sync_friends", new_callable=AsyncMock),
         patch("sync.orchestrator._sync_screenshots_inner", return_value=async_empty_gen()),
         patch("sync.orchestrator.fire_and_forget", side_effect=lambda coro: coro.close()),

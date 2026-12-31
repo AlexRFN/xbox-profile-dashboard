@@ -1,3 +1,5 @@
+import hashlib
+import json
 import logging
 import os
 from urllib.parse import urlencode
@@ -6,7 +8,15 @@ import httpx
 from dotenv import load_dotenv
 
 from config import API_LANGUAGE
-from database import can_make_requests, get_api_calls_last_hour, get_rate_limit, sync_rate_limit_from_headers
+from database import (
+    can_make_requests,
+    get_api_calls_last_hour,
+    get_rate_limit,
+    get_setting,
+    set_setting,
+    sync_rate_limit_from_headers,
+)
+from json_text import dumps
 
 load_dotenv()
 
@@ -25,6 +35,10 @@ _client: httpx.AsyncClient | None = None
 
 class RateLimitExceeded(Exception):
     pass
+
+
+class XboxRefused(RuntimeError):
+    """Xbox's own no, inside an answer OpenXBL calls a success."""
 
 
 def init_client():
@@ -66,7 +80,7 @@ async def _request(method: str, endpoint: str, body: dict | None = None) -> dict
     # Xbox's own answer to OpenXBL is in the envelope: a refused request comes as 200 with "code": 400 in it.
     if isinstance(data, dict) and isinstance(data.get("code"), int) and data["code"] >= 400:
         log.error("API %s: Xbox says %d: %s", endpoint, data["code"], str(data.get("content"))[:200])
-        raise RuntimeError(f"Xbox refused the request ({data['code']})")
+        raise XboxRefused(f"Xbox refused the request ({data['code']})")
     # API wraps all responses in {"content": {...}, "code": ...} envelope
     if isinstance(data, dict) and "content" in data and isinstance(data["content"], dict):
         return data["content"]
@@ -77,28 +91,31 @@ async def get_profile() -> dict:
     return await _get("/account")
 
 
-async def resolve_identity() -> tuple[str, str]:
-    """Fetch XUID and gamertag from /account and populate module globals.
+def _key_mark() -> str:
+    """Tells whether the key is still the same, without keeping it."""
+    return hashlib.sha256((API_KEY or "").encode()).hexdigest()[:12]
 
-    Called at startup when XBOX_XUID or XBOX_GAMERTAG are not set in .env.
-    Returns (xuid, gamertag).
-    """
+
+async def remember_identity(account: dict) -> bool:
+    """Whose key this is, from an answer of /account: kept, so that no start of the app has to ask."""
     global XUID, GAMERTAG
-    data = await get_profile()
-    users = data.get("profileUsers", [])
-    if not users:
-        raise ValueError("No profileUsers in /account response")
-    user = users[0]
-    xuid = str(user.get("id", ""))
-    gamertag = ""
-    for s in user.get("settings", []):
-        if s.get("id") == "Gamertag":
-            gamertag = s.get("value", "")
-            break
-    if not xuid:
-        raise ValueError("Could not extract XUID from /account response")
-    XUID = xuid
-    GAMERTAG = gamertag or GAMERTAG
+    user = (account.get("profileUsers") or [{}])[0]
+    if not user.get("id"):
+        return False
+    tag = next((s.get("value") for s in user.get("settings", []) if s.get("id") == "Gamertag"), None)
+    XUID, GAMERTAG = str(user["id"]), tag or GAMERTAG
+    await set_setting("identity", dumps({"key": _key_mark(), "xuid": XUID, "gamertag": GAMERTAG}))
+    return True
+
+
+async def resolve_identity() -> tuple[str, str]:
+    """Set XUID and GAMERTAG where .env doesn't. Asks /account once for a key. Returns (xuid, gamertag)."""
+    global XUID, GAMERTAG
+    known = json.loads(await get_setting("identity") or "{}")
+    if known.get("key") == _key_mark():
+        XUID, GAMERTAG = known["xuid"], known["gamertag"]
+    elif not await remember_identity(await get_profile()):
+        raise ValueError("No account in the /account response")
     log.info("Identity resolved: gamertag=%s xuid=%s", GAMERTAG, XUID)
     return XUID, GAMERTAG  # type: ignore[return-value]
 
@@ -140,40 +157,38 @@ async def get_all_games() -> list[dict]:
     return games
 
 
-async def get_playtimes(title_ids: list[str]) -> dict[str, int]:
-    """Minutes played, all games in one call. Those Xbox has no playtime of are left out."""
+async def get_playtimes(title_ids: list[str], numbers: bool = False) -> tuple[dict[str, int], dict[str, list[dict]]]:
+    """One call: the minutes played, and with `numbers` what the games themselves count (kills, wins, distance).
+
+    At most PLAYTIME_BATCH games, NUMBERS_BATCH with their numbers. Left out: games Xbox has nothing of.
+    """
     data = await _request(
         "POST",
         "/player/stats",
-        {"xuids": [str(XUID)], "groups": [], "stats": [{"name": "MinutesPlayed", "titleId": t} for t in title_ids]},
+        {
+            "xuids": [str(XUID)],
+            "groups": [{"name": "Hero", "titleId": t} for t in title_ids] if numbers else [],
+            "stats": [{"name": "MinutesPlayed", "titleId": t} for t in title_ids],
+        },
     )
-    return {
+    minutes = {
         str(stat["titleid"]): int(stat["value"])
         for stat_list in data.get("statlistscollection", [])
         for stat in stat_list.get("stats", [])
         if stat.get("name") == "MinutesPlayed" and stat.get("value")
     }
-
-
-async def get_game_numbers(title_ids: list[str]) -> dict[str, list[dict]]:
-    """What the games themselves count: kills, wins, distance. At most GAME_NUMBERS_BATCH games; many have nothing."""
-    data = await _request(
-        "POST",
-        "/player/stats",
-        {"xuids": [str(XUID)], "groups": [{"name": "Hero", "titleId": t} for t in title_ids], "stats": []},
-    )
-    numbers: dict[str, list[dict]] = {t: [] for t in title_ids}
-    for group in data["groups"]:
+    counted: dict[str, list[dict]] = {}
+    for group in data.get("groups", []):
         stats = [s for stat_list in group.get("statlistscollection", []) for s in stat_list.get("stats", [])]
         for stat in stats:
             shown = stat.get("groupproperties") or {}
             if stat["name"] == "MinutesPlayed" or stat.get("value") in (None, "", "0"):
                 continue
             name = (shown.get("DisplayName") or stat["name"]).strip().rstrip(".")
-            numbers[str(group["titleid"])].append(
+            counted.setdefault(str(group["titleid"]), []).append(
                 {"name": name, "value": stat["value"], "format": shown.get("DisplayFormat")}
             )
-    return numbers
+    return minutes, counted
 
 
 async def get_player_achievements(title_id: str) -> tuple[list[dict], int]:
@@ -224,6 +239,60 @@ async def get_titles_leaving_gamepass() -> list[str]:
 async def get_friends() -> list[dict]:
     data = await _get("/friends")
     return data.get("people", [])
+
+
+async def get_friends_playtimes(title_id: str, xuids: list[str]) -> dict[str, int]:
+    """Minutes in one game, of everybody who has any. One call, however many friends."""
+    data = await _request(
+        "POST",
+        "/player/stats",
+        {"xuids": xuids, "groups": [], "stats": [{"name": "MinutesPlayed", "titleId": title_id}]},
+    )
+    return {
+        str(of_one["arrangebyfieldid"]): int(stat["value"])
+        for of_one in data["statlistscollection"]
+        for stat in of_one.get("stats", [])
+        if stat.get("value") not in (None, "", "0")
+    }
+
+
+async def get_friends_unlocks() -> list[dict]:
+    """The achievements among the last fifty things friends did, the newest first."""
+    data = await _get("/activity/feed")
+    return [
+        {
+            "xuid": str(item["userXuid"]),
+            "name": item["achievementName"],
+            "secret": str(item.get("isSecret")).lower() == "true",
+            "rarity": float(item.get("rarityPercentage") or 0),
+            "title_id": str(item["titleId"]),
+            "game": item.get("contentTitle") or "",
+            "at": item["date"],
+        }
+        for item in data["activityItems"]
+        if item.get("activityItemType") == "Achievement"
+    ]
+
+
+async def get_store_details(title_id: str) -> dict:
+    """Genre and who made it. Empty for what the store doesn't have (any more)."""
+    try:
+        products = (await _get(f"/marketplace/title/{title_id}")).get("Products") or []
+    except XboxRefused:
+        return {}
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 404:
+            return {}
+        raise
+    if not products:
+        return {}
+    text = (products[0].get("LocalizedProperties") or [{}])[0]
+    # No release date: a new edition replaces it. Cyberpunk 2077 was from October 2026.
+    details = {
+        "genre": (products[0].get("Properties") or {}).get("Category"),
+        "developer": text.get("DeveloperName") or text.get("PublisherName"),
+    }
+    return {k: v for k, v in details.items() if v}
 
 
 async def get_screenshots(continuation_token: str | None = None) -> tuple[list[dict], str | None]:

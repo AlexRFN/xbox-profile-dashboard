@@ -1,0 +1,3 @@
+{# Genre and studio of a game (its page, and what that asks for the first time). #}
+{% set store = game.store | fromjson %}
+{% if store %}<span>{{ [store.genre, store.developer] | select | join(" · ") }}</span>{% endif %}

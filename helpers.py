@@ -1,7 +1,9 @@
 import json
 import logging
+import math
 import os
 import re
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -19,7 +21,7 @@ from markupsafe import Markup
 
 import database as db
 import xbox_api
-from config import RARITY_STEPS, THUMB_URL_CACHE_SIZE, VERY_RARE_PCT
+from config import IN_USE_MINUTES, RARITY_STEPS, THUMB_URL_CACHE_SIZE, VERY_RARE_PCT
 
 log = logging.getLogger("xbox.helpers")
 BASE_DIR = Path(__file__).parent
@@ -351,21 +353,60 @@ def friends_view(friends: list[dict], games: list[dict], me: dict, now: datetime
     for rows in groups.values():
         rows.sort(key=lambda r: (r["hours"] or 0, -r["friend"]["gamerScore"]))
 
-    everyone = sorted([*friends, {**me, "me": True}], key=lambda p: -p["gamerScore"])
-    top = everyone[0]["gamerScore"] or 1
-    ranks = [{"rank": n + 1, "who": p, "share": round(p["gamerScore"] / top * 100, 1)} for n, p in enumerate(everyone)]
-    at = next(n for n, p in enumerate(everyone) if p.get("me"))
     return {
         # Games of yours first, then those with the most friends in them.
         "playing": sorted(playing.values(), key=lambda c: (not c["game"], -len(c["friends"]))),
         "groups": [{"name": name, "rows": rows} for name, rows in groups.items() if rows],
         "updated": updated,
+        **ranking([*friends, {**me, "me": True}], "gamerScore"),
+    }
+
+
+def ranking(people: list[dict], by: str) -> dict:
+    """Who has the most, and where the one with `me` stands."""
+    everyone = sorted(people, key=lambda p: -p[by])
+    top = everyone[0][by] or 1
+    ranks = [{"rank": n + 1, "who": p, "share": round(p[by] / top * 100, 1)} for n, p in enumerate(everyone)]
+    at = next(n for n, p in enumerate(everyone) if p.get("me"))
+    return {
         # The first eight, or the first three and whoever is around you.
         "ranks": ranks[:8] if at < 7 else ranks[:3] + ranks[at - 2 : at + 3],
         "my_rank": at + 1,
+        "ranked": len(everyone),
         "ahead": everyone[at - 1] if at else None,
-        "to_pass": everyone[at - 1]["gamerScore"] - me["gamerScore"] + 1 if at else 0,
+        "to_pass": everyone[at - 1][by] - everyone[at][by] + 1 if at else 0,
     }
+
+
+def friends_unlocks_view(unlocks: list[dict], friends: list[dict], games: list[dict], most: int = 6) -> list[dict]:
+    """What friends unlocked last, a line for each friend and game: {friend, game (yours, or None), title, what,
+    rarity (of the rarest), at}. `unlocks` come the newest first."""
+    by_xuid = {f["xuid"]: f for f in friends}
+    by_id = {str(g["title_id"]): g for g in games}
+    together: dict[tuple, list[dict]] = {}
+    for u in unlocks:
+        if u["xuid"] in by_xuid:
+            together.setdefault((u["xuid"], u["title_id"]), []).append(u)
+    lines = []
+    for (xuid, title_id), those in list(together.items())[:most]:
+        # What a secret one is called can give the game away.
+        name = next((u["name"] for u in those if not u["secret"]), None)
+        more = len(those) - 1
+        if name:
+            what = f"{name} and {more} more" if more else name
+        else:
+            what = f"{more + 1} secret achievements" if more else "a secret achievement"
+        lines.append(
+            {
+                "friend": by_xuid[xuid],
+                "game": by_id.get(title_id),
+                "title": those[0]["game"],
+                "what": what,
+                "rarity": min(u["rarity"] for u in those),
+                "at": those[0]["at"],
+            }
+        )
+    return lines
 
 
 def rarity_step(pct):
@@ -500,8 +541,18 @@ def is_spa_nav(request: Request) -> bool:
     )
 
 
+_page_opened_at = -math.inf
+
+
+def in_use() -> bool:
+    """Whether somebody has opened a page lately: nobody else needs anything from Xbox."""
+    return time.monotonic() - _page_opened_at < IN_USE_MINUTES * 60
+
+
 async def page_ctx(request: Request) -> dict:
     """Common template context for all full-page routes."""
+    global _page_opened_at
+    _page_opened_at = time.monotonic()
     ctx = await db.get_page_context_data()
     ctx["gamertag"] = xbox_api.GAMERTAG
     ctx["rate_limit"] = db.get_rate_limit()

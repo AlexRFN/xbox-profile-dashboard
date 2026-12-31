@@ -4,8 +4,8 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 import database as db
+from sync import sync_friends
 from xbox_api import RateLimitExceeded
-from xbox_api import get_friends as api_get_friends
 
 log = logging.getLogger("xbox.friends")
 router = APIRouter()
@@ -14,14 +14,12 @@ router = APIRouter()
 @router.post("/api/friends/refresh")
 async def api_friends_refresh():
     try:
-        friends = await api_get_friends()
-        await db.upsert_friends(friends)
-        log.info("Friends refreshed: %d loaded", len(friends))
+        count = await sync_friends()
         rate_used = db.get_api_calls_last_hour()
         return {
             "success": True,
-            "message": f"Loaded {len(friends)} friends.",
-            "count": len(friends),
+            "message": f"Loaded {count} friends.",
+            "count": count,
             "rate_used": rate_used,
         }
     except RateLimitExceeded as e:

@@ -211,6 +211,12 @@ async def set_game_numbers(numbers: dict[str, list[dict]]):
     await conn.commit()
 
 
+async def set_store_details(title_id: str, details: dict):
+    conn = await get_connection()
+    await conn.execute("UPDATE games SET store = ? WHERE title_id = ?", (dumps(details), title_id))
+    await conn.commit()
+
+
 async def set_leaving_gamepass(title_ids: list[str]):
     conn = await get_connection()
     await conn.execute(

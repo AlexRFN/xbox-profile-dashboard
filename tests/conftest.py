@@ -62,6 +62,7 @@ async def clear_db():
     await conn.execute("DELETE FROM sync_log")
     await conn.execute("DELETE FROM rate_limit_log")
     await conn.execute("DELETE FROM friends")
+    await conn.execute("DELETE FROM friend_playtimes")
     await conn.execute("DELETE FROM sync_failures")
     await conn.execute("DELETE FROM settings")
     await conn.execute("DELETE FROM games")

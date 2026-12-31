@@ -1,0 +1,10 @@
+{# You and your friends by how long you have played a game: what is in the card on its page. #}
+{% from "people.html" import rank_rows %}
+<h4 class="sidebar-widget-title">Friends</h4>
+{% if players %}
+<p class="ranks-you"><strong class="pc-big">#{{ players.my_rank }}</strong> of {{ players.ranked }} by playtime
+    <span>{% if players.ahead %}{{ players.to_pass | playtime }} to pass {{ players.ahead.gamertag }}{% else %}Nobody has played it longer{% endif %}</span></p>
+{% call(who) rank_rows(players.ranks) %}{{ who.minutes | playtime or "0m" }}{% endcall %}
+{% else %}
+<p class="ranks-you">{% if players_due %}Looking who has played it…{% elif game.friends_checked %}None of your friends has played it.{% else %}Xbox can’t say right now.{% endif %}</p>
+{% endif %}

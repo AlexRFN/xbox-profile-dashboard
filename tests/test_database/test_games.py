@@ -1,5 +1,3 @@
-from unittest.mock import AsyncMock, patch
-
 import pytest
 
 from database.games import (
@@ -158,13 +156,3 @@ async def test_games_leaving_gamepass_are_marked_until_they_are_off_the_list():
     assert total == 1 and games[0]["title_id"] == "2" and games[0]["leaves_gamepass"]
     await set_leaving_gamepass([])
     assert (await get_all_games(gamepass="leaving"))[1] == 0
-
-
-async def test_gamepass_is_asked_once_a_day_and_again_after_a_failure():
-    from sync import sync_leaving_gamepass
-
-    fetch = AsyncMock(side_effect=[ConnectionError("down"), ["1"], ["1"]])
-    with patch("sync.profile.get_titles_leaving_gamepass", fetch):
-        for _ in range(3):
-            await sync_leaving_gamepass()
-    assert fetch.call_count == 2

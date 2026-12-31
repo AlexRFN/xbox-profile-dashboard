@@ -1,21 +1,21 @@
 import asyncio
 import logging
-from datetime import date
 
 from config import IMG_WARM_WIDTHS, SCHEDULED_SYNC_CONCURRENCY, CacheKey
 from database import (
     _cache_invalidate,
+    get_friends,
     get_games_with_art,
-    get_setting,
     invalidate_timeline,
-    set_leaving_gamepass,
     set_setting,
     update_game_blurhash,
     upsert_friends,
 )
 from helpers import normalize_image_url
 from xbox_api import get_friends as api_get_friends
-from xbox_api import get_profile, get_titles_leaving_gamepass
+from xbox_api import get_profile, remember_identity
+
+from .extras import done, due, sync_friends_unlocks
 
 log = logging.getLogger("xbox.sync")
 
@@ -105,38 +105,29 @@ def _extract_gamerpic(data: dict) -> str:
     return ""
 
 
-async def sync_profile() -> bool:
-    """Refresh the stored gamerpic. Non-critical: failures are swallowed but
-    reported via the return value so callers can mark the sync as partial."""
+async def sync_profile() -> int | None:
+    """The gamerpic and gamertag, once a day. Returns the API calls, or None where it failed: nothing depends on it."""
+    if not await due("profile"):
+        return 0
     try:
         data = await get_profile()
+        await remember_identity(data)
         pic = _extract_gamerpic(data)
         if pic:
             await set_setting("gamerpic", pic)
             log.info("Stored gamerpic: %s", pic[:60])
-        return True
+        await done("profile")
+        return 1
     except Exception as e:
         log.warning("Profile sync failed (non-critical): %s", e)
-        return False
+        return None
 
 
 async def sync_friends() -> int:
-    friends = await api_get_friends()
-    count = await upsert_friends(friends)
+    """The friends (1 API call), and what they unlocked if one has more gamerscore than before (1 more)."""
+    before = {f["xuid"]: f["gamerScore"] for f in await get_friends()}
+    count = await upsert_friends(await api_get_friends())
+    if any(f["gamerScore"] > before.get(f["xuid"], -1) for f in await get_friends()):
+        await sync_friends_unlocks()
     log.info("Friends synced: %d loaded", count)
     return count
-
-
-async def sync_leaving_gamepass() -> None:
-    """Which games leave Game Pass soon. Xbox changes the list twice a month: once a day is enough (2 API calls)."""
-    today = str(date.today())
-    if await get_setting("gamepass_checked") == today:
-        return
-    try:
-        titles = await get_titles_leaving_gamepass()
-    except Exception as e:
-        log.warning("Games leaving Game Pass: not fetched: %s", e)
-        return
-    await set_leaving_gamepass(titles)
-    await set_setting("gamepass_checked", today)
-    log.info("Games leaving Game Pass: %d", len(titles))
