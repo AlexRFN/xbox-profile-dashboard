@@ -11,7 +11,7 @@ API_LANGUAGE = "en-US"
 # ── Rate Limiting ──────────────────────────────────────────────────────────────
 RATE_LIMIT_MAX = 150  # OpenXBL hard cap per hour, until a response header says otherwise
 RATE_LIMIT_BUFFER = 5  # Calls never spent, as a safety margin
-RATE_LIMIT_WINDOW = 3600  # Seconds after which Xbox has forgotten a call
+RATE_LIMIT_WINDOW = 3600  # Seconds; the count starts anew at every full hour
 
 # ── Sync Policy ────────────────────────────────────────────────────────────────
 UNIFIED_SYNC_CONCURRENCY = 5  # Parallel game syncs during user-triggered sync

@@ -23,19 +23,23 @@ RATE_LIMIT_MAX: int = _DEFAULT_RATE_LIMIT_MAX
 RATE_LIMIT_BUDGET: int = _DEFAULT_RATE_LIMIT_MAX - RATE_LIMIT_BUFFER
 
 
+def _next_reset() -> int:
+    """OpenXBL counts from full hour to full hour (seen on 2026-12-31: 50 calls before 17:00, 15 just after it)."""
+    return (int(time.time()) // RATE_LIMIT_WINDOW + 1) * RATE_LIMIT_WINDOW
+
+
 async def _init_rate_limit_from_db() -> None:
     """Warm in-memory rate counter from DB at startup."""
     global _rate_spent, _rate_expires
+    _rate_expires = _next_reset()
     conn = await get_connection()
     cursor = await conn.execute(
-        """SELECT COUNT(*) as c, CAST(strftime('%s', MAX(timestamp)) AS INTEGER) as last
-           FROM rate_limit_log WHERE timestamp > datetime('now', ?)""",
-        (f"-{RATE_LIMIT_WINDOW} seconds",),
+        "SELECT COUNT(*) AS c FROM rate_limit_log WHERE timestamp >= datetime(?, 'unixepoch')",
+        (_rate_expires - RATE_LIMIT_WINDOW,),
     )
     row = await cursor.fetchone()
     _rate_spent = row["c"] if row else 0
-    _rate_expires = row["last"] + RATE_LIMIT_WINDOW if _rate_spent else math.inf
-    log.info("Rate limit initialized from DB: %d calls in last hour", _rate_spent)
+    log.info("Rate limit initialized from DB: %d calls in this hour", _rate_spent)
 
 
 async def sync_rate_limit_from_headers(headers, endpoint: str, status_code: int) -> None:
@@ -58,7 +62,7 @@ async def sync_rate_limit_from_headers(headers, endpoint: str, status_code: int)
         except (ValueError, TypeError):
             log.warning("Unexpected X-RateLimit-Limit header value: %r", limit)
     _rate_spent = get_api_calls_last_hour() + 1
-    _rate_expires = time.time() + RATE_LIMIT_WINDOW
+    _rate_expires = _next_reset()
     spent = headers.get("x-ratelimit-spent")
     if spent is not None:
         try:
