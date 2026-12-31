@@ -343,7 +343,7 @@ html:not(.glass-refract) #library-table-wrap {
     cursor: pointer;
     transition: background var(--dur-micro) var(--ease-effect);
     content-visibility: auto;
-    contain-intrinsic-size: auto 68px;
+    contain-intrinsic-size: auto 52px;      /* what is in it: its padding and border come on top. 68 was all of it, and the page got shorter as one scrolled */
 }
 
 .game-thumb {

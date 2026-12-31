@@ -83,7 +83,9 @@
                 if (el.matches('.pours, .poured')) return false;     // it has become its menu (pour.js)
                 if (el.closest('[data-rehearsal]')) return false;    // unseen on purpose (rehearse.js)
                 // Where it will stand: a row that waits below the table's edge is moved up while it does.
-                const r = el.getBoundingClientRect(), top = r.top - new DOMMatrix(getComputedStyle(el).transform).m42;
+                const r = el.getBoundingClientRect(), moved = new DOMMatrix(getComputedStyle(el).transform).m42, top = r.top - moved;
+                // One that leaves at the top is out before it is under the table's head (animations.js initEdgeScale).
+                if (el.matches('.game-row.reveal-top') && r.bottom - moved <= _scrollRevealTopExit) return false;
                 return r.height && top < innerHeight - 60 && r.bottom > 90 && el.checkVisibility() && shown(el) < 0.5;
             }).map((el) => (el.getAttribute('class') || el.tagName).slice(0, 60)),
             endless: document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity && !a.effect.target.closest('[data-rehearsal]') && inSight(a.effect.target)).map(nameOf),
