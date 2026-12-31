@@ -90,7 +90,8 @@
               oninput="trackNotes(this)" onblur="trackNotes(this, true)">{{ game.notes or "" }}</textarea>
 </div>
 
-<div id="game-numbers-{{ game.title_id }}" class="game-numbers-place">{% include "game_numbers.html" %}</div>
+<div id="game-numbers-{{ game.title_id }}" class="game-numbers-place"
+     {# With a playtime the friends' card below asks. #}{% if players_due and not game.minutes_played %}hx-get="/api/game/{{ game.title_id }}/players" hx-trigger="load" hx-swap="none"{% endif %}>{% include "game_numbers.html" %}</div>
 
 {% if screenshots %}
 <!-- Captures -->

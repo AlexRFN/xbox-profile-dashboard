@@ -32,7 +32,9 @@ async def done(what: str) -> None:
 def friends_playtimes_due(game: dict) -> bool:
     old = f"{datetime.now(UTC) - timedelta(days=FRIENDS_PLAYTIME_DAYS):%Y-%m-%d %H:%M:%S}"
     # `places` came later: a game asked for before it was there is asked for once more.
-    return bool(game["minutes_played"]) and ((game["friends_checked"] or "") < old or game["places"] is None)
+    # Of some early Xbox One games Xbox knows no playtime, but they count things all the same. Xbox 360 games don't.
+    has_some = game["minutes_played"] or "Xbox360" not in (game["devices"] or "")
+    return bool(has_some) and ((game["friends_checked"] or "") < old or game["places"] is None)
 
 
 def _may_ask() -> bool:

@@ -102,6 +102,17 @@ async def test_the_page_of_a_game_asks_only_for_what_is_missing(client, game):
         assert client.get("/api/game/NONE/players").status_code == 404
 
 
+@pytest.mark.parametrize(("devices", "asks"), [(["XboxOne", "XboxSeries"], 1), (["Xbox360", "XboxOne"], 0)])
+async def test_a_game_without_a_playtime_is_asked_for_its_numbers(client, game, devices, asks):
+    await db.upsert_games_bulk([{"title_id": "B", "name": "B", "devices": devices}])
+    with _xbox(get_game_among_friends=({}, [_WINS], {}), get_store_details={}):
+        assert client.get("/game/B").text.count("/api/game/B/players") == asks
+        client.get("/api/game/B/players")
+        assert xbox_api.get_game_among_friends.await_count == asks
+        page = client.get("/game/B").text
+        assert ("Wins" in page) == bool(asks) and "/api/game/B/players" not in page
+
+
 async def test_the_feed_is_asked_for_only_when_a_friend_has_more_gamerscore():
     def friends(score):
         return [{"xuid": "1", "gamertag": "One", "gamerScore": score}]
