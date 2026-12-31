@@ -420,7 +420,7 @@ def _inline_script(path: str) -> str:
 @needs_node
 def test_a_failed_view_is_never_put_in_the_page():
     page = r"""
-    const wrap = () => ({ style: {}, children: [], innerHTML: '' });
+    const wrap = () => ({ style: {}, children: [], innerHTML: '', isConnected: true, closest: () => true });
     localStorage.getItem = (k) => (k === 'libraryView' ? 'grid' : 'by-game');
     for (const id of ['library-table-wrap', 'library-grid-wrap', 'captures-all-wrap', 'captures-by-game-wrap']) els['#' + id] = wrap();
     globalThis.leaveView = (from, to, forward, show) => show(null);
@@ -517,6 +517,146 @@ def test_a_capture_that_is_in_both_views_is_taken_once():
         const shot = (id, w) => ({ dataset: { contentId: id }, closest: () => w });
         document.querySelectorAll = (s) => (s.startsWith('.capture-card') ? [shot('1', all), shot('2', all), shot('1', games)] : []);
         assert.deepStrictEqual(_captureCards().map((c) => c.dataset.contentId), ['1', '2']);
+        """,
+    )
+
+
+@needs_node
+@pytest.mark.parametrize("when", ["before", "after", "failed", "left"])
+def test_library_restores_the_first_grid_once(when):
+    # The inline script can finish before app.js exists, or after it tries to restore the saved view.
+    _run(
+        ["library"],
+        r"""
+        _currentLibView = 'grid';
+        localStorage.getItem = () => 'grid';
+        const table = els['#library-table-wrap'] = {style:{}};
+        const grid = els['#library-grid-wrap'] = {
+            children: [], style: {}, isConnected: true, closest: () => true,
+            set innerHTML(html) { this.children = html ? [html] : []; }
+        };
+        let send;
+        globalThis.fetch = () => { calls.push('first'); return new Promise(resolve => { send = resolve; }); };
+        globalThis.requestAnimationFrame = () => {};
+        window.requestIdleCallback = globalThis.requestIdleCallback = () => {};
+        globalThis.leaveView = (from, to, grid, show) => show(0);
+        globalThis.htmx = { process() {}, ajax: async () => { calls.push('retry'); } };
+        """
+        + _inline_script("templates/library_content.html")
+        + f"const when = '{when}';"
+        + r"""
+        if (when !== 'before') {
+            restoreLibraryView();
+            assert.deepStrictEqual(calls, ['first']);
+        }
+        if (when === 'left') grid.isConnected = false;
+        globalThis.onInlineGridLoad = when === 'before' ? undefined : () => { _gridDirty = false; };
+        send({ok: when !== 'failed' && when !== 'left', text: async () => '<div>card</div>'});
+        await settle();
+        if (when === 'before') restoreLibraryView();
+        await settle();
+        assert.deepStrictEqual(calls, when === 'failed' ? ['first', 'retry'] : ['first']);
+        if (when === 'before' || when === 'after') {
+            assert.strictEqual(_gridDirty, false);
+            assert.deepStrictEqual(grid.children, ['<div>card</div>']);
+        }
+        assert.strictEqual(table.style.display, 'none');
+        assert.strictEqual(grid.style.display, '');
+        """,
+    )
+
+
+@needs_node
+def test_saved_by_game_and_the_button_share_the_first_request():
+    _run(
+        ["captures"],
+        r"""
+        const games = els['#captures-by-game-wrap'] = {
+            children: [], style: {}, isConnected: true, closest: () => true, innerHTML: ''
+        };
+        els['#captures-all-wrap'] = {style:{}};
+        localStorage.getItem = () => 'by-game';
+        globalThis.leaveView = (from, to, forward, show) => show(0);
+        const frames = [];
+        globalThis.requestAnimationFrame = fn => frames.push(fn);
+        let reply, entrances = 0;
+        _gamesComeIn = () => { entrances++; };
+        globalThis.fetch = url => { calls.push(url); return new Promise(r => { reply = r; }); };
+        """
+        + _inline_script("templates/captures_scripts.html")
+        + r"""
+        setCapturesView('by-game');
+        assert.deepStrictEqual(calls, ['/api/captures/by-game']);
+        reply({ok:true, text:async () => '<div>group</div>'});
+        await settle();
+        frames.forEach(fn => fn());
+        assert.strictEqual(games.innerHTML, '<div>group</div>');
+        assert.strictEqual(entrances, 1);
+        assert.deepStrictEqual(toasts, []);
+        """,
+    )
+
+
+@needs_node
+def test_by_game_switch_uses_the_work_already_under_way():
+    """Fetch once, even during the idle build. Nothing left to do on a detached or outgoing page."""
+    _run(
+        ["captures"],
+        r"""
+        const idle = [], frames = [], replies = [], groups = Array.from({length: 9}, (_,i) => '<div class="captures-game-group">'+i+'</div>');
+        let parsed = '', enters = 0;
+        globalThis._lightboxDirty = false;
+        globalThis.Sight = { look() {} };
+        globalThis.initRevealHighlight = globalThis.requestGlassPanelsUpdate = () => {};
+        globalThis.requestAnimationFrame = cb => frames.push(cb);
+        globalThis.leaveView = (from, to, forward, show) => show(1);
+        window.requestIdleCallback = globalThis.requestIdleCallback = globalThis._appendIdle = cb => idle.push(cb);
+        _gamesComeIn = () => { enters++; };
+        const drain = async q => { while (q.length) { q.shift()(); await settle(); } };
+        globalThis.fetch = url => {
+            calls.push(url);
+            return new Promise(resolve => replies.push((ok=true) => resolve({ok, text: async () => groups.join('')})));
+        };
+        document.createElement = () => ({ set innerHTML(html) { parsed += html; this.content = html; } });
+        document.createDocumentFragment = () => ({ html:'', append(s) { this.html += s; } });
+        function page() {
+            parsed = ''; enters = 0; calls.length = 0;
+            els['#captures-all-wrap'] = {style:{}, children:[1]};
+            return els['#captures-by-game-wrap'] = {
+                isConnected:true, style:{display:'none'}, children:[], closest(s) {return this.current ? this : null;}, current:true,
+                append(fragment) { this.children.push(fragment.html); },
+                set innerHTML(s) { parsed += s; this.children.push(s); }
+            };
+        }
+        for (const stage of ['queued', 'fetch', 'building', 'done']) {
+            const wrap = page();
+            prewarmCapturesOffView();
+            if (stage !== 'queued') idle.shift()();
+            if (stage === 'building' || stage === 'done') {
+                replies.shift()(); await settle(); idle.shift()(); await settle();
+                assert(parsed.length && parsed.length < groups.join('').length);
+                if (stage === 'done') await drain(idle);
+            }
+            wrap.querySelectorAll = () => [];
+            globalThis.ANIM_SEL = '.anim-pop';
+            setCapturesView('by-game');
+            if (stage !== 'done') setCapturesView('by-game');
+            assert.deepStrictEqual(calls, ['/api/captures/by-game'], stage);
+            if (replies.length) replies.shift()();
+            await settle(); await drain(idle); await drain(frames);
+            assert.strictEqual(calls.length, 1, stage);
+            assert.strictEqual(parsed, groups.join(''), stage);
+            assert.deepStrictEqual(wrap.children, [parsed]);
+            assert.strictEqual(enters, 1);
+        }
+        const old = page(); prewarmCapturesOffView(); old.current = false;
+        await drain(idle); assert.strictEqual(calls.length, 0);
+        const gone = page(); prewarmCapturesOffView(); idle.shift()(); gone.current = gone.isConnected = false;
+        replies.shift()(); await settle(); await drain(idle); assert.strictEqual(parsed,'');
+        page(); prewarmCapturesOffView(); idle.shift()(); replies.shift()(false); await settle();
+        assert.deepStrictEqual(toasts, []);
+        setCapturesView('by-game'); replies.shift()(false); await settle();
+        assert.strictEqual(calls.length, 2); assert.deepStrictEqual(toasts, [['Could not load captures', true]]);
         """,
     )
 

@@ -144,17 +144,17 @@
             b.classList.toggle('active', b.dataset.view === 'grid');
         });
         // Pre-fetch grid content immediately so it's ready before app.js loads
-        if (!gw.children.length) {
+        if (!gw.children.length && !gw._firstGrid) {
             var params = new URLSearchParams();
             document.querySelectorAll('#filters [name]').forEach(function(el) {
                 if (el.name && el.value) params.set(el.name, el.value);
             });
             var qs = params.toString();
-            fetch('/api/library/grid' + (qs ? '?' + qs : '')).then(function(r) {
+            gw._firstGrid = fetch('/api/library/grid' + (qs ? '?' + qs : '')).then(function(r) {
                 if (!r.ok) throw new Error('HTTP ' + r.status);
                 return r.text();
             }).then(function(html) {
-                if (gw.children.length) return; // htmx beat us — don't overwrite
+                if (!gw.isConnected || !gw.closest('#main') || gw.children.length) return;
                 gw.innerHTML = html;
                 gw.style.minHeight = '';
                 if (typeof htmx !== 'undefined') htmx.process(gw);

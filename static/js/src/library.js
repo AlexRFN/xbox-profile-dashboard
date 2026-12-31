@@ -132,7 +132,7 @@ function applyEarlyLibraryView() {
     }
 
     // Already populated (e.g. cached restore via history) — no fetch needed.
-    if (gw.children.length) return;
+    if (gw.children.length || gw._firstGrid) return;
 
     gw.style.minHeight = '100vh';
     const params = new URLSearchParams();
@@ -140,10 +140,10 @@ function applyEarlyLibraryView() {
         if (el.name && el.value) params.set(el.name, el.value);
     });
     const qs = params.toString();
-    fetch('/api/library/grid' + (qs ? '?' + qs : ''))
+    gw._firstGrid = fetch('/api/library/grid' + (qs ? '?' + qs : ''))
         .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
         .then(html => {
-            if (gw.children.length) return;  // htmx beat us
+            if (!gw.isConnected || !gw.closest('#main') || gw.children.length) return;
             gw.innerHTML = html;
             gw.style.minHeight = '';
             if (typeof htmx !== 'undefined') htmx.process(gw);
@@ -154,23 +154,23 @@ function applyEarlyLibraryView() {
 }
 
 function restoreLibraryView() {
-    _prewarmTried = false;  // fresh entry to /library — allow prewarm again
-    if (_currentLibView === 'grid' && document.getElementById('library-table-wrap')) {
-        const gridWrap = document.getElementById('library-grid-wrap');
-        // Grid already clean and populated — inline fetch or a prior htmx swap fully
-        // initialized it (glass, animations, direction). Calling setLibraryView here
-        // would reset and re-animate without the entrance direction.
-        if (gridWrap && !_gridDirty && gridWrap.children.length > 0) {
-            const { filtersEl } = _libraryViewElements();
-            _syncLibraryRequestBindings('grid', filtersEl);
-            prewarmLibraryOffView();
-            return;
-        }
-        setLibraryView('grid');
-    } else {
-        const { filtersEl } = _libraryViewElements();
-        _syncLibraryRequestBindings(_currentLibView, filtersEl);
+    _prewarmTried = false;
+    const { gridWrap, tableWrap, filtersEl } = _libraryViewElements();
+    if (!gridWrap || !tableWrap) return;
+    // The inline request can even finish before app.js exists. In that case the
+    // page's entrance takes care of the cards. Never empty them and ask again.
+    const first = gridWrap._firstGrid;
+    if (first) {
+        if (gridWrap.children.length) _gridDirty = false;
+        first.then(() => {
+            delete gridWrap._firstGrid;
+            // A failed fetch still gets the usual htmx retry and its error message.
+            if (gridWrap.isConnected && gridWrap.closest('#main') && _currentLibView === 'grid' && !gridWrap.children.length)
+                setLibraryView('grid');
+        });
     }
+    if (_currentLibView === 'grid' && !first && (_gridDirty || !gridWrap.children.length)) setLibraryView('grid');
+    else _syncLibraryRequestBindings(_currentLibView, filtersEl);
     prewarmLibraryOffView();
 }
 
@@ -221,7 +221,10 @@ function prewarmLibraryOffView() {
 function setLibraryView(view) {
     const asked = document.querySelector(_libraryViewConfig(view).target);
     // The one that is there: it stays as it is, as with a tab (nav.js). One that is still to be fetched, or failed, is not.
-    if (view === _currentLibView && asked?.children.length && !(view === 'grid' ? _gridDirty : _tableDirty)) return;
+    if (view === _currentLibView) {
+        if (asked?._firstGrid) return;
+        if (asked?.children.length && !(view === 'grid' ? _gridDirty : _tableDirty)) return;
+    }
     _currentLibView = view;
     localStorage.setItem('libraryView', view);
 
@@ -395,11 +398,11 @@ function _handleLibraryTableSwap(target) {
     _revealFilterRowIfNeeded(target);
 }
 
-function _handleLibraryGridSwap(target) {
+function _handleLibraryGridSwap(target, initial = false) {
     if (!_viewToggleSwap) _revealFilterRowIfNeeded(target);
     _gridDirty = false;
     _syncLibraryResultCount(target);
-    if (!_viewToggleSwap) _tableDirty = true; // filter change → table is now stale
+    if (!_viewToggleSwap && !initial) _tableDirty = true; // a filter changed, not the initial view
     updateExportLinks();
     // updateGlassPanelsNow() skips the 3-frame cooldown — the htmx swap is complete so
     // getBoundingClientRect() is stable. Eliminates the ~66ms "stale panels" window.
@@ -410,17 +413,16 @@ function _handleLibraryGridSwap(target) {
 // Called by library.html's inline grid fetch — equivalent to an htmx grid swap
 // but without firing htmx:afterSwap. Keeps dirty flags, glass, and animations in sync.
 window.onInlineGridLoad = function(gw) {
-    _handleLibraryGridSwap(gw);
+    _handleLibraryGridSwap(gw, true);
     _reapplyEntranceDir(gw);  // apply SPA nav entrance direction if available
     initRevealHighlight(gw);
     initBlurhash(gw);
     // The inline fetch bypasses htmx's response pipeline, so the sentinel that
     // arrived in the HTML was never seen by the htmx:afterSwap rescan — observe it.
     if (typeof initInfiniteScroll === 'function') initInfiniteScroll(gw);
-    // setLibraryView wasn't called for this path (restoreLibraryView returned early),
-    // so sync filter htmx bindings to grid endpoints manually.
+    // The user may have switched back to the table while this was in flight.
     const { filtersEl } = _libraryViewElements();
-    _syncLibraryRequestBindings('grid', filtersEl);
+    _syncLibraryRequestBindings(_currentLibView, filtersEl);
 };
 
 // Show a toast for failed htmx partial requests (filter changes, etc.). Append

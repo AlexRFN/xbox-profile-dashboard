@@ -6,43 +6,63 @@
 //          clearCaptureSelection, updateSelectCount, downloadSelectedCaptures,
 //          syncCaptures, prewarmCapturesOffView
 
-// Background-populate the off-view (by-game) on idle so the first toggle is instant.
-// Only fires when the active view is 'all' — if the user saved 'by-game', the inline
-// script in captures.html already loads it.
+// The idle build and the button share one job on this page. A click can come while
+// the request is in flight, or with some groups already built off the page.
 function prewarmCapturesOffView() {
-    const byGameWrap = document.getElementById('captures-by-game-wrap');
-    const allWrap = document.getElementById('captures-all-wrap');
-    if (!byGameWrap || !allWrap) return;
-    if (byGameWrap.children.length > 0) return;  // already populated
-    if (localStorage.getItem('capturesView') === 'by-game') return;  // inline script owns it
-
+    const wrap = document.getElementById('captures-by-game-wrap');
+    if (!wrap || wrap.children.length || wrap._byGame || localStorage.getItem('capturesView') === 'by-game') return;
     const run = () => {
-        fetch('/api/captures/by-game')
-            .then(r => r.ok ? r.text() : null)
-            .then(html => {
-                if (html == null) return;
-                // Every game's cards at once took ~40ms in the middle of the page's
-                // entrance: a few games per idle moment, off the page, then in together.
-                const games = html.split(/(?=<div class="captures-game-group">)/);
-                const built = document.createDocumentFragment();
-                const step = () => {
-                    // Gone, or toggled meanwhile (setCapturesView loads it itself).
-                    if (!byGameWrap.isConnected || byGameWrap.children.length > 0 || byGameWrap.style.display !== 'none') return;
-                    const tpl = document.createElement('template');
-                    tpl.innerHTML = games.splice(0, 6).join('');
-                    built.append(tpl.content);
-                    if (games.length) { _appendIdle(step); return; }
-                    byGameWrap.append(built);
-                    Sight.look(true);
-                    if (typeof _lightboxDirty !== 'undefined') _lightboxDirty = true;
-                    if (typeof initRevealHighlight === 'function') initRevealHighlight(byGameWrap);
-                };
-                _appendIdle(step);
-            })
-            .catch(() => {});
+        if (wrap.isConnected && wrap.closest('#main') && wrap.style.display === 'none') _loadByGame(wrap);
     };
     if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 3000 });
     else setTimeout(run, 1200);
+}
+
+async function _loadByGame(wrap, enter) {
+    if (wrap.children.length) return;
+    if (wrap._byGame) {
+        if (enter !== undefined) {
+            wrap._byGame.enter = enter;
+            wrap._byGame.resume?.();     // don't wait for an idle callback with the view open
+        }
+        return;
+    }
+    const job = wrap._byGame = { enter };
+    const here = () => wrap.isConnected && wrap.closest('#main');
+    const shown = () => here() && wrap.style.display !== 'none';
+    try {
+        const r = await fetch('/api/captures/by-game');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const html = await r.text();
+        if (!here()) return;
+
+        if (shown()) wrap.innerHTML = html;
+        else {
+            // All at once took ~40ms in the middle of the entrance. Keep what is
+            // built if the button wins the race, and put the groups in together.
+            const games = html.split(/(?=<div class="captures-game-group">)/);
+            const built = document.createDocumentFragment(), tpl = document.createElement('template');
+            while (games.length) {
+                await new Promise(resolve => { job.resume = resolve; _appendIdle(resolve); });
+                if (!here()) return;
+                tpl.innerHTML = games.splice(0, shown() ? games.length : 6).join('');
+                built.append(tpl.content);
+            }
+            wrap.append(built);
+        }
+        Sight.look(true);
+        _lightboxDirty = true;
+        initRevealHighlight(wrap);
+        if (shown()) requestAnimationFrame(() => {
+            if (!shown()) return;
+            _gamesComeIn(wrap, job.enter);
+            requestGlassPanelsUpdate();
+        });
+    } catch (_) {
+        if (shown()) showToast('Could not load captures', true);
+    } finally {
+        delete wrap._byGame;
+    }
 }
 
 // How tall `grid` will be with `n` cards; no further than the bottom of the window, below which
@@ -282,19 +302,7 @@ function setCapturesView(view) {
 
         // Lazy-load by-game content on first toggle
         if (view === 'by-game' && !byGameWrap.children.length) {
-            fetch('/api/captures/by-game')
-                .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
-                .then(html => {
-                    byGameWrap.innerHTML = html;
-                    Sight.look(true);
-                    _lightboxDirty = true;
-                    initRevealHighlight(byGameWrap);
-                    requestAnimationFrame(() => {
-                        _gamesComeIn(byGameWrap, enter);
-                        requestGlassPanelsUpdate();
-                    });
-                })
-                .catch(() => showToast('Could not load captures', true));
+            _loadByGame(byGameWrap, enter);
             return;
         }
 
