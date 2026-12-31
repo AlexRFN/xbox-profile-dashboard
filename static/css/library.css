@@ -360,15 +360,19 @@ html:not(.glass-refract) #library-table-wrap {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.3rem;
+    min-width: 0;
 }
 
 .game-name-row {
     display: flex;
     align-items: center;
     gap: 0.25rem;
+    max-width: 100%;
 }
 
 .game-name {
+    min-width: 0;
+    overflow-wrap: break-word;      /* a word longer than the column ran across the others */
     font-weight: 600;
     text-decoration: none;
     color: var(--text-primary);

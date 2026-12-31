@@ -49,7 +49,7 @@
         <div class="profile-hero-stats game-hero-stats">
             <div class="profile-hero-stat"><div class="v gold">{{ pct }}%</div><div class="l">Complete</div></div>
             {% if ach_total_all %}
-            <div class="profile-hero-stat"><div class="v">{{ ach_unlocked }}<small>/{{ ach_total_all }}</small></div><div class="l">Achievements</div></div>
+            <div class="profile-hero-stat"><div class="v">{{ "{:,}".format(ach_unlocked) }}<small>/{{ "{:,}".format(ach_total_all) }}</small></div><div class="l">Achievements</div></div>
             {% endif %}
             {% if game.minutes_played %}
             <div class="profile-hero-stat"><div class="v">{{ game.minutes_played | playtime }}</div><div class="l">Played</div></div>
@@ -98,11 +98,11 @@
 <section class="game-section">
     <h4 class="section-title anim-drop">
         Captures
-        <span class="ach-count">{{ screenshot_count }}</span>
+        <span class="ach-count">{{ "{:,}".format(screenshot_count) }}</span>
         {% if screenshot_count > screenshots | length %}
         <a href="/captures?game={{ game.title_id }}" class="view-all-link"
            hx-get="/captures?game={{ game.title_id }}" hx-target="#main" hx-swap="innerHTML show:window:top"
-           hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>View all {{ screenshot_count }} &rarr;</a>
+           hx-push-url="true" hx-headers='{"X-SPA-Nav":"true"}'>View all {{ "{:,}".format(screenshot_count) }} &rarr;</a>
         {% endif %}
     </h4>
     <div class="captures-grid game-captures anim-stagger">
@@ -155,7 +155,7 @@
             {% if next %}
             <article class="sidebar-widget ach-next anim-blur-rise" style="--i: 1">
                 <h4 class="sidebar-widget-title">Easiest next</h4>
-                <p class="ms-score"><span class="ms-gs">{{ left.count }} left</span>{% if left.gamerscore %}{{ "{:,}".format(left.gamerscore) }}G{% endif %}</p>
+                <p class="ms-score"><span class="ms-gs">{{ "{:,}".format(left.count) }} left</span>{% if left.gamerscore %}{{ "{:,}".format(left.gamerscore) }}G{% endif %}</p>
                 {% for a in left.easiest %}
                 <div class="ms-row">
                     {{ ach_picture(a, 'ms-pic', 44) }}

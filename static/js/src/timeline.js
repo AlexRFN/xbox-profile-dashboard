@@ -318,6 +318,7 @@ document.addEventListener('click', (e) => {
     const card = e.target.closest?.('.tl-card.has-list');
     if (card && !e.target.closest('a') && !String(getSelection())) _toggleTimelineCard(card);
 });
+const TL_LINE = 42;         // px: a line of the open list and the gap under it, or more
 function _toggleTimelineCard(card) {
     const list = card.querySelector('.tl-list'), items = [...list.children], open = !card.classList.contains('open');
     // Give the words their closed style before the first measurement, so they can fade in.
@@ -327,15 +328,19 @@ function _toggleTimelineCard(card) {
         return [el.offsetLeft + x, el.offsetTop + y];
     });
     list.style.setProperty('--w', list.clientWidth + 'px');
+    // Only the lines in sight are sent, or fade: those further down are there, or gone. 857 on one day stood still for a second.
+    const top = list.getBoundingClientRect().top, far = items.map((el, i) => i >= 12 && top + (open ? i * TL_LINE : from[i][1]) > innerHeight + 100);
+    items.forEach((el, i) => el.classList.toggle('is-far', far[i]));
     card.querySelector('.tl-toggle').setAttribute('aria-expanded', String(open));
     // Open at the sides: the pictures swing up to 12px past their column, and its edge cut them beside the cover.
     Unfold.slide(list, () => card.classList.toggle('open', open), { overflow: 'visible clip' });
     _askLate();                 // the pictures behind "+26"
     if (LiquidMotion.reduced()) return;
+    const to = items.map((el) => [el.offsetLeft, el.offsetTop]);        // all of them before the first moves, or each is laid out anew
     items.forEach((el, i) => {
         if (el._flight) el._flight.cancel();
-        const dx = from[i][0] - el.offsetLeft, dy = from[i][1] - el.offsetTop, way = Math.hypot(dx, dy);
-        if (way < 1) return;
+        const dx = from[i][0] - to[i][0], dy = from[i][1] - to[i][1], way = Math.hypot(dx, dy);
+        if (way < 1 || far[i]) return;
         el._flight = Motion.play(el, Motion.curve(1, 0, 0, { w: Motion.RISE.w, z: open ? Unfold.damping(way) : 1 }, 0.3 / way),
             (p) => ({ translate: `${(dx * p).toFixed(1)}px ${(dy * p).toFixed(1)}px` })).anim;
     });

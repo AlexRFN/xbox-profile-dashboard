@@ -11,7 +11,7 @@
         {% endif %}
         <div class="captures-game-info">
             <span class="captures-game-name">{{ group.title_name }}</span>
-            <span class="captures-game-count">{{ group.count }} capture{{ 's' if group.count != 1 }}</span>
+            <span class="captures-game-count">{{ "{:,}".format(group.count) }} capture{{ 's' if group.count != 1 }}</span>
         </div>
     </a>
     <div class="captures-preview-grid anim-stagger" id="game-captures-{{ group.title_id }}">
@@ -24,7 +24,7 @@
             data-total="{{ group.count }}"
             data-title-id="{{ group.title_id }}"
             onclick="expandCaptureGame('{{ group.title_id }}', this)">
-        Show all {{ group.count }}
+        Show all {{ "{:,}".format(group.count) }}
     </button>
     {% endif %}
 </div>

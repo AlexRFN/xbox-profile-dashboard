@@ -1352,3 +1352,24 @@ def test_a_list_that_is_replaced_goes_at_once():
     lists = set(re.search(r"const LISTS = '([^']+)'", src)[1].split(", "))
     assert lists == replaced - {"#main", "#heatmap-content"}  # a page is kept (nav.js), the calendar is small
     assert "if (shouldSwap && target.matches(LISTS)) target.replaceChildren();" in src
+
+
+def test_all_are_looked_at_before_the_first_is_changed():
+    # In turns, every look has the page worked out anew: Select All of 20,000 captures took 5.7s, closing a day of
+    # 2,143 achievements 4.8s.
+    src = Path(__file__).resolve().parent.parent / "static/js/src"
+    select = (
+        (src / "captures.js")
+        .read_text(encoding="utf-8")
+        .split("function selectAllCaptures() {", 1)[1]
+        .split("\n}\n", 1)[0]
+    )
+    assert select.index("Sight.rect(card)") < select.index("for (const card of cards)") < select.index("classList.add")
+    card = (
+        (src / "timeline.js")
+        .read_text(encoding="utf-8")
+        .split("function _toggleTimelineCard(card) {", 1)[1]
+        .split("\n}\n", 1)[0]
+    )
+    moves = card.split("const to = items.map(", 1)[1].split("items.forEach(", 1)[1]
+    assert "offsetLeft" not in moves and "offsetTop" not in moves and "|| far[i]) return;" in moves

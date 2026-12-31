@@ -243,7 +243,7 @@ function _finishCollapse(titleId, grid, fromTop, there) {
     const sab = wrap?.querySelector('.captures-show-all');
     if (!sab) return;
     sab.onclick = () => expandCaptureGame(titleId, sab);
-    Morph.label(sab, `Show all ${sab.dataset.total}`);
+    Morph.label(sab, `Show all ${Number(sab.dataset.total).toLocaleString('en-US')}`);
     // The button stays under the pointer. The page used to keep its scroll position
     // while thousands of pixels above it went away, and landed among other games.
     const moved = fromTop == null ? 0 : sab.getBoundingClientRect().top - fromTop;
@@ -380,7 +380,7 @@ function toggleSelectMode() {
         // way out; it resets here, as the bar starts to form.
         if (_selectMode) {
             const countEl = document.getElementById('select-count');
-            if (countEl) Morph.label(countEl, _selectedCaptures.size + ' selected');
+            if (countEl) Morph.label(countEl, _selectedCaptures.size.toLocaleString('en-US') + ' selected');
         }
         Materialize[_selectMode ? 'show' : 'hide'](bar, 'is-open');
     }
@@ -412,13 +412,13 @@ function toggleCaptureCard(card) {
 
 function selectAllCaptures() {
     _stillFarCards();
-    _captureCards().forEach(card => {
-        // Only the open view's cards, those put away too; one still waiting to be added is off the page.
-        if (!card.isConnected || Sight.rect(card).height) {
-            _selectedCaptures.add(card.dataset.contentId);
-            card.classList.add('selected');
-        }
-    });
+    // Only the open view's cards, those put away too; one still waiting to be added is off the page.
+    // All are looked at before the first is changed: in turns, each look had the page worked out anew (20,000 took 5.7s).
+    const cards = _captureCards().filter((card) => !card.isConnected || Sight.rect(card).height);
+    for (const card of cards) {
+        _selectedCaptures.add(card.dataset.contentId);
+        card.classList.add('selected');
+    }
     updateSelectCount();
 }
 
@@ -434,7 +434,7 @@ function updateSelectCount() {
     const dlBtn = document.getElementById('download-selected-btn');
     const topDl = document.getElementById('download-selected-top');
     const n = _selectedCaptures.size;
-    if (countEl && _selectMode) Morph.label(countEl, n + ' selected');
+    if (countEl && _selectMode) Morph.label(countEl, n.toLocaleString('en-US') + ' selected');
     if (dlBtn) dlBtn.disabled = n === 0;
     if (topDl) {
         topDl.disabled = n === 0;

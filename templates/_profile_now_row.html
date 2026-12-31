@@ -43,7 +43,7 @@
         {% if stats.week_unlocks or not last %}
         <div class="pc-big" data-countup>{{ "{:,}".format(stats.week_gamerscore or 0) }}G</div>
         <p class="pc-sub">
-            {{ stats.week_unlocks }} achievement{{ '' if stats.week_unlocks == 1 else 's' }}{% if stats.week_games %} in {{ stats.week_games }} game{{ '' if stats.week_games == 1 else 's' }}{% endif -%}
+            {{ "{:,}".format(stats.week_unlocks) }} achievement{{ '' if stats.week_unlocks == 1 else 's' }}{% if stats.week_games %} in {{ stats.week_games }} game{{ '' if stats.week_games == 1 else 's' }}{% endif -%}
             {% if stats.week_delta_pct %}, {{ stats.week_delta_pct | abs }}% {{ 'more' if stats.week_delta_pct > 0 else 'less' }} than the week before{% endif %}
         </p>
         {% if stats.week_spark %}

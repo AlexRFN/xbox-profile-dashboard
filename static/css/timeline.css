@@ -356,6 +356,10 @@ img[data-late].ach-grid-icon-locked { filter: none; opacity: 0.8; }
     transition: opacity 0.25s 0.08s var(--ease-effect), visibility 0s;
 }
 
+/* Out of sight as the card opens or closes (timeline.js). */
+.tl-list > .is-far,
+.tl-list > .is-far .tl-ach-text { transition: none; }
+
 .open .tl-more {
     position: absolute;
     left: var(--past);

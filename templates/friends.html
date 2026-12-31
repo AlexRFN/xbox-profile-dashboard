@@ -11,7 +11,7 @@
     <hgroup class="anim-drop">
         <h1>Friends</h1>
         <p>
-            {{ friends | length }} friends
+            {{ "{:,}".format(friends | length) }} friends
             {%- if friends %} &middot; {% if now %}<span class="friends-header-now">{{ now }} playing</span>{% else %}nobody is playing{% endif %}{% endif %}
             {%- if updated %} &middot; updated {{ updated | timeago }}{% endif %}
         </p>

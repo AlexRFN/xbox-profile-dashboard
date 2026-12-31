@@ -312,7 +312,7 @@ function _syncLibraryResultCount(target) {
     const hidden = target.querySelector('[data-total]');
     const countEl = document.getElementById('result-count');
     if (hidden && countEl) {
-        Roll.to(countEl, hidden.dataset.total);
+        Roll.to(countEl, Number(hidden.dataset.total).toLocaleString('en-US'));
     }
 }
 // The achievements' and the Timeline's totals come with their lists, as elements that would take

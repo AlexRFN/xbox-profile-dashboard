@@ -35,7 +35,7 @@
             {% if friends_total %}
             <div class="profile-hero-stat">
                 <div class="v">#{{ friends_rank }}</div>
-                <div class="l">Among {{ friends_total }} friends</div>
+                <div class="l">Among {{ "{:,}".format(friends_total) }} friends</div>
             </div>
             {% endif %}
         </div>

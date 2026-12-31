@@ -1,7 +1,7 @@
 <div class="page-header-actions">
     <hgroup class="anim-drop">
         <h1>Game Library</h1>
-        <p><span id="result-count">{{ total }}</span> games</p>
+        <p><span id="result-count">{{ "{:,}".format(total) }}</span> games</p>
     </hgroup>
     <div class="library-actions anim-stagger">
         <div class="view-toggle anim-drop" style="--i: 0" id="view-toggle">
