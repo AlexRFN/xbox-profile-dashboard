@@ -371,6 +371,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     let far = length(to);
     let glowFar = distance(uniforms.glow.xy, screenPos);
     let brim = 1.0 - smoothstep(0.55, 1.0, max(far, glowFar) / uniforms.glow.w);      // gone before the canvas ends
+    if (brim <= 0.0) { discard; }
     // It brings out the colour that is in the glass; where that is bright already there is less to add.
     let glass = mix(textureSampleLevel(blurTex, blurSampler, blurUV, blurLod).rgb, wash.rgb, wash.a * 0.7);
     let most = max(max(glass.r, glass.g), max(glass.b, 0.05));
@@ -2183,7 +2184,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     }
 
     document.addEventListener('visibilitychange', function () {
-        if (!document.hidden && glassPipeline) {
+        if (!document.hidden && glassPipeline && !_lost) {
             resizeTargets();
             _layoutDirty = true;
             // _prevFrameTime reset so the next frame() call recomputes _frameDt from scratch
