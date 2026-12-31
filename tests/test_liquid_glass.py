@@ -481,6 +481,11 @@ async def test_background_falls_back_to_the_last_played_game(client):
     _cache_clear_all()
     assert (await get_page_context_data())["flow_art"] == "https://x/new.png"
     assert 'data-flow-art="https://x/new.png"' in client.get("/library").text
+    # And with every page that is swapped in: the canvas stays, and kept the old game's colours after a sync.
+    swapped = client.get("/library", headers={"HX-Request": "true", "HX-Target": "main", "X-SPA-Nav": "true"}).text
+    assert 'data-last-art="https://x/new.png"' in swapped and "data-flow-art" not in swapped
+    meta = _read("static/js/src/nav.js").split("function _processSPAMeta(main) {")[1].split("\n}\n")[0]
+    assert "setAttribute('data-flow-art', meta.dataset.lastArt)" in meta
 
 
 def test_glass_renderer_does_no_work_nobody_sees():

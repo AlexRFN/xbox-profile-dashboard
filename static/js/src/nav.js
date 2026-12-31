@@ -340,6 +340,9 @@ function _processSPAMeta(main) {
     Dive.then(() => { document.title = meta.dataset.title || 'Xbox Profile'; });
     _applyBodyClasses((meta.dataset.bodyClass || '').split(' ').filter(Boolean));
     updateRateBadge(meta.dataset.rateUsed || '0');
+    // The background's colours are the last played game's. Its canvas lies outside what is swapped: after a sync
+    // they stayed the old game's until a reload. (glass-webgpu.js looks right after this.)
+    if (meta.dataset.lastArt) document.getElementById('aurora-canvas')?.setAttribute('data-flow-art', meta.dataset.lastArt);
     // Update classes + reposition pill. For nav-pill clicks the pill was already
     // pre-slid in htmx:confirm (no-op here). For programmatic nav via startSpaNav
     // (heatmap, calendar, cmd-palette, tracking) the click source is outside
