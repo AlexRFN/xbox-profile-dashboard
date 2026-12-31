@@ -38,7 +38,7 @@ async def upsert_games_bulk(games: list[dict]) -> int:
             )
         )
 
-    await conn.executemany(
+    cursor = await conn.executemany(
         """
         INSERT INTO games (
             title_id, name, display_image, devices,
@@ -87,17 +87,30 @@ async def upsert_games_bulk(games: list[dict]) -> int:
             api_achievements = excluded.api_achievements,
             updated_at = datetime('now')
             -- status, notes, finished_date, rating intentionally omitted — never overwritten by sync
+        -- Every half hour nearly all of them are as they were: nothing to write, no timeline to build anew.
+        WHERE (
+               games.name, games.display_image, games.devices, games.total_gamerscore,
+               games.progress_percentage, games.last_played, games.xbox_live_tier, games.pfn,
+               games.is_gamepass, games.is_mythic, games.api_gamerscore, games.api_achievements
+        ) IS NOT (
+               excluded.name, excluded.display_image, excluded.devices, excluded.total_gamerscore,
+               excluded.progress_percentage, excluded.last_played, excluded.xbox_live_tier, excluded.pfn,
+               excluded.is_gamepass, excluded.is_mythic, excluded.api_gamerscore, excluded.api_achievements
+        ) OR (excluded.total_achievements > 0 AND excluded.total_achievements IS NOT games.total_achievements)
     """,
         rows,
     )
     await conn.commit()
+    if cursor.rowcount <= 0:
+        log.info("%d games as they were", len(rows))
+        return len(rows)
     _cache_invalidate(
         CacheKey.DASHBOARD_STATS, CacheKey.ACHIEVEMENT_STATS, CacheKey.PAGE_CONTEXT, CacheKey.CAPTURES_BY_GAME
     )
     # Timeline completion events embed game name/image/progress, so a library
     # upsert can change them without touching the achievements table.
     invalidate_timeline()
-    log.info("Upserted %d games", len(rows))
+    log.info("Upserted %d games, %d changed", len(rows), cursor.rowcount)
     return len(rows)
 
 
@@ -302,7 +315,8 @@ async def update_tracking(title_id: str, status=_UNSET, notes=_UNSET, finished_d
         await conn.execute(f"UPDATE games SET {', '.join(updates)} WHERE title_id = ?", params)
         await conn.commit()
         _cache_invalidate(CacheKey.DASHBOARD_STATS)
-        invalidate_timeline()  # finished_date can date a completion event
+        if finished_date is not _UNSET:  # it can date a completion event; nothing else here is in the timeline
+            invalidate_timeline()
 
 
 async def get_game_index() -> list[dict]:

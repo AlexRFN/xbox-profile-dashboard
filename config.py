@@ -62,7 +62,7 @@ CAPTURE_WARM_NEWEST = 60
 THUMB_URL_CACHE_SIZE = 2048  # recent sources, shared across all requested widths
 
 # ── Log file ───────────────────────────────────────────────────────────────────
-LOG_FILE_BYTES = 1_000_000  # data/logs/app.log starts anew at this size
+LOG_FILE_BYTES = 1_000_000  # logs/app.log, beside the database, starts anew at this size
 LOG_FILE_KEEP = 3  # older ones kept beside it
 DIAG_MAX_BYTES = 64_000  # one report from the page (routers/diag.py)
 SLOW_REQUEST_MS = 1000  # a request that took longer is written down

@@ -117,7 +117,7 @@ async def _warm_pages(app: FastAPI) -> None:
 async def lifespan(app: FastAPI):
     from scheduler import register_jobs, scheduler
 
-    log_to_file(BASE_DIR / "data" / "logs")
+    log_to_file(db.connection.DB_PATH.parent / "logs")  # beside the database: OneDrive sent it off with every line
     log.info("Starting Xbox Profile Dashboard")
     _startup_check()
     build_css_bundle()

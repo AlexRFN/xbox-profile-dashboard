@@ -1,12 +1,12 @@
 import logging
 
-from config import RARITY_STEPS, TIMELINE_PAGE_SIZE, CacheKey
+from config import RARITY_STEPS, CacheKey
 from json_text import dumps
 
 from .cache import _cache_get, _cache_invalidate, _cache_invalidate_prefix, _cache_set
 from .connection import get_connection, get_read_connection
 from .stats import get_achievement_stats, get_dashboard_stats
-from .timeline import get_timeline_events, get_timeline_stats_and_months, invalidate_timeline
+from .timeline import invalidate_timeline, warm_timeline
 from .validators import rarity_step_sql
 
 log = logging.getLogger("xbox.db")
@@ -282,8 +282,7 @@ async def warm_stats_cache() -> None:
         # Rebuilds the materialized timeline table (marked dirty by the sync's
         # writes) and caches the exact entries the dashboard preview and the
         # timeline page read, so the first post-sync view is warm.
-        await get_timeline_events(1, TIMELINE_PAGE_SIZE)
-        await get_timeline_stats_and_months()
+        await warm_timeline()
         log.debug("Stats cache warmed")
     except Exception:
         log.warning("Stats cache warming failed (non-critical)", exc_info=True)

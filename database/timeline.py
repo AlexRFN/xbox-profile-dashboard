@@ -32,7 +32,7 @@ Two derived columns make the hot queries indexable:
 
 import asyncio
 
-from config import CacheKey
+from config import TIMELINE_PAGE_SIZE, CacheKey
 
 from .cache import _cache_get, _cache_invalidate_prefix, _cache_set
 from .connection import get_connection, get_read_connection
@@ -42,7 +42,7 @@ from .validators import valid_ts_sql
 # unfiltered stats are additionally cached in memory; filtered variants are
 # not, because game_search is free text and would grow the cache without
 # bound. Writers invalidate via invalidate_timeline().
-_TIMELINE_TTL = 300
+_TIMELINE_TTL = 86_400  # who writes clears it (invalidate_timeline): five minutes only made it slow again and again
 
 # _version counts the writes to data the materialized table derives from; _built is the
 # version the table holds, so it is out of date whenever the two differ. They differ at
@@ -67,6 +67,13 @@ _REBUILD_DEBOUNCE_S = 1.5
 _rebuild_handle = None
 
 
+async def warm_timeline() -> None:
+    """Build the table and what the first look at the Timeline reads."""
+    await get_timeline_events(1, TIMELINE_PAGE_SIZE)
+    await get_timeline_stats_and_months()
+    await get_month_summaries()
+
+
 def _schedule_background_rebuild() -> None:
     global _rebuild_handle
     try:
@@ -79,7 +86,7 @@ def _schedule_background_rebuild() -> None:
     def _fire() -> None:
         global _rebuild_handle
         _rebuild_handle = None
-        task = loop.create_task(_ensure_materialized())
+        task = loop.create_task(warm_timeline())
         # Retrieve the exception so a failed background rebuild doesn't log
         # "exception was never retrieved" — the table stays out of date on
         # failure, so the next read retries on the request path.
