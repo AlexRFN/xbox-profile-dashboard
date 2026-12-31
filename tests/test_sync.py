@@ -135,6 +135,11 @@ def test_build_message_with_screenshots():
     assert "12 new screenshots" in msg
 
 
+def test_message_says_when_xbox_gives_no_progress():
+    msg = _build_sync_message(0, 0, 0, 0, 3, no_progress=True)
+    assert "isn't sending your progress" in msg and "up to date" not in msg
+
+
 def test_build_message_nothing_to_do():
     msg = _build_sync_message(0, 0, 0, 0, 2)
     assert "up to date" in msg.lower()

@@ -48,13 +48,13 @@ async function _readSSEStream(url, onMessage, signal = null) {
 
 // Short result label for a finished sync: "✓ 12 games · 30 captures" / "✓ Up to date".
 const _CHECK_ICON = '<svg class="icon" width="14" height="14" aria-hidden="true"><use href="/static/img/icons.svg#icon-check"></use></svg>';
-function _syncResultLabel(games, shots) {
+function _syncResultLabel(games, shots, whole = true) {
     const parts = [];
     if (games > 0) parts.push(`${games} game${games === 1 ? '' : 's'}`);
     if (shots > 0) parts.push(`${shots} capture${shots === 1 ? '' : 's'}`);
     const span = document.createElement('span');
-    span.textContent = parts.length ? parts.join(' · ') : 'Up to date';
-    return { html: _CHECK_ICON + span.outerHTML };
+    span.textContent = parts.length ? parts.join(' · ') : whole ? 'Up to date' : 'Not complete';
+    return { html: (whole ? _CHECK_ICON : '') + span.outerHTML };
 }
 
 // --- Unified Sync (single button: library + friends + games + captures) ---
@@ -121,14 +121,14 @@ async function syncAll() {
     // the top-right corner, right over this button and its result.
     if (result.status === 'partial') showToast(result.message, 'warning');
     Morph.caption(progress, result.message);
-    const games = result.games_updated || 0, shots = result.screenshots_synced || 0;
+    const whole = result.status !== 'partial', games = result.games_updated || 0, shots = result.screenshots_synced || 0;
     if (games > 0 || shots > 0) {
         // Hold the result, then the page swaps itself out (the button arrives
         // idle with the fresh content).
-        Morph.finish(btn, _syncResultLabel(games, shots), 'ok', -1);
+        Morph.finish(btn, _syncResultLabel(games, shots, whole), whole ? 'ok' : 'warn', -1);
         softRefresh(1600);
     } else {
-        await Morph.finish(btn, _syncResultLabel(0, 0), 'ok', 2400);
+        await Morph.finish(btn, _syncResultLabel(0, 0, whole), whole ? 'ok' : 'warn', 2400);
         if (!Morph.isBusy(btn)) Morph.caption(progress, '');
     }
 }

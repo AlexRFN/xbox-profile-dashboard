@@ -89,12 +89,12 @@ async def scheduled_detail_sync():
         # Snapshot DB before upserting, then upsert library data so the games table stays
         # current. The upsert keeps changed games due until their details are fetched.
         db_snapshot = await get_games_for_change_detection()
-        keep_progress(api_games, db_snapshot)
+        no_progress = keep_progress(api_games, db_snapshot)
         await upsert_games_bulk(api_games)
         fire_and_forget(backfill_game_art(30))  # covers of new games
 
         # Detect what changed (comparing pre-upsert snapshot vs fresh API)
-        changes = detect_changed_games(api_games, db_snapshot)
+        changes = detect_changed_games(api_games, db_snapshot, no_progress)
         if await due("rarity"):
             changes += games_out_of_date(api_games, changes, db_snapshot)
             await done("rarity")

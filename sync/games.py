@@ -149,11 +149,12 @@ _PROGRESS = (
 )
 
 
-def keep_progress(api_games: list[dict], db_snapshot: dict) -> None:
+def keep_progress(api_games: list[dict], db_snapshot: dict) -> bool:
     """Put back what Xbox has lost. Call it before the games are stored or compared.
 
     For minutes at a time its list says 0 gamerscore, 0 achievements and not Mythic for every game (seen on
     2026-12-31). Stored, that emptied the library, and every game was due again. Nothing is ever un-earned.
+    Returns whether it is such a time: what is new can't be seen in the list then.
     """
     lost = 0
     for game in api_games:
@@ -166,9 +167,10 @@ def keep_progress(api_games: list[dict], db_snapshot: dict) -> None:
             lost += 1
     if lost:
         log.warning("Xbox gave no progress for %d games that have some: kept ours", lost)
+    return lost > 0
 
 
-def detect_changed_games(api_games: list[dict], db_snapshot: dict) -> list[dict]:
+def detect_changed_games(api_games: list[dict], db_snapshot: dict, no_progress: bool = False) -> list[dict]:
     """Compare API game data against a pre-upsert DB snapshot to decide what needs syncing.
 
     The snapshot is taken BEFORE upserting so we can diff the API response against
@@ -222,7 +224,9 @@ def detect_changed_games(api_games: list[dict], db_snapshot: dict) -> list[dict]
             continue
 
         if game.get("last_played") != db["last_played"]:
-            changes.append({"game": game, "sync_type": "stats_only", "api_cost": 0, "reason": "last_played changed"})
+            # Without progress in the list (keep_progress) only the game itself can say what was unlocked: it still does.
+            kind, cost = ("full", 1) if no_progress else ("stats_only", 0)
+            changes.append({"game": game, "sync_type": kind, "api_cost": cost, "reason": "last_played changed"})
             continue
 
         # Catch games played after our last detail fetch even when numeric stats haven't

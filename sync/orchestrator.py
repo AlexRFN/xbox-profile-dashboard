@@ -50,6 +50,7 @@ def _build_sync_message(
     screenshots: int,
     remaining_changes: int,
     api_calls: int,
+    no_progress: bool = False,
 ) -> str:
     parts = []
     if games_updated > 0:
@@ -58,7 +59,9 @@ def _build_sync_message(
         parts.append(f"{failed_games} games failed")
     if screenshots > 0:
         parts.append(f"{screenshots} new screenshots")
-    if not parts:
+    if no_progress:
+        parts.append("Xbox isn't sending your progress right now, new achievements may follow later")
+    elif not parts:
         parts.append("Everything up to date")
     if remaining_changes > 0:
         parts.append(f"{remaining_changes} games remaining")
@@ -148,11 +151,13 @@ async def _unified_sync_steps(sync_id: int):
     # Snapshot BEFORE upsert: detect_changed_games diffs API vs old DB state.
     # After upsert the DB would match the API, making the diff useless.
     db_snapshot = await get_games_for_change_detection()
-    keep_progress(api_games, db_snapshot)
+    no_progress = keep_progress(api_games, db_snapshot)
+    if no_progress:
+        phase_warnings.append("Xbox gave no progress")
     games_upserted = await upsert_games_bulk(api_games)
     log.info("Unified sync: library scanned, %d games upserted", games_upserted)
 
-    changes = detect_changed_games(api_games, db_snapshot)
+    changes = detect_changed_games(api_games, db_snapshot, no_progress)
 
     # ========== Phase 2: Friends ==========
     yield _json({"type": "phase", "phase": "friends", "message": "Syncing friends..."})
@@ -244,6 +249,7 @@ async def _unified_sync_steps(sync_id: int):
         total_screenshots,
         remaining_changes,
         total_api_calls,
+        no_progress,
     )
 
     # Non-critical phase failures (profile/friends/captures) don't abort the sync, but the

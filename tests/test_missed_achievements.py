@@ -26,9 +26,9 @@ def _api(gs=100, ach=5, total_ach=10, last_played="2024-05-01T10:00:00Z", device
 async def _scan(game):
     """What a detail sync does with the library: the changes it finds."""
     snapshot = await db.get_games_for_change_detection()
-    keep_progress([game], snapshot)
+    no_progress = keep_progress([game], snapshot)
     await db.upsert_games_bulk([game])
-    return detect_changed_games([game], snapshot)
+    return detect_changed_games([game], snapshot, no_progress)
 
 
 async def _set_fetched(when):
@@ -154,3 +154,16 @@ async def test_an_achievement_is_never_un_earned():
     conn = await get_connection()
     row = await (await conn.execute("SELECT progress_state, time_unlocked FROM achievements")).fetchone()
     assert tuple(row) == ("Achieved", "2024-05-01T10:00:00Z")
+
+
+async def test_what_is_unlocked_while_xbox_forgets_is_fetched_from_the_game():
+    """The list says 0 for all, but that one has played. The game itself still answers."""
+    await _scan(_api())
+    await _fetch_details()
+    played = _api(gs=0, ach=0, last_played="2999-05-01T18:00:00Z")
+    assert [(c["sync_type"], c["api_cost"]) for c in await _scan(dict(played))] == [("full", 1)]
+    await _fetch_details(unlocked=6)
+    assert (await db.get_game("G1"))["current_achievements"] == 6
+    await _set_fetched("2999-05-01 19:00:00")
+    assert await _scan(dict(played)) == [], "once, not at every look"
+    assert (await db.get_game("G1"))["current_achievements"] == 6, "and the list doesn't take it back"
