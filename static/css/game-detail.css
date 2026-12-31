@@ -79,7 +79,7 @@
 .game-refresh #fetch-status { margin: 0; }
 
 .game-section { margin-top: 2rem; }
-#game-numbers { display: flow-root; }       /* its margin belongs to it: it slides in with it, or the page jumped by that much at the end */
+.game-numbers-place { display: flow-root; }       /* its margin belongs to it: it slides in with it, or the page jumped by that much at the end */
 .game-numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1.25rem 1.5rem; }
 .game-numbers .v { font-size: 1.4rem; }
 .game-numbers .place { margin-top: 0.15rem; font-size: 0.75rem; color: var(--text-tertiary); }

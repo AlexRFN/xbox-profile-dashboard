@@ -90,7 +90,7 @@
               oninput="trackNotes(this)" onblur="trackNotes(this, true)">{{ game.notes or "" }}</textarea>
 </div>
 
-<div id="game-numbers">{% include "game_numbers.html" %}</div>
+<div id="game-numbers-{{ game.title_id }}" class="game-numbers-place">{% include "game_numbers.html" %}</div>
 
 {% if screenshots %}
 <!-- Captures -->

@@ -84,11 +84,16 @@ async def test_the_page_of_a_game_asks_only_for_what_is_missing(client, game):
         page = client.get("/game/A").text
         assert "/api/game/A/players" in page and "/api/game/A/store" in page
         assert not xbox_api.get_game_among_friends.called and not xbox_api.get_store_details.called
-        assert 'id="game-numbers"' in page and "Wins" not in page
+        assert 'id="game-numbers-A"' in page and "Wins" not in page
         players = client.get("/api/game/A/players").text
         assert "31m to pass One" in players
         # And the numbers come along, for their place above: they were seen on the next visit only.
-        assert 'hx-swap-oob="true"' in players and "Wins" in players and 'class="v" data-countup>9<' in players
+        # Under the game's own name: another game's page can be open by then, and showed them for a moment.
+        assert (
+            'id="game-numbers-A" class="game-numbers-place" hx-swap-oob="true"' in players
+            and "Wins" in players
+            and 'class="v" data-countup>9<' in players
+        )
         assert "Racing · Studio" in client.get("/api/game/A/store").text
         page = client.get("/game/A").text
         assert (

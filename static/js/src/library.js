@@ -320,12 +320,18 @@ function _syncLibraryResultCount(target) {
 document.addEventListener('htmx:oobBeforeSwap', (evt) => {
     const { target, fragment } = evt.detail;
     // What a game counts itself comes a moment after its page, the first time: the page makes room for it.
-    if (target.id === 'game-numbers') {
+    if (target.matches('.game-numbers-place')) {
         evt.detail.shouldSwap = false;
+        const fresh = fragment.querySelector('.game-numbers-place').childNodes;
+        if (target.childElementCount) {         // it has some, from the last time: they are new, not the place
+            target.replaceChildren(...fresh);
+            target.querySelectorAll('.anim-drop').forEach((el) => el.classList.remove('anim-drop'));
+            return;
+        }
         // First the room, then what is in it, each in its place. Cut off at the edge of the room it came out from behind a
         // wall, and on the way up it lay across the achievements.
         Unfold.slide(target, () => {
-            target.replaceChildren(...fragment.querySelector('#game-numbers').childNodes);
+            target.replaceChildren(...fresh);
             target.querySelectorAll('.anim-drop').forEach((el, i) => {
                 el.classList.remove('anim-drop');
                 Motion.focus(el, true, { delay: 200 + i * 45 });

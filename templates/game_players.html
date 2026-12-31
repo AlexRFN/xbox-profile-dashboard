@@ -8,4 +8,5 @@
 {% else %}
 <p class="ranks-you">{% if players_due %}Looking who has played it…{% elif game.friends_checked %}None of your friends has played it.{% else %}Xbox can’t say right now.{% endif %}</p>
 {% endif %}
-{% if with_numbers %}<div id="game-numbers" hx-swap-oob="true">{% include "game_numbers.html" %}</div>{% endif %}
+{# The game is in the name: the answer can come when another game is open. #}
+{% if with_numbers %}<div id="game-numbers-{{ game.title_id }}" class="game-numbers-place" hx-swap-oob="true">{% include "game_numbers.html" %}</div>{% endif %}
