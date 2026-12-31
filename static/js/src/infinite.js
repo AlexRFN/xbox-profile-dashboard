@@ -119,6 +119,13 @@ document.body.addEventListener('htmx:beforeSwap', (evt) => {
     for (let i = 0; i < stale.length; i++) { _infObs.unobserve(stale[i]); _infSeen.delete(stale[i]); }   // it may come back (dive.js)
 });
 
+// A list that is replaced goes at once, just before the new one comes. htmx says goodbye to every element in it, with an
+// event each: 24,566 of a Timeline read far down, and the page stood still for 0.2s. On window: after all who look at the old one.
+const LISTS = '#timeline, #game-table-body, #library-grid-wrap, #ach-grid-wrap, #captures-grid';
+window.addEventListener('htmx:beforeSwap', ({ detail: { target, shouldSwap } }) => {
+    if (shouldSwap && target.matches(LISTS)) target.replaceChildren();
+});
+
 // ─── Append reveal pipeline ───────────────────────────────────────────────────
 // initScrollAnimations() is the wrong tool after an infinite-scroll append: it
 // disconnects the page-wide scroll observer and bumps the generation counter,

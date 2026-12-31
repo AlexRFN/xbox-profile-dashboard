@@ -1340,3 +1340,15 @@ def test_a_bundle_that_changed_has_another_address(tmp_path, monkeypatch):
     both = helpers._build_bundle(["a.css", "b.css"], out, "/* {} */")
     assert both == helpers._build_bundle(["a.css", "b.css"], out, "/* {} */"), "one that did not change keeps it"
     assert helpers._build_bundle(["a.css"], out, "/* {} */") != both
+
+
+def test_a_list_that_is_replaced_goes_at_once():
+    # htmx took leave of every element in it, one by one: 24,566 of a long Timeline, 0.2s in which nothing moved.
+    root = Path(__file__).resolve().parent.parent
+    pages = "".join(p.read_text(encoding="utf-8") for p in (root / "templates").glob("*.html"))
+    library = (root / "static/js/src/library.js").read_text(encoding="utf-8")
+    replaced = set(re.findall(r'hx-target="(#[\w-]+)"', pages)) | set(re.findall(r"target: '(#[\w-]+)'", library))
+    src = (root / "static/js/src/infinite.js").read_text(encoding="utf-8")
+    lists = set(re.search(r"const LISTS = '([^']+)'", src)[1].split(", "))
+    assert lists == replaced - {"#main", "#heatmap-content"}  # a page is kept (nav.js), the calendar is small
+    assert "if (shouldSwap && target.matches(LISTS)) target.replaceChildren();" in src
