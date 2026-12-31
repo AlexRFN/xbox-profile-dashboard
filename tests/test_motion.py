@@ -147,7 +147,7 @@ def test_words_come_into_focus_and_never_snap():
     for name in ("pour", "materialize", "lift"):
         src = _read(f"static/js/src/{name}.js")
         assert "Motion.sharp(" in src and "blur(${" not in src, name
-    for name in ("morph", "cmd-palette", "timeline"):
+    for name in ("morph", "timeline"):
         assert "Motion.focus(" in _read(f"static/js/src/{name}.js"), name
 
 

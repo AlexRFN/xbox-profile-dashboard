@@ -51,7 +51,8 @@ const Pour = (() => {
         glass.className = 'pour';
         glass.setAttribute('aria-hidden', 'true');
         const cs = getComputedStyle(panel);
-        const look = window.LiquidGlass ? LiquidGlass.plain('panel') : null, rim = look && document.createElement('div');
+        // Of the glass its panel is: a menu's, or the search sheet's.
+        const kind = panel.getAttribute('data-liquid') || 'panel', look = window.LiquidGlass ? LiquidGlass.plain(kind) : null, rim = look && document.createElement('div');
         if (look) {
             rim.className = 'pour-rim';
             rim.setAttribute('aria-hidden', 'true');
@@ -59,7 +60,7 @@ const Pour = (() => {
             glass.style.backdropFilter = look.glass;
         }
         const st = {
-            panel, btn, glass, look, rim, height: parseInt(cs.zIndex, 10) || 1, up: true, t: 0, c: 1, vc: 0, label: 1, raf: 0, last: 0, done: null,
+            panel, btn, glass, kind, look, rim, height: parseInt(cs.zIndex, 10) || 1, up: true, t: 0, c: 1, vc: 0, label: 1, raf: 0, last: 0, done: null,
             r: 0, vr: 0, d: 0, vd: 0, push: 0, far: 0, tx: 0, ty: 0, round: 1, f: 0, vf: 0, bend: 0, own: null, radius: parseFloat(cs.borderTopLeftRadius) || 14,
         };
         // On whole screen pixels, or its text hops when it stops being scaled (drop.js PIXELS).
@@ -149,7 +150,8 @@ const Pour = (() => {
     // The button's box in the px the panel is placed in.
     function origin(st) {
         const at = st.panel.offsetParent || document.body, p = at.getBoundingClientRect(), b = st.btn.getBoundingClientRect();
-        return { x: b.left - st.tx - p.left - at.clientLeft + at.scrollLeft, y: b.top - st.ty - p.top - at.clientTop + at.scrollTop, w: b.width, h: b.height };
+        const x0 = p.left + at.clientLeft - at.scrollLeft, y0 = p.top + at.clientTop - at.scrollTop;      // where that is in the window
+        return { x: b.left - st.tx - x0, y: b.top - st.ty - y0, w: b.width, h: b.height, x0, y0 };
     }
 
     function tick(st, now) {
@@ -185,7 +187,7 @@ const Pour = (() => {
         st.raf = LiquidMotion.frame(st.panel, (t) => tick(st, t));
     }
     function wear(st, W, H) {
-        st.own = LiquidGlass.attach(st.glass, 'panel', true);
+        st.own = LiquidGlass.attach(st.glass, st.kind, true);
         if (!st.own) return;
         st.own.cssRadius = st.radius;
         st.own.pin(W, H);
@@ -247,6 +249,7 @@ const Pour = (() => {
         st.btn.style.setProperty('--ride-x', st.tx.toFixed(2) + 'px');
         st.btn.style.setProperty('--ride-y', st.ty.toFixed(2) + 'px');
         if (st.own) { st.own.layout(w, h); st.own.setStrength(st.bend); }
+        if (st.follow) st.follow({ x: o.x0 + left, y: o.y0 + top, w, h, rad, out: r, own });
         // The last hair of scaling goes while it still moves: at rest a line of text hopped by a pixel.
         const s = Math.abs(w / W - 1) < 0.004 ? 1 : w / W;
         Object.assign(panel.style, {
@@ -268,8 +271,9 @@ const Pour = (() => {
         if (!st.raf) st.raf = LiquidMotion.frame(st.panel, (t) => tick(st, t));
     }
     return {
-        // `panel` is shown and in its place already.
-        open(panel, btn) {
+        // `panel` is shown and in its place already, wherever that is. `follow` is told where the glass is, every frame:
+        // its box in the window, `out` (0 the button, 1 the panel) and `own` (how much of the button's own glass is back).
+        open(panel, btn, follow = null) {
             let st = _live.get(panel);
             if (reduced() || !btn) { if (st) end(st); if (btn) away(btn); return; }
             // Its button is still on the way back from another panel: there is one button, so that ends here.
@@ -279,14 +283,14 @@ const Pour = (() => {
             lie(st, st.height);
             const from = clamp(st.r, 0, 1), H = panel.offsetHeight;
             panel.classList.remove('is-leaving');
-            Object.assign(st, { btn, up: true, done: null, t: from * (HOLD + RELAX) });
+            Object.assign(st, { btn, follow, up: true, done: null, t: from * (HOLD + RELAX) });
             st.far = mix(AWAY_OPEN[0], AWAY_OPEN[1], clamp((H - 104) / 146, 0, 1)) * clamp((H - 48) / 56, 0, 1) * (1 - from);
             st.push = PUSH;
             draw(st, panel.offsetWidth, H);
             go(st);
         },
         // `done` hides it.
-        close(panel, btn, done) {
+        close(panel, btn, done, follow = null) {
             let st = _live.get(panel);
             if (reduced() || !btn || !panel.offsetWidth) { if (st) end(st); panel.style.transform = ''; if (btn) restore(btn); done(); return; }
             if (!st) {
@@ -297,7 +301,7 @@ const Pour = (() => {
             }
             panel.classList.add('is-leaving');
             lie(st, GOING);
-            Object.assign(st, { btn, up: false, done, t: 0 });
+            Object.assign(st, { btn, follow, up: false, done, t: 0 });
             st.far = AWAY_CLOSE * clamp(st.r, 0, 1);
             st.push = PUSH;
             draw(st, panel.offsetWidth, panel.offsetHeight);

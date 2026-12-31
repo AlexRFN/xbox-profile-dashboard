@@ -266,7 +266,7 @@ const LiquidGlass = (() => {
 
     // The tile profile for an element of size w×h. Integer radius/corner and a
     // 0.1-step thickness scale keep the cache small; the same function serves
-    // live layout and a morph's pinned profile, so a morph that lands on its
+    // live layout and a pinned profile (pin), so glass on its way that lands on its
     // target produces the *identical* tiles the target element uses.
     function profileFor(o, w, h, cssRadius) {
         const round = Math.min(cssRadius, w / 2, h / 2);
@@ -447,7 +447,7 @@ const LiquidGlass = (() => {
     //   whole  — one image per plane covering the element (static glass): no
     //            nine-slice merge, fewer filter steps than the old single tile set.
     //   sliced — nine-slice tiles per plane (glass that resizes every frame: the
-    //            segmented lens, morph ghosts). x skips the top/bottom strips and
+    //            segmented lens, pour.js). x skips the top/bottom strips and
     //            y the side strips — that component is zero there.
     const XS = ['l', 'r', 'tl', 'tr', 'bl', 'br'];
     const YS = ['t', 'b', 'tl', 'tr', 'bl', 'br'];
@@ -911,7 +911,7 @@ const LiquidGlass = (() => {
         };
         if (mode !== 'plain') buildMap();
 
-        const nodes = {};   // nodes a look blend rewrites (see blendLook)
+        const nodes = {};   // those form() rewrites
         // Refract, THEN frost. The frost blur after the (point-sampled)
         // displacement is the anti-aliasing: it reconstructs the stair-stepped
         // bend in screen space, so the rim needs no supersampled passes — which
@@ -1060,7 +1060,7 @@ const LiquidGlass = (() => {
         if (!supported || !el || _handles.has(el)) return _handles.get(el) || null;
         const o = Object.assign({}, presetFor(presetName));
         const id = 'lg-' + (++_seq);
-        // Glass that resizes every frame (morph ghosts) keeps the nine-slice layout — a
+        // Glass that resizes every frame keeps the nine-slice layout — a
         // resize is a few attribute writes. Everything else wears one whole map per size:
         // fewer filter steps, rebuilt off-thread only when the element's size changes.
         const mode = full || o.sliced ? 'sliced' : 'whole';
@@ -1069,8 +1069,8 @@ const LiquidGlass = (() => {
             el, o, id, fx,
             w: 0, h: 0, key: '',
             cssRadius: radiusOf(el),
-            // A pinned profile ({r, c, oo, key}) — set by morph() so growing through
-            // dozens of sizes never regenerates tiles mid-flight.
+            // A pinned profile ({r, c, oo, key}, see pin): growing through dozens of sizes never
+            // regenerates tiles mid-flight.
             lock: null,
             // Wear the glass an element of w x hgt has at rest, whatever size this one passes
             // through (pour.js). Its maps are usually there already: the panel made them.
@@ -1131,11 +1131,11 @@ const LiquidGlass = (() => {
                 const g = _groupOf.get(el);
                 el.style.backdropFilter = this.onScreen && this.shown && !(g && g.draws(el)) ? fx.ref : 'none';
             },
-            // Held: a morph ghost is standing in for this glass, so it wears none —
+            // Held: other glass is standing in for this one (pour.js), so it wears none —
             // whatever else calls wear() meanwhile (its tiles landing, the
             // observer seeing it appear). Setting the style from outside was
             // undone by those: the palette flew in under two panes of glass and
-            // visibly changed when the ghost left.
+            // visibly changed when the stand-in left.
             held: false,
             hold(on) {
                 this.held = !!on;
@@ -1165,7 +1165,7 @@ const LiquidGlass = (() => {
             },
             // The size Chrome paints the element at: its edges fall on whole screen pixels, and
             // the light has to end where they do. Laid out by the fractional size it missed the
-            // bottom edge by up to half a pixel and spread over two rows. (A morph ghost has its own size and keeps it.)
+            // bottom edge by up to half a pixel and spread over two rows. (Pinned glass has its own size and keeps it.)
             _pt: 0,
             painted() {
                 if (this.lock) return [this.w, this.h];
@@ -1239,16 +1239,6 @@ const LiquidGlass = (() => {
                 n.light.setAttribute('k3', (2 * k).toFixed(3));
                 n.light.setAttribute('k4', (-k).toFixed(3));
                 this.applyStrength();
-            },
-            // Material somewhere between two presets (t 0 → a, 1 → b): frost, saturation and
-            // tone. A morph ghost calls it every frame so a capsule-sized ghost wears the
-            // capsule's material and a sheet-sized one the sheet's.
-            blendLook(a, b, t) {
-                const L = (k) => a[k] + (b[k] - a[k]) * t, n = fx.nodes;
-                const tt = toneTable({ tone: L('tone'), knee: L('knee') });
-                n.frost.setAttribute('stdDeviation', L('blur').toFixed(3));
-                n.sat.setAttribute('values', L('saturate').toFixed(3));
-                for (const fn of n.tone) fn.setAttribute('tableValues', tt);
             },
             refreshRadius() { this.cssRadius = radiusOf(el); this.w = 0; },
             destroy() {
@@ -1437,7 +1427,7 @@ const LiquidGlass = (() => {
         };
         for (const el of els) _groupOf.set(el, g);
         // Members move or change: re-measure. Style/class writes cover a press
-        // (individual scale/translate), a fade, a morph hiding the search capsule.
+        // (individual scale/translate), a fade, the search capsule away as the palette.
         const ro = new ResizeObserver(() => g.refresh());
         ro.observe(container);
         const mo = new MutationObserver(() => g.refresh());
@@ -1509,128 +1499,7 @@ const LiquidGlass = (() => {
 
     const get = (el) => _handles.get(el) || null;
 
-    // Morph: grow a lens out of one rect into another (or back), the Liquid Glass
-    // "control becomes a sheet" transition. A ghost element carries the glass for
-    // the whole flight; every frame its box is a spring sample and the nine-slice
-    // map just re-lays out.
-    //
-    // Seamless handoff: the ghost's tile profile is pinned to the *large* end
-    // (the sheet), computed with the same profileFor() the sheet itself uses, so
-    // when the ghost lands it renders pixel-identically to the real element and
-    // the caller can swap them in the same frame without a pop.
-    //
-    // Width leads height (stiffer x/w springs): the glass widens first, then pours
-    // downward — reads as liquid rather than a scaled rectangle.
-    //   opts: { from, to: DOMRect-like, fromRadius, toRadius, preset, parent, before,
-    //           onProgress(p, ghost) — p≈0→1 along the height (may overshoot);
-    //           the caller crossfades content and the ghost itself from it }
-    // Returns { done: Promise<boolean finished>, cancel() }.
-    //
-    // v2 — one object, not a swap:
-    //   - Material: the ghost wears the small end's preset at the small end and
-    //     the large end's at the large end (blendLook, by size), and switches
-    //     from the small end's own tile profile to the large end's once it's
-    //     big enough for it. At either end it is therefore pixel-identical to
-    //     the real control it stands in for — the caller hides that control and
-    //     shows the ghost in the same frame, no crossfade.
-    //   - Interruptible: opts.start (a previous morph's state()) starts the
-    //     flight from wherever the last one was, velocity included.
-    //   opts: { from, to (DOMRect-like), fromRadius, toRadius, fromPreset, toPreset,
-    //           start, parent, before,
-    //           onProgress(p, ghost, look) — p 0→1 along the height (may overshoot),
-    //           look 0 (small-end material) → 1 (large-end material) }
-    // Returns { done: Promise<boolean finished>, cancel(), state() }.
-    function morph(opts) {
-        const ghost = document.createElement('div');
-        ghost.className = 'lg-morph-ghost';
-        ghost.setAttribute('aria-hidden', 'true');
-        const f = opts.from, t = opts.to;
-        const s0 = opts.start;
-        const st = s0 ? Object.assign({}, s0) : {
-            x: f.left, y: f.top, w: f.width, h: f.height, r: opts.fromRadius,
-            vx: 0, vy: 0, vw: 0, vh: 0, vr: 0,
-        };
-        const tgt = { x: t.left, y: t.top, w: t.width, h: t.height, r: opts.toRadius };
-        // Width leads height: the glass widens first, then pours downward.
-        const { stiff } = Motion, HOW = { x: stiff(420, 0.84), w: stiff(420, 0.82), y: stiff(300, 0.86), h: stiff(300, 0.84), r: stiff(340, 0.95) };
-        const clock = {};
-        let raf = 0, settled = false, handle = null, resolve;
-        const done = new Promise((res) => { resolve = res; });
-
-        // Which end is the control and which the sheet.
-        const fArea = f.width * f.height, tArea = t.width * t.height;
-        const smallIsFrom = fArea <= tArea;
-        const S = smallIsFrom ? f : t, B = smallIsFrom ? t : f;
-        const sR = smallIsFrom ? opts.fromRadius : opts.toRadius;
-        const bR = smallIsFrom ? opts.toRadius : opts.fromRadius;
-        const sP = presetFor((smallIsFrom ? opts.fromPreset : opts.toPreset) || 'panel');
-        const bP = presetFor((smallIsFrom ? opts.toPreset : opts.fromPreset) || 'panel');
-        const half = (v) => Math.round(v * 2) / 2;
-        const profS = profileFor(sP, half(S.width), half(S.height), sR);
-        const profB = profileFor(bP, half(B.width), half(B.height), bR);
-        profS.sync = profB.sync = true;   // a ghost can't wait for the worker: it's on screen now
-        const lookAt = (h) => clamp((h - S.height) / Math.max(1, B.height - S.height), 0, 1);
-
-        function apply() {
-            const w = Math.max(1, st.w), h = Math.max(1, st.h);
-            ghost.style.left = st.x + 'px';
-            ghost.style.top = st.y + 'px';
-            ghost.style.width = w + 'px';
-            ghost.style.height = h + 'px';
-            ghost.style.borderRadius = Math.max(0, st.r) + 'px';
-            const look = lookAt(h);
-            if (handle) {
-                // The sheet's profile needs room for its corners; below that the
-                // control's own (cached) tiles carry the ghost.
-                handle.lock = Math.min(w, h) >= 2 * profB.c ? profB : profS;
-                handle.layout(w, h);
-                handle.blendLook(sP, bP, look);
-            }
-            if (opts.onProgress) {
-                const span = tgt.h - f.height;
-                opts.onProgress(Math.abs(span) < 1 ? 1 : (st.h - f.height) / span, ghost, look);
-            }
-        }
-        function tick(now) {
-            const dt = Motion.beat(clock, now);
-            let moving = false;
-            for (const k in HOW) {
-                const vk = 'v' + k;
-                Motion.step(st, k, vk, tgt[k], HOW[k], dt);
-                if (Math.abs(tgt[k] - st[k]) > 0.25 || Math.abs(st[vk]) > 2) moving = true;
-            }
-            if (!moving) { for (const k in tgt) st[k] = tgt[k]; settled = true; }
-            apply();
-            if (settled) { raf = 0; ghost.remove(); if (handle) handle.destroy(); resolve(true); return; }
-            raf = LiquidMotion.frame(ghost, tick);
-        }
-
-        // Insert *before* `opts.before` (the real element) so the ghost paints
-        // beneath it at equal z-index — the content fading in must sit on top of
-        // the glass, never under it.
-        (opts.parent || document.body).insertBefore(ghost, opts.before || null);
-        if (supported) {
-            handle = attach(ghost, (smallIsFrom ? opts.toPreset : opts.fromPreset) || 'panel', true);
-            if (handle) handle.w = 0;
-        }
-        apply();
-        raf = LiquidMotion.frame(ghost, tick);
-        return {
-            done,
-            ghost,
-            state: () => Object.assign({}, st),
-            cancel() {
-                if (settled) return;
-                settled = true;
-                if (raf) LiquidMotion.unframe(raf);
-                ghost.remove();
-                if (handle) handle.destroy();
-                resolve(false);
-            },
-        };
-    }
-
-    return { supported, edgeOffset, plain, attach, scan, get, morph, group, _tileCache, _handles, _bendAt: bendAt };
+    return { supported, edgeOffset, plain, attach, scan, get, group, _tileCache, _handles, _bendAt: bendAt };
 })();
 window.LiquidGlass = LiquidGlass;
 

@@ -614,8 +614,8 @@ def test_palette_rehearsal_is_invisible_and_yields_to_a_real_open():
     src = (Path(__file__).resolve().parent.parent / "static/js/src/cmd-palette.js").read_text(encoding="utf-8")
     rehearse = src.split("function _cmdRehearse() {", 1)[1].split("function openCmdPalette() {", 1)[0]
     # Rehearse.adopt makes it inert and hides it from readers; any key or click ends it first (rehearse.js seen).
-    assert "real.cloneNode(true)" in rehearse and "Rehearse.adopt(stage);" in rehearse and "return stop;" in rehearse
-    assert ".focus(" not in rehearse.replace("Motion.focus(", "") and "body.style.overflow" not in rehearse
+    assert "real.cloneNode(true)" in rehearse and "Rehearse.adopt(stage);" in rehearse and "stage.remove();" in rehearse
+    assert ".focus(" not in rehearse and "body.style.overflow" not in rehearse
 
 
 def test_card_glass_shares_the_liquid_rim_and_needs_no_normal_prepass():

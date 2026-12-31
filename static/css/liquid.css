@@ -259,8 +259,7 @@
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
 }
-/* Fill and shadow are mirrored by _cmdGhostSkin's sheet end (cmd-palette.js).
-   Sheets are round like Control Center's (the morph reads the radius live). */
+/* Sheets are round like Control Center's. */
 .liquid-glass .cmd-panel,
 .liquid-glass .shortcuts-panel[data-liquid] {
     border-radius: 28px;
@@ -270,61 +269,16 @@
     box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, 0.24);
 }
 
-/* Morph: while LiquidGlass.morph() grows a lens out of the search capsule
-   (cmd-palette.js) the ghost alone carries the glass — the real panel drops its
-   lens (inline), fill and shadow, so nothing stacks. The ghost's fill and shadow
-   match the panel's exactly, so the same-frame handoff on landing is invisible. */
-.cmd-palette.lg-morphing .cmd-panel,
-.liquid-glass .cmd-palette.lg-morphing .cmd-panel {
-    animation: none;
-    background: transparent;
-    box-shadow: none;
-    /* The content rides in the glass with a new scale and opacity every frame.
-       Composited, it is rastered once per flight; as a painted layer it was
-       re-rastered every frame (5-8ms of GPU raster on top of the ghost's lens
-       and the scrim — the open morph dropped ~1 frame in 4 on the iGPU).
-       Its clip lives on .cmd-clip (an overflow clip), never a per-frame
-       clip-path: changing a clip-path repaints the content under it. */
-    will-change: transform, scale, opacity;
+/* The search button becomes the sheet (pour.js, cmd-palette.js), so nothing here has an entrance of its own. The glass
+   on the way has the sheet's fill and shadow, or they popped in as it lands. */
+.liquid-glass :is(.cmd-panel, .cmd-backdrop) { animation: none; }
+.liquid-glass .cmd-clip > .pour {
+    background: rgba(255, 255, 255, calc(0.04 * var(--pour)));
+    box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, calc(0.24 * var(--pour)));
 }
-/* In liquid mode the morph *is* the panel's entrance. The legacy cmd-slide-in
-   must never apply: when .lg-morphing came off after landing, the animation
-   name flipped none → cmd-slide-in and the browser restarted it, so the
-   content faded and slid in a second time right after the glass had landed. */
-.liquid-glass .cmd-panel {
-    animation: none;
-}
-/* The morph drives the scrim's opacity from the glass's size (cmd-palette.js);
-   a CSS fade-in would override that inline value for its whole duration. */
-.liquid-glass .cmd-backdrop {
-    animation: none;
-}
-/* The capsule's parts in flight (magnifier, key hint), above the sheet. Its
-   children are positioned in viewport px by transform. */
-.cmd-traveller {
-    position: fixed;
-    inset: 0;
-    z-index: 3;
-    pointer-events: none;
-}
-/* The sheet's shadow during a morph (cmd-palette.js _cmdShadowAt): rastered
-   once at the panel's rest box, mapped onto the flying glass by transform.
-   Must equal .cmd-panel's box-shadow above (it is the landing frame's shadow). */
-.cmd-morph-shadow {
-    position: fixed;
-    z-index: 1;
-    pointer-events: none;
-    transform-origin: 0 0;
-    will-change: transform, opacity;
-    box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.24);
-}
-.lg-morph-ghost {
-    position: fixed;
-    z-index: 1;
-    pointer-events: none;
-    background: rgba(255, 255, 255, 0.04);
-    box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, 0.24);
-}
+/* Drawn once for the whole way: at a new size in every frame the sheet cost half as much again on the graphics chip. */
+.is-pouring.is-pouring.cmd-panel { will-change: transform, opacity, backdrop-filter; }
+.cmd-from { position: fixed; z-index: 2; pointer-events: none; }
 
 /* ---------- Toasts, captures selection bar ---------- */
 /* With no opaque nav bar, toasts at top:1.5rem landed on top of the profile

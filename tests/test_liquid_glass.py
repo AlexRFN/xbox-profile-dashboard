@@ -154,14 +154,14 @@ def test_rim_is_one_read_of_one_signed_plane():
         assert float(re.findall(r"spec: ([\d.]+)", line)[0]) <= 2, f"{preset} draws an outline"
 
 
-def test_palette_panel_wears_no_glass_while_the_ghost_flies():
+def test_a_panel_wears_no_glass_while_a_stand_in_flies():
     # The panel's own handle put its filter back mid-flight (tiles landing, the
     # observer seeing it appear): two panes until landing, then one - over half the
     # panel's pixels changed on that frame. The hold must live inside wear().
     src = _read("static/js/src/liquid.js")
     wear = src.split("            wear() {", 1)[1].split("            },", 1)[0]
     assert "if (this.held)" in wear
-    assert "h.hold(!on)" in _read("static/js/src/cmd-palette.js")
+    assert "lens.hold(true)" in _read("static/js/src/pour.js")
 
 
 def test_worker_encodes_maps_itself():
@@ -368,9 +368,9 @@ def test_invisible_glass_wears_no_filter(client):
 def test_modal_scrim_is_cut_away_under_the_sheet():
     # Control Center look: blurred page around a clear sheet. The scrim's blur must
     # not sit under the sheet (it would refract mush) — an even-odd clip-path hole
-    # that follows the morph's glass each frame (a cheap style write, unlike a mask image).
+    # that follows the glass on its way each frame (a cheap style write, unlike a mask image).
     pal = _read("static/js/src/cmd-palette.js")
-    assert "path(evenodd," in pal and "_cmdHole(backdrop, parseFloat(ghost.style.left)" in pal
+    assert "path(evenodd," in pal and "_cmdHole(backdrop, x, y, w, h, rad)" in pal
 
 
 def test_card_glass_has_depth_not_an_outline():
@@ -609,7 +609,7 @@ def test_glass_sides_carry_a_hairline_not_an_outline():
     assert len(pairs) == 4 and all(abs(abs(x) + s - 0.8) < 0.01 for x, s in pairs)
     assert css.count("var(--lg-side)") >= 8, "every kind of floating glass"
     # The palette's glass keeps it from the button to the open sheet, or it pops in on landing.
-    assert _read("static/js/src/cmd-palette.js").count("var(--lg-side)") == 2
+    assert "var(--lg-side)" in css.split(".liquid-glass .cmd-clip > .pour {")[1].split("}")[0]
 
 
 def test_glint_runs_along_the_top_and_bottom_only():

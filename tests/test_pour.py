@@ -24,7 +24,7 @@ const made = new Set();
 const el = (box) => {
     const cls = new Set(), style = { setProperty(k, v) { this[k] = v; }, removeProperty(k) { delete this[k]; } };
     return { style, classList: { add: (...c) => c.forEach((x) => cls.add(x)), remove: (...c) => c.forEach((x) => cls.delete(x)), contains: (c) => cls.has(c) },
-        setAttribute() {}, addEventListener() {}, removeEventListener() {}, before(e) { made.add(e); }, remove() { made.delete(this); },
+        setAttribute() {}, getAttribute: () => null, addEventListener() {}, removeEventListener() {}, before(e) { made.add(e); }, remove() { made.delete(this); },
         offsetLeft: box?.left, offsetTop: box?.top, offsetWidth: box?.width, offsetHeight: box?.height, offsetParent: null,
         getBoundingClientRect: () => ({ ...box, right: box.left + box.width, bottom: box.top + box.height }) };
 };
@@ -44,7 +44,7 @@ def _play(*acts: tuple[str, int]) -> list[dict]:
     const btn = el({json.dumps(BTN)}), menu = el({json.dumps(MENU)}), out = [];
     let hidden = 0;
     for (const [act, frames] of {json.dumps(acts)}) {{
-        Pour[act](menu, btn, () => hidden++);
+        Pour[act](menu, btn, ...(act === 'close' ? [() => hidden++] : []));
         for (let f = 0; f < frames; f++) {{
             clock += 1000 / 60;
             const q = queue; queue = []; q.forEach((fn) => fn(clock));
@@ -133,9 +133,10 @@ def test_another_chips_menu_does_not_cut_this_one_off():
 
 def test_the_drop_wears_the_same_glass_as_the_panel():
     liquid = (ROOT / "static/js/src/liquid.js").read_text(encoding="utf-8")
-    assert "LiquidGlass.plain('panel')" in POUR and "LiquidGlass.attach(st.glass, 'panel', true)" in POUR
+    assert "kind = panel.getAttribute('data-liquid') || 'panel'" in POUR
+    assert "LiquidGlass.plain(kind)" in POUR and "LiquidGlass.attach(st.glass, st.kind, true)" in POUR
     assert re.search(r"panel: +\{ curve: 'button'", liquid), "and the panel the button's"
-    assert "data-liquid" not in POUR, "the page's scan would give a button marked so a second lens"
+    assert "setAttribute('data-liquid" not in POUR, "the page's scan would give a button marked so a second lens"
 
 
 def test_the_press_that_opened_it_lets_go_of_the_button():
@@ -154,3 +155,27 @@ def test_the_press_that_opened_it_lets_go_of_the_button():
     assert json.loads(out.stdout) == [True]
     press = (ROOT / "static/js/src/press.js").read_text(encoding="utf-8")
     assert "el.closest('[data-no-press], .pours')" in press, "a press on the way would take it over again"
+
+
+def test_it_reaches_a_panel_anywhere_and_says_where_it_is():
+    """The search button becomes a sheet in the middle of the page (cmd-palette.js), whose blur is cut away under the glass."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    sheet = {"left": 436, "top": 92, "width": 640, "height": 550}
+    code = f"""{PAGE}{POUR}
+    const btn = el({{ left: 1240, top: 8, width: 70, height: 30 }}), panel = el({json.dumps(sheet)}), at = [[], []];
+    const run = (n) => {{ for (let f = 0; f < n; f++) {{ clock += 1000 / 60; const q = queue; queue = []; q.forEach((fn) => fn(clock)); }} }};
+    Pour.open(panel, btn, (p) => at[0].push(p)); run(60);
+    let home = 0; Pour.close(panel, btn, () => home++, (p) => at[1].push(p)); run(60);
+    console.log(JSON.stringify([at, home]));"""
+    out = subprocess.run([node, "-"], input=code, capture_output=True, encoding="utf-8", check=True, timeout=20)
+    (opening, closing), home = json.loads(out.stdout)
+    for f, box in (
+        (opening[0], (1240, 8, 70, 30)),
+        (opening[-1], (436, 92, 640, 550)),
+        (closing[-1], (1240, 8, 70, 30)),
+    ):
+        assert (f["x"], f["y"], f["w"], f["h"]) == pytest.approx(box, abs=4)
+    assert home == 1 and opening[0]["out"] == 0 and closing[-1]["own"] > 0.8
+    assert all(b["x"] - a["x"] < 12 for a, b in pairwise(opening)), "one way: hardly back from where it shot past"

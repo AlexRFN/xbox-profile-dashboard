@@ -15,9 +15,7 @@
 }
 
 /* Wraps .cmd-panel. Inert at rest (no clip, no effects: it must never become
-   a Backdrop Root for the panel's glass). During the liquid morph,
-   cmd-palette.js _cmdFit pins it to the flying glass's box with an overflow
-   clip, so the panel's content is clipped to the glass by the compositor. */
+   a Backdrop Root for the panel's glass). The glass that becomes the panel (pour.js) is placed in it. */
 .cmd-clip {
     position: relative;
     z-index: 1;

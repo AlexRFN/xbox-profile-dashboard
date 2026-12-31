@@ -206,7 +206,7 @@ const Rehearse = (() => {
             }) : null;
         } },
         // Ctrl+K: the topbar's search button becomes the sheet
-        { name: 'palette', here: '#cmd-palette', steps: 22, play: () => _cmdRehearse() },
+        { name: 'palette', here: '#cmd-palette', steps: 24, step: FINE, play: () => _cmdRehearse() },
         // The first game opened: its rounded covers, the greyed-out icons of locked
         // achievements, the captures' cards and the Mythic badge each need a program, and
         // building them held four frames of the entrance for 90-170ms. The pieces wear the
