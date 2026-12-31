@@ -246,7 +246,7 @@ XBOX_DEV=1 uvicorn main:app --reload --port 8000
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-> **There is no login.** With `--host 0.0.0.0`, anyone on your network can read and change everything. Leave `--host` out to keep the app on this machine only.
+> **There is no login.** With `--host 0.0.0.0`, anyone on your network can read and change everything. Leave `--host` out to keep the app on this machine only. It answers to `localhost`, IP addresses and names of your network (`my-pc`, `my-pc.local`), not to a public domain.
 
 **Windows:** `start.bat dev` does the same as the first command and opens the browser. Without `dev`, changes to the code show after a restart.
 

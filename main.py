@@ -4,6 +4,7 @@ import mimetypes
 import os
 import time
 from contextlib import asynccontextmanager
+from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -231,6 +232,18 @@ def _tell_slow_pictures() -> None:
         _slow_pictures.clear()
 
 
+def _own_address(host: str) -> bool:
+    """localhost, an IP address or a name of the home network. The app has no login: a website that points its own domain
+    at this computer would be the app's own page to a browser, and could read and change everything."""
+    name = urlsplit(f"//{host}").hostname or ""
+    if "." not in name or name.endswith(".local"):
+        return True
+    try:
+        return bool(ip_address(name))
+    except ValueError:
+        return False
+
+
 class ResponseHeaders:
     """Edit the start message in place. A task and a stream per thumbnail cost more than reading it."""
 
@@ -244,8 +257,9 @@ class ResponseHeaders:
         # A page of another website may not start a sync or change a game here. Browsers say with every such request where
         # it comes from (Sec-Fetch-Site only on localhost and https); what is no browser has no other page open.
         sent = Headers(scope=scope)
-        origin = sent.get("origin")
-        if scope["method"] not in ("GET", "HEAD") and origin and urlsplit(origin).netloc != sent.get("host"):
+        host, origin = sent.get("host", ""), sent.get("origin")
+        foreign = scope["method"] not in ("GET", "HEAD") and origin and urlsplit(origin).netloc != host
+        if foreign or not _own_address(host):
             await Response(status_code=403)(scope, receive, send)
             return
         start = time.perf_counter()

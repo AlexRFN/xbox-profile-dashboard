@@ -266,3 +266,21 @@ def test_another_website_can_change_nothing(client):
         assert client.get("/api/rate-limit", headers=other).status_code == 200
     for own in ({"Origin": "http://testserver"}, {}):
         assert client.put("/api/game/G1/tracking", json={}, headers=own).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("host", "status"),
+    [
+        ("localhost:8000", 200),
+        ("127.0.0.1:8000", 200),
+        ("192.168.1.20:8000", 200),
+        ("[::1]:8000", 200),
+        ("my-pc", 200),
+        ("my-pc.local:8000", 200),
+        ("example.com", 403),
+        ("127.0.0.1.example.com:8000", 403),
+    ],
+)
+def test_the_app_answers_only_to_its_own_address(client, host, status):
+    # A website can point its own domain at this computer: then it is the app's own page to the browser.
+    assert client.get("/api/rate-limit", headers={"Host": host}).status_code == status
