@@ -455,6 +455,7 @@ html:not(.glass-refract) #library-table-wrap {
 
 .grid-rows table {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     border-spacing: 0;
 }
@@ -474,8 +475,18 @@ html:not(.glass-refract) #library-table-wrap {
 /* Library table: 7 columns — thumb, name, gamerscore, completion, status, last played, playtime */
 #library-table-wrap.grid-rows .game-table thead tr,
 #library-table-wrap.grid-rows .game-row {
-    grid-template-columns: 64px 1fr 120px 140px 100px 110px 90px;
+    grid-template-columns: 64px minmax(0, 1fr) 120px 140px 100px 110px 90px;   /* 1fr alone is as wide as the longest name */
     gap: 0 0.5rem;
+}
+@media (max-width: 900px) {     /* without last played and playtime: the names had no room */
+    #library-table-wrap.grid-rows .game-table thead tr,
+    #library-table-wrap.grid-rows .game-row { grid-template-columns: 64px minmax(0, 1fr) 120px 140px 100px; }
+    .grid-rows .game-table :is(th, td):nth-child(n + 6) { display: none; }
+}
+@media (max-width: 600px) {     /* the name and how far it is */
+    #library-table-wrap.grid-rows .game-table thead tr,
+    #library-table-wrap.grid-rows .game-row { grid-template-columns: 64px minmax(0, 1fr) 120px; }
+    .grid-rows .game-table :is(th, td):is(:nth-child(3), :nth-child(5)) { display: none; }
 }
 
 /* Strip wrapper background in grid mode — each row is its own card.
