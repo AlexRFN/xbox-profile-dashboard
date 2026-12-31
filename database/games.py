@@ -91,7 +91,9 @@ async def upsert_games_bulk(games: list[dict]) -> int:
         rows,
     )
     await conn.commit()
-    _cache_invalidate(CacheKey.DASHBOARD_STATS, CacheKey.ACHIEVEMENT_STATS, CacheKey.PAGE_CONTEXT)
+    _cache_invalidate(
+        CacheKey.DASHBOARD_STATS, CacheKey.ACHIEVEMENT_STATS, CacheKey.PAGE_CONTEXT, CacheKey.CAPTURES_BY_GAME
+    )
     # Timeline completion events embed game name/image/progress, so a library
     # upsert can change them without touching the achievements table.
     invalidate_timeline()

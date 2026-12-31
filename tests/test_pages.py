@@ -346,6 +346,60 @@ def test_captures_by_game_partial(client):
     assert resp.status_code == 200
 
 
+async def test_by_game_reuses_only_current_html(client, monkeypatch):
+    import database as db
+    from helpers import templates
+
+    monkeypatch.setattr(templates.env, "auto_reload", False)
+    real = db.get_screenshots_by_game
+    reads = []
+
+    async def counted():
+        groups = await real()
+        reads.append(len(groups))
+        return groups
+
+    monkeypatch.setattr(db, "get_screenshots_by_game", counted)
+    url = "/api/captures/by-game"
+    game = {"title_id": "P", "name": "Preview", "display_image": "https://example.com/first.png"}
+    await db.upsert_games_bulk([game])
+    assert "No captures yet" in client.get(url).text
+    shot = {"screenshotId": "one", "titleId": "P", "titleName": "Preview", "dateTaken": "2026-03-01T10:00:00Z"}
+    await db.upsert_screenshots([shot])
+    first = client.get(url)
+    assert 'data-content-id="one"' in first.text and "first.png" in first.text
+    warm = client.get(url, headers={"Accept-Encoding": "identity"})
+    assert warm.content == first.content and "no-store" in warm.headers["cache-control"]
+    assert reads == [0, 1]
+
+    await db.upsert_games_bulk([{**game, "display_image": "https://example.com/next.png"}])
+    assert "next.png" in client.get(url).text
+    await db.upsert_screenshots([{**shot, "screenshotId": "two"}])
+    assert 'data-content-id="two"' in client.get(url).text
+    monkeypatch.setattr(templates.env, "auto_reload", True)
+    client.get(url)
+    assert reads == [0, 1, 1, 1, 1]
+
+
+async def test_by_game_sync_during_a_read_does_not_restore_stale_html(client, monkeypatch):
+    import database as db
+    from helpers import templates
+
+    monkeypatch.setattr(templates.env, "auto_reload", False)
+    real = db.get_screenshots_by_game
+    await db.upsert_games_bulk([{"title_id": "P", "name": "Preview"}])
+
+    async def while_reading():
+        groups = await real()
+        await db.upsert_screenshots([{"screenshotId": "new", "titleId": "P", "titleName": "Preview"}])
+        return groups
+
+    monkeypatch.setattr(db, "get_screenshots_by_game", while_reading)
+    assert "No captures yet" in client.get("/api/captures/by-game").text
+    monkeypatch.setattr(db, "get_screenshots_by_game", real)
+    assert 'data-content-id="new"' in client.get("/api/captures/by-game").text
+
+
 def test_captures_game_expand_partial(client):
     resp = client.get("/api/captures/game/PG001")
     assert resp.status_code == 200

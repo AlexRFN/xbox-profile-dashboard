@@ -19,7 +19,7 @@ from markupsafe import Markup
 
 import database as db
 import xbox_api
-from config import RARITY_STEPS, VERY_RARE_PCT
+from config import RARITY_STEPS, THUMB_URL_CACHE_SIZE, VERY_RARE_PCT
 
 log = logging.getLogger("xbox.helpers")
 BASE_DIR = Path(__file__).parent
@@ -405,6 +405,12 @@ def platform_name(device):
     return _PLATFORMS.get(device, device)
 
 
+@lru_cache(maxsize=THUMB_URL_CACHE_SIZE)
+def _quoted_image_url(url: str) -> str:
+    # Each capture needs the same escaped source four times (src and three srcset entries).
+    return quote(url, safe="")
+
+
 def thumb(url, size=240):
     """Resize Xbox-origin image URLs to the requested width.
 
@@ -419,7 +425,7 @@ def thumb(url, size=240):
     if not url:
         return ""
     if "store-images.s-microsoft.com" in url or "images-eds-ssl.xboxlive.com" in url or ".media.xboxlive.com" in url:
-        return f"/img?u={quote(url, safe='')}&w={size * 2}"
+        return f"/img?u={_quoted_image_url(url)}&w={size * 2}"
     return url
 
 

@@ -80,7 +80,7 @@ async def upsert_screenshots(screenshots: list[dict]) -> int:
     )
     await conn.commit()
     log.info("Upserted %d screenshots", len(rows))
-    _cache_invalidate(CacheKey.DASHBOARD_STATS)
+    _cache_invalidate(CacheKey.DASHBOARD_STATS, CacheKey.CAPTURES_BY_GAME)
     return len(rows)
 
 
@@ -175,28 +175,21 @@ async def get_screenshots_by_game() -> list[dict]:
     if not groups:
         return []
 
-    title_ids = [g["title_id"] for g in groups]
-    preview_rows = []
-    # SQLite has a 999-parameter limit; chunk to stay safely under it
-    for i in range(0, len(title_ids), 500):
-        chunk = title_ids[i : i + 500]
-        placeholders = ",".join("?" * len(chunk))
-        # Window function: select the 6 most recent screenshots per game in one query
-        cursor = await conn.execute(
-            f"""
-            SELECT * FROM (
-                SELECT s.*,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY s.title_id ORDER BY s.capture_date DESC, s.content_id
-                       ) as rn
-                FROM screenshots s
-                WHERE s.title_id IN ({placeholders})
-            ) WHERE rn <= 6
-        """,
-            chunk,
+    # Rank just the keys. Sorting full rows copied every download and thumbnail
+    # URL, even though only the first six shots of each game make it to the page.
+    cursor = await conn.execute("""
+        WITH ranked AS (
+            SELECT rowid AS id, ROW_NUMBER() OVER (
+                PARTITION BY title_id ORDER BY capture_date DESC, content_id
+            ) AS rn
+            FROM screenshots
         )
-        rows = await cursor.fetchall()
-        preview_rows.extend(rows)
+        SELECT s.*, r.rn
+        FROM ranked r JOIN screenshots s ON s.rowid = r.id
+        WHERE r.rn <= 6
+        ORDER BY s.title_id, r.rn
+    """)
+    preview_rows = await cursor.fetchall()
 
     previews_by_game: dict[str, list[dict]] = {}
     for row in preview_rows:

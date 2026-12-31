@@ -120,6 +120,28 @@ def _selects(stmts: list[str]) -> list[str]:
     return [s for s in stmts if s.lstrip().upper().startswith("SELECT")]
 
 
+@pytest.mark.asyncio
+async def test_by_game_reads_full_capture_rows_only_for_previews():
+    """Don't sort every download URL and thumbnail when only six per game reach the page."""
+    conn = await db.get_connection()
+    await conn.executemany("INSERT INTO games (title_id, name) VALUES (?, ?)", [("a", "One"), ("b", "Two")])
+    await conn.executemany(
+        "INSERT INTO screenshots (content_id, title_id, title_name, capture_date, download_uri) VALUES (?,?,?,?,?)",
+        [(f"{g}{n}", g, g, f"2026-01-0{n}", "url" + g) for g in "ab" for n in range(1, 9)],
+    )
+    await conn.commit()
+    groups, sql = await _trace_sql(db.get_screenshots_by_game)
+    assert len(groups) == 2
+    for group in groups:
+        key = group["title_id"]
+        assert group["count"] == 8
+        assert [p["content_id"] for p in group["previews"]] == [f"{key}{n}" for n in range(8, 2, -1)]
+        assert all(p["download_uri"] == "url" + key for p in group["previews"])
+    ranked = [s for s in sql if "ROW_NUMBER" in s.upper()]
+    assert len(ranked) == 1
+    assert "USING INTEGER PRIMARY KEY" in await _explain(ranked[0])
+
+
 # ── 1+2: timeline request path — materialized, indexed, cached ────────────────
 
 

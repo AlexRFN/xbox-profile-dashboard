@@ -160,6 +160,22 @@ class TestThumb:
         assert result.startswith("/img?u=")
         assert "w=96" in result  # 2x retina
 
+    def test_sizes_share_one_escaped_url(self, monkeypatch):
+        import helpers
+
+        url = "https://example.media.xboxlive.com/shot ?id=1&n=2"
+        calls = []
+        quote = helpers.quote
+
+        def counted(value, safe):
+            calls.append(value)
+            return quote(value, safe=safe)
+
+        monkeypatch.setattr(helpers, "quote", counted)
+        for size in (754, 160, 240, 754):
+            assert thumb(url, size) == f"/img?u={quote(url, safe='')}&w={2 * size}"
+        assert calls == [url]
+
     def test_screenshot_thumb_routes_through_proxy(self):
         url = "https://screenshotscontent-t5001.media.xboxlive.com/xuid-1/abc_Thumbnail.PNG"
         result = thumb(url, 754)

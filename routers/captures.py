@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
 import database as db
-from config import CAPTURES_PAGE_SIZE
+from config import CAPTURES_PAGE_SIZE, CacheKey
 from helpers import group_captures, templates
 
 from . import img
@@ -35,14 +35,22 @@ async def captures_grid(request: Request, page: int = 1, game: str = "", month: 
 
 @router.get("/api/captures/by-game", response_class=HTMLResponse)
 async def captures_by_game(request: Request):
+    # The same fragment is prepared on every visit. Keep only the rendered bytes:
+    # each request still gets its own headers and compression, and dev sees template edits.
+    key = CacheKey.CAPTURES_BY_GAME
+    pending = None
+    if not templates.env.auto_reload:
+        cached = db._cache_get(key)
+        if isinstance(cached, bytes):
+            return HTMLResponse(cached)
+        # A sync that finishes during the read removes this marker too.
+        pending = object()
+        db._cache_set(key, pending)
     by_game = await db.get_screenshots_by_game()
-    return templates.TemplateResponse(
-        request,
-        "captures_by_game.html",
-        {
-            "by_game": by_game,
-        },
-    )
+    response = templates.TemplateResponse(request, "captures_by_game.html", {"by_game": by_game})
+    if pending is not None and db._cache_get(key) is pending:
+        db._cache_set(key, response.body)
+    return response
 
 
 @router.get("/api/captures/game/{title_id}", response_class=HTMLResponse)

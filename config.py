@@ -39,6 +39,7 @@ CAPTURE_WARM_DOWNLOADS = 50
 # The viewer's copy (lightbox.js _LIGHTBOX_COPY_W) is made from the original, 5-10 MB: ready for the newest.
 CAPTURE_VIEWER_WIDTH = 1920
 CAPTURE_WARM_NEWEST = 60
+THUMB_URL_CACHE_SIZE = 2048  # recent sources, shared across all requested widths
 
 # ── Log file ───────────────────────────────────────────────────────────────────
 LOG_FILE_BYTES = 1_000_000  # data/logs/app.log starts anew at this size
@@ -71,6 +72,7 @@ class CacheKey:
     time and all invalidation sites stay in sync automatically.
     """
 
+    CAPTURES_BY_GAME = "captures_by_game"
     DASHBOARD_STATS = "dashboard_stats"
     ACHIEVEMENT_STATS = "achievement_stats"
     PAGE_CONTEXT = "page_context"
