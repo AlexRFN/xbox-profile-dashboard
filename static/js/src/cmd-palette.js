@@ -111,6 +111,9 @@ function _invalidateGameIndex() {
 function _cmdShowGames() {
     const query = document.getElementById('cmd-input').value;
     if (!query.trim()) return;
+    // The index can arrive within the input's 120ms delay. This draws that same
+    // query now, so don't search and replace all its rows again a frame later.
+    clearTimeout(_cmdSearchTimer);
     const was = _cmdItems[_cmdActive];
     _cmdActive = -1;
     renderCmdResults(query);
@@ -206,7 +209,12 @@ function _cmdFollow(backdrop) {
 function _cmdPour(el, opening) {
     const btn = _cmdButton(), panel = el.querySelector('.cmd-panel'), backdrop = el.querySelector('.cmd-backdrop'), follow = _cmdFollow(backdrop);
     if (!panel.classList.contains('is-pouring')) {
-        if (_cmdCopy) _cmdCopy.away();
+        if (_cmdCopy) {
+            // Closing a sheet that landed: it already played the whole opening for real.
+            // A reversal while it is still pouring could have missed the last part.
+            if (!opening) Rehearse.drawn('palette');
+            _cmdCopy.away();
+        }
         if (window.Press) Press.cancel(btn);        // the copy is of the button at rest
         _cmdCopy = _cmdCopyOf(btn, el);
     }

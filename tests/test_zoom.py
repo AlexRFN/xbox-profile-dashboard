@@ -200,9 +200,10 @@ def test_the_viewer_is_rehearsed_as_large_as_it_is():
     # Without the size a real shot brings, the copy was 16px wide and nothing was built.
     act = _read("static/js/src/rehearse.js").split("name: 'viewer'", 1)[1].split("name: 'select'", 1)[0]
     assert "'--w:3840;--h:2160'" in act and "Zoom.full(" in act and "Zoom.close(" in act
-    # Among captures it does not wait for its turn, which is the last.
-    assert "return viewer && location.pathname === '/captures' && inSight('.capture-card').length" in _read(
-        "static/js/src/rehearse.js"
+    # On Captures the viewer still goes first. test_rehearse also runs that order in Node.
+    assert (
+        "if (viewer && location.pathname === '/captures' && inSight('.capture-card').length) return [viewer];"
+        in _read("static/js/src/rehearse.js")
     )
     # The controls fade as they do then. Easing the blur's strength held the first time for 2 x 230ms.
     css = _read("static/css/captures.css")

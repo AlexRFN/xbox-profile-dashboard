@@ -529,7 +529,14 @@ def test_select_mode_animates_only_the_cards_in_sight():
     # With a 713-capture game open it was up to 3900 animations, and 170-270ms frames.
     root = Path(__file__).resolve().parent.parent
     assert "el.classList.add('is-far')" in (root / "static/js/src/captures.js").read_text(encoding="utf-8")
-    assert ".capture-card.is-far *" in (root / "static/css/captures.css").read_text(encoding="utf-8")
+    css = (root / "static/css/captures.css").read_text(encoding="utf-8")
+    # Matching every descendant restyled pictures and captions twice per switch.
+    assert ".capture-card.is-far *" not in css
+    rules = re.findall(r"(\.capture-card\.is-far[^{}]+)\{\s*transition:\s*none\s*!important;\s*\}", css)
+    stopped = {s.strip() for rule in rules for s in rule.split(",")}
+    assert {
+        ".capture-card.is-far" + child for child in ("", " .capture-select-check", " .capture-select-check svg")
+    } <= stopped
 
 
 def test_only_the_open_viewer_takes_clicks():

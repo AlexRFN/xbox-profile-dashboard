@@ -31,7 +31,7 @@ let tab = null; const told = [];
 globalThis.BroadcastChannel = class { constructor() { tab = this; } postMessage(m) { told.push(m); } };
 globalThis.document = { hidden: false, querySelector: (s) => s === 'body', getAnimations: () => [], documentElement: { classList: {
     toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), contains: (c) => cls.has(c) } } };
-globalThis._cmdOpen = globalThis._shortcutsOpen = false; globalThis.moving = false;
+globalThis._cmdOpen = globalThis._shortcutsOpen = globalThis._selectMode = false; globalThis.moving = false;
 globalThis.Motion = { busy: () => moving };
 globalThis.window = { LiquidGlass, holdAurora: (on) => log.push('aurora ' + (on ? 'rests' : 'flows')),
     addEventListener: (t, f) => { (heard[t] ||= []).push(f); } };
@@ -186,3 +186,32 @@ def test_nothing_is_rehearsed_while_a_menu_or_the_search_is_open(what):
     for (let i = 0; i < 200; i++) await tick(16);
     console.log(JSON.stringify([meanwhile, ran.length > 0]));""")
     assert out == [0, True]
+
+
+def test_select_gets_its_glass_with_back_to_top_without_delaying_the_viewer():
+    starts = _run("""
+        ACTED.push(act('select', 3), act('top', 3), act('toast', 4), act('game', 2), act('viewer', 3));
+        location.pathname = '/captures';
+        document.querySelector = s => s === 'body' || s === '.fchip';
+        document.querySelectorAll = () => [{ offsetWidth: 10, closest: () => null, getBoundingClientRect: () => ({ top: 0 }) }];
+        globalThis.innerHeight = 600;
+        Rehearse.open(); Rehearse.schedule();
+        for (let i = 0; i < 100; i++) await tick(16);
+        console.log(JSON.stringify(log.filter(l => l.endsWith(' on') || l === 'select off')));
+    """)
+    assert starts == ["viewer on", "game on", "panel on", "press on", "select on", "top on", "select off"]
+
+
+def test_select_interrupts_a_rehearsal_even_when_opened_without_a_pointer():
+    before, during, after = _run("""
+        Rehearse.open(); Rehearse.schedule();
+        await tick(260);
+        const before = Rehearse.playing();
+        _selectMode = true;
+        await tick(16);
+        const during = Rehearse.playing();
+        // Keep selection open. Once it rests, the next click still needs its warm-up.
+        for (let i = 0; i < 80; i++) await tick(16);
+        console.log(JSON.stringify([before, during, Rehearse.done()]));
+    """)
+    assert before and not during and after == ["/library", "press", "panel"]

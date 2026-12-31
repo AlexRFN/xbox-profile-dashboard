@@ -33,7 +33,7 @@ const Rehearse = (() => {
     // took 950MB, and graphics without memory of their own spilled over into the computer's.
     const PAGES = ['/', '/timeline', '/library', '/achievements', '/captures', '/friends'];
     // The owner opens a game 2 to 4s after the start (data/logs): at its old place, 4.9s, that came too late.
-    const TURNS = [['dive', 'game'], ['press', 'lens'], ['hover', 'top'], ['charts'], ['label'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['tiles'], ['/library', '/achievements'], ['/captures', '/friends'], ['tap', 'light'], ['palette'], ['lift'], ['sheet'], ['toast', 'select']];
+    const TURNS = [['dive', 'game'], ['press', 'lens'], ['hover', 'top', 'select'], ['charts'], ['label'], ['viewer'], ['/'], ['/timeline'], ['panel', 'bar'], ['tiles'], ['/library', '/achievements'], ['/captures', '/friends'], ['tap', 'light'], ['palette'], ['lift'], ['sheet'], ['toast']];
     const HEAVY = ['palette', 'lift', 'sheet', 'toast'], GIVEN = 2200;    // ms. The viewer comes early enough to have room
     // They push out of that memory what a flight has there: a capture opened up to 3s after one lost 60-250ms. So they
     // wait until the pointer has rested so long (ms), and four times as long on something that opens.
@@ -304,7 +304,8 @@ const Rehearse = (() => {
             at(22, () => Zoom.close(lb, card));
             return () => { Zoom.stop(); lenses.forEach((g) => g.off()); };
         }) },
-        // The captures selection bar, and back to top, forming and dissolving where they are
+        // The selection bar and back to top form in place. Warm them together on Captures.
+        // Waiting for the last heavy act left the first Select building its glass.
         { name: 'select', here: '#captures-select-bar:not(.is-open)', steps: 32, step: FINE, play: () => withCopies(
             [document.getElementById('captures-select-bar')], ([b]) => inAndOut(b, 'is-open', 'bar')) },
         // Pressed as it goes, which is what a click does: glass that swells and dissolves at once took five programs more, 0.5s.
@@ -364,11 +365,15 @@ const Rehearse = (() => {
         const all = due();
         // Where there are filters they are what is clicked first: 3s after the page came, and the menu was ninth.
         const first = document.querySelector('.fchip') ? [TURNS[0], TURNS.find((names) => names.includes('panel'))] : [];
-        const turns = [...first, ...TURNS].map((names) => all.filter((a) => names.includes(a.name)));
         // Among captures the next click opens one, and the first held a frame for 120ms. On a quick
         // way there its turn had not come yet.
         const viewer = all.find((a) => a.name === 'viewer');
-        return viewer && location.pathname === '/captures' && inSight('.capture-card').length ? [viewer] : turns.find((t) => t.length) || [];
+        if (viewer && location.pathname === '/captures' && inSight('.capture-card').length) return [viewer];
+        for (const names of [...first, ...TURNS]) {
+            const turn = all.filter((a) => names.includes(a.name));
+            if (turn.length) return turn;
+        }
+        return [];
     }
 
     // ---- playing ----------------------------------------------------------------
@@ -385,6 +390,7 @@ const Rehearse = (() => {
         Watch.note('warm-up ' + acts.map((a) => a.name).join(' '));
         const t0 = performance.now(), length = Math.max(...acts.map((a) => a.steps));
         const undo = new Map();
+        const selecting = _selectMode;
         for (const a of acts) {
             try { undo.set(a, a.play()); } catch (e) { console.warn('[rehearse]', a.name, e); }
         }
@@ -398,6 +404,9 @@ const Rehearse = (() => {
                 res();
             };
             const turn = () => {
+                // A switch made by script has no pointerdown to interrupt us. The bar at
+                // rest, though, can stay open for minutes while other first uses get ready.
+                if (occupied() || selecting !== _selectMode) { r.end(); return; }
                 r.raf = requestAnimationFrame(turn);
                 if (!r.n && performance.now() - t0 < MAPS && r.wait.some((ok) => !ok())) return;
                 step(r);
@@ -460,19 +469,23 @@ const Rehearse = (() => {
             && a.effect && a.effect.getComputedTiming().iterations !== Infinity);
     }
 
+    // A real opening can also come from script. Leave the page to it until it closes.
+    const occupied = () => _cmdOpen || _shortcutsOpen;
+
     function look() {
         if (run) return;
         // Not before it has been quiet for so long. What is due is looked for all over the page: while it scrolled that was
         // done every 60ms, for nothing.
         const wait = last + QUIET - performance.now();
         if (wait > 0) { timer = setTimeout(look, wait); return; }
+        // No need to search the lists for the next act while a sheet is open.
+        if (occupied()) { still(false); timer = setTimeout(look, QUIET); return; }
         const acts = nextTurn();
         if (!acts.length) { still(false); return; }       // until a page brings something new (schedule)
         // Somebody who has just come back looks at the page, and goes on: not in the first moments after a flight.
         if (Dive.busy) last = performance.now() + AFTER;
-        // Nor while a menu or Ctrl+K is open or on its way (Motion.busy: they move by script, which getAnimations doesn't
-        // know): it began in the middle of them.
-        else if (_cmdOpen || _shortcutsOpen || Motion.busy()) last = performance.now();
+        // A menu or sheet on its way moves by script, which getAnimations doesn't see.
+        else if (Motion.busy()) last = performance.now();
         const busy = performance.now() - last < QUIET || document.hidden || Dive.busy || glassMovers.size > 0 || Frame.busy
             || pageMoves()
             || document.querySelector('.lightbox.active:not([data-rehearsal] *), .lightbox.is-flying:not([data-rehearsal] *)') || moving();
@@ -537,6 +550,7 @@ const Rehearse = (() => {
         },
         playing: () => !!run,
         adopt, frame, unframe,
+        drawn(name) { done.add(name); },
         done: () => [...done],
     };
 })();

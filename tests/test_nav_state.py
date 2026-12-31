@@ -206,6 +206,29 @@ def test_only_one_place_locks_the_page_scroll():
 
 # ── Ctrl+K ────────────────────────────────────────────────────────────────────
 
+
+@needs_node
+def test_only_a_completed_palette_opening_can_replace_its_rehearsal():
+    _run(
+        ["utils", "cmd-palette"],
+        """
+        const panel = { classList: classes('is-pouring') };
+        const el = { style: {}, querySelector: () => panel };
+        globalThis.Rehearse = { drawn: (name) => calls.push(name) };
+        globalThis.Pour = { open() {}, close() {} };
+        _cmdButton = () => ({ style: {} });
+        _cmdCopyOf = () => ({ copy: {}, away() {} });
+        _cmdCopy = _cmdCopyOf();
+        _cmdPour(el, false);  // interrupted
+        _cmdPour(el, true);   // reversed
+        assert.deepStrictEqual(calls, []);
+        panel.classList.remove('is-pouring');
+        _cmdPour(el, false);
+        assert.deepStrictEqual(calls, ['palette']);
+        """,
+    )
+
+
 PALETTE = r"""
 const input = Object.assign(target(), { value: '' }), box = Object.assign(target(), { innerHTML: '' });
 els['#cmd-input'] = input;
@@ -218,6 +241,32 @@ globalThis.MiniSearch = class { addAll(g) { this.g = g; } search(q) { return thi
 globalThis.fetch = (url, o) => { calls.push([url, o.cache]); return new Promise((r) => { land = () => r({ json: async () => games }); }); };
 globalThis.Worker = undefined;
 """
+
+
+@needs_node
+def test_a_fast_index_does_not_draw_the_same_query_twice():
+    _run(
+        ["utils", "cmd-palette"],
+        PALETTE
+        + r"""
+        initCmdPalette();
+        _cmdOpen = true;
+        const queries = [];
+        const draw = renderCmdResults;
+        renderCmdResults = q => { queries.push(q); draw(q); };
+        _ensureGameIndex();
+        input.value = 'hal';
+        input.fire('input');
+        land();  // the index answers before the input timer
+        await settle();
+        assert.deepStrictEqual(queries, ['hal']);
+        assert.strictEqual(_cmdItems[0].href, '/game/7');
+        input.value = 'halo';
+        input.fire('input');
+        await settle();
+        assert.deepStrictEqual(queries, ['hal', 'halo']);
+        """,
+    )
 
 
 @needs_node
