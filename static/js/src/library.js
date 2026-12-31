@@ -319,9 +319,35 @@ function _syncLibraryResultCount(target) {
 // the old ones' place.
 document.addEventListener('htmx:oobBeforeSwap', (evt) => {
     const { target, fragment } = evt.detail;
+    // What a game counts itself comes a moment after its page, the first time: the page makes room for it.
+    if (target.id === 'game-numbers') {
+        evt.detail.shouldSwap = false;
+        // First the room, then what is in it, each in its place. Cut off at the edge of the room it came out from behind a
+        // wall, and on the way up it lay across the achievements.
+        Unfold.slide(target, () => {
+            target.replaceChildren(...fragment.querySelector('#game-numbers').childNodes);
+            target.querySelectorAll('.anim-drop').forEach((el, i) => {
+                el.classList.remove('anim-drop');
+                Motion.focus(el, true, { delay: 200 + i * 45 });
+                const number = el.querySelector('[data-countup]');
+                if (!number) return;
+                number.dataset.countupInit = '1';       // turned up here, not once more with the page's others (charts.js)
+                setTimeout(Roll.arrive, 200 + i * 45, number);
+            });
+        }, { calm: true, overflow: 'visible' });
+        return;
+    }
     if (target.id !== 'ach-result-count' && target.id !== 'timeline-subtitle') return;
     evt.detail.shouldSwap = false;
     Roll.to(target, fragment.textContent.replace(/\s+/g, ' ').trim());
+});
+// The friends in a game come a moment after its page as well: their card grows to them.
+document.addEventListener('htmx:beforeSwap', ({ detail: { target } }) => { if (target.matches('.friends-ranks')) target._was = target.offsetHeight; });
+document.addEventListener('htmx:afterSwap', ({ detail: { target } }) => {
+    if (!target._was) return;
+    const from = target._was;
+    target._was = 0;            // it is said once for every element that came
+    Unfold.slide(target, () => {}, { from, calm: true });
 });
 // The calendar's come with the calendar.
 document.addEventListener('htmx:beforeSwap', (evt) => {

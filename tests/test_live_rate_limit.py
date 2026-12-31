@@ -32,6 +32,17 @@ async def test_rate_limit_route_and_badge_show_the_live_limit(client):
     assert "20/300" in badge[0]
 
 
+async def test_a_page_says_the_count_of_now(client):
+    """It was kept with other page data for 30 s, and every page change put the old one back."""
+    for spent in (20, 25):
+        await _respond(spent=spent, limit=150)
+        assert f"{spent}/150" in client.get("/library").text
+    nav, toast = (Path(f"static/js/src/{n}.js").read_text(encoding="utf-8") for n in ("nav", "toast"))
+    meta = nav.split("function _processSPAMeta(main) {")[1].split("\n}\n")[0]
+    assert "refreshRateBadge();" in meta and "updateRateBadge" not in meta, "a page loaded ahead says an old one"
+    assert "setInterval(refreshRateBadge, 30_000)" in toast
+
+
 def test_badge_script_reads_the_limit_from_the_badge():
     js = Path("static/js/src/toast.js").read_text(encoding="utf-8")
     assert "/150" not in js

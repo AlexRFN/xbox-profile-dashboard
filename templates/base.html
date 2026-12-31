@@ -21,7 +21,6 @@
 <template id="spa-meta"
     data-title="{{ page_title }}"
     data-body-class="{{ body_class_html }}"
-    data-rate-used="{{ rate_used|default(0) }}"
     {% if flow_art %}data-last-art="{{ flow_art|thumb(48) }}"{% endif %}
     data-page-path="{{ request.url.path }}"></template>
 {{ content_html }}

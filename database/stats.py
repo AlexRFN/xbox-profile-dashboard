@@ -7,7 +7,6 @@ from config import RARITY_STEPS, CacheKey
 
 from .cache import _cache_get, _cache_set
 from .connection import get_read_connection
-from .rate_limit import get_api_calls_last_hour
 from .validators import rarity_step_sql, valid_ts_sql
 
 # Logarithmic-ish tiers so the hero's milestone bar always feels reachable but
@@ -369,7 +368,6 @@ async def get_page_context_data() -> dict:
     )
     art_row = await cursor.fetchone()
     result = {
-        "rate_used": get_api_calls_last_hour(),
         "last_sync": dict(sync_row) if sync_row else None,
         "gamerpic": pic_row["value"] if pic_row else None,
         "flow_art": art_row["display_image"] if art_row else None,

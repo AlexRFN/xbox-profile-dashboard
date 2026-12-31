@@ -13,6 +13,7 @@
 const Unfold = (() => {
     const PAST = 12;        // px it goes past its height at most, however far it went
     const SHARE = 0.11;     // and as a share of the way, for a short one
+    const CALM = 11;        // rad/s, for what comes by itself: half a second, and not past its height
     const live = new WeakMap();
 
     // The damping that goes past the end by this share of the way.
@@ -22,9 +23,9 @@ const Unfold = (() => {
     }
     const damping = (way) => dampingFor(Math.min(SHARE, PAST / way));
     // From `from` to `to` px. `v`: px/s it has already. `overflow`: the list's on the way.
-    function run(list, from, to, v, overflow, { each, whole = true } = {}) {
-        const way = to - from, z = way > 0 ? damping(way) : 1;
-        const next = Motion.play(list, Motion.curve(from, v, to, { w: Motion.RISE.w, z }, 0.3), (h) => ({ height: Math.max(0, h).toFixed(1) + 'px', overflow }));
+    function run(list, from, to, v, overflow, { each, whole = true, calm = false } = {}) {
+        const way = to - from, z = way > 0 && !calm ? damping(way) : 1;
+        const next = Motion.play(list, Motion.curve(from, v, to, { w: calm ? CALM : Motion.RISE.w, z }, 0.3), (h) => ({ height: Math.max(0, h).toFixed(1) + 'px', overflow }));
         // Everything below is pushed along, so all the glass on the page is read anew.
         const page = whole && document.getElementById('main');
         if (page && window.trackGlassMotion) trackGlassMotion(page, true);
@@ -47,7 +48,8 @@ const Unfold = (() => {
     }
 
     // `change` alters what is in `list`; the list goes from the height it had to the one it has then.
-    // `each` runs every frame, for what follows its size. `whole`: it pushes the page along.
+    // `each` runs every frame, for what follows its size. `whole`: it pushes the page along. `calm`: nobody asked for it
+    // just now, and half a page that sprang back after it looked jerky.
     function slide(list, change, opts = {}) {
         const seen = list.getBoundingClientRect().height, was = halt(list);
         change();

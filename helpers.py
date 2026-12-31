@@ -555,6 +555,7 @@ async def page_ctx(request: Request) -> dict:
     _page_opened_at = time.monotonic()
     ctx = await db.get_page_context_data()
     ctx["gamertag"] = xbox_api.GAMERTAG
+    ctx["rate_used"] = db.get_api_calls_last_hour()  # not from the cache above: it kept an old count for 30 s
     ctx["rate_limit"] = db.get_rate_limit()
     ctx["is_spa_nav"] = is_spa_nav(request)
     return ctx

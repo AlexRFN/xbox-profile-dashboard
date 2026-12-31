@@ -1,13 +1,13 @@
 // === toast.js ===
 // Toast notifications and rate-limit badge.
-// globals: showToast, updateRateBadge
+// globals: showToast, updateRateBadge, refreshRateBadge
 
 function updateRateBadge(rateUsed) {
     if (rateUsed == null) return; // intentional loose equality — catches both null and undefined
     const badge = document.querySelector('.rate-limit-badge');
     if (!badge) return;
     const val = parseInt(rateUsed, 10);
-    if (isNaN(val)) return;
+    if (isNaN(val) || badge.textContent.trim() === val + '/' + badge.dataset.limit) return;
     const numbers = Roll.read(badge);
     // Build safely: SVG via innerHTML (static), text via textContent
     const svg = document.createElement('span');
@@ -18,6 +18,21 @@ function updateRateBadge(rateUsed) {
     badge.appendChild(text);
     Roll.play(badge, numbers);
 }
+
+// The server is asked for the count (not Xbox). A page that was loaded ahead or kept says an old one, and put it back; and
+// what the scheduler or an opened game asked Xbox for showed nowhere.
+async function refreshRateBadge() {
+    if (document.hidden) return;
+    try {
+        const { used, limit } = await (await fetch('/api/rate-limit')).json();
+        const badge = document.querySelector('.rate-limit-badge');
+        if (badge) badge.dataset.limit = limit;
+        updateRateBadge(used);
+    } catch (_) { /* the app is closed */ }
+}
+setInterval(refreshRateBadge, 30_000);
+document.addEventListener('visibilitychange', refreshRateBadge);
+document.addEventListener('htmx:afterRequest', (e) => { if (/^\/api\/game\//.test(e.detail.pathInfo?.requestPath || '')) refreshRateBadge(); });
 
 function showToast(message, isError = false) {
     // Legacy compat: map boolean to type string

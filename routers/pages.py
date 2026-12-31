@@ -180,7 +180,9 @@ async def game_players(request: Request, title_id: str):
     """The friends in this game. The page asks when what is stored is missing or old; only then is Xbox asked."""
     await fetch_friends_playtimes(await _game_or_404(title_id))
     game, ctx = await asyncio.gather(_game_or_404(title_id), page_ctx(request))
-    ctx.update({"game": game, "players": await _playtime_ranking(game, ctx), "players_due": False})
+    ctx.update(
+        {"game": game, "players": await _playtime_ranking(game, ctx), "players_due": False, "with_numbers": True}
+    )
     return templates.TemplateResponse(request, "game_players.html", ctx)
 
 
