@@ -95,6 +95,20 @@ async def test_the_feed_is_asked_for_only_when_a_friend_has_more_gamerscore():
     assert await db.get_setting("friends_unlocks") == '[{"name":"x"}]'  # a failure keeps the last
 
 
+async def test_the_feed_is_asked_for_when_it_never_was():
+    """The friends were stored by a version that had no feed: it stayed away until one of them unlocked something."""
+    friends = [{"xuid": "1", "gamertag": "One", "gamerScore": 100}]
+    await db.upsert_friends(friends)
+    feed = AsyncMock(return_value=[])
+    with (
+        patch("sync.profile.api_get_friends", AsyncMock(return_value=friends)),
+        patch("xbox_api.get_friends_unlocks", feed),
+    ):
+        await sync_friends()
+        await sync_friends()
+    assert feed.await_count == 1
+
+
 async def test_the_profile_is_asked_for_once_a_day():
     account = {"profileUsers": [{"id": "7", "settings": [{"id": "Gamertag", "value": "Me"}]}]}
     with patch("sync.profile.get_profile", AsyncMock(side_effect=[ConnectionError(), account])) as ask:

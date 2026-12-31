@@ -6,6 +6,7 @@ from database import (
     _cache_invalidate,
     get_friends,
     get_games_with_art,
+    get_setting,
     invalidate_timeline,
     set_setting,
     update_game_blurhash,
@@ -124,10 +125,11 @@ async def sync_profile() -> int | None:
 
 
 async def sync_friends() -> int:
-    """The friends (1 API call), and what they unlocked if one has more gamerscore than before (1 more)."""
+    """The friends (1 API call), and what they unlocked if one has more gamerscore than before, or the first time (1 more)."""
     before = {f["xuid"]: f["gamerScore"] for f in await get_friends()}
     count = await upsert_friends(await api_get_friends())
-    if any(f["gamerScore"] > before.get(f["xuid"], -1) for f in await get_friends()):
+    more = any(f["gamerScore"] > before.get(f["xuid"], -1) for f in await get_friends())
+    if more or await get_setting("friends_unlocks") is None:  # never asked: the friends were there before this was
         await sync_friends_unlocks()
     log.info("Friends synced: %d loaded", count)
     return count
