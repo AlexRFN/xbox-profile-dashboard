@@ -1464,7 +1464,9 @@ const LiquidGlass = (() => {
     // DOM. Elements visible right now attach immediately; hidden or offscreen
     // ones (back-to-top before it shows, overlays) attach in idle time so their
     // tile builds never sit on the load path. Until then they wear the CSS
-    // fallback material, which matches the lens closely.
+    // fallback material, which matches the lens closely. Headers below the fold
+    // don't wait: no moment is idle in a fling, and they came into sight without
+    // their lens and got it there.
     const _idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 120));
     function visibleNow(el) {
         // visibility is inherited: the buttons of the closed screenshot viewer are hidden too.
@@ -1480,7 +1482,9 @@ const LiquidGlass = (() => {
         const later = [];
         (rootEl || document).querySelectorAll('[data-liquid]').forEach((el) => {
             if (_handles.has(el)) return;
-            if (visibleNow(el)) attach(el, el.getAttribute('data-liquid') || 'capsule');
+            const kind = el.getAttribute('data-liquid') || 'capsule';
+            if (visibleNow(el)) attach(el, kind);
+            else if (kind === 'header') Frame.add([() => { if (el.isConnected) attach(el, kind); }], { rank: 1 });
             else later.push(el);
         });
         if (later.length) {

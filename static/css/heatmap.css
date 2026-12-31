@@ -110,11 +110,9 @@
     color: var(--text-tertiary);
 }
 
+/* The grid always fits. Not a scroller: a day at the edge that grows under the pointer brought up its bar. */
 .heatmap-scroll {
-    overflow-x: auto;
-    scroll-behavior: smooth;
     padding-bottom: 0.5rem;
-    -webkit-overflow-scrolling: touch;
 }
 
 .heatmap-grid {
