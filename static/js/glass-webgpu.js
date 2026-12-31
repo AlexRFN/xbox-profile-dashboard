@@ -837,6 +837,13 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         var _flowSaved = (sessionStorage.getItem('flow-at') || '').split(',').map(parseFloat);
         if (_flowSaved.length === 2 && isFinite(_flowSaved[0]) && isFinite(_flowSaved[1])) { _flowTime = _flowSaved[0]; _flowOffset = _flowSaved[1]; }
     } catch (e) {}
+    // Where the page is in this frame. Asking for scrollY makes the browser lay the page out, so it is Lenis's number, on
+    // the screen pixel the browser puts it on. At the end the page is asked: Lenis takes the end for a whole number, and each
+    // turn of the wheel there drew the glass up to half a pixel past the page, and back. The last panel kept changing its height.
+    function pageAt() {
+        var l = window.lenis, dpr = window.devicePixelRatio || 1;
+        return !l || l.scroll > l.limit - 1 ? window.scrollY : Math.round(l.scroll * dpr) / dpr;
+    }
     function advanceFlow(scrollY) {
         // After a held frame the folds go on at their own pace instead of catching up.
         var dt = Math.min(_frameDt, 0.034);
@@ -1898,7 +1905,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         if (_glassPaused) return _drift > 0;
         return _drift > 0 || touch.pointing || _flowMix < 1 || _flowVel !== 0 || _layoutCooldown > 0 || _resizePending ||
             _anyAnimating || _jsMoving.size > 0 || _forceFrames > 0 || _inksMoved || lights.busy || touch.busy ||
-            (window.lenis ? window.lenis.scroll : window.scrollY) !== _lastRenderScrollY;
+            pageAt() !== _lastRenderScrollY;
     }
 
     // A glow that comes or goes changes the whole window's glass, and nothing else moves: sixty times a
@@ -1912,7 +1919,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     // What is seen of it now, for as long as this task runs: once it is shown, a canvas reads as empty (blur.js).
     window.glassPicture = function () {
         if (_lost || !glassPipeline || !vpW) return null;
-        var y = window.lenis ? window.lenis.scroll : window.scrollY;
+        var y = pageAt();
         if (!_glassPaused) { if (_layoutDirty) cacheElements(); collectPanels(y); }
         _drawnPanels = -1;      // even if nothing is new
         render(false, y);
@@ -1931,7 +1938,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         // is the one a click is waiting for.
         if (_glassPaused) {
             if (_pausedFrames++ > 0 && glassPipeline && _drift > 0 && t - _lastFlowAt >= FLOW_INTERVAL_MS - 4) {
-                _flowScrollY = window.lenis ? window.lenis.scroll : _flowScrollY;   // the jump to the top is not scrolling
+                _flowScrollY = pageAt();   // the jump to the top is not scrolling
                 _frameDt = Math.min((t - _lastFlowAt) * 0.001, 0.034);
                 _lastFlowAt = t;
                 advanceFlow(_flowScrollY);
@@ -1943,8 +1950,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         _pausedFrames = 0;
 
         // Scrolling counts as activity (Lenis owns wheel → scroll, so read its value).
-        var lenisNow = window.lenis;
-        var syNow = lenisNow ? lenisNow.scroll : _cachedScrollY;
+        var syNow = pageAt();
         if (syNow !== _lastRenderScrollY) _lastActive = performance.now();
         var awake = !_auroraHeld && performance.now() - _lastActive < _awakeFor;
         // Ease in quickly on input, out slowly at rest (time constants in s).
@@ -1982,17 +1988,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         if (waits) _layoutCooldown--;
         if (waits && !_jsMoving.size && !(window.glassMovers && window.glassMovers.size)) { render(doAurora, syNow); return; }
 
-        // Read scroll from Lenis's tracked value. Reading window.scrollY here forces
-        // a synchronous layout because lenis.raf above has dirtied style state with
-        // smooth-scroll writes (~1.5s/7s of activity in traces). lenis.scroll is the
-        // animated scroll target Lenis just settled to in its rAF tick — a plain
-        // number property, no layout query, and bit-for-bit what the next paint will
-        // show. Fallback to window.scrollY only when Lenis isn't loaded yet (first
-        // ~ms of page life or in environments without smooth-scroll).
-        var lenis = window.lenis;
-        var frameScrollY = lenis ? lenis.scroll : window.scrollY;
-        // Cache for the cooldown path next frame.
-        _cachedScrollY = frameScrollY;
+        var frameScrollY = syNow;
 
         // Fast-path idle skip: if no animations are running, scroll/mouse are unchanged,
         // and this isn't an aurora frame, skip collectPanels + render entirely.
@@ -2155,7 +2151,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
 
             window.__glassFrame = function (t) {
                 frame(t);
-                drawSpot(window.lenis ? window.lenis.scroll : window.scrollY);
+                drawSpot(pageAt());
                 var more = moreFrames();
                 if (!more) _prevFrameTime = 0;      // or the first frame back counts the whole rest
                 return more;
@@ -2184,13 +2180,6 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         });
     }
 
-    // _cachedScrollY's only consumer today is the brief _layoutCooldown path. frame()
-    // updates it once per tick from the same window.scrollY read it does for itself,
-    // so the previous external listeners (scroll/htmx:afterSwap/pageshow) that used
-    // to keep this in sync are gone — they were reading window.scrollY during
-    // layout-dirty windows and forcing reflows.
-    var _cachedScrollY = window.scrollY;
-
     document.addEventListener('visibilitychange', function () {
         if (!document.hidden && glassPipeline) {
             resizeTargets();
@@ -2204,7 +2193,6 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             cacheElements();
             collectPanels(scY);
             render(true, scY); // force aurora on visibility resume for a fresh frame
-            _cachedScrollY = scY;
         }
     });
 

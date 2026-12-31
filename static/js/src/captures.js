@@ -184,13 +184,16 @@ function _shotsInSight() {
 function collapseCaptureGame(titleId, btn) {
     const grid = document.getElementById(`game-captures-${titleId}`);
     if (!grid || grid.dataset.collapsing) return;
-    const fromTop = btn ? btn.getBoundingClientRect().top : null;
     if (grid._more) grid._more.close();
     _lightboxDirty = true;
 
     Sight.all(grid);
     const cards = Array.from(grid.querySelectorAll('.capture-card'));
     const extra = cards.slice(_SHOT_PREVIEWS);
+    // With the game's first row in sight all that is seen stays where it is, and the list folds up. From further down the
+    // button stays, under the pointer: held there with two rows, the title and the first row jumped down by the second.
+    const folds = cards[0].getBoundingClientRect().bottom > _PAGE_TOP;
+    const fromTop = btn && !folds ? btn.getBoundingClientRect().top : null;
     if (!extra.length) { _finishCollapse(titleId, grid, fromTop); return; }
     grid.dataset.collapsing = '1';
 
@@ -203,6 +206,7 @@ function collapseCaptureGame(titleId, btn) {
         _move(el, _REST, gone, _FRONT_OUT.spring, 0, _FRONT_OUT.fade, [1, 0], i * unit);
         ms = Math.max(ms, i * unit + _FRONT_OUT.fade);
     });
+    if (folds) Unfold.slide(grid, () => {}, { from: grid.offsetHeight, to: cards[Math.min(_SHOT_PREVIEWS, cards.length) - 1].offsetTop + cards[0].offsetHeight, overflow: 'clip' });
     setTimeout(() => {
         extra.forEach((el) => _settle(el));
         const range = document.createRange();
@@ -210,7 +214,7 @@ function collapseCaptureGame(titleId, btn) {
         range.setEndAfter(grid.lastChild);
         range.deleteContents();
         delete grid.dataset.collapsing;
-        _finishCollapse(titleId, grid, fromTop, there);
+        _finishCollapse(titleId, grid, fromTop, folds ? null : there);      // folded up, what comes into sight rides up with it
     }, ms);
 }
 

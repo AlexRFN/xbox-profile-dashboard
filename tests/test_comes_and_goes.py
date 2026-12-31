@@ -157,3 +157,28 @@ def test_what_lies_in_a_panel_that_comes_in_comes_with_it():
     # The wall's title had a movement of its own, 22px into its first covers.
     apply = _read("static/js/src/animations.js").split("function _applyReveal(", 1)[1].split("\n}\n", 1)[0]
     assert "_moving.has(on)" in apply and "if (!on) _risesIn(el" in apply
+
+
+def test_show_less_moves_nothing_that_stays_in_sight():
+    # With two rows the button was held under the pointer, and the title and the first row jumped down by the second.
+    less = _read("static/js/src/captures.js").split("function collapseCaptureGame(", 1)[1].split("\n}\n", 1)[0]
+    assert "const folds = cards[0].getBoundingClientRect().bottom > _PAGE_TOP;" in less
+    assert "const fromTop = btn && !folds ?" in less and "if (folds) Unfold.slide(grid" in less
+    assert "folds ? null : there" in less, "what rides up has a movement already"
+
+
+def test_the_glass_is_where_the_page_is():
+    """Lenis takes the end of the page for a whole number. At 2137.6 each turn of the wheel took it on to 2138, the glass
+    with it, and the last panel kept changing its height."""
+    gpu = _read("static/js/glass-webgpu.js")
+    assert gpu.count("lenis.scroll") == 0, "one place says where the page is"
+    fn = "function pageAt() {" + gpu.split("function pageAt() {", 1)[1].split("\n    }", 1)[0] + "}"
+    got = _run(f"""
+        globalThis.window = globalThis; globalThis.devicePixelRatio = 1.25;
+        {fn}
+        const at = (scroll, limit, y) => {{ globalThis.lenis = {{ scroll, limit }}; globalThis.scrollY = y; return pageAt(); }};
+        const out = [at(700.93, 2138, 'not asked'), at(2137.9, 2138, 2137.6), at(2138, 2138, 2137.6), at(2130, 2130, 2130.4)];
+        delete globalThis.lenis; globalThis.scrollY = 5; out.push(pageAt());
+        console.log(JSON.stringify(out));
+    """)
+    assert got == [700.8, 2137.6, 2137.6, 2130.4, 5]
