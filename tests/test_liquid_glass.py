@@ -434,6 +434,8 @@ def test_modal_scrim_is_cut_away_under_the_sheet():
     # at rest, and sharp pieces in the blur's own filter while the glass is on its way.
     pal = _read("static/js/src/cmd-palette.js")
     assert "path(evenodd," in pal and "_cmdHole(backdrop, at.x, at.y, at.w, at.h, at.rad, true)" in pal
+    # It comes with the sheet, on battery as well: after it, the page went soft by itself (the owner, 1 January 2027).
+    assert "battery" not in pal.lower().replace("on battery, and looked wrong", "")
 
 
 def test_the_moving_hole_is_made_in_the_blur_and_never_reaches_past_the_sheet():

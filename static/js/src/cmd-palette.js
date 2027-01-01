@@ -223,43 +223,20 @@ function _cmdCopyOf(btn, parent) {
     parent.append(place);
     return { copy, away() { place.remove(); } };
 }
-// The blur of the page comes with the sheet, and is cut away where its glass is. On battery it comes once the sheet has
-// landed (`seen`): a hole across the whole window drawn anew beside the sheet's glass is more than the graphics chip
-// gets done in a frame there.
-const BLUR_IN = 0.24;       // s
-const BLUR_LATE = () => window.__onBattery;      // () => false: with the sheet on battery too
+// The blur of the page comes with the sheet, and is cut away where its glass is. (Once the sheet had landed it was cheaper,
+// on battery, and looked wrong: the page went soft by itself.)
 function _cmdFollow(backdrop, panel, nav) {
-    const st = backdrop._blur || (backdrop._blur = { seen: 1, raf: 0 });
-    const show = (out) => {
-        const opacity = out * st.seen * (2 - st.seen);
-        backdrop.style.opacity = opacity.toFixed(3);
-        backdrop.style.visibility = opacity ? '' : 'hidden';        // Chrome works a blur out at opacity 0 as at any other
+    return (at) => {
+        if (!at) { _cmdHoleAt(backdrop, panel); return; }       // landed
+        _cmdHole(backdrop, at.x, at.y, at.w, at.h, at.rad, true);
+        backdrop.style.opacity = _clamp01(at.out * 1.6).toFixed(3);
         // Under the whole blur nobody sees the top bar's lenses, and the chip drew them in every frame.
         if (nav) nav.classList.toggle('is-covered', +backdrop.style.opacity === 1);
-    };
-    return (at) => {
-        cancelAnimationFrame(st.raf);
-        if (at) {
-            if (st.seen) _cmdHole(backdrop, at.x, at.y, at.w, at.h, at.rad, true);
-            show(_clamp01(at.out * 1.6));
-        } else {        // landed
-            _cmdHoleAt(backdrop, panel);
-            if (st.seen === 1) return;
-            let last = 0;
-            const on = (t) => {
-                if (last) st.seen = _clamp01(st.seen + (t - last) / 1000 / BLUR_IN);
-                last = t;
-                show(1);
-                if (st.seen < 1) st.raf = requestAnimationFrame(on);
-            };
-            st.raf = requestAnimationFrame(on);
-        }
     };
 }
 
 function _cmdPour(el, opening) {
     const btn = _cmdButton(), panel = el.querySelector('.cmd-panel'), backdrop = el.querySelector('.cmd-backdrop');
-    if (opening && !panel.classList.contains('is-pouring')) backdrop._blur = { seen: BLUR_LATE() ? 0 : 1, raf: 0 };
     const follow = _cmdFollow(backdrop, panel, document.getElementById('xbox-nav'));
     if (!panel.classList.contains('is-pouring')) {
         if (_cmdCopy) {
@@ -280,7 +257,7 @@ function _cmdPour(el, opening) {
         btn.style.visibility = '';
         el.style.display = 'none';
         el.style.pointerEvents = '';
-        backdrop.style.opacity = backdrop.style.visibility = '';
+        backdrop.style.opacity = '';
         _cmdHole(backdrop);
         if (window.invalidateGlassRects) window.invalidateGlassRects();
     }, (at) => {
