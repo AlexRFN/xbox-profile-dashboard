@@ -96,7 +96,6 @@
     var flow = window.__glassFlow;
     if (!flow) { console.error('Glass: glass-flow.js must load before this script'); return; }
     var HALF_RES = core.HALF_RES;
-    var LEVEL0_SPREAD = 0.55;
     var MAX_CANVAS_SCALE = 2;
     var MAX_PANELS = core.MAX_PANELS;
     var MAX_CACHED = core.MAX_CACHED;
@@ -174,6 +173,22 @@ struct GaussUniforms {
     let o2 = d * ${core.GAUSS.pairOffset[2]};
     acc += (textureSampleLevel(tex, texSampler, uv + o2, 0.0) + textureSampleLevel(tex, texSampler, uv - o2, 0.0)) * ${core.GAUSS.pairWeight[2]};
     return acc;
+}
+`;
+
+    // -- Level 0 of the pyramid: the page a touch softer, crisp enough for the edge to have something to bend --
+    // One pass of four reads, each between four texels: together [0.215, 0.57, 0.215] across and down. Against the two
+    // passes of the Gaussian above, at 0.55 of its reach, that is under a third of an 8-bit level off for any picture,
+    // as the page comes out of a cubic upscale (glass-flow.js).
+    var SOFT_FS_WGSL = /* wgsl */`
+@group(0) @binding(0) var texSampler: sampler;
+@group(0) @binding(1) var tex: texture_2d<f32>;
+
+@fragment fn fs(@location(0) uv: vec2f) -> @location(0) vec4f {
+    let a = 0.43 / vec2f(textureDimensions(tex));
+    let b = vec2f(a.x, -a.y);
+    return (textureSampleLevel(tex, texSampler, uv + a, 0.0) + textureSampleLevel(tex, texSampler, uv - a, 0.0)
+        + textureSampleLevel(tex, texSampler, uv + b, 0.0) + textureSampleLevel(tex, texSampler, uv - b, 0.0)) * 0.25;
 }
 `;
 
@@ -511,7 +526,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         + lightKit.FIELD_WGSL });
 
     // Declared here, assigned inside Promise.all below.
-    var auroraPipeline, upscalePipeline, blitPipeline, gaussPipeline, glassPipeline;
+    var auroraPipeline, upscalePipeline, blitPipeline, softPipeline, gaussPipeline, glassPipeline;
 
     // ====================================================================
     // Shared sampler
@@ -605,9 +620,9 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
 
     // Adaptive Gaussian blur pyramid (liquid-dom ADAPTIVE_BLUR_PERF.md).
     //   texBlurA — the final pyramid (glass samples it by per-tier LOD).
-    //   texBlurB — scratch, holds the horizontal-pass result between H and V.
-    // Level 0 is a separable Gaussian over the aurora; each higher level is a
-    // box-downsample of the level below followed by the same Gaussian. All passes
+    //   texBlurB — scratch, holds the horizontal-pass result between H and V (from level 1 on).
+    // Level 0 is the aurora, softened in one pass (SOFT_FS_WGSL); each higher level is a
+    // box-downsample of the level below followed by a separable Gaussian. All passes
     // run at the target level's resolution via per-mip single-level views.
     var BLUR_MIP_MAX = core.BLUR_MIP_MAX;
     var blurMipCount = 1;
@@ -755,10 +770,6 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             }) });
         }
 
-        // Level 0: separable Gaussian over the aurora — H (→B.mip0) then V (→A.mip0).
-        // LEVEL0_SPREAD < 1 keeps the page crisp enough for the edge to have something to bend.
-        addGauss(viewAurora,      viewBlurBMip[0], 1.0 / halfW, 1.0 / halfH, LEVEL0_SPREAD, 0.0);
-        addGauss(viewBlurBMip[0], viewBlurAMip[0], 1.0 / halfW, 1.0 / halfH, 0.0, LEVEL0_SPREAD);
         // Higher levels: H reads the finer level A.mip(L-1) at the coarser level's
         // texel size (downsample folded in) → B.mipL; V blurs B.mipL → A.mipL.
         for (var L = 1; L < blurMipCount; L++) {
@@ -776,6 +787,8 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
                 { binding: 1, resource: viewAurora }
             ]
         });
+        // The first step of the pyramid reads the same: the aurora → A.mip0.
+        blurSteps.unshift({ dstView: viewBlurAMip[0], bindGroup: blitBindGroup });
 
         // Glass bind group references the all-mips view of A so the shader can
         // select a per-panel (fractional) pyramid level via LOD.
@@ -1728,7 +1741,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
                         clearValue: { r: 0, g: 0, b: 0, a: 1 }
                     }]
                 });
-                blurPass.setPipeline(gaussPipeline);
+                blurPass.setPipeline(bs === 0 ? softPipeline : gaussPipeline);
                 blurPass.setBindGroup(0, step.bindGroup);
                 blurPass.draw(4);
                 blurPass.end();
@@ -2130,7 +2143,8 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
                 targets: [{ format: presentFormat, blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } } }]
             },
             primitive: { topology: 'triangle-strip' }
-        })
+        }),
+        createFullscreenPipelineAsync('soft', SOFT_FS_WGSL, blitLayout, halfResFormat, null)
     ]).then(function (pipelines) {
         auroraPipeline    = pipelines[0];
         upscalePipeline   = pipelines[1];
@@ -2141,6 +2155,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         fieldPipeline     = pipelines[6];
         hiddenPipeline    = pipelines[7];
         spotPipeline      = pipelines[8];
+        softPipeline      = pipelines[9];
 
         // First render — deferred one frame so the browser can paint LCP first.
         // The cover is a small local file, so it is nearly always here first; if not, the

@@ -23,8 +23,8 @@
     var MAX_PANELS = 128;
 
     // Adaptive blur pyramid (ported from AndrewPrifer/liquid-dom — ADAPTIVE_BLUR_PERF.md).
-    // Level 0 is a separable 13-tap σ=3 Gaussian at half-res; each higher level is a
-    // box-downsample (one level at a time) followed by the same Gaussian, so effective
+    // Level 0 is the page a touch softer (glass-webgpu.js SOFT_FS_WGSL); each higher level is a
+    // box-downsample (one level at a time) followed by a separable 13-tap Gaussian, so effective
     // full-res radius ≈ DENSE_RADIUS_PX * 2^level. Per-tier blur radii select a level via
     // log2(radius / DENSE_RADIUS_PX); panels sample that (fractional) level by LOD.
     // Max pyramid levels (bounded again by the actual half-res dimensions at runtime).

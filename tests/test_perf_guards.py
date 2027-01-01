@@ -1257,7 +1257,7 @@ def test_only_the_panels_need_the_blur_pyramid():
     const device = { queue: { writeBuffer() {} } }, auroraUniformBuf = {};
     const viewFlow = {}, auroraPipeline = {}, auroraBindGroup = {};
     const viewAurora = {}, upscalePipeline = {}, upscaleBindGroup = {};
-    const blurSteps = [{}, {}, {}, {}], gaussPipeline = {};
+    const blurSteps = [{}, {}, {}], softPipeline = {}, gaussPipeline = {};
     function draw(doAurora, panelCount) {
         const labels = [], stamps = [];
         const timer = {pass(name, first, last) { if (first) stamps.push('start'); if (last) stamps.push('end'); }};
@@ -1274,8 +1274,10 @@ def test_only_the_panels_need_the_blur_pyramid():
     """.replace("PASSES", passes)
     done = subprocess.run([node, "-"], input=script, capture_output=True, encoding="utf-8", check=True)
     background = ["flow", "flow-up"]
-    blur = [f"blur-step {i}" for i in range(4)]
+    blur = [f"blur-step {i}" for i in range(3)]
     assert json.loads(done.stdout) == [background, background, blur, [], background + blur, [], []]
+    soft = gpu.split("var SOFT_FS_WGSL", 1)[1].split("`;", 1)[0]
+    assert soft.count("textureSampleLevel(") == 4, "level 0 is one pass of four reads, not two of seven"
 
 
 def test_the_pointers_canvas_is_timed_apart_from_the_glass():
