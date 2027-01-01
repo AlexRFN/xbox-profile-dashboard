@@ -23,7 +23,7 @@ let frames = [], swapped, left, resized, grown, asked = 0;
 const dropped = [], glass = [];
 const frame = () => { const due = [...frames.splice(0), ...queue.splice(0)]; due.forEach((f) => f()); queue.splice(0).forEach((f) => f()); };
 const settle = () => { for (let i = 0; i < 400; i++) frame(); };
-Object.assign(globalThis, { addEventListener: (k, f) => { on[k] = f; }, requestAnimationFrame: (f) => frames.push(f), pageMoves: () => moving, _scrollingFast: () => flying, setTimeout: (f) => { waiting = f; }, clearTimeout() {},
+Object.assign(globalThis, { addEventListener: (k, f) => { on[k] = f; }, requestAnimationFrame: (f) => frames.push(f), pageMoves: () => moving, _REVEAL_FAST_SCROLL_V: 50, _scrollSpeed: () => (flying ? 99 : 0), setTimeout: (f) => { waiting = f; }, clearTimeout() {},
     onSwapBatch: (f) => { swapped = f; }, onPageLeave: (f) => { left = f; }, ANIM_SEL: '.anim-pop',
     _appendRevealObserver: () => ({ observe: (el) => observed.push(el) }), ResizeObserver: class { constructor(f) { resized = f; this.f = f; } observe(el) { if (el === list) grown = this.f; } unobserve() {} disconnect() {} },
     unwatchReveal: (el) => dropped.push(el), watchBlurhash() {}, glassSight: (items, on) => glass.push([items, on]), Dive: { holdHeights() {} } });
@@ -32,7 +32,7 @@ class El {
     constructor(cls = '', h = 0) { this.names = new Set(cls.split(' ')); this.h = h; this.kids = []; this.style = {}; this.dataset = {}; this.tagName = 'DIV'; const n = this.names;
         this.classList = { add: (c) => n.add(c), remove: (c) => n.delete(c), contains: (c) => n.has(c) }; }
     set className(c) { this.names.clear(); c.split(' ').forEach((k) => this.names.add(k)); }
-    setAttribute() {} querySelectorAll() { return []; } querySelector() { return null; }
+    setAttribute() {} querySelectorAll() { return []; } querySelector() { return null; } get parentNode() { return this.parent || null; }
     matches(s) { return this.names.has(s.slice(1)); }
     closest(s) { return this.matches(s) ? this : this.parent ? this.parent.closest(s) : null; }
     contains(el) { return !!el && (el === this || this.contains(el.parent)); }
@@ -43,7 +43,9 @@ class El {
     get previousElementSibling() { return this.parent.kids[this.parent.kids.indexOf(this) - 1]; }
     before(el) { el.parent = this.parent; this.parent.kids.splice(this.parent.kids.indexOf(this), 0, el); }
     remove() { this.parent.kids.splice(this.parent.kids.indexOf(this), 1); this.parent = null; }
+    replaceWith(...els) { const p = this.parent; p.kids.splice(p.kids.indexOf(this), 1, ...els); for (const el of els) el.parent = p; this.parent = null; }
     get y() {
+        if (!this.parent) return null;
         const { kids, cols, gap } = this.parent; let y = 0, col = 0, h = 0;
         for (const k of kids) {
             if (k.names.has('put-away')) { if (k === this) return null; continue; }
@@ -216,7 +218,7 @@ def test_heatmap_follows_only_the_dates_that_changed():
             return {querySelectorAll: () => cells, marked: () => cells.map(c => +c.classList.active)};
         }
         let grid = makeGrid();
-        document.getElementById = id => id === 'heatmap-grid' ? grid : {getElementsByClassName: () => days};
+        document.getElementById = id => id === 'heatmap-grid' ? grid : {querySelectorAll: () => days};
         document.querySelectorAll = () => [];
         Sight.rect = d => ({top:130+320*days.indexOf(d)-scrollY, bottom:450+320*days.indexOf(d)-scrollY});
         function visit(y) {
@@ -253,7 +255,7 @@ def test_a_page_that_is_still_put_in_is_asked_again():
         const days = [12, 11, 10].map((m) => ({ firstElementChild: { dateTime: `2026-${m}-01` }, closest: () => m }));
         globalThis._askWhere = () => { again++; }; globalThis._showMonth = (m) => told.push(m);
         globalThis.setTimeout = (f) => f(); globalThis.clearTimeout = () => {};
-        document.getElementById = (id) => id === 'timeline' ? { getElementsByClassName: () => days } : null;
+        document.getElementById = (id) => id === 'timeline' ? { querySelectorAll: () => days } : null;
         document.querySelectorAll = () => [];
         Sight.rect = (d) => ({ top: size && 130 + size * days.indexOf(d), bottom: size && 130 + size * (days.indexOf(d) + 1) });
         _followTimeline(false); size = 300; _followTimeline(false);

@@ -562,9 +562,10 @@ def test_a_capture_that_is_in_both_views_is_taken_once():
     _run(
         ["captures"],
         r"""
-        const wrap = (display) => ({ style: { display } }), all = wrap(''), games = wrap('none');
-        const shot = (id, w) => ({ dataset: { contentId: id }, closest: () => w });
-        document.querySelectorAll = (s) => (s.startsWith('.capture-card') ? [shot('1', all), shot('2', all), shot('1', games)] : []);
+        const shot = (id) => ({ dataset: { contentId: id } }), a = shot('1'), b = shot('2'), c = shot('1');
+        const wrap = (display, cards) => ({ style: { display }, cards }), all = wrap('', [a, b]), games = wrap('none', [c]);
+        document.querySelectorAll = (s) => (s.startsWith('#captures-all-wrap') ? [all, games] : []);
+        globalThis.Sight = { every: (root) => root.cards || [a, b, c] };
         assert.deepStrictEqual(_captureCards().map((c) => c.dataset.contentId), ['1', '2']);
         """,
     )

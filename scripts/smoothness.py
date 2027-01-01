@@ -201,6 +201,7 @@ class Tour:
         self.page, self.base = page, base
         self.rows: list[tuple[str, dict, dict, list[str]]] = []
         self.frames: list[float] = []  # ms, of every step so far
+        self.holes: list[str] = []
 
     # What a visitor can do
     def load(self, path: str, wait: float = 2.0) -> None:
@@ -236,6 +237,14 @@ class Tour:
                 windowsVirtualKeyCode=code,
                 modifiers=2 if ctrl else 0,
             )
+
+    def leaps(self) -> None:
+        """As the scroll bar is dragged: what it lands on has to be there at once."""
+        for part in (0.7, 0.2, 0.9, 0.45, 0.05, 0.6):
+            self.page.js(f"lenis.scrollTo(document.documentElement.scrollHeight * {part}, {{ immediate: true }}); 1")
+            time.sleep(0.12)
+            rest = self.page.js("__smooth.rest()")
+            self.holes += [f"{hole} after a leap to {part}" for hole in rest["holes"] + rest["blank"]]
 
     def fling(self) -> None:
         self._mouse("mouseMoved", 640, 500)
@@ -286,6 +295,9 @@ class Tour:
             )
         if len(rest["endless"]) > MAX_ENDLESS:
             wrong.append("never comes to rest: " + ", ".join(sorted(set(rest["endless"]))))
+        if holes := rest["holes"] + self.holes:
+            wrong.append(f"{len(holes)} places in sight are empty: {', '.join(holes[:4])}")
+        self.holes = []
         if rest["far"] > MAX_FAR:
             wrong.append(f"{rest['far']} cards rendered far out of sight (at most {MAX_FAR})")
         now["unseen"] = unseen
@@ -316,6 +328,7 @@ def stop_profile(t: Tour) -> None:
 def stop_library(t: Tour) -> None:
     t.step("library: open", lambda: t.tab("library"), 1.6)
     t.step("library table: fast scroll", t.fling, fling=True)
+    t.step("library table: leaps", t.leaps)
     t.top()
     t.step("library: filter menu", lambda: t.click(".fchip"))
     t.key("Escape", 27)
@@ -336,11 +349,13 @@ def stop_achievements(t: Tour) -> None:
 def stop_timeline(t: Tour) -> None:
     t.step("timeline: open", lambda: t.tab("timeline"), 1.6)
     t.step("timeline: fast scroll", t.fling, fling=True)
+    t.step("timeline: leaps", t.leaps)
 
 
 def stop_captures(t: Tour) -> None:
     t.step("captures: open", lambda: t.tab("captures"), 1.6)
     t.step("captures: fast scroll", t.fling, fling=True)
+    t.step("captures: leaps", t.leaps)
     t.top()
     t.step("viewer: open", lambda: t.click(".capture-card", 1), 1.0)
     t.step("viewer: next", lambda: t.key("ArrowRight", 39))

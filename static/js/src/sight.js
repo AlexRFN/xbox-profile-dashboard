@@ -4,10 +4,12 @@
 // Lists only ever grow (infinite.js), and the browser goes over every card there is in every frame it
 // draws. `content-visibility` spares it what is IN a card far away, never the card: a thousand of them
 // made a frame of scrolling three times the work of the first screenful. So whole rows far from the
-// window are put away, `display: none`, and one empty element as tall as they were holds their place.
+// window are put away: taken out of the page, and one empty element as tall as they were holds their place. (Until
+// 2027 they were only hidden. The browser went past every one of them whenever something in sight changed.)
 // They are back long before they come into view, in the very frame the page has moved.
 //
-// The cards stay in the page. Whoever looks for one finds it; only what asks where it IS has to ask here:
+// Who looks for cards that may be away, or asks where one is, has to ask here:
+//   every(root, sel)  all that match, in order: querySelectorAll finds only those in the page
 //   rect(el)   where it is, or would be
 //   show(el)   it is needed now: it is put back
 //   all(root)  so is everything in `root`
@@ -20,8 +22,8 @@
 //
 // Pages that don't grow (the profile, friends, a game) cost the same wherever they are scrolled to, and are
 // left alone.
-// globals: Sight (look, now, rect, show, all, laid)
-// depends on: utils.js (onSwapBatch, onPageLeave), animations.js (_scrollingFast, unwatchReveal), infinite.js
+// globals: Sight (look, now, rect, show, all, every, laid)
+// depends on: utils.js (onSwapBatch, onPageLeave), animations.js (_scrollSpeed, unwatchReveal), infinite.js
 // (_appendRevealObserver), blurhash.js (watchBlurhash), glass-webgpu.js (glassSight), dive.js (holdHeights)
 
 const Sight = (() => {
@@ -47,6 +49,7 @@ const Sight = (() => {
     const DRIFT = 120;              // px a list may change its size before its parts are measured again: it does with every
                                     // card that is filled in, by a fraction of one
 
+    const ANY = LISTS.map(([sel]) => sel).join(', ');
     const lists = new Map();        // list → { item, parts, end, width, laid, spots }, of the page that is there
     const partOf = new WeakMap();   // item → its part, { list, items, room, at, spare }
     let search = true, asked = false, held = false, later = 0;
@@ -106,9 +109,12 @@ const Sight = (() => {
         room.setAttribute('aria-hidden', 'true');
         room.style.height = tall + 'px';
         items[0].before(room);
-        rec.count++;
-        for (const el of items) el.classList.add('put-away');
+        room._items = items;
         watch(items, false);
+        // Out of the page, not only hidden: the browser went past every hidden card whenever one in sight changed. With
+        // 3,000 rows of the Library a moving pointer cost seven times as much. The class says to everybody what it is.
+        for (const el of items) { el.classList.add('put-away'); el.remove(); }
+        rec.count += 1 - items.length;
         rec.laid = null;
         // What follows stays where it is, to a fraction of a pixel: gaps and margins differ from list to list.
         const off = was - (topOf(next) - topOf(list));
@@ -118,12 +124,15 @@ const Sight = (() => {
     }
     function putBack(part) {
         if (!part.room) return;
-        part.room.remove();
-        part.list._sight.count--;
+        const { room, items, list } = part;
         part.room = part.at = null;
-        for (const el of part.items) el.classList.remove('put-away');
-        watch(part.items, true);
-        part.list._sight.laid = null;
+        if (!room.parentNode) return;       // the list has been replaced: nobody waits for them
+        for (const el of items) el.classList.remove('put-away');
+        room.replaceWith(...items);
+        list._sight.count += items.length - 1;
+        watch(items, true);
+        list._sight.laid = null;
+        if (items.some((el) => el.matches(ANY) || el.querySelector(ANY))) search = true;       // a month is a list too, of its days
     }
 
     // ---- the lists ----------------------------------------------------------------------
@@ -149,7 +158,7 @@ const Sight = (() => {
         rec.end = end;
         rec.laid = rec.spots = null;
         const last = rec.parts[rec.parts.length - 1];
-        let el = last ? last.items[last.items.length - 1].nextElementSibling : list.firstElementChild;
+        let el = last ? (last.room || last.items[last.items.length - 1]).nextElementSibling : list.firstElementChild;
         let items = [], top = 0, row = 0;
         for (; el; el = el.nextElementSibling) {
             if (!rec.item.split(' ').some((c) => el.classList.contains(c))) continue;
@@ -188,7 +197,7 @@ const Sight = (() => {
             // Other columns, or cards taken out: it is divided anew, as soon as it is laid out.
             const count = list.childElementCount, changed = searched || count !== rec.count;       // or nobody has to look
             rec.count = count;
-            if (rec.width !== list.offsetWidth || changed && !rec.parts.every((p) => p.items[0].isConnected && p.items[p.items.length - 1].isConnected)) {
+            if (rec.width !== list.offsetWidth || changed && !rec.parts.every((p) => (p.room || p.items[0]).isConnected && (p.room || p.items[p.items.length - 1]).isConnected)) {
                 undo(rec);
                 rec.width = list.offsetWidth;
             }
@@ -203,24 +212,26 @@ const Sight = (() => {
         }
         // The nearest first; what is not needed soon comes one by one.
         back.sort((a, b) => a[0] - b[0]);
-        let n = 0, inside = false;
+        let n = 0;
         for (const [far, part] of back) {
             if (far > SOON && n) { requestAnimationFrame(look); break; }
             putBack(part);
             n++;
-            if (part.items.some((el) => el.querySelector('.sight-room'))) inside = true;
         }
-        if (inside) { asked = true; now(); return; }        // a month is back: its days too, in this very frame
+        if (search) { asked = true; now(); return; }        // a month is back: its days too, in this very frame
         if (!away.length) return;
         // Not while the page moves: that is no time for what can wait.
-        const moving = _scrollingFast() || pageMoves();
-        if (moving && (there < MANY || n || _scrollingFast())) { clearTimeout(later); later = setTimeout(look, 150); return; }
+        const flies = _scrollSpeed() > _REVEAL_FAST_SCROLL_V;       // (a leap is over at once: _scrollingFast)
+        if ((flies || pageMoves()) && (there < MANY || n || flies)) { clearTimeout(later); later = setTimeout(look, 150); return; }
         const focus = document.activeElement;
         const some = away.filter(({ part }) => !focus || focus === document.body || !part.items.some((el) => el.contains(focus)))      // the keyboard is there
             .sort((a, b) => b.far - a.far);
         if (!some.length) return;
-        for (const { rec, part } of some.slice(0, 1)) putAway(rec, part);
-        if (some.length > 1) requestAnimationFrame(look);       // one a frame: the browser lays the list out for each
+        // The browser lays the list out for each: as many as fit into 3ms of a frame. One a frame took 8s after 2,500 rows.
+        const until = performance.now() + 3;
+        let gone = 0;
+        do putAway(some[gone].rec, some[gone].part); while (++gone < some.length && performance.now() < until);
+        if (gone < some.length) requestAnimationFrame(look);
     }
 
     // In the frame that moves the page, once it is there (__rowMutationQueue, _shell_main_close.html).
@@ -247,7 +258,18 @@ const Sight = (() => {
         return { top, bottom: top + height, height, left: room.left, right: room.right, width: room.width };
     }
     function show(el) { for (let h = el && holder(el); h; h = holder(el)) putBack(h[0]); }
-    function all(root) { for (const [list, rec] of lists) if (root.contains(list)) rec.parts.forEach(putBack); }
+    function all(root) {
+        for (let more = true; more;) {
+            more = false;
+            for (const [list, rec] of lists) if (root.contains(list)) for (const part of rec.parts) if (part.room) { putBack(part); more = true; }
+            if (search) find();
+        }
+    }
+    // All that match, those that are away as well, in their order: querySelectorAll finds only what is in the page.
+    function every(root, sel) {
+        return [...root.querySelectorAll(`:is(${sel}), .sight-room`)].flatMap((el) => (el._items
+            ? el._items.flatMap((item) => [...(item.matches(sel) ? [item] : []), ...every(item, sel)]) : [el]));
+    }
     function laid(list) {
         const rec = lists.get(list), n = list.childElementCount;
         if (!rec) return list.children;
@@ -274,5 +296,5 @@ const Sight = (() => {
         all(document);
     }, true);
 
-    return { look, now, rect, show, all, laid };
+    return { look, now, rect, show, all, every, laid };
 })();

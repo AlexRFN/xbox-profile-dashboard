@@ -85,7 +85,7 @@
                 // Where it will stand: a row that waits below the table's edge is moved up while it does.
                 const r = el.getBoundingClientRect(), moved = new DOMMatrix(getComputedStyle(el).transform).m42, top = r.top - moved;
                 // One that leaves at the top is out before it is under the table's head (animations.js initEdgeScale).
-                if (el.matches('.game-row.reveal-top') && r.bottom - moved <= _scrollRevealTopExit) return false;
+                if (el.matches('.game-row') && r.bottom - moved <= _scrollRevealTopExit) return false;
                 return r.height && top < innerHeight - 60 && r.bottom > 90 && el.checkVisibility() && shown(el) < 0.5;
             }).map((el) => (el.getAttribute('class') || el.tagName).slice(0, 60)),
             endless: document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity && !a.effect.target.closest('[data-rehearsal]') && inSight(a.effect.target)).map(nameOf),
@@ -99,6 +99,14 @@
                 const r = el.getBoundingClientRect();
                 return r.bottom < -4 * innerHeight || r.top > 5 * innerHeight;
             }).length,
+            // Where cards were taken out (sight.js) there is an empty room. Nobody may ever see one.
+            holes: [...document.querySelectorAll('.sight-room')].filter((el) => {
+                const r = el.getBoundingClientRect();
+                return r.height && r.top < innerHeight && r.bottom > 0;
+            }).map((el) => {
+                const r = el.getBoundingClientRect(), list = el.parentElement;
+                return `${list.id || list.className.split(' ')[0]} ${Math.round(r.top)} to ${Math.round(r.bottom)}`;
+            }),
             elements: document.getElementsByTagName('*').length,
         }),
         faults: () => ({ errors, covers }),

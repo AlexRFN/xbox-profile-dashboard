@@ -701,15 +701,15 @@ const Dive = (() => {
         // A game's status was changed on its page: the kept one shows it too.
         patch(titleId, status) {
             if (!kept) return;
-            kept.nodes.querySelectorAll(`[data-href="/game/${titleId}"] .status-pill`).forEach((pill) => showStatus(pill, titleId, status));
-            kept.nodes.querySelectorAll(`.lib-grid-card[href="/game/${titleId}"]`).forEach((card) => { card.dataset.status = status; });
+            Sight.every(kept.nodes, `[data-href="/game/${titleId}"] .status-pill`).forEach((pill) => showStatus(pill, titleId, status));
+            Sight.every(kept.nodes, `.lib-grid-card[href="/game/${titleId}"]`).forEach((card) => { card.dataset.status = status; });
         },
         // Its numbers were fetched anew: in the kept library they are too, in the table and in the
         // grid. Both can be there, one of them hidden.
         renew(titleId, name) {
             const path = `/game/${titleId}`;
             return Promise.all([['table', `.game-row[data-href="${path}"]`, 'td:nth-child(n + 3)'], ['grid', `.lib-grid-card[href="${path}"]`, '.lib-grid-info']].map(async ([view, sel, parts]) => {
-                const old = kept && kept.nodes.querySelector(sel);
+                const old = kept && Sight.every(kept.nodes, sel)[0];
                 if (!old) return;
                 const res = await fetch(`/api/library/${view}?q=${encodeURIComponent(name)}`).catch(() => null);
                 if (!res || !res.ok) return;

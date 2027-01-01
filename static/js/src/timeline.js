@@ -181,7 +181,7 @@ const _tlPin = () => (_tlHead ||= [...document.querySelectorAll('.timeline-month
 window.addEventListener('resize', () => { _tlHead = 0; }, { passive: true });
 // Kept until something is swapped: whenever a class changed anywhere, the browser counted all of them anew.
 let _tlAll = null;
-const _tlDays = () => _tlAll || (_tlAll = [...(document.getElementById('timeline')?.getElementsByClassName('tl-day') || [])]);
+const _tlDays = () => _tlAll || (_tlAll = (document.getElementById('timeline') ? Sight.every(document.getElementById('timeline'), '.tl-day') : []));
 const _tlDate = (day) => day.firstElementChild.dateTime;
 // The first of `list` for which `is` holds; it holds for all after it too.
 function _firstOf(list, is) {

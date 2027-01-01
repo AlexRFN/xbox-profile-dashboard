@@ -1091,6 +1091,7 @@ def test_fast_is_as_fast_on_every_screen(client):
     globalThis.requestAnimationFrame = (f) => { next = f; return 1; };
     globalThis.cancelAnimationFrame = () => { next = null; };
     globalThis.window = globalThis;
+    globalThis.addEventListener = () => {}; globalThis.scrollY = 0; globalThis.innerHeight = 800;
     window.lenis = { on() {}, raf() {}, time: 0, isAnimating: false, velocity: 0 };
     window.__glassFrame = () => busy;
     """

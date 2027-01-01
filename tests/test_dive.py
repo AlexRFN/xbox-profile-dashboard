@@ -277,6 +277,7 @@ def test_refreshed_numbers_reach_the_table_and_the_grid():
         main.querySelector = (s) => (s.startsWith('.game-row') ? holder(row) : holder(card));
         document.createDocumentFragment = () => Object.assign(new El(), { querySelector: main.querySelector });
         document.createElement = () => ({ content: { querySelector: () => holder(part('new')) } });
+        globalThis.Sight = { every: (root, sel) => [root.querySelector(sel)] };
         const asked = [];
         globalThis.fetch = async (u) => { asked.push(u); return { ok: true, text: async () => '' }; };
         Dive.leaving('/game/1'); swap('/game/1');

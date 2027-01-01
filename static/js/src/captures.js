@@ -90,8 +90,9 @@ const _nextFrame = () => new Promise((r) => requestAnimationFrame(r));
 // Every capture of the view that is shown, in reading order, with the ones still waiting to be added. (The other one is
 // there as well, hidden: a capture in both was downloaded twice, and the viewer went on into it.)
 function _captureCards() {
-    const shown = (el) => el.closest('#captures-all-wrap, #captures-by-game-wrap')?.style.display !== 'none';
-    const cards = Array.from(document.querySelectorAll('.capture-card[data-content-id]')).filter(shown);
+    const hidden = [...document.querySelectorAll('#captures-all-wrap, #captures-by-game-wrap')].find((el) => el.style.display === 'none');
+    const shown = (el) => !hidden?.contains(el), other = new Set(hidden && Sight.every(hidden, '.capture-card'));
+    const cards = Sight.every(document, '.capture-card[data-content-id]').filter((el) => !other.has(el));
     Array.from(document.querySelectorAll('.captures-more-end')).filter(shown).forEach((end) => {
         const rest = end.parentElement._more?.rest;
         if (rest?.length) cards.splice(cards.indexOf(end.previousElementSibling) + 1, 0, ...rest);
@@ -150,7 +151,7 @@ function _openShots(grid, titleId) {
 
     grid._more = more;
     grid.append(end);
-    let offset = grid.querySelectorAll('.capture-card').length;
+    let offset = Sight.every(grid, '.capture-card').length;
     more.start = (async () => {
         const page = async () => {
             const r = await fetch(`/api/captures/game/${encodeURIComponent(titleId)}?offset=${offset}&limit=${_SHOT_PAGE}`);

@@ -309,7 +309,7 @@ function _mergeCaptureMonths(list) {
         const prev = cur.previousElementSibling;
         if (!prev || prev.dataset.month !== cur.dataset.month) continue;
         const grid = prev.lastElementChild, more = cur.lastElementChild, run = more.firstElementChild;
-        if ([...grid.querySelectorAll(':scope > .captures-run')].at(-1).dataset.run === run.dataset.run) run.remove();
+        if (Sight.every(grid, '.captures-run').at(-1).dataset.run === run.dataset.run) run.remove();
         grid.append(...more.children);
         cur.remove();
     }

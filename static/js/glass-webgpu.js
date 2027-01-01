@@ -1132,6 +1132,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             var its = [items[n]].concat(Array.from(items[n].querySelectorAll(GLASS_SEL)));
             for (var k = 0; k < its.length; k++) {
                 var i = _elIndex.get(its[k]);
+                if (i === undefined && on && its[k].matches(GLASS_SEL)) _layoutDirty = true;     // it was out of the page as they were last looked for
                 if (i === undefined || _putAway[i] === (on ? 0 : 1)) continue;
                 _putAway[i] = on ? 0 : 1;
                 _inViewport[i] = on ? 1 : 0;

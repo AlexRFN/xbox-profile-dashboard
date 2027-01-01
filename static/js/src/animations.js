@@ -71,7 +71,16 @@ const _REVEAL_FAST_SCROLL_V = 50;
 // Lenis counts per frame, and a 144Hz screen has more of them: the same fling read 33-58 there, and next to
 // none was fast. This is what it would be at 60Hz, where these limits come from.
 const _scrollSpeed = () => (window.lenis ? Math.abs(window.lenis.velocity || 0) * (1000 / 60) / frameMs() : 0);
-const _scrollingFast = () => _scrollSpeed() > _REVEAL_FAST_SCROLL_V;
+// A leap (the scroll bar dragged, End) has no speed, and what it lands on faded in from nothing: half a second of an empty
+// page. To the very top is no leap: every page begins there, and comes in.
+let _leapFrom = 0, _leapt = -Infinity;
+const _seeLeap = () => {
+    if (scrollY > 0 && Math.abs(scrollY - _leapFrom) > innerHeight) _leapt = performance.now();
+    _leapFrom = scrollY;
+};
+if (window.lenis) lenis.on('scroll', _seeLeap);
+window.addEventListener('scroll', _seeLeap, { passive: true });
+const _scrollingFast = () => _scrollSpeed() > _REVEAL_FAST_SCROLL_V || performance.now() - _leapt < 200;
 
 // While the page flies past, rows and cards slide under a resting cursor and each
 // one played its hover transitions: ~1000 of the 2400 transitions of one library
