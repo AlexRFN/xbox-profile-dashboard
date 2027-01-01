@@ -62,6 +62,7 @@
 /* The layers are there at the top of a page too, with nothing behind them: switched on
    by the first pixel scrolled, they were built in the first frames of the scroll. Only
    the dim waits for that (.over-page, set by nav.js). */
+.liquid-glass .xbox-nav.is-covered :is(.lg-group, .nav-blur-down > span) { backdrop-filter: none !important; }     /* under Ctrl+K's blur (cmd-palette.js) */
 .liquid-glass .xbox-nav.is-changing .nav-blur-down > span { visibility: hidden; }     /* nav.js _restTopBlur */
 .liquid-glass .nav-blur-down > span:nth-child(1) {
     bottom: auto;

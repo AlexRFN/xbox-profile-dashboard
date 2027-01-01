@@ -1389,3 +1389,14 @@ def test_all_are_looked_at_before_the_first_is_changed():
     )
     moves = card.split("const to = items.map(", 1)[1].split("items.forEach(", 1)[1]
     assert "offsetLeft" not in moves and "offsetTop" not in moves and "|| far[i]) return;" in moves
+
+
+def test_the_top_bar_rests_under_the_search_sheets_blur_and_always_gets_its_glass_back():
+    # Nobody sees its lenses there, and on battery they cost the graphics chip every second frame.
+    root = Path(__file__).resolve().parent.parent / "static"
+    js = (root / "js/src/cmd-palette.js").read_text(encoding="utf-8")
+    css = (root / "css/liquid.css").read_text(encoding="utf-8")
+    assert ".xbox-nav.is-covered :is(.lg-group, .nav-blur-down > span) { backdrop-filter: none !important; }" in css
+    assert "nav.classList.toggle('is-covered', +backdrop.style.opacity === 1)" in js  # only while the blur is whole
+    closing = js.split("function closeCmdPalette()", 1)[1].split("\n}", 1)[0]
+    assert "classList.remove('is-covered')" in closing  # closed without the movement

@@ -207,7 +207,9 @@ function _cmdFollow(backdrop) {
 }
 
 function _cmdPour(el, opening) {
-    const btn = _cmdButton(), panel = el.querySelector('.cmd-panel'), backdrop = el.querySelector('.cmd-backdrop'), follow = _cmdFollow(backdrop);
+    const btn = _cmdButton(), panel = el.querySelector('.cmd-panel'), backdrop = el.querySelector('.cmd-backdrop'), blur = _cmdFollow(backdrop), nav = document.getElementById('xbox-nav');
+    // Under the whole blur nobody sees the top bar's lenses: they cost the graphics chip 2.4 of 16 ms a frame, and on battery that is every second frame.
+    const follow = (at) => { blur(at); nav.classList.toggle('is-covered', +backdrop.style.opacity === 1); };
     if (!panel.classList.contains('is-pouring')) {
         if (_cmdCopy) {
             // Closing a sheet that landed: it already played the whole opening for real.
@@ -293,6 +295,7 @@ function closeCmdPalette() {
     if (window.holdAurora) window.holdAurora(false);
     if (wasOpen && el.style.display !== 'none' && _cmdCanPour()) { _cmdPour(el, false); return; }
     el.style.display = 'none';
+    document.getElementById('xbox-nav').classList.remove('is-covered');
     if (window.invalidateGlassRects) window.invalidateGlassRects();
 }
 
