@@ -1077,7 +1077,7 @@ const LiquidGlass = (() => {
         // little weaker below, gone at the sides, where the dark hairline is. Drawn in one piece: as five masks over each
         // other, painted anew at every size, it cost the graphics chip a fifth of an opening menu or sheet.
         // (The line goes on for OVER px outside: its box is round already, and smoothed twice it was weaker in the corners.)
-        const LINE = 0.8, OVER = 2, GLOW = [[0, 0.04], [LINE, 0.04], [LINE, 0.28], [2 * LINE, 0.28], [2 * LINE, 0.135], [5, 0.07], [10, 0.027], [18, 0]];
+        const LINE = 0.8, OVER = 0.5, GLOW = [[0, 0.04], [LINE, 0.04], [LINE, 0.28], [2 * LINE, 0.28], [2 * LINE, 0.135], [5, 0.07], [10, 0.027], [18, 0]];
         const shape = mk('mask', { id: id + '-m', maskUnits: 'userSpaceOnUse' }), ramps = [], rings = [];
         shape.style.maskType = 'alpha';
         // Each in its own length: px for the glow, the corner's radius for the line. `down`: from the bottom, upwards.
@@ -1088,11 +1088,21 @@ const LiquidGlass = (() => {
         };
         const glows = [ramp('-gt', GLOW, 18), ramp('-gb', GLOW.map(([at, a]) => [at, a === 0.28 ? 0.26 : a]), 18)]
             .map((g) => [g, shape.appendChild(mk('rect', { height: 18, fill: 'url(#' + g.id + ')' }))]);
-        ramps.push(ramp('-lt', [[0, 0.725], [0.05, 0.573], [0.1, 0.456], [0.2, 0.31], [0.3, 0.211], [0.5, 0.0819], [0.9, 0]], 0.9),
-            ramp('-lb', [[0, 0.655], [0.05, 0.515], [0.1, 0.409], [0.2, 0.281], [0.3, 0.187], [0.5, 0.0737], [0.9, 0]], 0.9));
+        ramps.push(ramp('-lt', [[0, 0.725], [0.05, 0.579], [0.1, 0.468], [0.2, 0.334], [0.3, 0.247], [0.5, 0.142], [0.9, 0.06], [1, 0]], 1),
+            ramp('-lb', [[0, 0.655], [0.05, 0.521], [0.1, 0.421], [0.2, 0.305], [0.3, 0.223], [0.5, 0.134], [0.9, 0.06], [1, 0]], 1));
         for (const g of ramps) rings.push(shape.appendChild(mk('rect', { fill: 'none', 'stroke-width': LINE + OVER, stroke: 'url(#' + g.id + ')' })));
         svgRoot().append(rim, shape);
+        // The dark line outside its left and right (--lg-side, liquid.css) as one line that fades. Those are four shadows, each
+        // as large as the panel with its middle cut out: a millisecond of the graphics chip in every frame on battery. They
+        // are a pixel wide at most, so narrower is fainter; `SIDE`: how far in from the side, in radii, and how dark. Narrower
+        // is nearer, too: NEAR, in px, above and below.
+        const NEAR = 0.3, SIDE = [[0, 0.524], [0.1, 0.387], [0.2, 0.27], [0.3, 0.2], [0.4, 0.162], [0.6, 0.103], [0.833, 0.05], [1, 0]];
+        const side = mk('svg', { class: 'pour-side', 'aria-hidden': 'true' });
+        const fade = side.appendChild(mk('linearGradient', { id: id + '-s', gradientUnits: 'userSpaceOnUse', y1: 0, y2: 0, spreadMethod: 'reflect' }));
+        const dark = SIDE.map(([at, alpha]) => [at, fade.appendChild(mk('stop', { 'stop-opacity': alpha }))]);
+        const edge = side.appendChild(mk('rect', { fill: 'none', 'stroke-width': LINE, stroke: 'url(#' + fade.id + ')' }));
         return {
+            side,
             glass: fx.ref, rim: 'url(#' + rim.id + ')', mask: 'url(#' + shape.id + ')',
             // `x`, `y`: where it is in the window. The light lies on the screen pixels its box is painted on: between two of
             // them the line was weaker below than above.
@@ -1104,6 +1114,10 @@ const LiquidGlass = (() => {
                 set(shape, { x: n(l), y: n(t), width: n(W), height: n(H) });
                 glows.forEach(([g, e], i) => { set(e, { x: n(l), y: n(i ? t + H - 18 : t), width: n(W) }); g.setAttribute('gradientTransform', i ? up : down); });
                 ramps.forEach((g, i) => g.setAttribute('gradientTransform', (i ? up : down) + ` scale(1 ${n(r)})`));
+                // (Chrome puts an svg on whole screen pixels itself.)
+                set(fade, { x1: 0, x2: n(W / 2) });
+                for (const [at, e] of dark) e.setAttribute('offset', Math.min(at * 2 * rad / W, 1).toFixed(4));
+                set(edge, { x: -LINE / 2, y: NEAR - LINE / 2, width: n(W + LINE), height: n(H + LINE - 2 * NEAR), rx: n(rad + LINE / 2) });
                 const mid = (LINE - OVER) / 2;      // of the line, in from the edge
                 for (const e of rings) set(e, { x: n(l + mid), y: n(t + mid), width: n(Math.max(W - 2 * mid, 0)), height: n(Math.max(H - 2 * mid, 0)), rx: n(Math.max(rad - mid, 0)) });
             },

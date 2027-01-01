@@ -59,6 +59,7 @@ const Pour = (() => {
             rim.style.backdropFilter = look.rim;
             rim.style.mask = look.mask;
             glass.style.backdropFilter = look.glass;
+            glass.append(look.side);
         }
         // Its shadow, painted once at the panel's size and only scaled from there: painted anew for each size it took
         // the graphics chip, on battery, past what a frame has.

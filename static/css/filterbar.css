@@ -210,9 +210,10 @@
 .liquid-glass .pour {
     /* --tint: the green of a set chip (.is-set), which leaves with its label. */
     background: color-mix(in srgb, var(--xbox-green) calc(14% * var(--tint, 0)), transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xbox-green) calc(42% * var(--tint, 0)), transparent),
-        var(--lg-side);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xbox-green) calc(42% * var(--tint, 0)), transparent);
 }
+/* Its dark line (liquid.js plain). */
+.pour-side { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
 .is-pouring.is-pouring {
     will-change: backdrop-filter;      /* the layer it has at rest, or a line of text hops when it lands */
     background: none !important;
@@ -339,5 +340,5 @@
 .glass-refract .pours.pours.is-set { background: none !important; border-color: transparent !important; }
 .glass-refract.liquid-glass .pour:not([data-liquid-on]) {
     background: color-mix(in srgb, rgb(0, 130, 38) calc(50% * var(--tint, 0)), transparent);
-    box-shadow: var(--lg-side);
+    box-shadow: none;
 }

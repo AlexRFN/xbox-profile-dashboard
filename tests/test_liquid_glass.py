@@ -756,9 +756,22 @@ def test_glass_sides_carry_a_hairline_not_an_outline():
     side = re.search(r"--lg-side:([^;]+);", css)[1]
     pairs = [(float(x), float(s)) for x, s in re.findall(r"(-?[\d.]+)px 0 0 (-[\d.]+)px", side)]
     assert len(pairs) == 4 and all(abs(abs(x) + s - 0.8) < 0.01 for x, s in pairs)
-    assert css.count("var(--lg-side)") >= 8, "every kind of floating glass"
+    assert css.count("var(--lg-side)") >= 7, "every kind of floating glass"
     # The palette's glass keeps it from the button to the open sheet, or it pops in on landing.
-    assert "var(--lg-side)" in css.split(".liquid-glass .cmd-clip > .pour {")[1].split("}")[0]
+    # On the way it is one fading line, not four shadows as large as the panel (liquid.js plain).
+    assert "glass.append(look.side);" in _read("static/js/src/pour.js")
+    plain = _read("static/js/src/liquid.js").split("    function plain(presetName) {", 1)[1].split("\n    }\n", 1)[0]
+    stops = [
+        (float(at), float(a))
+        for at, a in re.findall(r"\[([\d.]+), ([\d.]+)\]", re.search(r"SIDE = (\[\[.*?\]\]);", plain)[1])
+    ]
+    a, b = (float(re.search(rf"--lg-side-{k}: rgba\(0, 0, 0, calc\(([\d.]+)", css)[1]) for k in "ab")
+    assert stops[0] == (0, round(1 - (1 - a) * (1 - b), 3)) and stops[-1] == (1, 0), (
+        "as dark at the side as the shadows at rest"
+    )
+    for name in ("liquid", "filterbar"):
+        for rule in re.findall(r"[^{}]*\.pour(?::not\([^)]*\))? \{([^}]*)\}", _read(f"static/css/{name}.css")):
+            assert "--lg-side" not in rule, "both at once"
 
 
 def test_glint_runs_along_the_top_and_bottom_only():
