@@ -1907,7 +1907,12 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     window.holdAurora = function (on, who) {
         if (on) _holders.add(who || 'page'); else _holders.delete(who || 'page');
         _auroraHeld = _holders.size > 0;
-        if (!_auroraHeld) wakeAurora();
+        if (!_auroraHeld) {
+            // Giving the page back between rehearsals is not input. Keep the time of the
+            // last real movement: if it was recent the drift still picks up where it left off.
+            if (who === 'rehearsal') wakeFrames();
+            else wakeAurora();
+        }
         // On battery at once: each frame it takes to come to rest has the whole window put together anew, every lens in
         // it too, just while a sheet opens over it. It drifts too slowly for the stop to be seen.
         else if (window.__onBattery) _drift = 0;

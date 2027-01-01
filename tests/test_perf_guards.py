@@ -1241,6 +1241,31 @@ def test_the_background_rests_under_an_open_capture():
     assert json.loads(done.stdout) == [[True, 0], [True, 0], [True, 0], [False, 1]], "the palette closed over it"
 
 
+def test_rehearsals_resume_the_clock_without_counting_as_input():
+    # The long breaks between the last acts used to start a fresh run of the background each time.
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    hold = gpu[gpu.index("    var _holders") : gpu.index("    ['wheel', 'keydown'")]
+    script = """
+    globalThis.window = globalThis;
+    let _auroraHeld = true, ticks = 0, t = 10;
+    const wakeFrames = () => ticks++, performance = {now: () => t};
+    HOLD
+    const seen = [], now = () => seen.push([_auroraHeld, _lastActive, ticks]);
+    t = 8000; holdAurora(false, 'rehearsal'); now();
+    holdAurora(true, 'rehearsal');
+    t = 8500; wakeAurora();
+    t = 8550; holdAurora(false, 'rehearsal'); now();
+    holdAurora(true); holdAurora(true, 'rehearsal'); holdAurora(false, 'rehearsal'); now();
+    t = 9200; holdAurora(false); now();
+    console.log(JSON.stringify(seen));
+    """.replace("HOLD", hold)
+    done = subprocess.run([node, "-"], input=script, capture_output=True, encoding="utf-8", check=True)
+    assert json.loads(done.stdout) == [[False, 10, 1], [False, 8500, 3], [True, 8500, 3], [False, 9200, 4]]
+
+
 def test_only_the_panels_need_the_blur_pyramid():
     # A stretch of captures has no WebGPU panels. The first one back can arrive
     # between background updates, or after the background has gone to sleep.
