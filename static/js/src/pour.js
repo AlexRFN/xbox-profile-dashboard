@@ -57,6 +57,7 @@ const Pour = (() => {
             rim.className = 'pour-rim';
             rim.setAttribute('aria-hidden', 'true');
             rim.style.backdropFilter = look.rim;
+            rim.style.mask = look.mask;
             glass.style.backdropFilter = look.glass;
         }
         // Its shadow, painted once at the panel's size and only scaled from there: painted anew for each size it took
@@ -253,8 +254,7 @@ const Pour = (() => {
         });
         if (st.look) {
             st.rim.style.opacity = ((1 - own) * (1 - 0.42 * tint)).toFixed(3);      // a set chip's outline lies over its glint
-            st.rim.style.setProperty('--rad', rad.toFixed(1) + 'px');
-            st.look.size(w, h);
+            st.look.size(w, h, rad, o.x0 + left + 0.03, o.y0 + top + 0.03);
         }
         // The label rides in the middle of the drop; once gone it stays, for the pointer. (No blur on
         // it: the graphics driver took 200ms to build that at the first menu.)

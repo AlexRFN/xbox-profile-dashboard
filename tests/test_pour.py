@@ -230,3 +230,16 @@ def test_the_shadow_is_painted_once_and_only_scaled():
     assert "st.shade.remove();" in src.split("function end(st) {", 1)[1].split("\n    }", 1)[0]
     for rule in re.findall(r"\.pour \{[^}]*\}", CSS):
         assert "50px" not in rule, "the moving glass must not carry the soft shadow"
+
+
+def test_the_light_on_its_edge_is_one_mask():
+    # Five of them over each other, painted anew at every size, cost the graphics chip a fifth of an opening sheet.
+    liquid = (ROOT / "static/js/src/liquid.js").read_text(encoding="utf-8")
+    plain = liquid.split("    function plain(presetName) {", 1)[1].split("\n    }\n", 1)[0]
+    assert "mk('mask'" in plain and "shape.style.maskType = 'alpha'" in plain
+    assert "[...fx.f, rim, shape]) f.remove()" in plain, "nothing of it stays in the page"
+    assert "rim.style.mask = look.mask;" in POUR
+    assert "st.look.size(w, h, rad, o.x0 + left + 0.03, o.y0 + top + 0.03);" in POUR, (
+        "on the pixels its box is painted on"
+    )
+    assert ".pour-rim {" not in CSS.replace(".pour, .pour-rim {", ""), "no second mask in the stylesheet"

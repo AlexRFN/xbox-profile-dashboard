@@ -1073,11 +1073,41 @@ const LiquidGlass = (() => {
         const ct = rim.appendChild(mk('feComponentTransfer', {}));
         const lit = (o.even ? CATCH_EVEN : CATCH).split(' ').map((c, i) => (i / 10 + +c).toFixed(3)).join(' ');
         for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) ct.appendChild(mk(ch, { type: 'table', tableValues: lit }));
-        svgRoot().append(rim);
+        // Where that light falls (specAt): a soft glow inside the top and bottom, and one line that fades round the corners, a
+        // little weaker below, gone at the sides, where the dark hairline is. Drawn in one piece: as five masks over each
+        // other, painted anew at every size, it cost the graphics chip a fifth of an opening menu or sheet.
+        // (The line goes on for OVER px outside: its box is round already, and smoothed twice it was weaker in the corners.)
+        const LINE = 0.8, OVER = 2, GLOW = [[0, 0.04], [LINE, 0.04], [LINE, 0.28], [2 * LINE, 0.28], [2 * LINE, 0.135], [5, 0.07], [10, 0.027], [18, 0]];
+        const shape = mk('mask', { id: id + '-m', maskUnits: 'userSpaceOnUse' }), ramps = [], rings = [];
+        shape.style.maskType = 'alpha';
+        // Each in its own length: px for the glow, the corner's radius for the line. `down`: from the bottom, upwards.
+        const ramp = (name, stops, long) => {
+            const g = shape.appendChild(mk('linearGradient', { id: id + name, gradientUnits: 'userSpaceOnUse', x1: 0, y1: 0, x2: 0, y2: long }));
+            for (const [at, alpha] of stops) g.appendChild(mk('stop', { offset: (at / long).toFixed(4), 'stop-opacity': alpha }));
+            return g;
+        };
+        const glows = [ramp('-gt', GLOW, 18), ramp('-gb', GLOW.map(([at, a]) => [at, a === 0.28 ? 0.26 : a]), 18)]
+            .map((g) => [g, shape.appendChild(mk('rect', { height: 18, fill: 'url(#' + g.id + ')' }))]);
+        ramps.push(ramp('-lt', [[0, 0.725], [0.05, 0.573], [0.1, 0.456], [0.2, 0.31], [0.3, 0.211], [0.5, 0.0819], [0.9, 0]], 0.9),
+            ramp('-lb', [[0, 0.655], [0.05, 0.515], [0.1, 0.409], [0.2, 0.281], [0.3, 0.187], [0.5, 0.0737], [0.9, 0]], 0.9));
+        for (const g of ramps) rings.push(shape.appendChild(mk('rect', { fill: 'none', 'stroke-width': LINE + OVER, stroke: 'url(#' + g.id + ')' })));
+        svgRoot().append(rim, shape);
         return {
-            glass: fx.ref, rim: 'url(#' + rim.id + ')',
-            size(w, h) { for (const f of fx.f) { f.setAttribute('width', Math.ceil(w) + 1); f.setAttribute('height', Math.ceil(h) + 1); } },
-            destroy() { for (const f of [...fx.f, rim]) f.remove(); },
+            glass: fx.ref, rim: 'url(#' + rim.id + ')', mask: 'url(#' + shape.id + ')',
+            // `x`, `y`: where it is in the window. The light lies on the screen pixels its box is painted on: between two of
+            // them the line was weaker below than above.
+            size(w, h, rad, x = 0, y = 0) {
+                for (const f of fx.f) { f.setAttribute('width', Math.ceil(w) + 1); f.setAttribute('height', Math.ceil(h) + 1); }
+                const d = window.devicePixelRatio || 1, on = (v) => Math.round(v * d) / d, n = (v) => v.toFixed(3);
+                const l = on(x) - x, t = on(y) - y, W = on(x + w) - on(x), H = on(y + h) - on(y), r = Math.max(rad, 0.01);
+                const set = (e, o) => { for (const k in o) e.setAttribute(k, o[k]); }, down = `translate(0 ${n(t)})`, up = `translate(0 ${n(t + H)}) scale(1 -1)`;
+                set(shape, { x: n(l), y: n(t), width: n(W), height: n(H) });
+                glows.forEach(([g, e], i) => { set(e, { x: n(l), y: n(i ? t + H - 18 : t), width: n(W) }); g.setAttribute('gradientTransform', i ? up : down); });
+                ramps.forEach((g, i) => g.setAttribute('gradientTransform', (i ? up : down) + ` scale(1 ${n(r)})`));
+                const mid = (LINE - OVER) / 2;      // of the line, in from the edge
+                for (const e of rings) set(e, { x: n(l + mid), y: n(t + mid), width: n(Math.max(W - 2 * mid, 0)), height: n(Math.max(H - 2 * mid, 0)), rx: n(Math.max(rad - mid, 0)) });
+            },
+            destroy() { for (const f of [...fx.f, rim, shape]) f.remove(); },
         };
     }
 

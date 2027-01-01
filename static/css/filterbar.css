@@ -213,18 +213,6 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xbox-green) calc(42% * var(--tint, 0)), transparent),
         var(--lg-side);
 }
-/* Where the edge light of our glass falls (liquid.js specAt) on a shape of any roundness: the soft
-   glow inside the top and bottom, and one line that fades round the corners of --rad, a little
-   weaker below, gone at the sides, where the dark hairline is. */
-.pour-rim {
-    padding: 0.8px;
-    mask:
-        linear-gradient(rgba(0, 0, 0, 0.04) 0.8px, rgba(0, 0, 0, 0.28) 0.8px 1.6px, rgba(0, 0, 0, 0.135) 1.6px, rgba(0, 0, 0, 0.07) 5px, rgba(0, 0, 0, 0.027) 10px, transparent 18px),
-        linear-gradient(to top, rgba(0, 0, 0, 0.04) 0.8px, rgba(0, 0, 0, 0.26) 0.8px 1.6px, rgba(0, 0, 0, 0.135) 1.6px, rgba(0, 0, 0, 0.07) 5px, rgba(0, 0, 0, 0.027) 10px, transparent 18px),
-        linear-gradient(rgba(0, 0, 0, 0.725), rgba(0, 0, 0, 0.573) calc(var(--rad) * 0.05), rgba(0, 0, 0, 0.456) calc(var(--rad) * 0.1), rgba(0, 0, 0, 0.31) calc(var(--rad) * 0.2), rgba(0, 0, 0, 0.211) calc(var(--rad) * 0.3), rgba(0, 0, 0, 0.0819) calc(var(--rad) * 0.5), transparent calc(var(--rad) * 0.9), transparent calc(100% - var(--rad) * 0.9), rgba(0, 0, 0, 0.0737) calc(100% - var(--rad) * 0.5), rgba(0, 0, 0, 0.187) calc(100% - var(--rad) * 0.3), rgba(0, 0, 0, 0.281) calc(100% - var(--rad) * 0.2), rgba(0, 0, 0, 0.409) calc(100% - var(--rad) * 0.1), rgba(0, 0, 0, 0.515) calc(100% - var(--rad) * 0.05), rgba(0, 0, 0, 0.655)) intersect,
-        linear-gradient(#000 0 0) content-box exclude,
-        linear-gradient(#000 0 0);
-}
 .is-pouring.is-pouring {
     will-change: backdrop-filter;      /* the layer it has at rest, or a line of text hops when it lands */
     background: none !important;
