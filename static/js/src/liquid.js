@@ -857,6 +857,7 @@ const LiquidGlass = (() => {
     // of a scrolling page's graphics work. Across a stage boundary the
     // previous stage arrives as SourceGraphic — a finished image, free to read
     // any number of times. So the colour belongs in front of it, or it too runs once per reader.
+    const zero = (o) => (o.edges ? 256 / 255 : 1);      // twice the map's "no light" (buildFilter, light)
     function buildFilter(id, o, mode, grp) {
         const stage = (sid) => mk('filter', {
             id: sid, x: 0, y: 0, width: 1, height: 1,
@@ -1040,11 +1041,13 @@ const LiquidGlass = (() => {
         // curve. In one straight line it was right on a medium page only: too white over
         // black, and over a bright page it burnt out and looked a third thicker. The light is
         // signed, so it travels as ½ + light/2 between the two steps.
+        // No light is 128 in the map, and 128/255 is more than a half. Where only the edge goes through here, that showed: it
+        // was one shade lighter than the middle, in a frame with straight sides. So there it counts as nothing (zero).
         const light = (ps, n, result) => {
             const ca = mk('feComponentTransfer', { in: 'SourceGraphic', result: 'tint' + n });
             for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) ca.appendChild(mk(ch, { type: 'table', tableValues: o.even ? CATCH_EVEN : CATCH }));
             const steps = [ca, mk('feComposite', { in: ps, in2: 'tint' + n, operator: 'arithmetic', k1: 1, k2: 0, k3: -0.5, k4: 0.5, result: 'light' + n }),
-                mk('feComposite', { in: 'SourceGraphic', in2: 'light' + n, operator: 'arithmetic', k1: 0, k2: 1, k3: 2, k4: -1, result })];
+                mk('feComposite', { in: 'SourceGraphic', in2: 'light' + n, operator: 'arithmetic', k1: 0, k2: 1, k3: 2, k4: (-zero(o)).toFixed(4), result })];
             f.append(...steps);
             lights[n] = steps;
         };
@@ -1365,7 +1368,7 @@ const LiquidGlass = (() => {
                 fx.f[0]._lgPaint(k);
                 for (const light of n.lights) {
                     light.setAttribute('k3', (2 * k).toFixed(3));
-                    light.setAttribute('k4', (-k).toFixed(3));
+                    light.setAttribute('k4', (-k * zero(o)).toFixed(4));
                 }
                 this.applyStrength();
             },

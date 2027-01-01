@@ -467,7 +467,7 @@ def test_the_moving_hole_is_made_in_the_blur_and_never_reaches_past_the_sheet():
     """
         + hole
         + """
-    const scrim = { style: {} }, other = { style: {} }, steps = [], out = { past: [], bare: 0 };
+    const scrim = { style: {} }, other = { style: {} }, steps = [], out = { past: [], bare: 0, twice: 0 };
     const note = () => steps.push({ ...scrim.style, filters: root.kids.length });
     _cmdHole(scrim, 1240, 8, 70, 30, 15, true); note();
     const graph = root.kids[0].kids.map((e) => [e.tag, e.a, e.kids.map((k) => [k.tag, k.a])]), region = { ...root.kids[0].a };
@@ -478,13 +478,16 @@ def test_the_moving_hole_is_made_in_the_blur_and_never_reaches_past_the_sheet():
         for (const k of [0, 0.1, 0.35, 0.7, 1]) for (const at of [0, 0.37, 0.81]) {
             window.devicePixelRatio = d;
             const x = 100 + at, y = 50 + at, r = k * Math.min(w, h) / 2, all = _cmdPieces(x, y, w, h, r), box = [w, h, r, d];
-            for (const [l, t, pw, ph] of all) for (const px of [l, l + pw]) for (const py of [t, t + ph]) {
+            // (A strip without an area is not drawn: setRect.)
+            for (const [l, t, pw, ph] of all.filter((q) => q[2] > 0 && q[3] > 0)) for (const px of [l, l + pw]) for (const py of [t, t + ph]) {
                 // How far past the rounded shape; it is convex, so the corners speak for the piece.
                 const qx = Math.abs(px - x - w / 2) - w / 2 + r, qy = Math.abs(py - y - h / 2) - h / 2 + r;
                 if (Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r > 1e-6) out.past.push(box);
                 if (Math.abs(px * d - Math.round(px * d)) > 1e-6 || Math.abs(py * d - Math.round(py * d)) > 1e-6) out.past.push(['between pixels', box]);
             }
             if (w < 100) continue;      // a button's height is few pixels: rounding alone takes a tenth
+            const area = all.reduce((sum, [, , pw, ph]) => sum + Math.max(pw, 0) * Math.max(ph, 0), 0);
+            if (area > w * h) out.twice++;
             let covered = 0, n = 0;
             for (let i = 0.5; i < 120; i++) for (let j = 0.5; j < 120; j++) {
                 const px = x + w * i / 120, py = y + h * j / 120;
@@ -501,7 +504,10 @@ def test_the_moving_hole_is_made_in_the_blur_and_never_reaches_past_the_sheet():
     done = subprocess.run([node, "-"], input=code, capture_output=True, encoding="utf-8", check=True, timeout=30)
     got = json.loads(done.stdout)
     assert got["past"] == [], "a sharp piece beside the glass"
-    assert got["bare"] < 0.15, "nearly all of the shape is sharp, a full circle too"
+    assert got["bare"] < 0.05, (
+        "nearly all of the shape is sharp, a full circle too: what is left shows through as steps"
+    )
+    assert got["twice"] == 0, "side by side: what lies over another costs as much again"
     moving, rest, gone = got["steps"]
     assert moving["backdropFilter"].startswith("url(#") and not moving["clipPath"] and moving["filters"] == 1
     assert moving["background"] == "none", "the fill would darken the sharp pieces too"
@@ -513,7 +519,7 @@ def test_the_moving_hole_is_made_in_the_blur_and_never_reaches_past_the_sheet():
     assert tint[2][0][1]["slope"] == "0.9400"
     # Blurred with nothing beyond the window it is see-through there, down to a quarter in the corners.
     assert tint[2][3][1]["tableValues"].split()[1:] == ["1"] * 5
-    assert all(tag == "feOffset" and a["in"] == "SourceGraphic" and a["width"] > 0 for tag, a, _ in pieces)
+    assert all(tag == "feOffset" and a["in"] == "SourceGraphic" and a["width"] >= 0 for tag, a, _ in pieces)
     assert [k[1]["in"] for k in merge[2]] == ["page"] + [a["result"] for _, a, _ in pieces], "read once each"
 
 
@@ -1154,3 +1160,13 @@ def test_a_new_size_draws_the_background_even_at_rest():
     gpu = _read("static/js/glass-webgpu.js")
     assert "_lastFlowAt = -1e9;" in gpu.split("function resizeTargets() {", 1)[1].split("texAurora.destroy()", 1)[0]
     assert "var doAurora = _lastFlowAt < 0 || (auroraLive &&" in gpu
+
+
+def test_the_edge_of_an_open_sheet_is_not_a_shade_lighter_than_its_middle():
+    # Only the edge goes through the step that adds the light. "No light" is 128 of 255 in its map, and the page's
+    # colour comes out as 2 * 128/255 - 1 more: one shade, and a frame with straight sides in every menu and sheet.
+    liquid = _read("static/js/src/liquid.js")
+    assert "const zero = (o) => (o.edges ? 256 / 255 : 1);" in liquid
+    assert "k3: 2, k4: (-zero(o)).toFixed(4)" in liquid and "(-k * zero(o)).toFixed(4)" in liquid
+    for k in (1, 0.5, 0.1):
+        assert abs(2 * k * 128 / 255 - round(k * 256 / 255, 4)) * 255 < 0.1

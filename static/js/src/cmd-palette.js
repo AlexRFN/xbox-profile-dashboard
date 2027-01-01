@@ -163,7 +163,7 @@ function _cmdHole(backdrop, x, y, w, h, r, moving) {
     if (moving && w > 0 && h > 0) {
         if (!backdrop._holed) {
             const cs = getComputedStyle(backdrop), last = (v) => +v.match(/[\d.]+/g).pop();      // blur(14px), rgba(0, 0, 0, 0.06)
-            backdrop._holed = LiquidGlass.holed(CMD_PIECES, last(cs.backdropFilter), last(cs.backgroundColor));
+            backdrop._holed = LiquidGlass.holed(2 * CMD_BANDS + 1, last(cs.backdropFilter), last(cs.backgroundColor));
             Object.assign(backdrop.style, { clipPath: '', background: 'none', backdropFilter: backdrop._holed.ref });
         }
         backdrop._holed.cut(_cmdPieces(x, y, w, h, r));
@@ -181,17 +181,20 @@ function _cmdHole(backdrop, x, y, w, h, r, moving) {
         `M${f(x + r)} ${f(y)}H${f(x + w - r)}${a(x + w, y + r)}V${f(y + h - r)}${a(x + w - r, y + h)}` +
         `H${f(x + r)}${a(x, y + h - r)}V${f(y + r)}${a(x + r, y)}Z')`;
 }
-// Rectangles that nearly fill a rounded one and never reach out of it: their corners lie on its arcs. A round shape has no
-// straight sides for the outermost to reach, so there they keep away from the arcs' ends. On whole screen pixels, or the
-// filter would round them, outwards.
-const CMD_PIECES = 5;
+// Strips that fill a rounded rectangle and never reach out of it: one over its straight sides, and CMD_BANDS above and below
+// whose ends lie on its arcs. Side by side, for the graphics chip's work goes by their area. Five rectangles over each other
+// left steps in the corners that showed through the glass. On whole screen pixels, or the filter would round them, outwards.
+const CMD_BANDS = 20;
 function _cmdPieces(x, y, w, h, r) {
-    const d = window.devicePixelRatio || 1, end = 0.52 * r / Math.min(w, h);
-    return Array.from({ length: CMD_PIECES }, (_, i) => {
-        const a = end + (Math.PI / 2 - 2 * end) * i / (CMD_PIECES - 1), dx = r * (1 - Math.cos(a)), dy = r * (1 - Math.sin(a));
-        const left = Math.ceil((x + dx) * d), top = Math.ceil((y + dy) * d);
-        return [left, top, Math.floor((x + w - dx) * d) - left, Math.floor((y + h - dy) * d) - top].map((v) => v / d);
-    });
+    const d = window.devicePixelRatio || 1, px = (v) => Math.ceil(v * d), down = (v) => Math.floor(v * d), out = [];
+    const at = (i) => { const a = Math.PI / 2 * i / CMD_BANDS; return [r * (1 - Math.cos(a)), r * (1 - Math.sin(a))]; };     // in from the side, from the top
+    for (let i = 0; i <= CMD_BANDS; i++) {
+        const [dx, dy] = at(i), left = px(x + dx), wide = down(x + w - dx) - left, top = px(y + dy), foot = down(y + h - dy);
+        if (!i) { out.push([left, top, wide, foot - top]); continue; }
+        const inner = at(i - 1)[1];
+        out.push([left, top, wide, px(y + inner) - top], [left, down(y + h - inner), wide, foot - down(y + h - inner)]);
+    }
+    return out.map((q) => q.map((v) => v / d));
 }
 // Hole at an element's layout box, whatever its transform; `scale`: as large as its glass is now.
 function _cmdHoleAt(backdrop, el, scale = 1) {
