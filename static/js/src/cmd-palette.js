@@ -503,9 +503,20 @@ function _shortcutsForm(el, act, done) {
     const panel = el.querySelector('.shortcuts-panel'), scrim = el.querySelector('.cmd-backdrop');
     if (!document.documentElement.classList.contains('liquid-glass')) { if (done) done(); return; }
     Materialize[act](panel, 'is-open', done);
+    // Its soft shadow on the way, painted once: in the sheet's own style it was painted anew for each strength.
+    let shade = el.querySelector('.shortcuts-shade');
+    if (!shade) {
+        shade = document.createElement('div');
+        shade.className = 'shortcuts-shade';
+        const { width, height } = getComputedStyle(panel);      // to the fraction: in whole px it lay over the sheet's last row
+        Object.assign(shade.style, { width, height });
+        panel.after(shade);
+    }
     Materialize.along(panel, (glass, scale) => {
         scrim.style.opacity = glass.toFixed(3);
         _cmdHoleAt(scrim, panel, scale);
+        if (panel.classList.contains('forming')) Object.assign(shade.style, { opacity: glass.toFixed(3), transform: panel.style.transform });
+        else shade.remove();
     });
 }
 

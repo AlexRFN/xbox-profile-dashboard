@@ -140,3 +140,8 @@ def test_the_blur_round_a_sheet_comes_and_goes_with_its_glass():
     assert all(b[0] >= a[0] for a, b in pairwise(came)) and all(b[0] <= a[0] for a, b in pairwise(went))
     sheet = _read("static/js/src/cmd-palette.js").split("function _shortcutsForm(", 1)[1].split("\n}", 1)[0]
     assert "scrim.style.opacity = glass" in sheet and "_cmdHoleAt(scrim, panel, scale)" in sheet
+    assert "else shade.remove();" in sheet
+    css = _read("static/css/liquid.css")
+    own = css.split(".liquid-glass .shortcuts-panel[data-liquid] {\n    background-color")[1].split("}")[0]
+    soft = css.split(".shortcuts-shade {")[1].split("box-shadow: ")[1].split(";")[0]
+    assert soft.replace("0.24)", "calc(0.24 * var(--formed, 1)))") in own, "the shadow it has at rest"

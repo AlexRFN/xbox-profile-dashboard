@@ -323,6 +323,18 @@
     box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, calc(0.24 * var(--formed, 1)));
     animation: none;    /* it forms (materialize.js) */
 }
+/* On the way its soft shadow is a piece of its own (cmd-palette.js _shortcutsForm). The line stays: scaled, it blurred. */
+.liquid-glass .shortcuts-panel[data-liquid].forming { box-shadow: var(--lg-side); }
+.shortcuts-shade {
+    position: absolute;
+    inset: 0;
+    margin: auto;      /* in the middle, like the sheet */
+    z-index: 1;      /* as the sheet, and after it: under it its glass bends it into sight */
+    border-radius: 28px;
+    box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.24);
+    pointer-events: none;
+    will-change: transform, opacity;
+}
 
 /* Text on the sheets (palette, shortcuts). The sheet refracts the page and
    doesn't dim it, so legibility comes from the content: a thin dark edge (the nav
