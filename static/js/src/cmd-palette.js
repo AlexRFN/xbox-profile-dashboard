@@ -154,26 +154,51 @@ const _clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 // The scrim blurs the page *around* the sheet only: a full-screen rect minus the
 // sheet's rounded rect, as an even-odd clip-path, so the sheet's glass refracts
 // the sharp page (the nav's scroll-edge blur is cut away under its capsules the
-// same way). A clip-path update is a cheap style write, so the hole can follow
-// the morph's glass every frame. Inset 1px: the sheet's rim covers the seam.
-function _cmdHole(backdrop, x, y, w, h, r) {
+// same way). Inset 1px: the sheet's rim covers the seam. While the glass is `moving` the hole is made
+// in the blur itself, out of rectangles (LiquidGlass.holed), and exact again as soon as it rests.
+function _cmdHole(backdrop, x, y, w, h, r, moving) {
     if (!backdrop) return;
-    if (w == null) { backdrop.style.clipPath = ''; return; }
     x += 1; y += 1; w -= 2; h -= 2;
     r = Math.max(0, Math.min(r - 1, w / 2, h / 2));
+    if (moving && w > 0 && h > 0) {
+        if (!backdrop._holed) {
+            const cs = getComputedStyle(backdrop), last = (v) => +v.match(/[\d.]+/g).pop();      // blur(14px), rgba(0, 0, 0, 0.06)
+            backdrop._holed = LiquidGlass.holed(CMD_PIECES, last(cs.backdropFilter), last(cs.backgroundColor));
+            Object.assign(backdrop.style, { clipPath: '', background: 'none', backdropFilter: backdrop._holed.ref });
+        }
+        backdrop._holed.cut(_cmdPieces(x, y, w, h, r));
+        return;
+    }
+    if (backdrop._holed) {
+        backdrop._holed.destroy();
+        backdrop._holed = null;
+        backdrop.style.background = backdrop.style.backdropFilter = '';
+    }
     const W = innerWidth + 2, H = innerHeight + 2, f = (v) => v.toFixed(1);
     const a = (ex, ey) => `A${f(r)} ${f(r)} 0 0 1 ${f(ex)} ${f(ey)}`;
-    backdrop.style.clipPath = w <= 0 || h <= 0 ? '' :
+    backdrop.style.clipPath = !(w > 0 && h > 0) ? '' :
         `path(evenodd, 'M-1 -1H${W}V${H}H-1Z` +
         `M${f(x + r)} ${f(y)}H${f(x + w - r)}${a(x + w, y + r)}V${f(y + h - r)}${a(x + w - r, y + h)}` +
         `H${f(x + r)}${a(x, y + h - r)}V${f(y + r)}${a(x + r, y)}Z')`;
+}
+// Rectangles that nearly fill a rounded one and never reach out of it: their corners lie on its arcs. A round shape has no
+// straight sides for the outermost to reach, so there they keep away from the arcs' ends. On whole screen pixels, or the
+// filter would round them, outwards.
+const CMD_PIECES = 5;
+function _cmdPieces(x, y, w, h, r) {
+    const d = window.devicePixelRatio || 1, end = 0.52 * r / Math.min(w, h);
+    return Array.from({ length: CMD_PIECES }, (_, i) => {
+        const a = end + (Math.PI / 2 - 2 * end) * i / (CMD_PIECES - 1), dx = r * (1 - Math.cos(a)), dy = r * (1 - Math.sin(a));
+        const left = Math.ceil((x + dx) * d), top = Math.ceil((y + dy) * d);
+        return [left, top, Math.floor((x + w - dx) * d) - left, Math.floor((y + h - dy) * d) - top].map((v) => v / d);
+    });
 }
 // Hole at an element's layout box, whatever its transform; `scale`: as large as its glass is now.
 function _cmdHoleAt(backdrop, el, scale = 1) {
     if (!el) return _cmdHole(backdrop);
     const r = el.getBoundingClientRect(), w = el.offsetWidth * scale, h = el.offsetHeight * scale;
     _cmdHole(backdrop, r.left + r.width / 2 - w / 2, r.top + r.height / 2 - h / 2, w, h,
-        parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0);
+        parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, scale !== 1);
 }
 window.addEventListener('resize', () => {
     for (const [ov, sel] of [['cmd-palette', '.cmd-panel'], ['shortcuts-overlay', '.shortcuts-panel']]) {
@@ -202,6 +227,7 @@ function _cmdCopyOf(btn, parent) {
 // landed (`seen`): a hole across the whole window drawn anew beside the sheet's glass is more than the graphics chip
 // gets done in a frame there.
 const BLUR_IN = 0.24;       // s
+const BLUR_LATE = () => window.__onBattery;      // () => false: with the sheet on battery too
 function _cmdFollow(backdrop, panel, nav) {
     const st = backdrop._blur || (backdrop._blur = { seen: 1, raf: 0 });
     const show = (out) => {
@@ -214,10 +240,11 @@ function _cmdFollow(backdrop, panel, nav) {
     return (at) => {
         cancelAnimationFrame(st.raf);
         if (at) {
-            if (st.seen) _cmdHole(backdrop, at.x, at.y, at.w, at.h, at.rad);
+            if (st.seen) _cmdHole(backdrop, at.x, at.y, at.w, at.h, at.rad, true);
             show(_clamp01(at.out * 1.6));
-        } else if (st.seen < 1) {       // landed
+        } else {        // landed
             _cmdHoleAt(backdrop, panel);
+            if (st.seen === 1) return;
             let last = 0;
             const on = (t) => {
                 if (last) st.seen = _clamp01(st.seen + (t - last) / 1000 / BLUR_IN);
@@ -232,7 +259,7 @@ function _cmdFollow(backdrop, panel, nav) {
 
 function _cmdPour(el, opening) {
     const btn = _cmdButton(), panel = el.querySelector('.cmd-panel'), backdrop = el.querySelector('.cmd-backdrop');
-    if (opening && !panel.classList.contains('is-pouring')) backdrop._blur = { seen: window.__onBattery ? 0 : 1, raf: 0 };
+    if (opening && !panel.classList.contains('is-pouring')) backdrop._blur = { seen: BLUR_LATE() ? 0 : 1, raf: 0 };
     const follow = _cmdFollow(backdrop, panel, document.getElementById('xbox-nav'));
     if (!panel.classList.contains('is-pouring')) {
         if (_cmdCopy) {
@@ -277,9 +304,11 @@ function _cmdRehearse() {
     const panel = stage.querySelector('.cmd-panel'), from = _cmdCopyOf(_cmdButton(), stage);
     panel.removeAttribute('data-liquid-on');
     const glass = LiquidGlass.attach(panel, 'sheet');
-    Pour.open(panel, from.copy, _cmdFollow(stage.querySelector('.cmd-backdrop')));
+    const backdrop = stage.querySelector('.cmd-backdrop');
+    Pour.open(panel, from.copy, _cmdFollow(backdrop, panel));
     return () => {
         Pour.stop(panel);
+        _cmdHole(backdrop);
         if (glass) glass.destroy();
         stage.remove();
     };

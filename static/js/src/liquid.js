@@ -1081,6 +1081,32 @@ const LiquidGlass = (() => {
         };
     }
 
+    // The blur of the page round a sheet, with a hole that moves every frame (cmd-palette.js _cmdHole): `n` pieces of the
+    // sharp page lie over the blurred one, and only their places are written. Every change of a clip-path has a mask as
+    // large as the window painted anew, about 2ms of the graphics chip. `dim`: what the scrim's fill takes of the light,
+    // done in here, or it lay over the sharp pieces too.
+    function holed(n, blur, dim) {
+        const f = mk('filter', {
+            id: 'lg-' + (++_seq), x: 0, y: 0, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse',
+            'color-interpolation-filters': 'sRGB',
+        });
+        f.appendChild(mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: blur, edgeMode: 'duplicate', result: 'blurred' }));
+        const ct = f.appendChild(mk('feComponentTransfer', { in: 'blurred', result: 'page' }));
+        for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) ct.appendChild(mk(ch, { type: 'linear', slope: (1 - dim).toFixed(4) }));
+        // Beyond the window the blur finds nothing and gets see-through: half at its edges, a quarter left in its
+        // corners. Solid again from a fifth on; the colours are right as they are, being kept apart from the alpha.
+        ct.appendChild(mk('feFuncA', { type: 'table', tableValues: '0 1 1 1 1 1' }));
+        const pieces = Array.from({ length: n }, (_, i) => f.appendChild(mk('feOffset', { in: 'SourceGraphic', result: 'sharp' + i })));
+        const all = f.appendChild(mk('feMerge', {}));
+        for (const i of ['page', ...pieces.map((_, k) => 'sharp' + k)]) all.appendChild(mk('feMergeNode', { in: i }));
+        svgRoot().append(f);
+        return {
+            ref: 'url(#' + f.id + ')',
+            cut(rects) { setRect(f, 0, 0, innerWidth + 1, innerHeight + 1); rects.forEach((r, i) => setRect(pieces[i], ...r)); },
+            destroy() { f.remove(); },
+        };
+    }
+
     // Window dragged to a screen of the other kind: every filter takes its colours.
     if (window.Gamut) Gamut.onChange(() => { for (const f of svgRoot().querySelectorAll('filter')) if (f._lgPaint) f._lgPaint(); });
 
@@ -1558,7 +1584,7 @@ const LiquidGlass = (() => {
 
     const get = (el) => _handles.get(el) || null;
 
-    return { supported, edgeOffset, plain, attach, scan, get, group, _tileCache, _handles, _bendAt: bendAt };
+    return { supported, edgeOffset, plain, holed, attach, scan, get, group, _tileCache, _handles, _bendAt: bendAt };
 })();
 window.LiquidGlass = LiquidGlass;
 

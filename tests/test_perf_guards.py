@@ -634,6 +634,8 @@ def test_palette_rehearsal_is_invisible_and_yields_to_a_real_open():
     # Rehearse.adopt makes it inert and hides it from readers; any key or click ends it first (rehearse.js seen).
     assert "real.cloneNode(true)" in rehearse and "Rehearse.adopt(stage);" in rehearse and "stage.remove();" in rehearse
     assert ".focus(" not in rehearse and "body.style.overflow" not in rehearse
+    # It draws the change to the blur at rest as well, and takes the filter of its own hole away again.
+    assert "_cmdFollow(backdrop, panel)" in rehearse and "_cmdHole(backdrop);" in rehearse.split("return () => {", 1)[1]
 
 
 def test_card_glass_shares_the_liquid_rim_and_needs_no_normal_prepass():

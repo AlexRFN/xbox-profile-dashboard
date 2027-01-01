@@ -431,9 +431,88 @@ def test_invisible_glass_wears_no_filter(client):
 def test_modal_scrim_is_cut_away_under_the_sheet():
     # Control Center look: blurred page around a clear sheet. The scrim's blur must
     # not sit under the sheet (it would refract mush) — an even-odd clip-path hole
-    # that follows the glass on its way each frame (a cheap style write, unlike a mask image).
+    # at rest, and sharp pieces in the blur's own filter while the glass is on its way.
     pal = _read("static/js/src/cmd-palette.js")
-    assert "path(evenodd," in pal and "_cmdHole(backdrop, at.x, at.y, at.w, at.h, at.rad)" in pal
+    assert "path(evenodd," in pal and "_cmdHole(backdrop, at.x, at.y, at.w, at.h, at.rad, true)" in pal
+
+
+def test_the_moving_hole_is_made_in_the_blur_and_never_reaches_past_the_sheet():
+    """Each change of a clip-path has a mask as large as the window painted anew. So on the way rectangles of the sharp page
+    lie in the blur's filter: one that reached out of the rounded shape would show beside the glass."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    pal, liquid = _read("static/js/src/cmd-palette.js"), _read("static/js/src/liquid.js")
+    hole = (
+        "function _cmdHole(" + pal.split("function _cmdHole(", 1)[1].split("// Hole at an element's layout box", 1)[0]
+    )
+    rect = "function setRect(" + liquid.split("    function setRect(", 1)[1].split("\n    }\n", 1)[0] + "\n}"
+    holed = "function holed(" + liquid.split("    function holed(", 1)[1].split("\n    }\n", 1)[0] + "\n}"
+    code = (
+        """
+    globalThis.window = { devicePixelRatio: 1 };
+    globalThis.innerWidth = 1536; globalThis.innerHeight = 864;
+    globalThis.getComputedStyle = () => ({ backdropFilter: 'blur(14px)', backgroundColor: 'rgba(0, 0, 0, 0.06)' });
+    const node = (tag, a) => ({ tag, a: { ...a }, kids: [], get id() { return this.a.id; }, setAttribute(k, v) { this.a[k] = v; },
+        appendChild(e) { this.kids.push(e); e.in = this; return e; }, append(e) { this.appendChild(e); }, remove() { this.in.kids.splice(this.in.kids.indexOf(this), 1); } });
+    const mk = node, root = node('svg'), svgRoot = () => root;
+    let _seq = 0;
+    """
+        + rect
+        + holed
+        + """
+    const LiquidGlass = { holed };
+    """
+        + hole
+        + """
+    const scrim = { style: {} }, other = { style: {} }, steps = [], out = { past: [], bare: 0 };
+    const note = () => steps.push({ ...scrim.style, filters: root.kids.length });
+    _cmdHole(scrim, 1240, 8, 70, 30, 15, true); note();
+    const graph = root.kids[0].kids.map((e) => [e.tag, e.a, e.kids.map((k) => [k.tag, k.a])]), region = { ...root.kids[0].a };
+    _cmdHole(other, 1240, 8, 70, 30, 15, true);       // the rehearsal's
+    _cmdHole(scrim, 436, 92, 640, 550, 28); note();
+    _cmdHole(scrim); note();
+    for (const d of [1, 1.25, 1.5, 2]) for (const [w, h] of [[70, 30], [72.4, 34.1], [180, 180], [452.6, 334.5], [588.7, 485.7], [659, 575], [640, 550], [420, 380]])
+        for (const k of [0, 0.1, 0.35, 0.7, 1]) for (const at of [0, 0.37, 0.81]) {
+            window.devicePixelRatio = d;
+            const x = 100 + at, y = 50 + at, r = k * Math.min(w, h) / 2, all = _cmdPieces(x, y, w, h, r), box = [w, h, r, d];
+            for (const [l, t, pw, ph] of all) for (const px of [l, l + pw]) for (const py of [t, t + ph]) {
+                // How far past the rounded shape; it is convex, so the corners speak for the piece.
+                const qx = Math.abs(px - x - w / 2) - w / 2 + r, qy = Math.abs(py - y - h / 2) - h / 2 + r;
+                if (Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r > 1e-6) out.past.push(box);
+                if (Math.abs(px * d - Math.round(px * d)) > 1e-6 || Math.abs(py * d - Math.round(py * d)) > 1e-6) out.past.push(['between pixels', box]);
+            }
+            if (w < 100) continue;      // a button's height is few pixels: rounding alone takes a tenth
+            let covered = 0, n = 0;
+            for (let i = 0.5; i < 120; i++) for (let j = 0.5; j < 120; j++) {
+                const px = x + w * i / 120, py = y + h * j / 120;
+                const qx = Math.abs(px - x - w / 2) - w / 2 + r, qy = Math.abs(py - y - h / 2) - h / 2 + r;
+                if (Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) > r) continue;
+                n++;
+                if (all.some(([l, t, pw, ph]) => px >= l && px <= l + pw && py >= t && py <= t + ph)) covered++;
+            }
+            out.bare = Math.max(out.bare, 1 - covered / n);
+        }
+    console.log(JSON.stringify({ ...out, steps, graph, region }));
+    """
+    )
+    done = subprocess.run([node, "-"], input=code, capture_output=True, encoding="utf-8", check=True, timeout=30)
+    got = json.loads(done.stdout)
+    assert got["past"] == [], "a sharp piece beside the glass"
+    assert got["bare"] < 0.15, "nearly all of the shape is sharp, a full circle too"
+    moving, rest, gone = got["steps"]
+    assert moving["backdropFilter"].startswith("url(#") and not moving["clipPath"] and moving["filters"] == 1
+    assert moving["background"] == "none", "the fill would darken the sharp pieces too"
+    assert rest["clipPath"].startswith("path(evenodd,") and not rest["backdropFilter"] and not rest["background"]
+    assert rest["filters"] == 1, "its own filter is gone, the rehearsal's stays"
+    assert not gone["clipPath"] and not gone["backdropFilter"]
+    blur, tint, *pieces, merge = got["graph"]
+    assert got["region"]["color-interpolation-filters"] == "sRGB" and blur[1]["stdDeviation"] == 14
+    assert tint[2][0][1]["slope"] == "0.9400"
+    # Blurred with nothing beyond the window it is see-through there, down to a quarter in the corners.
+    assert tint[2][3][1]["tableValues"].split()[1:] == ["1"] * 5
+    assert all(tag == "feOffset" and a["in"] == "SourceGraphic" and a["width"] > 0 for tag, a, _ in pieces)
+    assert [k[1]["in"] for k in merge[2]] == ["page"] + [a["result"] for _, a, _ in pieces], "read once each"
 
 
 def test_card_glass_has_depth_not_an_outline():
