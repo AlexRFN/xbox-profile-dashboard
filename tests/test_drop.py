@@ -134,16 +134,40 @@ def test_the_lifted_drop_rises_above_the_topbar():
     assert "(over * st.bar - st.h) / 2" in DROP and "const LIFT_NAV = 1.2," in DROP
 
 
-def test_only_the_letters_part_into_colours():
-    # On iOS 27 letters and icons turn blue and green where they fold; the bar's border stays
-    # neutral. Ours had it the other way round: bright dots on the border, none on the letters.
+def test_letters_and_page_part_into_colours_near_the_rim():
+    # As on a recording of iOS 27.2's tab bar: what lies just outside the bar is a band of rainbows in the rim.
     page = DROP.split("st.thumb.style.backdropFilter = on ?", 1)[1].split(";", 1)[0]
     letters = DROP.split("st.labels.style.filter = on ?", 1)[1].split(";", 1)[0]
-    assert "split" not in page and "split" in letters
-    # The steps are equal parts of the picture, or the letters would turn fat or see-through.
-    rows = json.loads("[" + DROP.split("const SPECTRUM = [", 1)[1].split("];", 1)[0] + "]")
-    assert len(rows) == 5 and "0 0 0 0.2 0`" in DROP
-    assert all(0 <= v <= 1 for r in rows for v in r[1:]), "a filter cuts colours off above 1"
+    assert page.index("page.f.id") < page.index("hue.f.id") and letters.index("label.f.id") < letters.index(
+        "split.f.id"
+    )
+    # Seven equal parts of the picture, or the letters would turn fat or see-through.
+    assert "(1 / 7).toFixed(5)} 0`" in DROP and "[-1, -2 / 3, -1 / 3, 0, 1 / 3, 2 / 3, 1]" in DROP
+
+
+def test_the_bars_border_keeps_its_colour():
+    # It runs through the drop and curves up to the rim: read from left and right of it, it was blue and orange dashes,
+    # most of all on the small switches. And past the drop there is nothing to read.
+    touched, past, most, inside, took = _run("""
+        const t0 = process.hrtime.bigint(); let touched = 0, past = 0, most = 0, inside = 0;
+        for (const [h, over] of [[32.95, 1.2], [26, 1.3]]) {
+            const r = h / 2, e = h * (1 - 1 / over) / 2, seen = (u, y) => y + Drop.FIELDS.page(Drop.spotAt(u, y, h, r), h, -1)[1];
+            const out = (u, y) => u < r && Math.hypot(r - u, r - y) > r;
+            for (let u = 0.2; u < r + 4; u += 0.4) for (let y = 0.2; y < r; y += 0.4) {
+                if (out(u, y)) continue;
+                const [x, d] = Drop.FIELDS.hue(Drop.spotAt(u, y, h, r), h, -1, { u, y, r, e }), m = Math.abs(x);
+                most = Math.max(most, m);
+                if (seen(u, y) >= e) inside = Math.max(inside, m, Math.abs(d));
+                if (m > 0.05) for (const k of [-1.4, -0.7, 0.7, 1.4]) {
+                    if (out(u + k * m, y + 0.15)) past++;
+                    else if (seen(u + k * m, y) > e) touched++;
+                }
+            }
+        }
+        console.log(JSON.stringify([touched, past, most, inside, Number(process.hrtime.bigint() - t0) / 1e6]));
+    """)
+    assert touched == past == inside == 0 and most > 1.5
+    assert took < 1500
 
 
 def test_the_pill_is_as_wide_as_its_segment():

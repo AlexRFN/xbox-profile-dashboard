@@ -12,14 +12,16 @@
 //
 // LENS: two filters, because Apple bends the page and the labels in opposite directions.
 //   page   (backdrop-filter) the rim samples further OUT: the surroundings are pulled in and
-//          the bar's own outline curves inside the drop. No colours part here: on Apple's the
-//          bar's edge stays neutral, and ours had bright dots at its corners.
+//          the bar's own outline curves inside the drop.
 //   labels (filter on the green copy) the rim samples further IN: letters and icons fold at the
-//          edge, and there red, green and blue part along the rim.
+//          edge.
+//   Over both, near the rim, white light comes apart into its colours (`split` for the labels, `hue` for the page): what
+//   lies just outside the bar is drawn into the rim as a band of rainbows. Seen on a recording of iOS 27.2's own tab bar;
+//   the amounts are those read out of its lens.
 //   Both bends are 0 in the middle, and the glass has no blur or tint of its own: it shows what
 //   is under it, the bar's glass and glint included, as clearly as beside it.
 //   Chromium's feDisplacementMap takes the nearest pixel. Each bend is therefore read several
-//   times at slightly different strengths and averaged, and the colours part in five overlapping
+//   times, a fraction of a pixel apart, and averaged, and the colours part in seven overlapping
 //   steps: smooth at the rim, untouched in the middle.
 // Maps are grey planes for the reason given in liquid.js ("Colour-proof encoding").
 
@@ -42,11 +44,11 @@ const Drop = (() => {
     const DRAG_SLOP = 4;            // px before a press becomes a drag
     const LET_GO = 60;              // px above or below the bar where letting go changes nothing
     // Bends as a share of the drop's height: how far the rim reaches, over how wide a band.
-    // UIKit's own lens in its real size (iOS 27.2: 9 over 36, 17.5 over 11.2 and 2.7 over 14
-    // points) on our 47px drop. Shrunk along with the drop, which is 73.5 points high there,
-    // the bend and the rainbow all but vanished. (SPLIT ends with the letters' fold: any
-    // further in, sharp letters got stray red and blue pixels.)
-    const PAGE = { reach: 0.192, band: 0.49 }, LABEL = { reach: 0.374, band: 0.239 }, SPLIT = { reach: 0.058, band: 0.24 };
+    // UIKit's own lens in its real size (iOS 27.2: 9 over 36 and 2.7 over 14 points) on our 47px drop.
+    // Shrunk along with the drop, which is 73.5 points high there, the bend and the rainbow all but
+    // vanished. The labels' fold is as large as the drop is (17.5 over 11.2 of 73.5): ours are words,
+    // not icons twice their height, and folded in its real size they were a green blot.
+    const PAGE = { reach: 0.192, band: 0.49 }, LABEL = { reach: 0.238, band: 0.20 }, SPLIT = { reach: 0.058, band: 0.24 };
     // While the drop is no taller than its bar the page bends this much, then up to 1 over the
     // first OUT px past it. At full strength the rim smeared the bar's glint into a thick white
     // band for the one frame in which the two edges met.
@@ -55,8 +57,12 @@ const Drop = (() => {
     // screen pixel in x and y, and averaged, that is what smooth sampling gives; where nothing
     // bends every read still lands on the same pixel, so the middle stays exactly as sharp.
     const JITTER = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [(i - 3.5) / 8, ((i * 3 + 1) % 8 - 3.5) / 8]);
-    // Folded letters are squeezed as well: their reads differ in strength too.
-    const TAPS = { page: JITTER.map(() => 1), label: [0.82, 0.94, 1.06, 1.18] };
+
+    // White light comes apart into its colours: seven reads from one side to the other, red for the most on the one,
+    // blue on the other, green between them. Each is a seventh of the picture, so that see-through edges stay as they
+    // are, and `full` brings each colour back to its strength. READS: red's middle and blue's lie as far out as UIKit's.
+    const SPECTRUM = [-1, -2 / 3, -1 / 3, 0, 1 / 3, 2 / 3, 1].map((t) => [t, ...[1, 0, -1].map((c) => Math.max(0, 1 - Math.abs(t - c) / 1.2))]);
+    const sumOf = (c) => SPECTRUM.reduce((sum, row) => sum + row[c], 0), READS = sumOf(1) / SPECTRUM.reduce((sum, [t, r]) => sum + t * r, 0);
 
     // ------------------------------------------------------------------ maps
     // A quarter circle with its infinite slope at the rim taken off: that crushed whole letters
@@ -106,9 +112,37 @@ const Drop = (() => {
         g.ey = g.ry / l;
         return g;
     }
-    const FIELDS = { page: bent(pageBend, EASE), label: bent(labelBend, 0), split: parted };
+    const FIELDS = { page: bent(pageBend, EASE), label: bent(labelBend, 0), split: parted, hue: partedOutside };
+    // On the page only what lies outside the bar parts, to the left and right. The bar's own border runs through the drop as
+    // well, curving up to the rim: wherever a read touched it, it turned into blue and orange dashes, most of all on the
+    // small switches, whose border is brighter. So each point parts as far as all its reads stay above that line.
+    // at: the point, the corner and how far inside the drop's edge the bar's lies.
+    const LINE = 0.35, SOFT = 0.5;     // px, before the drop is scaled: kept clear of the line, and over how much the colours set in
+    const _lines = new Map();
+    // At u px from an end: where the drop's own edge is, and where the bar's line is seen.
+    function edgesAt(u, h, r, e) {
+        const x = Math.round(u * 8) / 8, key = [x, h, r, e].join();
+        if (_lines.has(key)) return _lines.get(key);
+        const rim = x <= 0 ? h : x < r ? r - Math.sqrt(r * r - (r - x) ** 2) : 0;
+        let line = rim;
+        while (line < h / 2 && line + FIELDS.page(spotAt(x, line, h, r), h, -1)[1] < e - LINE) line += 0.05;
+        _lines.set(key, [rim, line]);
+        return [rim, line];
+    }
+    function partedOutside(g, h, side, { u, y, r, e }) {
+        const high = Math.min(y, h - y), above = (x) => { const [rim, line] = edgesAt(x, h, r, e); return high < rim ? -1 : line - high; };
+        if (above(u) <= 0) return [0, 0];
+        const free = (m) => [-1, -0.5, 0.5, 1].every((k) => above(u + k * m * READS) > 0);
+        let m = SPLIT.reach * h * clamp(1 - g.d / (SPLIT.band * h), 0, 1);
+        if (!free(m)) {
+            let lo = 0, hi = m;
+            for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (free(mid)) lo = mid; else hi = mid; }
+            m = lo;
+        }
+        return [Math.sign(y - h / 2) * m * clamp(above(u) / SOFT, 0, 1), 0];
+    }
     // The most each one bends, x the height: the tighter the range, the finer a map's 255 steps.
-    const PEAK = { page: 0, label: LABEL.reach, split: SPLIT.reach };
+    const PEAK = { page: 0, label: LABEL.reach, split: SPLIT.reach, hue: SPLIT.reach };
     for (let d = 0; d < 0.5; d += 0.005) PEAK.page = Math.max(PEAK.page, pageBend(d, 1));
 
     // One map per field, height and corner: two end caps and a middle column that stretches, so
@@ -117,7 +151,7 @@ const Drop = (() => {
     // every bar as the page opened, it held the whole page back by 100-600ms, each time.
     const _maps = new Map(), _jobs = [];
     const SAVED = 'drop-maps:' + (() => {
-        const src = [curve, pageBend, labelBend, bent, parted, spotAt].join() + JSON.stringify([PAGE, LABEL, SPLIT, HOLD, EASE]);
+        const src = [curve, pageBend, labelBend, bent, parted, edgesAt, partedOutside, spotAt].join() + JSON.stringify([PAGE, LABEL, SPLIT, HOLD, EASE, LINE, SOFT]);
         let n = 5381;
         for (let i = 0; i < src.length; i++) n = (Math.imul(n, 33) ^ src.charCodeAt(i)) >>> 0;
         return n.toString(36);
@@ -148,8 +182,8 @@ const Drop = (() => {
         const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 400 }) : setTimeout(f, 30));
         idle(turn);
     }
-    function mapFor(kind, h, r) {
-        const S = Math.max(2, (window.devicePixelRatio || 1) * 2), key = [kind, h, r, S].join('|');
+    function mapFor(kind, h, r, e = 0) {
+        const S = Math.max(2, (window.devicePixelRatio || 1) * 2), key = [kind, h, r, e.toFixed(2), S].join('|');
         if (_maps.has(key)) return _maps.get(key);
         const mid = h / 2, nx = Math.round((mid + 1) * S), ny = Math.round(h * S), W = nx / S;
         const scale = PEAK[kind] * h * 4.08;      // only the middle half of the codes is used, see liquid.js tilePixels
@@ -161,7 +195,7 @@ const Drop = (() => {
             // 15-50ms, right when somebody made the first clicks.
             const c = cv.getContext('2d', { willReadFrequently: true }), both = [c.createImageData(w, ny), c.createImageData(w, ny)];
             for (let j = 0, p = 0; j < ny; j++) for (let i = 0; i < w; i++, p += 4) {
-                const v = FIELDS[kind](spotAt(spot((i + 0.5) / S), (j + 0.5) / ny * h, h, r), h, side);
+                const u = spot((i + 0.5) / S), y = (j + 0.5) / ny * h, v = FIELDS[kind](spotAt(u, y, h, r), h, side, { u, y, r, e });
                 both.forEach(({ data }, a) => {
                     data[p] = data[p + 1] = data[p + 2] = clamp(Math.round(255 * (0.5 + v[a] / scale)), 0, 255);
                     data[p + 3] = 255;
@@ -177,14 +211,14 @@ const Drop = (() => {
             _jobs.push(part('m', 1, () => mid, 1), part('l', nx, (x) => x, -1), part('r', nx, (x) => W - x, 1), () => {
                 m.src = src;
                 const all = saved();
-                if (Object.keys(all).length >= 24) for (const k in all) delete all[k];
+                if (Object.keys(all).length >= 48) for (const k in all) delete all[k];
                 all[key] = src;
                 done(decoded());
             });
             later();
         });
         _maps.set(key, m);
-        if (_maps.size > 24) _maps.delete(_maps.keys().next().value);
+        if (_maps.size > 48) _maps.delete(_maps.keys().next().value);
         return m;
     }
 
@@ -225,9 +259,9 @@ const Drop = (() => {
                 const read = add('feDisplacementMap', { in: from, in2: result + 'm', scale: 0, xChannelSelector: 'G', yChannelSelector: 'A', result });
                 bends.push({ read, x, y, k, jitter });
             },
-            // The mean of a bend read at several strengths (4 or 8), in pairs.
-            average(taps, from) {
-                let row = taps.map((k, i) => { this.bend(k, 't' + i, from, JITTER[i * 8 / taps.length]); return 't' + i; });
+            // The mean of the eight reads of a bend, in pairs.
+            average(from) {
+                let row = JITTER.map((by, i) => { this.bend(1, 't' + i, from, by); return 't' + i; });
                 while (row.length > 1) row = row.filter((_, i) => i % 2 === 0).map((a, i) => {
                     const to = row.length === 2 ? 'out' : a + 'm';
                     blend(a, row[i * 2 + 1], 0.5, 0.5, to);
@@ -282,35 +316,35 @@ const Drop = (() => {
 
     // The drop's glass: worn only while it is lifted.
     function lensFor(st) {
-        const id = 'drop-' + (++_seq), page = filterStage(id + '-page'), split = filterStage(id + '-split'), label = filterStage(id + '-label');
-        page.average(TAPS.page);
-        // The colours of the letters part in five overlapping steps; two hard ones left blocks.
-        // [how far, red, green, blue]. Each step is a fifth of the picture, so the letters' own
-        // see-through edges stay as they are; `full` brings each colour back to its strength.
-        const SPECTRUM = [[1, 1, 0.1, 0], [0.5, 0.6, 0.55, 0], [0, 0.2, 1, 0.2], [-0.5, 0, 0.55, 0.6], [-1, 0, 0.1, 1]];
-        SPECTRUM.forEach(([k, r, g, b], i) => {
-            if (k) split.bend(k, 's' + i);
-            split.matrix(k ? 's' + i : 'SourceGraphic', `${r} 0 0 0 0  0 ${g} 0 0 0  0 0 ${b} 0 0  0 0 0 0.2 0`, 'c' + i);
-            if (i) split.blend(i > 1 ? 'sum' + (i - 1) : 'c0', 'c' + i, 1, 1, 'sum' + i);
-        });
-        const full = [1, 2, 3].map((c) => (5 / SPECTRUM.reduce((sum, row) => sum + row[c], 0)).toFixed(3));
-        split.matrix('sum4', `${full[0]} 0 0 0 0  0 ${full[1]} 0 0 0  0 0 ${full[2]} 0 0  0 0 0 1 0`, 'whole');
+        const id = 'drop-' + (++_seq), page = filterStage(id + '-page'), split = filterStage(id + '-split'), hue = filterStage(id + '-hue'), label = filterStage(id + '-label');
+        page.average();
+        for (const stage of [split, hue]) {
+            SPECTRUM.forEach(([t, r, g, b], i) => {
+                if (t) stage.bend(t * READS, 's' + i);
+                stage.matrix(t ? 's' + i : 'SourceGraphic', `${r.toFixed(3)} 0 0 0 0  0 ${g.toFixed(3)} 0 0 0  0 0 ${b.toFixed(3)} 0 0  0 0 0 ${(1 / 7).toFixed(5)} 0`, 'c' + i);
+                if (i) stage.blend(i > 1 ? 'sum' + (i - 1) : 'c0', 'c' + i, 1, 1, 'sum' + i);
+            });
+            const full = [1, 2, 3].map((c) => (7 / sumOf(c)).toFixed(3));
+            stage.matrix('sum6', `${full[0]} 0 0 0 0  0 ${full[1]} 0 0 0  0 0 ${full[2]} 0 0  0 0 0 1 0`, 'whole');
+        }
         // The fold squeezes several rows of a letter into one, and Chromium picks a single pixel of
         // them: specks. Folded letters are read from a soft copy; the sharp ones cover the middle.
-        label.soften('soft', 0.75);
-        label.average(TAPS.label, 'soft');
+        label.soften('soft', 0.3);
+        label.average('soft');
         label.keepMiddle('out', [LABEL.band, -0.2], 0.8);
-        const all = [page, label, split];
-        let pm = null, lm = null, sm = null, worn = false, box = '', bent = '';
+        const all = [page, label, split, hue];
+        let pm = null, lm = null, sm = null, hm = null, worn = false, box = '', bent = '';
         const lens = {
             ready: false,
-            shape(h, r) {
-                const p = mapFor('page', h, r), l = mapFor('label', h, r), c = mapFor('split', h, r);
-                if (p === pm && l === lm) return;
-                pm = p; lm = l; sm = c;
-                Promise.all([p.ready, l.ready, c.ready]).then(() => {
-                    if (pm !== p || lm !== l) return;
-                    page.use(p); split.use(c); label.use(l);
+            // e: how far inside the lifted drop's edge the bar's own lies; full: the same on the screen.
+            shape(h, r, e, full) {
+                lens.full = full;
+                const p = mapFor('page', h, r), l = mapFor('label', h, r), c = mapFor('split', h, r), u = mapFor('hue', h, r, e);
+                if (p === pm && l === lm && u === hm) return;
+                pm = p; lm = l; sm = c; hm = u;
+                Promise.all([p.ready, l.ready, c.ready, u.ready]).then(() => {
+                    if (pm !== p || lm !== l || hm !== u) return;
+                    page.use(p); hue.use(u); split.use(c); label.use(l);
                     box = bent = '';
                     lens.ready = true;
                 });
@@ -319,15 +353,16 @@ const Drop = (() => {
             draw(w, h, lift, out, zoom, edge) {
                 const on = lift > 0.003 && lens.ready;
                 if (on) {
-                    const past = clamp(out / OUT, 0, 1), bend = lift * (BEND_IN + (1 - BEND_IN) * past * past * (3 - 2 * past));
-                    const b = [w, h, ...edge].map((v) => v.toFixed(2)).join(' '), s = lift.toFixed(3) + ' ' + bend.toFixed(3) + ' ' + zoom.map((z) => z.toFixed(2)).join(' ');
-                    if (b !== box) { box = b; page.place(w, h, edge); split.place(w, h); label.place(w, h); }
-                    if (s !== bent) { bent = s; page.strength(pm.scale * bend, zoom); split.strength(sm.scale * lift, zoom); label.strength(lm.scale * lift, zoom); }
+                    const past = clamp(out / OUT, 0, 1), apart = lens.full > 0 ? clamp((out / lens.full - 0.7) / 0.3, 0, 1) : 0,       // flatter than it is meant to be, the bar's line is elsewhere
+                         bend = lift * (BEND_IN + (1 - BEND_IN) * past * past * (3 - 2 * past));
+                    const b = [w, h, ...edge].map((v) => v.toFixed(2)).join(' '), s = lift.toFixed(3) + ' ' + bend.toFixed(3) + ' ' + apart.toFixed(2) + ' ' + zoom.map((z) => z.toFixed(2)).join(' ');
+                    if (b !== box) { box = b; page.place(w, h, edge); hue.place(w, h, edge); split.place(w, h); label.place(w, h); }
+                    if (s !== bent) { bent = s; page.strength(pm.scale * bend, zoom); hue.strength(hm.scale * lift * apart, zoom); split.strength(sm.scale * lift, zoom); label.strength(lm.scale * lift, zoom); }
                 }
                 if (on === worn) return;
                 worn = on;
                 // Unbent at lift 0, and it does nothing else: putting it on or off never shows.
-                st.thumb.style.backdropFilter = on ? `url(#${page.f.id})` : '';
+                st.thumb.style.backdropFilter = on ? `url(#${page.f.id}) url(#${hue.f.id})` : '';
                 st.labels.style.filter = on ? `url(#${label.f.id}) url(#${split.f.id})` : '';
             },
             destroy() { for (const f of all) f.f.remove(); },
@@ -429,7 +464,7 @@ const Drop = (() => {
         // Braking makes it taller, as far as the window's edge above the topbar leaves room.
         const room = 2 * (G.top + g.offsetHeight / 2) / (st.h + 2 * st.grow) - 1;
         st.tall = scrolls ? 0 : st.o.nav ? clamp(room / BRAKING.cross, 0, 1) : 1;
-        if (st.lens) st.lens.shape(st.h, Math.min(px(radius), st.h / 2));
+        if (st.lens) st.lens.shape(st.h, Math.min(px(radius), st.h / 2), st.h * (1 - 1 / over) / 2, st.bar * (over - 1) / 2);
         return true;
     }
 
