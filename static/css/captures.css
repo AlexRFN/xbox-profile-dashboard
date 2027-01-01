@@ -130,7 +130,9 @@
     width: 24px;
     height: 24px;
     border-radius: 50%;
-    border: 2px solid rgba(255, 255, 255, 0.5);
+    /* One colour transition for the ring. Animating border-color starts four. */
+    color: rgba(255, 255, 255, 0.5);
+    border: 2px solid currentColor;
     background: rgba(0, 0, 0, 0.3);
     display: none;   /* until select mode (see .capture-overlay) */
     align-items: center;
@@ -141,14 +143,19 @@
     transition: opacity var(--dur-micro) var(--ease-effect),
                 display var(--dur-micro) allow-discrete,
                 background-color var(--dur-fast) var(--ease-effect),
-                border-color var(--dur-fast) var(--ease-effect);
+                color var(--dur-fast) var(--ease-effect);
     z-index: 3;
     pointer-events: none;
 }
 
+/* The picture is already fading. A second composited fade inside it gave
+   Chrome three more layers per card and stalled Select All. Keep the tick's
+   own timing, but paint its opacity with the ring that changes every frame. */
+@property --capture-tick { syntax: '<number>'; inherits: false; initial-value: 0; }
 .capture-select-check svg {
-    opacity: 0;
-    transition: opacity var(--dur-micro) var(--ease-effect);
+    --capture-tick: 0;
+    opacity: var(--capture-tick);
+    transition: --capture-tick var(--dur-micro) var(--ease-effect);
 }
 
 body.select-mode .capture-select-check {
@@ -159,11 +166,11 @@ body.select-mode .capture-select-check {
 
 .capture-card.selected .capture-select-check {
     background: var(--xbox-green);
-    border-color: var(--xbox-green);
+    color: var(--xbox-green);
 }
 
 .capture-card.selected .capture-select-check svg {
-    opacity: 1;
+    --capture-tick: 1;
 }
 
 body.select-mode .capture-card:not(.selected) {

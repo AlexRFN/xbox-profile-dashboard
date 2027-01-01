@@ -533,6 +533,14 @@ def test_select_mode_animates_only_the_cards_in_sight():
     for name in ("toggleSelectMode", "selectAllCaptures", "clearCaptureSelection"):  # 774 of 990 were out of sight
         assert "_stillFarCards();" in src.split(f"function {name}() {{", 1)[1].split("\n}\n", 1)[0], name
     css = (root / "static/css/captures.css").read_text(encoding="utf-8")
+    # A compositor fade inside each fading card tripled its layers on Select All.
+    # The tick still fades on its own clock. Four independent border transitions
+    # per ring also cost 108 extra animations on a screen of 36 cards.
+    tick = css.split(".capture-select-check svg {", 1)[1].split("}", 1)[0]
+    assert "opacity: var(--capture-tick)" in tick
+    assert "transition: --capture-tick var(--dur-micro) var(--ease-effect)" in tick
+    ring = css.split(".capture-select-check {", 1)[1].split("}", 1)[0]
+    assert "currentColor" in ring and "border-color var(" not in ring
     # Matching every descendant restyled pictures and captions twice per switch.
     assert ".capture-card.is-far *" not in css
     rules = re.findall(r"(\.capture-card\.is-far[^{}]+)\{\s*transition:\s*none\s*!important;\s*\}", css)
