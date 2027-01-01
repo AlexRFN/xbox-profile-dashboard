@@ -186,7 +186,7 @@
 }
 
 /* Pouring (pour.js): the button is its label, the panel its contents, .pour behind them the one
-   piece of glass, .pour-rim the light on its edge. --pour (0 to 1): the panel's shadow comes in. */
+   piece of glass, .pour-rim the light on its edge, .pour-shade its shadow. --pour (0 to 1): the panel's fill comes in. */
 .pour, .pour-rim {
     --pour: 0;
     position: absolute;
@@ -196,13 +196,22 @@
     background: rgba(12, 13, 18, calc(0.82 * var(--pour)));
     backdrop-filter: blur(20px) var(--satf-1_2, saturate(1.2)) brightness(0.7);
     -webkit-backdrop-filter: blur(20px) var(--satf-1_2, saturate(1.2)) brightness(0.7);
-    box-shadow: inset 0 0 0 1px var(--glass-border), 0 20px 50px -20px rgba(0, 0, 0, calc(0.28 * var(--pour)));
+    box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+.pour-shade {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+    will-change: transform, opacity;
+    pointer-events: none;
+    box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.28);
 }
 .liquid-glass .pour {
     /* --tint: the green of a set chip (.is-set), which leaves with its label. */
     background: color-mix(in srgb, var(--xbox-green) calc(14% * var(--tint, 0)), transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xbox-green) calc(42% * var(--tint, 0)), transparent),
-        var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, calc(0.28 * var(--pour)));
+        var(--lg-side);
 }
 /* Where the edge light of our glass falls (liquid.js specAt) on a shape of any roundness: the soft
    glow inside the top and bottom, and one line that fades round the corners of --rad, a little
@@ -342,5 +351,5 @@
 .glass-refract .pours.pours.is-set { background: none !important; border-color: transparent !important; }
 .glass-refract.liquid-glass .pour:not([data-liquid-on]) {
     background: color-mix(in srgb, rgb(0, 130, 38) calc(50% * var(--tint, 0)), transparent);
-    box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, calc(0.28 * var(--pour)));
+    box-shadow: var(--lg-side);
 }

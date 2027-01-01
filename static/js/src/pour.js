@@ -59,8 +59,13 @@ const Pour = (() => {
             rim.style.backdropFilter = look.rim;
             glass.style.backdropFilter = look.glass;
         }
+        // Its shadow, painted once at the panel's size and only scaled from there: painted anew for each size it took
+        // the graphics chip, on battery, past what a frame has.
+        const shade = document.createElement('div');
+        shade.className = 'pour-shade';
+        shade.setAttribute('aria-hidden', 'true');
         const st = {
-            panel, btn, glass, kind, look, rim, height: parseInt(cs.zIndex, 10) || 1, up: true, t: 0, c: 1, vc: 0, label: 1, raf: 0, last: 0, done: null,
+            panel, btn, glass, shade, kind, look, rim, height: parseInt(cs.zIndex, 10) || 1, up: true, t: 0, c: 1, vc: 0, label: 1, raf: 0, last: 0, done: null,
             r: 0, vr: 0, d: 0, vd: 0, push: 0, far: 0, tx: 0, ty: 0, round: 1, f: 0, vf: 0, bend: 0, own: null, radius: parseFloat(cs.borderTopLeftRadius) || 14,
         };
         // On whole screen pixels, or its text hops when it stops being scaled (drop.js PIXELS).
@@ -70,7 +75,7 @@ const Pour = (() => {
         const off = (v) => Math.round(v * d) / d - v + 0.02;
         panel.style.marginLeft = (parseFloat(cs.marginLeft) || 0) + off(b.left) + 'px';
         panel.style.marginTop = (parseFloat(cs.marginTop) || 0) + off(b.top + window.scrollY) + 'px';
-        panel.before(glass);
+        panel.before(shade, glass);
         if (rim) panel.before(rim);
         const lens = window.LiquidGlass && LiquidGlass.get(panel);
         if (lens) { st.lens = lens; lens.hold(true); }
@@ -100,6 +105,7 @@ const Pour = (() => {
     function lie(st, z) {
         st.panel.style.zIndex = z;
         st.glass.style.zIndex = z - 1;
+        st.shade.style.zIndex = z - 1;
         if (st.rim) st.rim.style.zIndex = z - 1;
         st.btn.style.zIndex = z + 1;
     }
@@ -125,8 +131,9 @@ const Pour = (() => {
         moving(btn, false);
     }
     function land(st) {
-        const { btn } = st;
+        const { btn, follow } = st;
         end(st);
+        if (follow) follow(null);       // it has landed
         // Chrome rounds text to pixels differently without a transform: a line hopped by one.
         st.panel.style.transform = 'translate(0px)';
         away(btn);
@@ -135,6 +142,7 @@ const Pour = (() => {
         if (st.raf) LiquidMotion.unframe(st.raf);
         if (st.own) st.own.destroy();
         st.glass.remove();
+        st.shade.remove();
         if (st.look) { st.rim.remove(); st.look.destroy(); }
         st.panel.removeEventListener('click', st.early, true);
         st.panel.classList.remove('is-pouring', 'is-leaving');
@@ -235,7 +243,11 @@ const Pour = (() => {
         const lead = st.up ? 0 : smooth((st.t - HOME + SWAP + LATE * tint) / SWAP);
         st.btn._glassFade = Math.min(1, lead * (1 + 0.35 * tint));
         glass.style.setProperty('--tint', tint.toFixed(3));
-        glass.style.setProperty('--pour', smooth(r / 0.25).toFixed(3));      // its shadow
+        glass.style.setProperty('--pour', smooth(r / 0.25).toFixed(3));
+        Object.assign(st.shade.style, {
+            width: W + 'px', height: H + 'px', borderRadius: st.radius + 'px', opacity: ((1 - own) * smooth(r / 0.25)).toFixed(3),
+            transform: `translate(${left.toFixed(2)}px, ${top.toFixed(2)}px) scale(${(w / W).toFixed(4)}, ${(h / H).toFixed(4)})`,
+        });
         if (st.look) {
             st.rim.style.opacity = ((1 - own) * (1 - 0.42 * tint)).toFixed(3);      // a set chip's outline lies over its glint
             st.rim.style.setProperty('--rad', rad.toFixed(1) + 'px');

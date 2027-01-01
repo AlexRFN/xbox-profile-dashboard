@@ -1442,6 +1442,8 @@ def test_the_top_bar_rests_under_the_search_sheets_blur_and_always_gets_its_glas
     js = (root / "js/src/cmd-palette.js").read_text(encoding="utf-8")
     css = (root / "css/liquid.css").read_text(encoding="utf-8")
     assert ".xbox-nav.is-covered :is(.lg-group, .nav-blur-down > span) { backdrop-filter: none !important; }" in css
-    assert "nav.classList.toggle('is-covered', +backdrop.style.opacity === 1)" in js  # only while the blur is whole
+    assert (
+        "if (nav) nav.classList.toggle('is-covered', +backdrop.style.opacity === 1)" in js
+    )  # only while the blur is whole
     closing = js.split("function closeCmdPalette()", 1)[1].split("\n}", 1)[0]
     assert "classList.remove('is-covered')" in closing  # closed without the movement

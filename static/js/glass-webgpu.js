@@ -1879,7 +1879,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     // who scrolls and reads never let it come to rest. On battery it does so sooner.
     var _awakeFor = AURORA_AWAKE_MS;
     if (navigator.getBattery) navigator.getBattery().then(function (battery) {
-        function plugged() { _awakeFor = battery.charging ? AURORA_AWAKE_MS : ON_BATTERY_MS; }
+        function plugged() { window.__onBattery = !battery.charging; _awakeFor = battery.charging ? AURORA_AWAKE_MS : ON_BATTERY_MS; }
         battery.addEventListener('chargingchange', plugged);
         plugged();
     }, function () { /* not told: as if it were plugged in */ });
@@ -1895,6 +1895,9 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         if (on) _holders.add(who || 'page'); else _holders.delete(who || 'page');
         _auroraHeld = _holders.size > 0;
         if (!_auroraHeld) wakeAurora();
+        // On battery at once: each frame it takes to come to rest has the whole window put together anew, every lens in
+        // it too, just while a sheet opens over it. It drifts too slowly for the stop to be seen.
+        else if (window.__onBattery) _drift = 0;
     };
     var _lastActive = performance.now();
     var _drift = _auroraHeld ? 0 : 1;     // 0..1 multiplier on the drift clock

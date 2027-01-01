@@ -47,6 +47,12 @@ const LiquidGlass = (() => {
     // Corner tiles extend this far (CSS px) past their quadrant on the inner
     // sides, so neighbouring tiles always overlap (see place()).
     const TILE_OV = 1;
+    // An edge piece (planeTree), with the OUT px it goes on for on the sides that lie at the glass's edge.
+    const OUT = 2;
+    const outward = (n, [x, y, w, h], by = OUT) => {
+        const l = n.includes('l') ? by : 0, r = n.includes('r') ? by : 0, t = n.includes('t') ? by : 0, b = n.includes('b') ? by : 0;
+        return [x - l, y - t, w + l + r, h + t + b];
+    };
     const CORNER_N = 2.706, CORNER_REACH = 1.296;   // continuous corners, as glass-core.js
     const SLOPE_MAX = 12.0;       // ≈ tan(85°) — the rim's steepest slope (smooth-clamped)
     const SQUEEZE_MAX = 2.6;      // the fold may compress the backdrop at most this much
@@ -103,7 +109,8 @@ const LiquidGlass = (() => {
         // submits (a caret blink, a keystroke): the palette's whole maps were
         // ~3.2M texels a frame, ~25ms of compositor time — 13fps while typing.
         // Its nine-slice tiles carry ~1/27 of that: 60fps, same glass.
-        panel:   { curve: 'button', bezel: 28, thickness: 45, ior: 1.5, blur: 6, saturate: 1.23, tone: 0.86,  knee: 0.1, spec: 2,  edge: 0, glow: 0.2, sliced: 1 },
+        panel:   { curve: 'button', wide: 'button', bezel: 28, thickness: 45, ior: 1.5, blur: 6, saturate: 1.23, tone: 0.86,  knee: 0.1, spec: 2,  edge: 0, glow: 0.2, sliced: 1, edges: 1 },
+        // edges: only what lies at the edge is bent and lit, piece by piece (EDGE PIECES, below).
         // Modal sheets (command palette, shortcuts) — iOS Control Center: the
         // page around the sheet is blurred by the overlay's scrim, which is cut
         // away under the sheet (cmd-palette.js _cmdHole), so the sheet refracts
@@ -112,7 +119,7 @@ const LiquidGlass = (() => {
         // contrast comes from the content modules on the sheet (liquid.css),
         // not from fogging the glass: at frost 6 the sheet matched the blurred
         // page around it and lost its edge.
-        sheet:   { even: 1, bezel: 30, thickness: 45, ior: 1.5, blur: 4.5, saturate: 1.17,  tone: 0.92, knee: 0.1,  spec: 2,  edge: 0, glow: 0.2, sliced: 1 },
+        sheet:   { even: 1, wide: 'sheet', bezel: 30, thickness: 45, ior: 1.5, blur: 4.5, saturate: 1.17,  tone: 0.92, knee: 0.1,  spec: 2,  edge: 0, glow: 0.2, sliced: 1, edges: 1 },
     };
 
     const presetFor = (name) => PRESETS[name] || PRESETS.capsule;
@@ -293,7 +300,7 @@ const LiquidGlass = (() => {
     const _codeSig = (() => {
         const src = bendPhys.toString() + bendAt.toString() + specAt.toString() + cornerSample.toString() + bendSample.toString() +
             tilePixels.toString() + wholePixels.toString() + cutPlanes.toString() + planeTree.toString() +
-            '|' + SS + '|' + MAP_D + '|' + AA + '|' + TILE_OV;
+            outward.toString() + '|' + SS + '|' + MAP_D + '|' + AA + '|' + TILE_OV + '|' + OUT;
         let h = 2166136261;
         for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
         return (h >>> 0).toString(36);
@@ -449,6 +456,11 @@ const LiquidGlass = (() => {
     //   sliced — nine-slice tiles per plane (glass that resizes every frame: the
     //            segmented lens, pour.js). x skips the top/bottom strips and
     //            y the side strips — that component is zero there.
+    //   EDGE PIECES — sliced, for large glass (preset `edges`): each piece is a map of its own, ready for the displacement,
+    //            which then runs on that piece alone; the middle is passed on as it is. Bending the whole of an open
+    //            search sheet to leave nine tenths of it where they were cost the graphics chip a fifth of its lens.
+    //            A piece goes on for OUT px outside the edge: the last pixel row is only partly covered, and
+    //            dy rides in alpha (see pack).
     const XS = ['l', 'r', 'tl', 'tr', 'bl', 'br'];
     const YS = ['t', 'b', 'tl', 'tr', 'bl', 'br'];
 
@@ -511,7 +523,7 @@ const LiquidGlass = (() => {
     // tilePixels' RGBA (R,G = displacement, B = specular) → grey planes, in the
     // whole (W given) or sliced layout. Leaves are {w, h, px}; encodeTree turns
     // them into PNG data URLs.
-    function planeTree(t, W, H) {
+    function planeTree(t, W, H, edges) {
         const grey = (src, ch) => {
             const m = src.w * src.h, px = new Uint8ClampedArray(m * 4);
             for (let i = 0; i < m; i++) {
@@ -567,6 +579,20 @@ const LiquidGlass = (() => {
             const x = box(all, 0, k), y = box(all, 1, k), s = box(all, 2, k);
             return { scale: t.scale, x, y, s, cut: cutPlanes({ x, y, s }) };
         }
+        if (edges) {
+            const m = {}, s = {};
+            for (const n of SLICES) {
+                const src = t[n], [x, y, w, h] = outward(n, [0, 0, src.w, src.h], OUT * SS), px = new Uint8ClampedArray(w * h * 4);
+                for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+                    const from = (clamp(j + y, 0, src.h - 1) * src.w + clamp(i + x, 0, src.w - 1)) * 4, p = (j * w + i) * 4;
+                    px[p] = px[p + 1] = px[p + 2] = src.px[from];
+                    px[p + 3] = src.px[from + 1];
+                }
+                m[n] = { w, h, px, alpha: 1 };
+                s[n] = grey(src, 2);
+            }
+            return { scale: t.scale, m, s };
+        }
         const pick = (set, names, ch) => { const o = {}; for (const s of names) o[s] = grey(set[s], ch); return o; };
         return { scale: t.scale, x: pick(t, XS, 0), y: pick(t, YS, 1), s: pick(t, SLICES, 2) };
     }
@@ -584,8 +610,8 @@ const LiquidGlass = (() => {
         try {
             if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') throw 0;
             const src = [
-                'const SS=' + SS + ',AA=' + AA + ',TILE_OV=' + TILE_OV + ',SLOPE_MAX=' + SLOPE_MAX + ',SQUEEZE_MAX=' + SQUEEZE_MAX + ',MAP_D=' + MAP_D + ';',
-                'const clamp=' + clamp.toString() + ';',
+                'const SS=' + SS + ',AA=' + AA + ',TILE_OV=' + TILE_OV + ',SLOPE_MAX=' + SLOPE_MAX + ',SQUEEZE_MAX=' + SQUEEZE_MAX + ',MAP_D=' + MAP_D + ',OUT=' + OUT + ';',
+                'const clamp=' + clamp.toString() + ',outward=' + outward.toString() + ';',
                 'const SLICES=' + JSON.stringify(SLICES) + ',XS=' + JSON.stringify(XS) + ',YS=' + JSON.stringify(YS) + ';',
                 bendPhys.toString(), bendAt.toString(), specAt.toString(), cornerSample.toString(), bendSample.toString(), tilePixels.toString(),
                 wholePixels.toString(), cutPlanes.toString(), planeTree.toString(),
@@ -604,10 +630,10 @@ const LiquidGlass = (() => {
                   b.set(data,8);let c=-1;for(let i=4;i<8+data.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);
                   v.setUint32(8+data.length,~c>>>0);return b;};
                 const greyPng=async(n)=>{
-                  const raw=new Uint8Array((n.w+1)*n.h);
-                  for(let y=0,o=0,p=0;y<n.h;y++){raw[o++]=0;for(let x=0;x<n.w;x++,p+=4)raw[o++]=n.px[p];}
+                  const raw=new Uint8Array((n.w*(n.alpha?2:1)+1)*n.h);
+                  for(let y=0,o=0,p=0;y<n.h;y++){raw[o++]=0;for(let x=0;x<n.w;x++,p+=4){raw[o++]=n.px[p];if(n.alpha)raw[o++]=n.px[p+3];}}
                   const z=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
-                  const h=new Uint8Array(13),v=new DataView(h.buffer);v.setUint32(0,n.w);v.setUint32(4,n.h);h[8]=8;
+                  const h=new Uint8Array(13),v=new DataView(h.buffer);v.setUint32(0,n.w);v.setUint32(4,n.h);h[8]=8;h[9]=n.alpha?4:0;
                   return new Blob([new Uint8Array([137,80,78,71,13,10,26,10]),chunk('IHDR',h),chunk('IDAT',z),chunk('IEND',new Uint8Array(0))],{type:'image/png'});};
                 const enc=async(n)=>{
                   if(n&&n.px&&typeof CompressionStream!=='undefined')return rd.readAsDataURL(await greyPng(n));
@@ -618,7 +644,7 @@ const LiquidGlass = (() => {
                 onmessage=async(e)=>{const{key,pkey,c,r,o,W,H}=e.data;try{
                   let t=px.get(pkey);
                   if(!t){t=tilePixels(c,r,o);px.set(pkey,t);if(px.size>24)px.delete(px.keys().next().value);}
-                  postMessage({key,tiles:await enc(planeTree(t,W,H))});
+                  postMessage({key,tiles:await enc(planeTree(t,W,H,o.edges))});
                 }catch(err){postMessage({key,error:String(err)});}};`,
             ].join('\n');
             _worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
@@ -679,7 +705,7 @@ const LiquidGlass = (() => {
         const pk = tileKey(args[0], args[1], args[2]);
         let t = _syncPx.get(pk);
         if (!t) { t = tilePixels(args[0], args[1], args[2]); _syncPx.set(pk, t); if (_syncPx.size > 8) _syncPx.delete(_syncPx.keys().next().value); }
-        return encodeSync(planeTree(t, args[3], args[4]));
+        return encodeSync(planeTree(t, args[3], args[4], args[2].edges));
     }
 
     // Synchronous fallback (no OffscreenCanvas / worker failed): encode here.
@@ -703,7 +729,7 @@ const LiquidGlass = (() => {
     }
 
     const tileKey = (c, r, o) =>
-        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA, SQUEEZE_MAX, o.edge, o.glow, o.n, o.deep].map((v) => v.toFixed(2)).join('|');
+        [c, r, o.bezel, o.thickness, o.ior, o.spec, o.maxBend || 0, SS, AA, SQUEEZE_MAX, o.edge, o.glow, o.n, o.deep, o.edges || 0].map((v) => v.toFixed(2)).join('|');
 
     // Planes for a profile — sliced tiles, or (W, H given) one whole W×H-texel
     // map: returned immediately when cached (memory or localStorage); otherwise
@@ -776,6 +802,36 @@ const LiquidGlass = (() => {
         }
         return table.join(' ');
     }
+    // The same colours on a wide-gamut screen, where filters run on P3 numbers (gamut.js). There and back with saturate and
+    // tone between them cost the graphics chip as much as the whole frost: two conversions through linear light in every
+    // pixel. They nearly cancel, so all four together are fitted as matrix, curve, matrix on the numbers as they are, which
+    // Chrome folds into one step: greys within 1.5 of 255 levels, soft colours 0.7 (median), black exact. Fitted for these
+    // numbers of `saturate`, `tone` and the curve: tests/test_liquid_glass.py works the exact answer out and compares.
+    const WIDE = {
+        card: {
+            pre: [[1.3345, -0.3265, -0.008], [-0.1185, 1.1335, -0.015], [-0.0551, -0.1888, 1.2439]],
+            tone: [0.0341, 0.1004, 0.1647, 0.2275, 0.2924, 0.3622, 0.4321, 0.5039, 0.5761, 0.6495, 0.6575, 0.6631, 0.6725],
+            post: [[0.8562, 0.1409, 0.003], [0.0524, 0.9449, 0.0027], [0.0215, 0.0612, 0.9173]],
+        },
+        sheet: {
+            pre: [[1.3331, -0.3251, -0.0079], [-0.1184, 1.1336, -0.0152], [-0.0548, -0.1882, 1.243]],
+            tone: [0.0365, 0.1076, 0.1763, 0.2435, 0.3128, 0.3875, 0.4623, 0.5392, 0.6165, 0.695, 0.7035, 0.7095, 0.7196],
+            post: [[0.8559, 0.1409, 0.0031], [0.0531, 0.9439, 0.003], [0.0219, 0.0615, 0.9166]],
+        },
+        button: {
+            pre: [[1.3663, -0.3568, -0.0095], [-0.1328, 1.1531, -0.0204], [-0.0633, -0.2191, 1.2824]],
+            tone: [0.0342, 0.107, 0.178, 0.2491, 0.3222, 0.4014, 0.4811, 0.5653, 0.6496, 0.7313, 0.7386, 0.7436, 0.7541],
+            post: [[0.854, 0.1419, 0.0041], [0.0572, 0.9384, 0.0045], [0.0249, 0.0636, 0.9115]],
+        },
+    };
+    // What the colour steps are set to. `k`: how much of the glass is there (form()).
+    function colours(o, k, wide) {
+        const mix = (v, i) => (i * (1 - k) + v * k).toFixed(4);
+        const curve = (ys) => ys.map((y, i) => mix(+y, i / (ys.length - 1))).join(' ');
+        if (!wide) return { type: 'saturate', pre: (1 + (o.saturate - 1) * k).toFixed(3), tone: curve(toneTable(o).split(' ')) };
+        const w = WIDE[o.wide || 'card'], grid = (m) => m.map((r, y) => r.map((v, x) => mix(v, x === y ? 1 : 0)).join(' ') + ' 0 0').join('  ') + '  0 0 0 1 0';
+        return { type: 'matrix', pre: grid(w.pre), tone: curve(w.tone), post: grid(w.post) };
+    }
     // The colour stage's last step: out = glass + light × CATCH(glass), as feComposite
     // arithmetic over the signed plane (½ = neither). The light travels as ½ + light/2.
     // Light at the edge for glass of brightness 0, 0.1 … 1: fitted to the cards (their rim over
@@ -791,8 +847,8 @@ const LiquidGlass = (() => {
     // displacement scale serves all of them. 'plain': no map, so no bend and no rim (see plain()).
     //
     // STAGES — two chained filters (`backdrop-filter: url(#id-a) url(#id-c)`):
-    //     a  lens        map → refract → frost
-    //     c  colour      saturate → tone → rim light, from the stage before
+    //     a  glass       map → refract → frost → saturate → tone
+    //     c  light       the rim's, on the finished glass
     // Chromium sends a backdrop filter to the compositor as a *tree*: every
     // result read by two primitives is written out (and run) once per reader,
     // map images included, on every frame the page submits — the aurora
@@ -800,7 +856,7 @@ const LiquidGlass = (() => {
     // twice: as the end of the lens filter it ran every pane's lens twice, a fifth
     // of a scrolling page's graphics work. Across a stage boundary the
     // previous stage arrives as SourceGraphic — a finished image, free to read
-    // any number of times. Same primitives, same order: pixel-identical.
+    // any number of times. So the colour belongs in front of it, or it too runs once per reader.
     function buildFilter(id, o, mode, grp) {
         const stage = (sid) => mk('filter', {
             id: sid, x: 0, y: 0, width: 1, height: 1,
@@ -887,6 +943,8 @@ const LiquidGlass = (() => {
             }
             return ins;
         };
+        const bend = (map, result) => f.appendChild(mk('feDisplacementMap', { in: 'SourceGraphic', in2: map, scale: 1, xChannelSelector: 'G', yChannelSelector: 'A', result }));
+        const bends = {}, lights = {};       // edge pieces: a step for each, laid out by place()
         const buildMap = () => {
             if (mode === 'group') {
                 f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'zero' }));
@@ -898,6 +956,13 @@ const LiquidGlass = (() => {
             if (mode === 'whole') {
                 planes.push({ k: 'x', els: img('px') }, { k: 'y', els: img('py') });
                 pack('px', 'py', 'map');
+                return;
+            }
+            if (o.edges) {
+                const m = {};
+                for (const n of SLICES) { m[n] = img('m_' + n); bends[n] = bend('m_' + n, 'd_' + n); }
+                planes.push({ k: 'm', els: m });
+                merge('bent', 'SourceGraphic', SLICES.map((n) => 'd_' + n));
                 return;
             }
             f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'zero' }));
@@ -921,17 +986,40 @@ const LiquidGlass = (() => {
         // dispersion path took the nav to ~24ms of GPU per frame (vs 7.7 without).
         // It is also the evener material: frost on the pane's surface, the same
         // everywhere in screen space, however hard the rim bends behind it.
-        const disp = f.appendChild(mode === 'plain' ? mk('feOffset', { in: 'SourceGraphic', result: 'bent' }) : mk('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: 1, xChannelSelector: 'G', yChannelSelector: 'A', result: 'bent' }));
+        if (mode === 'plain') f.appendChild(mk('feOffset', { in: 'SourceGraphic', result: 'bent' }));
+        else if (!o.edges) bends.all = bend('map', 'bent');
         nodes.frost = mk('feGaussianBlur', { in: 'bent', stdDeviation: o.blur, edgeMode: 'duplicate', result: 'lensFrost' });
         f.appendChild(nodes.frost);
-        // ---- Colour stage: the lens is SourceGraphic.
+        nodes.pre = f.appendChild(mk('feColorMatrix', { in: 'lensFrost', result: 'sat' }));
+        const ct = mk('feComponentTransfer', { in: 'sat', result: 'tone' });
+        nodes.tone = ['feFuncR', 'feFuncG', 'feFuncB'].map((ch) => ct.appendChild(mk(ch, { type: 'table' })));
+        // The frost leaves a pane a little see-through along its edge, which let the page's
+        // black in: a dark band all round. Solid again, in a step that runs anyway. (A group
+        // reads past its members' edges.) Nothing at all
+        // stays nothing: inside a control that is fading in, the browser gives the glass an empty
+        // backdrop, and solid black there made the green pills dark until the fade was over.
+        if (mode !== 'group') ct.appendChild(mk('feFuncA', { type: 'table', tableValues: '0 0 1 1 1 1 1' }));
+        f.appendChild(ct);
+        nodes.post = mk('feColorMatrix', { in: 'tone', type: 'matrix' });       // on wide screens only
+        let formed = 1;
+        fa._lgPaint = (k = formed) => {
+            formed = k;
+            const c = colours(o, k, !!(window.Gamut && Gamut.wide()));
+            nodes.pre.setAttribute('type', c.type);
+            nodes.pre.setAttribute('values', c.pre);
+            for (const fn of nodes.tone) fn.setAttribute('tableValues', c.tone);
+            if (c.post) { nodes.post.setAttribute('values', c.post); fa.appendChild(nodes.post); } else nodes.post.remove();
+        };
+        fa._lgPaint();
+        const root = svgRoot();
+        root.append(fa);
+        if (mode === 'plain') return { f: [fa], planes, bends, lights, nodes, mode, ref: 'url(#' + fa.id + ')' };
+        // ---- Light stage: the toned glass is SourceGraphic.
         const fc = stage(id + '-c');
         f = fc;
         if (mode === 'group') {
             f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'noEdge' }));
             merge('ps', 'noEdge', grp.flatMap((m, i) => groupPlane('s', i, m)));
-        } else if (mode === 'plain') {
-            // No rim plane.
         } else if (mode === 'whole') {
             planes.push({ k: 's', els: img('pr') });
             // Opaque again where the last pixel row is only partly covered.
@@ -941,24 +1029,8 @@ const LiquidGlass = (() => {
             for (const sl of SLICES) s[sl] = img('ps_' + sl);
             planes.push({ k: 's', els: s });
             f.appendChild(mk('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'noEdge' }));
-            merge('ps', 'noEdge', SLICES.map((sl) => 'ps_' + sl));
+            if (!o.edges) merge('ps', 'noEdge', SLICES.map((sl) => 'ps_' + sl));
         }
-        nodes.sat = mk('feColorMatrix', { in: 'SourceGraphic', type: 'saturate', values: o.saturate, result: 'sat' });
-        f.appendChild(nodes.sat);
-        const ct = mk('feComponentTransfer', { in: 'sat', result: 'tone' });
-        nodes.tone = [];
-        for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) {
-            const fn = mk(ch, { type: 'table', tableValues: toneTable(o) });
-            nodes.tone.push(fn);
-            ct.appendChild(fn);
-        }
-        // The frost leaves a pane a little see-through along its edge, which let the page's
-        // black in: a dark band all round. Solid again, in a step that runs anyway. (A group
-        // reads past its members' edges.) Nothing at all
-        // stays nothing: inside a control that is fading in, the browser gives the glass an empty
-        // backdrop, and solid black there made the green pills dark until the fade was over.
-        if (mode !== 'group') ct.appendChild(mk('feFuncA', { type: 'table', tableValues: '0 0 1 1 1 1 1' }));
-        f.appendChild(ct);
         // ---- Rim: light and dark edge, coloured by what is behind the glass (a
         // green card gives a green glint, a white screenshot a white one). One step
         // and one read of the signed plane: a second reader re-sends its images
@@ -968,31 +1040,32 @@ const LiquidGlass = (() => {
         // curve. In one straight line it was right on a medium page only: too white over
         // black, and over a bright page it burnt out and looked a third thicker. The light is
         // signed, so it travels as ½ + light/2 between the two steps.
-        if (mode === 'plain') ct.setAttribute('result', 'lit');
-        else {
-        const ca = mk('feComponentTransfer', { in: 'tone', result: 'tint' });
-        for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) ca.appendChild(mk(ch, { type: 'table', tableValues: o.even ? CATCH_EVEN : CATCH }));
-        f.appendChild(ca);
-        f.appendChild(mk('feComposite', { in: 'ps', in2: 'tint', operator: 'arithmetic', k1: 1, k2: 0, k3: -0.5, k4: 0.5, result: 'light' }));
-        nodes.light = f.appendChild(mk('feComposite', { in: 'tone', in2: 'light', operator: 'arithmetic', k1: 0, k2: 1, k3: 2, k4: -1, result: 'lit' }));
-        }
-        // Wide-gamut screens: the colour chain (frost onward) runs on sRGB
-        // numbers as designed, between a P3 → sRGB and an sRGB → P3 step
-        // (see gamut.js). Refraction is geometry, so it runs on the raw backdrop.
-        // P3 → sRGB sits in the lens stage (before the frost), sRGB → P3 at the
-        // end of the colour stage; between stages the image is passed as is
-        // (measured: the chain is pixel-identical to the one-graph filter).
-        fa._lgGamut = { frost: nodes.frost, fc, toS: null, toW: null };
-        setGamut(fa, !!(window.Gamut && Gamut.wide()));
-        const root = svgRoot();
-        root.append(fa, fc);
-        return { f: [fa, fc], planes, disp, nodes, mode, ref: 'url(#' + fa.id + ') url(#' + fc.id + ')' };
+        const light = (ps, n, result) => {
+            const ca = mk('feComponentTransfer', { in: 'SourceGraphic', result: 'tint' + n });
+            for (const ch of ['feFuncR', 'feFuncG', 'feFuncB']) ca.appendChild(mk(ch, { type: 'table', tableValues: o.even ? CATCH_EVEN : CATCH }));
+            const steps = [ca, mk('feComposite', { in: ps, in2: 'tint' + n, operator: 'arithmetic', k1: 1, k2: 0, k3: -0.5, k4: 0.5, result: 'light' + n }),
+                mk('feComposite', { in: 'SourceGraphic', in2: 'light' + n, operator: 'arithmetic', k1: 0, k2: 1, k3: 2, k4: -1, result })];
+            f.append(...steps);
+            lights[n] = steps;
+        };
+        if (mode === 'sliced' && o.edges) {
+            // Four strips: the corners belong to the long ones.
+            for (const [n, of] of [['t', ['t', 'tl', 'tr']], ['b', ['b', 'bl', 'br']], ['l', ['l']], ['r', ['r']]]) {
+                merge('ps' + n, 'noEdge', of.map((sl) => 'ps_' + sl));
+                const laid = f.lastChild;
+                light('ps' + n, n, 'lit' + n);
+                lights[n].push(laid);
+            }
+            merge('lit', 'SourceGraphic', ['t', 'b', 'l', 'r'].map((n) => 'lit' + n));
+        } else light('ps', '', 'lit');
+        nodes.lights = Object.values(lights).map((s) => s[2]);
+        root.append(fc);
+        return { f: [fa, fc], planes, bends, lights, nodes, mode, ref: 'url(#' + fa.id + ') url(#' + fc.id + ')' };
     }
 
     // A preset's glass for something that changes shape every frame (pour.js), where a map per
     // shape costs too much: `glass` is its exact frost and colour, `rim` adds its edge light to
     // the glass under a second element, whose mask is the strength (specAt) at each place.
-    // shortcut: on wide-gamut screens the rim adds its light to display values, not sRGB ones.
     function plain(presetName) {
         if (!supported) return null;
         const o = presetFor(presetName), id = 'lg-' + (++_seq), fx = buildFilter(id, o, 'plain');
@@ -1008,28 +1081,8 @@ const LiquidGlass = (() => {
         };
     }
 
-    // Insert (wide) or take out (sRGB screen) the two conversion steps — out
-    // means out of the graph, not identity matrices: two fewer passes per frame.
-    // f is a lens stage (the one carrying _lgGamut); the output step goes at the
-    // end of its colour stage.
-    function setGamut(f, wide) {
-        const g = f._lgGamut;
-        if (!g) return;
-        if (wide) {
-            if (!g.toS) {
-                g.toS = Gamut.toSrgb({ in: 'bent', result: 'bentS' });
-                g.toW = Gamut.toDisplay({ in: 'lit' });
-            }
-            f.insertBefore(g.toS, g.frost);
-            g.frost.setAttribute('in', 'bentS');
-            g.fc.appendChild(g.toW);   // the last primitive is the filter's output
-        } else {
-            g.frost.setAttribute('in', 'bent');
-            if (g.toS) { g.toS.remove(); g.toW.remove(); }
-        }
-    }
-    // Window dragged to a screen of the other kind: rewire every filter.
-    if (window.Gamut) Gamut.onChange((wide) => { for (const f of svgRoot().querySelectorAll('filter')) setGamut(f, wide); });
+    // Window dragged to a screen of the other kind: every filter takes its colours.
+    if (window.Gamut) Gamut.onChange(() => { for (const f of svgRoot().querySelectorAll('filter')) if (f._lgPaint) f._lgPaint(); });
 
     function setRect(e, x, y, w, h) {
         e.setAttribute('x', x);
@@ -1198,7 +1251,12 @@ const LiquidGlass = (() => {
                     tl: [0, 0, co, co], tr: [w - co, 0, co, co],
                     bl: [0, hgt - co, co, co], br: [w - co, hgt - co, co, co],
                 };
-                for (const p of fx.planes) for (const n in p.els) setRect(p.els[n], R[n][0] + ex, R[n][1] + ey, R[n][2], R[n][3]);
+                const at = ([x, y, rw, rh]) => [x + ex, y + ey, rw, rh];
+                for (const p of fx.planes) for (const n in p.els) setRect(p.els[n], ...at(p.k === 'm' ? outward(n, R[n]) : R[n]));
+                if (!o.edges) return;
+                for (const n in fx.bends) setRect(fx.bends[n], ...at(outward(n, R[n])));
+                const S = { t: ['tlr', [0, 0, w, c]], b: ['blr', [0, hgt - c, w, c]], l: ['l', [0, c, c, eh]], r: ['r', [w - c, c, c, eh]] };
+                for (const n in fx.lights) for (const e of fx.lights[n]) setRect(e, ...at(outward(...S[n])));
             },
             c: 0, live: false,
             // Pressed glass is scaled, so its edges fall between pixels: after every frame it is
@@ -1224,7 +1282,7 @@ const LiquidGlass = (() => {
                 const sc = Math.round(this.baseScale * this.strength * this.formed * 100) / 100;
                 if (sc === this._appliedScale) return;
                 this._appliedScale = sc;
-                fx.disp.setAttribute('scale', sc.toFixed(2));
+                for (const n in fx.bends) fx.bends[n].setAttribute('scale', sc.toFixed(2));
             },
             // How much of the glass is there: 1 as ever, 0 the bare page (materialize.js). Everything
             // it does to the page goes together: bend, frost, colour and light.
@@ -1232,12 +1290,13 @@ const LiquidGlass = (() => {
             form(k) {
                 if (k === this.formed) return;
                 this.formed = k;
-                const n = fx.nodes, tone = toneTable(o).split(' ').map((y, i, all) => (i / (all.length - 1) * (1 - k) + y * k).toFixed(4)).join(' ');
+                const n = fx.nodes;
                 n.frost.setAttribute('stdDeviation', (o.blur * k).toFixed(3));
-                n.sat.setAttribute('values', (1 + (o.saturate - 1) * k).toFixed(3));
-                for (const fn of n.tone) fn.setAttribute('tableValues', tone);
-                n.light.setAttribute('k3', (2 * k).toFixed(3));
-                n.light.setAttribute('k4', (-k).toFixed(3));
+                fx.f[0]._lgPaint(k);
+                for (const light of n.lights) {
+                    light.setAttribute('k3', (2 * k).toFixed(3));
+                    light.setAttribute('k4', (-k).toFixed(3));
+                }
                 this.applyStrength();
             },
             refreshRadius() { this.cssRadius = radiusOf(el); this.w = 0; },
@@ -1403,7 +1462,7 @@ const LiquidGlass = (() => {
                     const old = fx;
                     fx = buildFilter('lg-g' + (++_seq), o, 'group', grp);
                     for (const st of fx.f) { st.setAttribute('width', W); st.setAttribute('height', H); }
-                    fx.disp.setAttribute('scale', S.toFixed(2));
+                    fx.bends.all.setAttribute('scale', S.toFixed(2));
                     if (old) for (const st of old.f) st.remove();
                 }
                 Object.assign(layer.style, { left: L + 'px', top: T + 'px', width: W + 'px', height: H + 'px' });

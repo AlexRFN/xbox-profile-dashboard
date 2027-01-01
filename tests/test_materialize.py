@@ -101,8 +101,10 @@ def test_everything_the_glass_does_goes_with_it():
     # Faded as a picture, glass is a double image; and what is left out pops at the end.
     src = _read("static/js/src/liquid.js")
     form = src.split("            form(k) {", 1)[1].split("\n            },", 1)[0]
-    for part in ("n.frost", "n.sat", "n.tone", "'k3'", "'k4'", "applyStrength"):
+    for part in ("n.frost", "_lgPaint(k)", "'k3'", "'k4'", "applyStrength"):
         assert part in form
+    colours = src.split("function colours(o, k, wide) {", 1)[1].split("\n    }", 1)[0]
+    assert "(o.saturate - 1) * k" in colours and "i * (1 - k) + v * k" in colours  # saturation and tone, on any screen
     assert "this.baseScale * this.strength * this.formed" in src
     css = _read("static/css/liquid.css")
     for shade in ("0.32", "0.3", "0.24", "0.28", "0.03"):

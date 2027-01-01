@@ -39,9 +39,63 @@ def test_wide_gamut_filters_run_on_srgb_numbers():
     assert helpers._JS_SRC_FILES.index("js/src/gamut.js") < helpers._JS_SRC_FILES.index("js/src/liquid.js")
     gamut = _read("static/js/src/gamut.js")
     assert "(color-gamut: p3)" in gamut and gamut.count("'color-interpolation-filters': 'linearRGB'") == 2
-    liquid = _read("static/js/src/liquid.js")
-    assert "function setGamut(" in liquid and "Gamut.onChange(" in liquid
-    assert "f.insertBefore(g.toS, g.frost)" in liquid, "the colour chain must start on sRGB numbers"
+
+
+def test_wide_screens_get_the_lens_colours_they_would_get_by_the_long_way():
+    # P3 -> sRGB, saturate, tone, -> P3 cost the graphics chip as much as the whole frost. liquid.js WIDE is that as matrix,
+    # curve, matrix, fitted once: whoever changes a preset's saturate, tone or curve has to fit it again.
+    src = _read("static/js/src/liquid.js")
+    to_srgb, to_p3 = (
+        [
+            [float(v) for v in row.split()[:3]]
+            for row in re.search(name + r" = '([^']+)'", _read("static/js/src/gamut.js"))[1].split("  ")[:3]
+        ]
+        for name in ("P3_TO_SRGB", "SRGB_TO_P3")
+    )
+    clamp = lambda v: min(1.0, max(0.0, v))  # noqa: E731
+    times = lambda m, c: [clamp(sum(a * b for a, b in zip(r, c, strict=True))) for r in m]  # noqa: E731
+    light = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4  # noqa: E731
+    shown = lambda v: 12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055  # noqa: E731
+    convert = lambda m, c: [shown(v) for v in times(m, [light(v) for v in c])]  # noqa: E731
+
+    def curve(ys, v):
+        at = clamp(v) * (len(ys) - 1)
+        i = min(len(ys) - 2, int(at))
+        return ys[i] + (ys[i + 1] - ys[i]) * (at - i)
+
+    numbers = lambda text: [float(v) for v in re.findall(r"-?\d+\.?\d*", text)]  # noqa: E731
+    presets = {m[1]: m[2] for m in re.finditer(r"^        (\w+):\s+\{ (.*blur:.*) \},$", src, re.M)}
+    assert set(presets) == {"capsule", "bar", "header", "panel", "sheet"}
+    for name, text in presets.items():
+        number = {k: float(v) for k, v in re.findall(r"\b(\w+): ([\d.]+)", text)}
+        ys = numbers(re.search(("BUTTON" if "curve: 'button'" in text else "CARD") + r"_TONE = \[([^\]]+)\]", src)[1])
+        ys += [ys[9] + (i / 12 - 0.75) * 0.86 * number["knee"] for i in (10, 11, 12)]
+        ys = [y * number["tone"] / 0.86 for y in ys]
+        s = number["saturate"]
+        saturate = [[w + (s * (i == k)) - s * w for k, w in enumerate((0.213, 0.715, 0.072))] for i in range(3)]
+        named = re.search(r"wide: '(\w+)'", text)
+        wide = src.split("const WIDE = {", 1)[1].split((named[1] if named else "card") + ": {", 1)[1]
+        pre, tone, post = (
+            numbers(wide.split(key + ": [", 1)[1].split("],\n", 1)[0]) for key in ("pre", "tone", "post")
+        )
+        pre, post = ([m[i : i + 3] for i in (0, 3, 6)] for m in (pre, post))
+        steps = [i / 8 for i in range(9)]
+        off = {"grey": [], "soft": [], "any": []}
+        for c in ((r, g, b) for r in steps for g in steps for b in steps):
+            exact = convert(to_p3, [curve(ys, v) for v in times(saturate, c)])
+            short = times(post, [curve(tone, v) for v in times(pre, convert(to_p3, c))])
+            d = 255 * max(abs(a - b) for a, b in zip(exact, short, strict=True))
+            off["any"].append(d)
+            if max(c) - min(c) <= 0.25:
+                off["soft"].append(d)
+            if max(c) == min(c):
+                off["grey"].append(d)
+        assert off["any"][0] < 0.5, f"{name}: black is not black"
+        assert max(off["grey"]) < 2.5 and max(off["soft"]) < 7 and max(off["any"]) < 18, (
+            name,
+            {k: max(v) for k, v in off.items()},
+        )
+    assert to_srgb  # the way there is what `pre` begins with
 
 
 def test_css_saturate_goes_through_the_gamut_hook():
@@ -125,6 +179,10 @@ def test_maps_are_colour_proof_grey_planes():
     # each colour's rim light ran ~10px past its edge. The dy plane goes opaque first.
     assert "values: '1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1', result: x + 'O'" in graph
     assert "in: x + 'O', in2: y + 'A', operator: 'in'" in graph
+    # Large glass: a map for each piece at the edge, grey dx with dy in the image's own alpha. Its last pixel row is
+    # only partly covered too, so a piece goes on for OUT px outside the glass.
+    assert "px[p + 3] = src.px[from + 1];" in src and "p.k === 'm' ? outward(n, R[n]) : R[n]" in src
+    assert "h[9]=n.alpha?4:0" in src, "the map's alpha has to reach the picture"
     # Small static glass wears one whole map per size: fewer filter steps than
     # nine-slice. Large sheets go sliced: a whole map is mostly neutral interior and
     # every map pixel is re-sent to the compositor each frame (palette: ~3.2M texels,
@@ -141,7 +199,7 @@ def test_rim_is_one_read_of_one_signed_plane():
     # frame: a separate dark layer took Ctrl+K's close from 17.3 to 20.3ms a frame.
     src = _read("static/js/src/liquid.js")
     graph = src.split("function buildFilter", 1)[1].split("function setRect", 1)[0]
-    assert graph.count("in: 'ps'") == 1 and "in2: 'ps'" not in graph
+    assert graph.count("mk('feComposite', { in: ps, in2: 'tint' + n") == 1 and "in2: ps" not in graph
     # Uncovered plane must read as "no edge" (mid-grey), not as full dark (0).
     assert graph.count("merge('ps', 'noEdge',") == 2
     for preset in ("capsule", "bar", "header", "panel", "sheet"):
@@ -282,7 +340,11 @@ def test_filter_cost_stays_flat():
     # Anti-aliasing now comes free from frosting *after* the displacement.
     src = _read("static/js/src/liquid.js")
     graph = src.split("function buildFilter", 1)[1].split("function setRect", 1)[0]
-    assert graph.count("mk('feDisplacementMap'") == 1, "one bend per pane"
+    # One bend per pane, or one for each piece at the edge of a large one: the middle of an open sheet is passed on as it is.
+    assert graph.count("mk('feDisplacementMap'") == 1 and "if (!o.edges) bends.all = bend('map', 'bent');" in graph
+    assert all(
+        "edges: 1" in next(ln for ln in src.splitlines() if ln.strip().startswith(p + ":")) for p in ("panel", "sheet")
+    )
     assert "in: 'bent', stdDeviation" in graph
 
 
@@ -340,10 +402,11 @@ def test_filter_is_a_chain_of_stages():
     # per repaint). Chained url() stages pass finished images: same pixels, no copies.
     src = _read("static/js/src/liquid.js")
     graph = src.split("function buildFilter", 1)[1].split("function setRect", 1)[0]
-    # The colour steps are never the tail of the lens filter: the rim reads the toned glass
-    # twice, and that ran every pane's whole lens twice on every frame.
+    # The colour stands in front of the boundary: the rim's light reads the toned glass twice, and everything in its own
+    # stage runs once for each reader.
     assert "stage(id + '-a')" in graph and "const fc = stage(id + '-c');" in graph
-    assert "nodes.sat = mk('feColorMatrix', { in: 'SourceGraphic'" in graph
+    first, second = graph.split("const fc = stage(id + '-c');", 1)
+    assert "nodes.pre = f.appendChild(" in first and "nodes.post = mk(" in first and "nodes.pre" not in second
     assert "ref: 'url(#' + fa.id + ') url(#' + fc.id + ')'" in graph
     for caller in ("cmd-palette.js", "nav.js", "segmented.js"):
         assert "url(#" not in _read(f"static/js/src/{caller}"), "callers must not build url(#id) themselves"
@@ -370,7 +433,7 @@ def test_modal_scrim_is_cut_away_under_the_sheet():
     # not sit under the sheet (it would refract mush) — an even-odd clip-path hole
     # that follows the glass on its way each frame (a cheap style write, unlike a mask image).
     pal = _read("static/js/src/cmd-palette.js")
-    assert "path(evenodd," in pal and "_cmdHole(backdrop, x, y, w, h, rad)" in pal
+    assert "path(evenodd," in pal and "_cmdHole(backdrop, at.x, at.y, at.w, at.h, at.rad)" in pal
 
 
 def test_card_glass_has_depth_not_an_outline():
@@ -968,7 +1031,7 @@ def test_the_topbars_glass_comes_to_rest():
     };
     globalThis.document = { createElement: () => element(0) };
     const supported = true, presetFor = () => ({}), _groupOf = new WeakMap(), _handles = new Map(); let _seq = 0;
-    const buildFilter = () => ({ f: [], disp: element(0), ref: 'url(#x)' });
+    const buildFilter = () => ({ f: [], bends: { all: element(0) }, ref: 'url(#x)' });
     const bar = element(0), button = element(100 + 23 / 64);
     _handles.set(button, { live: true, cssRadius: 20, tiles: { x: '', y: '', scale: 1 }, wear() {} });
     """

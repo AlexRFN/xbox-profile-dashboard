@@ -275,8 +275,9 @@
 .liquid-glass :is(.cmd-panel, .cmd-backdrop) { animation: none; }
 .liquid-glass .cmd-clip > .pour {
     background: rgba(255, 255, 255, calc(0.04 * var(--pour)));
-    box-shadow: var(--lg-side), 0 20px 50px -20px rgba(0, 0, 0, calc(0.24 * var(--pour)));
+    box-shadow: var(--lg-side);
 }
+.liquid-glass .cmd-clip > .pour-shade { box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.24); }
 /* Drawn once for the whole way: at a new size in every frame the sheet cost half as much again on the graphics chip. */
 .is-pouring.is-pouring.cmd-panel { will-change: transform, opacity, backdrop-filter; }
 .cmd-from { position: fixed; z-index: 2; pointer-events: none; }

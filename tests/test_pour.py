@@ -24,7 +24,7 @@ const made = new Set();
 const el = (box) => {
     const cls = new Set(), style = { setProperty(k, v) { this[k] = v; }, removeProperty(k) { delete this[k]; } };
     return { style, classList: { add: (...c) => c.forEach((x) => cls.add(x)), remove: (...c) => c.forEach((x) => cls.delete(x)), contains: (c) => cls.has(c) },
-        setAttribute() {}, getAttribute: () => null, addEventListener() {}, removeEventListener() {}, before(e) { made.add(e); }, remove() { made.delete(this); },
+        setAttribute() {}, getAttribute: () => null, addEventListener() {}, removeEventListener() {}, before(...e) { e.forEach((x) => made.add(x)); }, remove() { made.delete(this); },
         offsetLeft: box?.left, offsetTop: box?.top, offsetWidth: box?.width, offsetHeight: box?.height, offsetParent: null,
         getBoundingClientRect: () => ({ ...box, right: box.left + box.width, bottom: box.top + box.height }) };
 };
@@ -48,10 +48,10 @@ def _play(*acts: tuple[str, int]) -> list[dict]:
         for (let f = 0; f < frames; f++) {{
             clock += 1000 / 60;
             const q = queue; queue = []; q.forEach((fn) => fn(clock));
-            const g = [...made][0]?.style, n = (k) => g && parseFloat(g[k]);
+            const g = [...made].find((e) => e.className === 'pour')?.style, n = (k) => g && parseFloat(g[k]);
             out.push({{ act, ms: (f + 1) * 1000 / 60, x: n('left'), y: n('top'), w: n('width'), h: n('height'), r: n('borderRadius'),
                 drop: n('opacity') ?? 0, own: btn._glassFade, label: parseFloat(btn.style.opacity ?? 1), hidden,
-                away: btn.classList.contains('poured'), glasses: made.size }});
+                away: btn.classList.contains('poured'), glasses: [...made].filter((e) => e.className === 'pour').length, shades: made.size }});
         }}
     }}
     console.log(JSON.stringify(out));"""
@@ -71,7 +71,7 @@ def test_the_button_becomes_a_round_drop_and_then_the_panel():
 
 def test_the_button_stays_away_while_its_panel_is_open():
     end = _play(("open", 90))[-1]
-    assert end["away"] and end["own"] == 0 and end["glasses"] == 0
+    assert end["away"] and end["own"] == 0 and end["glasses"] == 0 and end["shades"] == 0
     # The row's entrance style is stronger than one class: it faded the button in under its menu.
     assert re.search(r"\.poured\.poured \{ opacity: 0 !important;", CSS)
 
@@ -171,6 +171,7 @@ def test_it_reaches_a_panel_anywhere_and_says_where_it_is():
     console.log(JSON.stringify([at, home]));"""
     out = subprocess.run([node, "-"], input=code, capture_output=True, encoding="utf-8", check=True, timeout=20)
     (opening, closing), home = json.loads(out.stdout)
+    assert opening.pop() is None and None not in opening + closing, "told once that it has landed"
     for f, box in (
         (opening[0], (1240, 8, 70, 30)),
         (opening[-1], (436, 92, 640, 550)),
@@ -179,3 +180,13 @@ def test_it_reaches_a_panel_anywhere_and_says_where_it_is():
         assert (f["x"], f["y"], f["w"], f["h"]) == pytest.approx(box, abs=4)
     assert home == 1 and opening[0]["out"] == 0 and closing[-1]["own"] > 0.8
     assert all(b["x"] - a["x"] < 12 for a, b in pairwise(opening)), "one way: hardly back from where it shot past"
+
+
+def test_the_shadow_is_painted_once_and_only_scaled():
+    # Painted anew at every size, it took the graphics chip past a frame on battery.
+    src = (ROOT / "static/js/src/pour.js").read_text(encoding="utf-8")
+    draw = src.split("function draw(st, W, H) {", 1)[1].split("\n    }", 1)[0]
+    assert "width: W + 'px', height: H + 'px'" in draw.split("st.shade.style", 1)[1]
+    assert "st.shade.remove();" in src.split("function end(st) {", 1)[1].split("\n    }", 1)[0]
+    for rule in re.findall(r"\.pour \{[^}]*\}", CSS):
+        assert "50px" not in rule, "the moving glass must not carry the soft shadow"

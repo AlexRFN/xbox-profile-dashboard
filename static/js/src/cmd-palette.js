@@ -198,18 +198,42 @@ function _cmdCopyOf(btn, parent) {
     parent.append(place);
     return { copy, away() { place.remove(); } };
 }
-// The blur of the page comes with the sheet, and is cut away where its glass is.
-function _cmdFollow(backdrop) {
-    return ({ x, y, w, h, rad, out }) => {
-        backdrop.style.opacity = _clamp01(out * 1.6).toFixed(3);
-        _cmdHole(backdrop, x, y, w, h, rad);
+// The blur of the page comes with the sheet, and is cut away where its glass is. On battery it comes once the sheet has
+// landed (`seen`): a hole across the whole window drawn anew beside the sheet's glass is more than the graphics chip
+// gets done in a frame there.
+const BLUR_IN = 0.24;       // s
+function _cmdFollow(backdrop, panel, nav) {
+    const st = backdrop._blur || (backdrop._blur = { seen: 1, raf: 0 });
+    const show = (out) => {
+        const opacity = out * st.seen * (2 - st.seen);
+        backdrop.style.opacity = opacity.toFixed(3);
+        backdrop.style.visibility = opacity ? '' : 'hidden';        // Chrome works a blur out at opacity 0 as at any other
+        // Under the whole blur nobody sees the top bar's lenses, and the chip drew them in every frame.
+        if (nav) nav.classList.toggle('is-covered', +backdrop.style.opacity === 1);
+    };
+    return (at) => {
+        cancelAnimationFrame(st.raf);
+        if (at) {
+            if (st.seen) _cmdHole(backdrop, at.x, at.y, at.w, at.h, at.rad);
+            show(_clamp01(at.out * 1.6));
+        } else if (st.seen < 1) {       // landed
+            _cmdHoleAt(backdrop, panel);
+            let last = 0;
+            const on = (t) => {
+                if (last) st.seen = _clamp01(st.seen + (t - last) / 1000 / BLUR_IN);
+                last = t;
+                show(1);
+                if (st.seen < 1) st.raf = requestAnimationFrame(on);
+            };
+            st.raf = requestAnimationFrame(on);
+        }
     };
 }
 
 function _cmdPour(el, opening) {
-    const btn = _cmdButton(), panel = el.querySelector('.cmd-panel'), backdrop = el.querySelector('.cmd-backdrop'), blur = _cmdFollow(backdrop), nav = document.getElementById('xbox-nav');
-    // Under the whole blur nobody sees the top bar's lenses: they cost the graphics chip 2.4 of 16 ms a frame, and on battery that is every second frame.
-    const follow = (at) => { blur(at); nav.classList.toggle('is-covered', +backdrop.style.opacity === 1); };
+    const btn = _cmdButton(), panel = el.querySelector('.cmd-panel'), backdrop = el.querySelector('.cmd-backdrop');
+    if (opening && !panel.classList.contains('is-pouring')) backdrop._blur = { seen: window.__onBattery ? 0 : 1, raf: 0 };
+    const follow = _cmdFollow(backdrop, panel, document.getElementById('xbox-nav'));
     if (!panel.classList.contains('is-pouring')) {
         if (_cmdCopy) {
             // Closing a sheet that landed: it already played the whole opening for real.
@@ -229,7 +253,7 @@ function _cmdPour(el, opening) {
         btn.style.visibility = '';
         el.style.display = 'none';
         el.style.pointerEvents = '';
-        backdrop.style.opacity = '';
+        backdrop.style.opacity = backdrop.style.visibility = '';
         _cmdHole(backdrop);
         if (window.invalidateGlassRects) window.invalidateGlassRects();
     }, (at) => {
