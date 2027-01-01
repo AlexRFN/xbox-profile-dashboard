@@ -346,8 +346,9 @@ img[data-late].ach-grid-icon-locked { filter: none; opacity: 0.8; }
     width: 100%;
 }
 
-.tl-card.open {
-    padding-bottom: 0.8rem;
+/* The list's, not the card's: this way it grows with the list. The card's own was there in one frame. */
+.open .tl-list {
+    padding-bottom: 0.3rem;
 }
 
 .open .tl-ach-text {

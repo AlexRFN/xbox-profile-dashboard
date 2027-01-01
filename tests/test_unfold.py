@@ -26,11 +26,12 @@ class El {
     set textContent(t) { this.kids = []; if (String(t)) this.put(String(t), 0); }
     append(...ks) { ks.forEach((k) => this.put(k, this.kids.length)); } appendChild(k) { this.append(k); return k; }
     replaceWith(...k) { swap(this, k); }
-    setAttribute(k, v) { this.attrs[k] = v; } getBoundingClientRect() { return { width: 10, height: this.height }; }
+    setAttribute(k, v) { this.attrs[k] = v; } getBoundingClientRect() { return { width: 10, height: this.height * (this.drawn || 1) }; }
     animate(frames, o) { const at = clock; let done; const a = { frames, o, off: false, finished: new Promise((r) => { done = r; }), end: () => { a.onfinish?.(); done(); },
         get currentTime() { return Math.min(clock - at, o.duration); }, cancel() { this.off = true; } }; this.anims.push(a); return a; }
 }
 globalThis.NodeFilter = {};
+globalThis.getComputedStyle = (el) => ({ height: el.height + 'px' });
 const words = (n) => n instanceof Text ? [n] : n.kids.flatMap(words);
 globalThis.window ||= globalThis;
 globalThis.addEventListener ||= () => {};
@@ -175,3 +176,27 @@ def test_a_timeline_cards_pictures_are_not_cut_as_they_swing():
     src = (Path(__file__).resolve().parent.parent / "static/js/src/timeline.js").read_text(encoding="utf-8")
     toggle = src.split("function _toggleTimelineCard(card) {", 1)[1].split("\n}\n", 1)[0]
     assert "overflow: 'visible clip'" in toggle, "open at the sides, shut below: the next card is there"
+
+
+def test_a_card_that_is_pressed_as_it_opens_goes_to_its_whole_height():
+    """It is drawn a hundredth smaller then. Measured like that it stopped short, and jumped to its height at the end."""
+    got = _run("""
+        const ends = [1, 0.99].map((drawn) => {
+            const list = new El(); list.height = 32; list.drawn = drawn;
+            Unfold.slide(list, () => { list.height = 800; });
+            return list.anims[0].frames.at(-1).height;
+        });
+        console.log(JSON.stringify(ends));
+    """)
+    assert got == ["800.0px", "800.0px"]
+
+
+def test_what_opens_goes_past_its_height_and_back_to_it_but_never_short_of_it():
+    got = _run("""
+        const list = new El(); list.height = 32;
+        Unfold.slide(list, () => { list.height = 116; });
+        console.log(JSON.stringify(list.anims[0].frames.map((f) => parseFloat(f.height))));
+    """)
+    top = got.index(max(got))
+    assert got[top] > 118 and min(got[top:]) == got[-1] == 116
+    assert max(a - b for a, b in zip(got[top:], got[top + 1 :], strict=False)) < 3, "and without a jump"

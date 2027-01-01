@@ -22,10 +22,25 @@ const Unfold = (() => {
         return -l / Math.sqrt(Math.PI * Math.PI + l * l);
     }
     const damping = (way) => dampingFor(Math.min(SHARE, PAST / way));
+    // Its own height, whatever it is drawn at. A card is pressed as it opens, a hundredth smaller: measured as it was drawn,
+    // it stopped up to 6px early, and had its full height with a jump at the end.
+    const tallOf = (el) => parseFloat(getComputedStyle(el).height) || el.getBoundingClientRect().height;
+
+    // Past its height and back to it, and there it stays. The spring went on to 1px short of it, and the foot of a small card
+    // stood there for a moment and then slipped down.
+    function once(motion) {
+        const { x, to, xs } = motion, over = xs.findIndex((h) => (h - to) * (to - x) > 0);
+        const back = over < 0 ? -1 : xs.findIndex((h, i) => i > over && (h - to) * (to - x) <= 0);
+        if (back < 0) return motion;
+        motion.ms *= back / (xs.length - 1);
+        xs.length = back + 1;
+        xs[back] = to;
+        return motion;
+    }
     // From `from` to `to` px. `v`: px/s it has already. `overflow`: the list's on the way.
     function run(list, from, to, v, overflow, { each, whole = true, calm = false } = {}) {
         const way = to - from, z = way > 0 && !calm ? damping(way) : 1;
-        const next = Motion.play(list, Motion.curve(from, v, to, { w: calm ? CALM : Motion.RISE.w, z }, 0.3), (h) => ({ height: Math.max(0, h).toFixed(1) + 'px', overflow }));
+        const next = Motion.play(list, once(Motion.curve(from, v, to, { w: calm ? CALM : Motion.RISE.w, z }, 0.3)), (h) => ({ height: Math.max(0, h).toFixed(1) + 'px', overflow }));
         // Everything below is pushed along, so all the glass on the page is read anew.
         const page = whole && document.getElementById('main');
         if (page && window.trackGlassMotion) trackGlassMotion(page, true);
@@ -51,9 +66,9 @@ const Unfold = (() => {
     // `each` runs every frame, for what follows its size. `whole`: it pushes the page along. `calm`: nobody asked for it
     // just now, and half a page that sprang back after it looked jerky.
     function slide(list, change, opts = {}) {
-        const seen = list.getBoundingClientRect().height, was = halt(list);
+        const seen = tallOf(list), was = halt(list);
         change();
-        const to = opts.to ?? list.getBoundingClientRect().height, from = opts.from ?? (was ? was[0] : seen);
+        const to = opts.to ?? tallOf(list), from = opts.from ?? (was ? was[0] : seen);
         if (LiquidMotion.reduced() || Math.abs(to - from) < 1) {
             if (was && opts.whole !== false && window.trackGlassMotion) trackGlassMotion(document.getElementById('main'), false);    // halt() ended what would have said so
             if (opts.each) opts.each();
