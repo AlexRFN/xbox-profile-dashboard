@@ -1571,6 +1571,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
     // ====================================================================
     var FLOW_INTERVAL_MS = 1000 / 30, INK_INTERVAL_MS = 1000 / 60;
     var _lastFlowAt = -1e9;
+    var _blurPending = false;    // the page texture has changed since the last panel needed its frost
     var _pausedFrames = 0;
     var _lastRenderScrollY = 0;
 
@@ -1670,7 +1671,10 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         var encoder = device.createCommandEncoder({ label: 'frame' });
         if (timer) timer.begin();
 
-        // Pass 1+2: Aurora + Blur (every 2nd frame, controlled by frame())
+        // Pass 1: the moving background. With no panels (for instance, among captures)
+        // the blit reads this texture directly. Leave the blur until somebody reads it.
+        if (doAurora) _blurPending = true;
+        var blur = _blurPending && panelCount > 0;
         if (doAurora) {
             auroraUniformData[0] = vpW / Math.max(vpH, 1);
             auroraUniformData[1] = _flowTime;
@@ -1694,7 +1698,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             for (var fs = 0; fs < 2; fs++) {
                 var flowPass = encoder.beginRenderPass({
                     label: steps[fs][3],
-                    timestampWrites: timer ? timer.pass('background', fs === 0, false) : undefined,
+                    timestampWrites: timer ? timer.pass('background', fs === 0, fs === 1 && !blur) : undefined,
                     colorAttachments: [{
                         view: steps[fs][0],
                         loadOp: 'clear',
@@ -1707,16 +1711,16 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
                 flowPass.draw(4);
                 flowPass.end();
             }
+        }
 
-            // Pass 2: Adaptive Gaussian blur pyramid. blurSteps is the pre-built
-            // ordered list: level-0 H/V over the aurora, then per level a box
-            // downsample + Gaussian H/V. Each step renders one fullscreen quad into
-            // its destination mip; uniforms are baked at resize.
+        // Pass 2: build both levels before the first panel returns, even on a frame
+        // between background updates, or while the background is standing still.
+        if (blur) {
             for (var bs = 0; bs < blurSteps.length; bs++) {
                 var step = blurSteps[bs];
                 var blurPass = encoder.beginRenderPass({
                     label: 'blur-step ' + bs,
-                    timestampWrites: timer ? timer.pass('background', false, bs === blurSteps.length - 1) : undefined,
+                    timestampWrites: timer ? timer.pass('background', !doAurora && bs === 0, bs === blurSteps.length - 1) : undefined,
                     colorAttachments: [{
                         view: step.dstView,
                         loadOp: 'clear',
@@ -1729,6 +1733,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
                 blurPass.draw(4);
                 blurPass.end();
             }
+            _blurPending = false;
         }
 
         // Glass uniforms + panel storage for this frame's scroll and positions.

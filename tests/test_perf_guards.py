@@ -1231,6 +1231,43 @@ def test_the_background_rests_under_an_open_capture():
     assert json.loads(done.stdout) == [[True, 0], [True, 0], [True, 0], [False, 1]], "the palette closed over it"
 
 
+def test_only_the_panels_need_the_blur_pyramid():
+    # A stretch of captures has no WebGPU panels. The first one back can arrive
+    # between background updates, or after the background has gone to sleep.
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    body = gpu.split("function render(doAurora, frameScrollY) {", 1)[1]
+    passes = body[body.index("if (doAurora) _blurPending") : body.index("// Glass uniforms + panel storage")]
+    script = """
+    let _blurPending = false;
+    const auroraUniformData = [], lights = { inks: [] }, flow = { INKS: 0 };
+    const vpW = 1, vpH = 1, _flowTime = 0, _flowOffset = 0, _flowMix = 0;
+    const device = { queue: { writeBuffer() {} } }, auroraUniformBuf = {};
+    const viewFlow = {}, auroraPipeline = {}, auroraBindGroup = {};
+    const viewAurora = {}, upscalePipeline = {}, upscaleBindGroup = {};
+    const blurSteps = [{}, {}, {}, {}], gaussPipeline = {};
+    function draw(doAurora, panelCount) {
+        const labels = [], stamps = [];
+        const timer = {pass(name, first, last) { if (first) stamps.push('start'); if (last) stamps.push('end'); }};
+        const encoder = {beginRenderPass({label}) {
+            labels.push(label);
+            return {setPipeline() {}, setBindGroup() {}, draw() {}, end() {}};
+        }};
+        PASSES
+        if (stamps.join() !== (labels.length ? 'start,end' : '')) throw Error('unpaired timestamps');
+        return labels;
+    }
+    console.log(JSON.stringify([draw(true,0), draw(true,0), draw(false,1), draw(false,1),
+                                draw(true,2), draw(false,0), draw(false,1)]));
+    """.replace("PASSES", passes)
+    done = subprocess.run([node, "-"], input=script, capture_output=True, encoding="utf-8", check=True)
+    background = ["flow", "flow-up"]
+    blur = [f"blur-step {i}" for i in range(4)]
+    assert json.loads(done.stdout) == [background, background, blur, [], background + blur, [], []]
+
+
 def test_the_pointers_canvas_is_timed_apart_from_the_glass():
     # It is drawn on its own. Left out, the glass seemed to cost less than it does while the pointer moves.
     gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
