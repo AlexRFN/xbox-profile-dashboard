@@ -24,7 +24,6 @@ def test_pictures_have_the_corner_of_the_glass():
         Image.open(io.BytesIO(base64.b64decode(b))).getchannel("A")
         for b in re.findall(r"image/png;base64,([\w+/=]+)\)", css)
     ]
-    whole = images.pop()  # the opened picture's: all four in one
     assert len(images) == 4
     w = images[0].width
     for right, bottom, image in zip((0, 1, 0, 1), (0, 0, 1, 1), images, strict=True):
@@ -38,14 +37,9 @@ def test_pictures_have_the_corner_of_the_glass():
                         255 if out > 0 else 0
                     )
         assert len(set(cut)) > 30, "smooth: many shades along the edge"
-    size, far = whole.width, whole.width - 64
-    assert size == whole.height == 132 and whole.getpixel((66, 66)) == 255
-    for at, image in zip(((0, 0), (far, 0), (0, far), (far, far)), images, strict=True):
-        piece = whole.crop((*at, at[0] + 64, at[1] + 64)).tobytes()
-        cut = image.resize((64, 64), Image.Resampling.BOX).tobytes()
-        assert all(a + b == 255 for a, b in zip(piece, cut, strict=True)), "what is left where they cut"
     # The first layer is the whole picture, the other four are cut out of it together.
     assert "mask-composite: subtract, add, add, add, add;" in css
+    assert "mask-box-image:" not in css, "lines through a picture that is scaled, where its parts meet"
 
 
 def test_the_light_at_the_edge_of_a_picture_is_an_iphones():
