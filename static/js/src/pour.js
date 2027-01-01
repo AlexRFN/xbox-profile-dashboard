@@ -65,7 +65,7 @@ const Pour = (() => {
         shade.className = 'pour-shade';
         shade.setAttribute('aria-hidden', 'true');
         const st = {
-            panel, btn, glass, shade, kind, look, rim, height: parseInt(cs.zIndex, 10) || 1, up: true, t: 0, c: 1, vc: 0, label: 1, raf: 0, last: 0, done: null,
+            panel, btn, glass, shade, kind, look, rim, height: parseInt(cs.zIndex, 10) || 1, up: true, t: 0, c: 1, vc: 0, label: 1, raf: 0, last: 0, beat: 1 / 60, done: null,
             r: 0, vr: 0, d: 0, vd: 0, push: 0, far: 0, tx: 0, ty: 0, round: 1, f: 0, vf: 0, bend: 0, own: null, radius: parseFloat(cs.borderTopLeftRadius) || 14,
         };
         // On whole screen pixels, or its text hops when it stops being scaled (drop.js PIXELS).
@@ -164,7 +164,8 @@ const Pour = (() => {
 
     function tick(st, now) {
         st.raf = 0;
-        const dt = Motion.beat(st, now), pushed = clamp(st.push, 0, dt);        // the push may end within the frame
+        // A late frame is no leap (motion.js). All of it goes by this one clock: springs, holds and landing.
+        const dt = Motion.beat(st, now, true), pushed = clamp(st.push, 0, dt);        // the push may end within the frame
         st.t += dt;
         st.push -= dt;
         Motion.step(st, 'r', 'vr', st.up ? 1 : 0, st.up ? SIZE_OPEN : SIZE_CLOSE, dt);

@@ -26,7 +26,9 @@ const el = (box) => {
     return { style, classList: { add: (...c) => c.forEach((x) => cls.add(x)), remove: (...c) => c.forEach((x) => cls.delete(x)), contains: (c) => cls.has(c) },
         setAttribute() {}, getAttribute: () => null, addEventListener() {}, removeEventListener() {}, before(...e) { e.forEach((x) => made.add(x)); }, remove() { made.delete(this); },
         offsetLeft: box?.left, offsetTop: box?.top, offsetWidth: box?.width, offsetHeight: box?.height, offsetParent: null,
-        getBoundingClientRect: () => ({ ...box, right: box.left + box.width, bottom: box.top + box.height }) };
+        // With its `translate`, as in a browser: the label rides on it.
+        getBoundingClientRect: () => { const [x, y] = (style.translate || '0 0').split(' ').map(parseFloat), left = box.left + x, top = box.top + y;
+            return { ...box, left, top, right: left + box.width, bottom: top + box.height }; } };
 };
 globalThis.document = { createElement: () => el(), body: { getBoundingClientRect: () => ({ left: 0, top: 0 }), clientLeft: 0, clientTop: 0, scrollLeft: 0, scrollTop: 0 } };
 globalThis.getComputedStyle = () => ({ borderTopLeftRadius: '28px', marginLeft: '0', marginTop: '0', opacity: '1' });
@@ -35,22 +37,22 @@ globalThis.window = { devicePixelRatio: 1.25, scrollY: 0, LiquidMotion };
 """
 
 
-def _play(*acts: tuple[str, int]) -> list[dict]:
-    """Open or close, then so many frames at 60Hz; again for the next act."""
+def _play(*acts: tuple[str, int], late: dict[int, int] | None = None, src: str = POUR) -> list[dict]:
+    """Open or close, then so many frames at 60Hz; again for the next act. `late`: frames that took longer, in ms."""
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node")
-    code = f"""{PAGE}{POUR}
-    const btn = el({json.dumps(BTN)}), menu = el({json.dumps(MENU)}), out = [];
+    code = f"""{PAGE}{src}
+    const btn = el({json.dumps(BTN)}), menu = el({json.dumps(MENU)}), out = [], late = {json.dumps(late or {})};
     let hidden = 0;
     for (const [act, frames] of {json.dumps(acts)}) {{
         Pour[act](menu, btn, ...(act === 'close' ? [() => hidden++] : []));
         for (let f = 0; f < frames; f++) {{
-            clock += 1000 / 60;
+            clock += late[out.length] || 1000 / 60;
             const q = queue; queue = []; q.forEach((fn) => fn(clock));
             const g = [...made].find((e) => e.className === 'pour')?.style, n = (k) => g && parseFloat(g[k]);
             out.push({{ act, ms: (f + 1) * 1000 / 60, x: n('left'), y: n('top'), w: n('width'), h: n('height'), r: n('borderRadius'),
-                drop: n('opacity') ?? 0, own: btn._glassFade, label: parseFloat(btn.style.opacity ?? 1), hidden,
+                drop: n('opacity') ?? 0, own: +btn._glassFade.toFixed(9), label: parseFloat(btn.style.opacity ?? 1), hidden,
                 away: btn.classList.contains('poured'), glasses: [...made].filter((e) => e.className === 'pour').length, shades: made.size }});
         }}
     }}
@@ -97,6 +99,42 @@ def test_it_turns_round_half_way_without_a_jump():
     frames = [f for f in _play(("open", 9), ("close", 6), ("open", 60)) if f.get("w")]
     assert max(abs(b["w"] - a["w"]) for a, b in pairwise(frames)) < 40
     assert frames[-1]["w"] == pytest.approx(200, abs=1.5) and frames[-1]["hidden"] == 0
+
+
+@pytest.mark.parametrize("act", ["open", "close"])
+def test_a_late_frame_is_no_leap(act):
+    """It goes on from where it was seen. Without late frames nothing of it may show: the way is as on iOS."""
+    acts, at = ([("open", 60)], 0) if act == "open" else ([("open", 60), ("close", 60)], 60)
+    made_up_for = POUR.replace("Motion.beat(st, now, true)", "Motion.beat(st, now)")
+    assert made_up_for != POUR
+    assert _play(*acts) == _play(*acts, src=made_up_for), "the same way, to the digit"
+
+    def leap(src: str, late: dict[int, int]) -> float:
+        """The furthest an edge of the glass goes between two frames."""
+        seen = [f for f in _play(*acts, late=late, src=src)[at:] if f.get("w")]
+        boxes = [(f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"]) for f in seen]
+        return max(abs(q - p) for a, b in pairwise(boxes) for p, q in zip(a, b, strict=True))
+
+    usual = leap(POUR, {})
+    for frame, ms in ((3, 50), (4, 70), (5, 100)):
+        now, before = leap(POUR, {at + frame: ms}), leap(made_up_for, {at + frame: ms})
+        assert now < usual * 1.5 and now < before * 0.65, (frame, ms, usual, before, now)
+
+
+def test_a_slow_computer_still_gets_there():
+    frames = _play(("open", 40), late=dict.fromkeys(range(40), 40))
+    assert next(i for i, f in enumerate(frames) if f["away"]) * 40 < 620, "every frame late: 0.45s becomes 0.56"
+
+
+@pytest.mark.parametrize("act", ["panel", "palette"])
+def test_it_is_rehearsed_until_it_has_landed(act):
+    # A rehearsal's steps are long, and count as late frames: what it does not get to is built at the first click.
+    src = (ROOT / "static/js/src/rehearse.js").read_text(encoding="utf-8")
+    line = src.split(f"{{ name: '{act}'", 1)[1].split("play", 1)[0]
+    steps, step = int(re.search(r"steps: (\d+)", line)[1]), "FINE" if "step: FINE" in line else "STEP"
+    ms = int(re.search(rf"\b{step} = (\d+)", src)[1])
+    frames = _play(("open", steps), late=dict.fromkeys(range(steps), ms))
+    assert sum(f["away"] for f in frames) >= 4, "and some frames at rest"
 
 
 def test_the_glass_lies_under_its_panel_whatever_that_is():
