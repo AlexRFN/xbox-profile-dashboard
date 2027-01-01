@@ -39,9 +39,10 @@ const Sight = (() => {
         ['#captures-grid', 'captures-month'],
         ['.captures-grid, .captures-preview-grid', 'capture-card captures-run'],
     ];
-    // Screens above and below: what is nearer is there, what is further goes. The browser fills a card in at 1.5.
-    // Rows that came back just before that did both in one frame, and a fling had its longest frames there.
-    const NEAR = 2.2, FAR = 2.9;
+    // Screens above and below: what is nearer is there, what is further goes. The browser fills a card in at 1.5: one that
+    // came back after that did both in one frame, and a fling had its longest frames there. And no further out than it has
+    // to be: at 2.2 and 2.9 every frame of a scroll was a quarter more work among the captures and the achievements.
+    const NEAR = 1.6, FAR = 2;
     const PART = 300;               // px: the least that comes and goes together. 700 at once was a late frame.
     const SOON = 1.3;               // screens: from here on a part is back at once. Further off one a frame comes, or a turn
                                     // of the wheel brought six of them into one frame.
