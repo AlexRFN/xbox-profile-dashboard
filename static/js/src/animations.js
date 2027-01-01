@@ -74,9 +74,11 @@ const _scrollSpeed = () => (window.lenis ? Math.abs(window.lenis.velocity || 0) 
 // A leap (the scroll bar dragged, End) has no speed, and what it lands on faded in from nothing: half a second of an empty
 // page. To the very top is no leap: every page begins there, and comes in.
 let _leapFrom = 0, _leapt = -Infinity;
+// (Lenis knows where the page is. Asked for in a scroll event, `scrollY` makes Chrome work out the styles first, once more a frame.)
 const _seeLeap = () => {
-    if (scrollY > 0 && Math.abs(scrollY - _leapFrom) > innerHeight) _leapt = performance.now();
-    _leapFrom = scrollY;
+    const y = window.lenis ? lenis.animatedScroll : scrollY;
+    if (y > 0 && Math.abs(y - _leapFrom) > innerHeight) _leapt = performance.now();
+    _leapFrom = y;
 };
 if (window.lenis) lenis.on('scroll', _seeLeap);
 window.addEventListener('scroll', _seeLeap, { passive: true });
