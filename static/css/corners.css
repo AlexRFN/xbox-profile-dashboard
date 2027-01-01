@@ -38,6 +38,15 @@
     mask-composite: subtract, add, add, add, add;
     border-radius: 0;
 }
+/* The opened picture has another size in every frame of its way (zoom.js), and its five masks were painted anew for each:
+   a tenth of the graphics chip's work, on battery. The same four corners as one image in nine parts. Each is 64px, which is
+   what Chrome scaled the large ones down to first: with any other size the edge differs. */
+@supports (-webkit-mask-box-image: none) {
+    .lightbox .lightbox-crop {
+        mask: none;
+        -webkit-mask-box-image: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIQAAACECAQAAAD7TUssAAAEkUlEQVR42u3dT2gTeRTA8W9+a7pNE7tpKYGs7UKFJQjNJatILwVLb4U9Cbl48Q8IIhT24nlB2B48eRA8eMzFCp6FsodepKSbSwprWFDYtgaiNDFr/tCJzh7GabJxEtc20yTze+93bUv66XuZXzO/ec+HWzHGLDNMEyHKJBOMEySMnyAwymiX76xTByoYlKhQpsg+eQrsssMrqu68XF9Pf5qfOAnizBHjjEvAe+TYJkuGLMagQYwwzxILXCDAyUWNNBus85wD+h4hkqxRxuzjKrNGklC/CHwskqLaV4LWVSXFYo9L/YsR4BYvBoagdb3g1kmVZ5A7vBlIBHu94Q5BdxEUN3g90Aj2es0NlFsMCdJDgWCvNIneI4xwF2OoGExMDO4y0kuGs2wNHYK9tjjbK4ZlikPLYGJSZLkXDCs0hprBxKTBynE3TatDj2Cv1aNvtnw88AyDicmDo1KseorByoojvTeYHlwrX3+laHgSotHpCuLrsG/4gzDejBI/8dLpvwenXeRjzzJAmMdOu81vHL70V5J4Ob5H8fuXSyPBJqfwdjS4SKZ7aSgeep4BTvGw/Tdvh7jGeXSI81zrVhpB/iKKHpHnRyqdMuK2NgwQ5XanjAjwN1PoE2/5gZpTRlzVigGmuOqUET7+JIZekeMcZntGXNKOAWJc+rw0rqNjXG8vjRCFE72BOyhRI8L71oxY1pIBAva/5TbEZXSNy62lMcJbTmsK8Q9THNgZMa8tA5xmvlkaS+gcS02IBa0hFuz3CD/vNL1m2JfQ7zAUENeaAQLErdJIoHskLIi49hCfMmJOe4g5CyKmPUQMfIy1fnKnbQQVs6IAzCpmRAGYUUyLAjCtiIgCEFEa3cnoFlHFpCgAk4oJUQAmFOOiAIwrtw/0D8+GKiwKQFjhFwXAL6VxWBoSAKiuz+TqE6M++7a4ZISEQAiEQAiEQAiEQAiEQAiEQAiEixB1QQDqAnEIIfGpNOR0BEBF9bLf2xCHoSiJAlCS0jgsjbIoAGVFURSAomJfFIB9RV4UgLyiIApAQbErCsCuYkcUgB05gox9LKDKnvYMe1QVkNMeImd9QrWtPcS2BZHVHiJrQWS0h8jI447Q8rijQVrrfEhj2B/nb2gNsQE2xLrWEOsgbRPa2iYc8EzbfHhmTeew72s80RbiiTTbcWy2856nWubDU4uh9W74Iy0hHkmLto4t2kzua5cP95tH8qWNI5+fmKlxT6t8uNdkkFavOPfFNnjHz5pA/MImXfpiKza16IO8xUU+djtV95GbNDzP0ODmfxmcWsbn+dbzncp+I8X/GkW15cmREs05TSMyVuKrxkrAS67wwZMMH7jixICMnkGGESHjqWRgGTLCbgUZatiroYYy5lIGnyKjcJHhyMi4bGSAOsecDrtIiurAEFRJsXjcTdPRI0SSNcp9JSizRpLQcf+uvbm4zrPEAhdONC1rpNlgnefWjf1BgLDDT5wEceaIcQa3Tsnm2CZLhmwvH8xzr6bGmGWGaSJEmWSCcYKE8RMERru2AatTByoYlKhQpsg+eQrsssMrqu683n8B4TR1puwR4McAAAAASUVORK5CYII=) 64 fill / var(--g2-edge) / 0 stretch;
+    }
+}
 .lib-grid-art:not(.no-img) { background: none; }   /* it would show beside the curve */
 /* ========== The light at the edge of a picture ==========
    Glass has one; a picture just stopped. As on an icon of iOS 27 (measured): a fine line on top with a soft glow under
