@@ -186,7 +186,7 @@ const Rehearse = (() => {
             return () => { large(); small(); };
         } },
         // Filter menus, calendars. On any page: waiting for one that has them put it into the first look at Captures
-        { name: 'panel', here: 'body', steps: 17, play: () => stage(
+        { name: 'panel', here: 'body', steps: 14, play: () => stage(
             // A long one, with all it can have: the field and the list that scrolls held Captures' first for up to 117ms.
             '<div class="filters-inline fbar" style="position:absolute;left:30vw;top:20vh"><button type="button" class="outline" style="width:90px;height:32px">Any</button>'
             + '<div class="fmenu" data-liquid="panel" style="left:0;top:38px;width:300px"><div class="fmenu-searchwrap"><input type="search" class="fmenu-search" placeholder="Find a game"></div><div class="fmenu-list">'
@@ -206,7 +206,7 @@ const Rehearse = (() => {
             }) : null;
         } },
         // Ctrl+K: the topbar's search button becomes the sheet
-        { name: 'palette', here: '#cmd-palette', steps: 28, step: FINE, play: () => _cmdRehearse() },
+        { name: 'palette', here: '#cmd-palette', steps: 24, step: FINE, play: () => _cmdRehearse() },
         // The first game opened: its rounded covers, the greyed-out icons of locked
         // achievements, the captures' cards and the Mythic badge each need a program, and
         // building them held four frames of the entrance for 90-170ms. The pieces wear the
@@ -430,7 +430,8 @@ const Rehearse = (() => {
         const now = [...r.queue.values()];
         r.queue.clear();
         r.clock += r.step;
-        for (const f of now) f(r.clock);
+        Motion.inSteps(true);
+        try { for (const f of now) f(r.clock); } finally { Motion.inSteps(false); }
         r.n++;
     }
     const end = () => { if (run) run.end(); };

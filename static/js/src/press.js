@@ -233,7 +233,7 @@ const Press = (() => {
         if (rec.raf) return;
         rec.last = 0;
         const tick = (now) => {
-            const dt = Motion.beat(rec, now);
+            const dt = Motion.beat(rec, now, !rec.held);
             step(rec.s, target(rec), rec.held ? rec.m.down : rec.m.up, dt);
             if (!rec.held && atRest(rec.s)) {
                 rec.raf = 0;

@@ -177,3 +177,25 @@ def test_the_pill_is_as_wide_as_its_segment():
     assert "/ zoom" in measure and measure.count("getBoundingClientRect()") == 2, "only through rectOf"
     forget = DROP.split("function forget(st) {", 1)[1].split("\n    }", 1)[0]
     assert "a.offsetLeft, a.offsetWidth" in forget and "st.aim = seg.b" in DROP
+
+
+def test_on_its_way_to_another_tab_a_late_frame_is_no_leap():
+    # The lens of the topbar travels while the new page is built: frames are late just then.
+    src = (ROOT / "static/js/src/drop.js").read_text(encoding="utf-8")
+    assert "Motion.beat(st, t, !st.pressed)" in src, "under a finger it has to keep up"
+    steps = _run("""
+        const way = (even) => {
+            const st = { c: 0, w: 80, vc: 0, vw: 0, tc: 270, tw: 80, travel: Drop.TAP, lift: 1, vlift: 0, up: true, flex: 0, vflex: 0, speed: 0, acc: 0 };
+            let t = 1000, was = 0, most = 0;
+            for (let f = 0; f < 120; f++) {
+                const dt = Motion.beat(st, t += f === 7 ? 80 : 1000 / 60, even), n = Math.ceil(dt / 0.004);
+                for (let i = 0; i < n; i++) Drop.step(st, dt / n);
+                most = Math.max(most, Math.abs(st.c - was));
+                was = st.c;
+            }
+            return [most, Math.abs(st.c - 270)];
+        };
+        console.log(JSON.stringify([way(false), way(true)]));
+    """)
+    (leap, _), (calm, left) = steps
+    assert calm < 0.6 * leap and left < 0.5, (leap, calm)

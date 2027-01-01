@@ -111,7 +111,7 @@ const Lift = (() => {
 
     function tick(s, now) {
         s.raf = 0;
-        const dt = Motion.beat(s, now);
+        const dt = Motion.beat(s, now, true);
         s.t += dt;
         s.turn *= Math.exp(-dt / 0.05);
         // The menu waits until the card is off the page.

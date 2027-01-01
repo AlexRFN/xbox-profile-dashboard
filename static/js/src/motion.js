@@ -114,11 +114,13 @@ const Motion = (() => {
 
     // Seconds since the last frame of `s`. `even`: a late frame is not made up for in one leap, it goes on from where
     // it was seen, a little later. A screen or a computer that is slow all the time still gets all of its time.
+    // (The rehearsal goes in large steps on purpose: they are taken whole.)
+    let whole = false;
     function beat(s, t, even) {
         const real = Math.max(0, Math.min(s.last ? (t - s.last) / 1000 : STEP, LATE));
         s.last = t;
-        if (!even) return real;
-        s.beat += (real - s.beat) * 0.2;
+        if (!even || whole) return real;
+        s.beat = (s.beat || STEP) + (real - (s.beat || STEP)) * 0.2;
         return Math.min(real, s.beat);
     }
 
@@ -139,6 +141,6 @@ const Motion = (() => {
         running = null;
     }
 
-    return { RISE, OPEN, CLOSE, OUT, FOCUS, LEAVE, sharp, focus, force, spring, stiff, at, step, curve, play, now, ease, beat, frame, unframe, tick, busy: () => due.size > 0 };
+    return { RISE, OPEN, CLOSE, OUT, FOCUS, LEAVE, sharp, focus, force, spring, stiff, at, step, curve, play, now, ease, beat, inSteps: (on) => { whole = on; }, frame, unframe, tick, busy: () => due.size > 0 };
 })();
 if (typeof window !== 'undefined') window.Motion = Motion;      // for the page's loop

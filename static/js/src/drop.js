@@ -493,7 +493,8 @@ const Drop = (() => {
         st.raf = 0;
         if (st.dead) return;
         if (st.up && !st.pressed && performance.now() >= st.holdUntil) st.up = false;
-        const dt = Motion.beat(st, t), n = Math.ceil(dt / 0.004);
+        // Under a finger it has to keep up; on its own way a late frame is no leap. A page change makes the most of them.
+        const dt = Motion.beat(st, t, !st.pressed), n = Math.ceil(dt / 0.004);
         for (let i = 0; i < n; i++) step(st, dt / n);
         const still = settled(st);
         if (still) rest(st);

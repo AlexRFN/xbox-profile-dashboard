@@ -55,7 +55,7 @@ const Materialize = (() => {
         if (!st.since) st.since = now;
         // Its first map is made in a worker: until then it would be the plain stand-in material.
         if (st.lens && !st.lens.live && now - st.since < WAIT) { go(st); return; }
-        const dt = Motion.beat(st, now);
+        const dt = Motion.beat(st, now, true);
         if (dt > 0) {
             if (st.plain) { st.p += Math.sign(st.to - st.p) * dt / FADE; st.f = st.to; }
             else {

@@ -128,13 +128,14 @@ def test_a_slow_computer_still_gets_there():
 
 @pytest.mark.parametrize("act", ["panel", "palette"])
 def test_it_is_rehearsed_until_it_has_landed(act):
-    # A rehearsal's steps are long, and count as late frames: what it does not get to is built at the first click.
+    # What it does not get to is built at the first click. Its steps are long and taken whole (Motion.inSteps).
     src = (ROOT / "static/js/src/rehearse.js").read_text(encoding="utf-8")
     line = src.split(f"{{ name: '{act}'", 1)[1].split("play", 1)[0]
     steps, step = int(re.search(r"steps: (\d+)", line)[1]), "FINE" if "step: FINE" in line else "STEP"
     ms = int(re.search(rf"\b{step} = (\d+)", src)[1])
-    frames = _play(("open", steps), late=dict.fromkeys(range(steps), ms))
+    frames = _play(("open", steps), late=dict.fromkeys(range(steps), ms), src=POUR + "\nMotion.inSteps(true);")
     assert sum(f["away"] for f in frames) >= 4, "and some frames at rest"
+    assert "Motion.inSteps(true);" in src and "finally { Motion.inSteps(false); }" in src
 
 
 def test_the_glass_lies_under_its_panel_whatever_that_is():

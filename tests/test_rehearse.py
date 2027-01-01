@@ -32,7 +32,7 @@ globalThis.BroadcastChannel = class { constructor() { tab = this; } postMessage(
 globalThis.document = { hidden: false, querySelector: (s) => s === 'body', getAnimations: () => [], documentElement: { classList: {
     toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), contains: (c) => cls.has(c) } } };
 globalThis._cmdOpen = globalThis._shortcutsOpen = globalThis._selectMode = false; globalThis.moving = false;
-globalThis.Motion = { busy: () => moving };
+globalThis.Motion = { busy: () => moving, inSteps() {} };
 globalThis.window = { LiquidGlass, holdAurora: (on) => log.push('aurora ' + (on ? 'rests' : 'flows')),
     addEventListener: (t, f) => { (heard[t] ||= []).push(f); } };
 // One frame, `ms` after the last.
