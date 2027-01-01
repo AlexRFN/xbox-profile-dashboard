@@ -245,8 +245,10 @@ const Pour = (() => {
         st.btn._glassFade = Math.min(1, lead * (1 + 0.35 * tint));
         glass.style.setProperty('--tint', tint.toFixed(3));
         glass.style.setProperty('--pour', smooth(r / 0.25).toFixed(3));
+        // It has the panel's corners: round the bubble it stood out as a box. So it comes as the shape squares up.
+        const rest = clamp(st.radius / (Math.min(W, H) / 2), 0, 1), square = rest < 1 ? 1 - smooth((st.round - rest) / (1 - rest)) : 1;
         Object.assign(st.shade.style, {
-            width: W + 'px', height: H + 'px', borderRadius: st.radius + 'px', opacity: ((1 - own) * smooth(r / 0.25)).toFixed(3),
+            width: W + 'px', height: H + 'px', borderRadius: st.radius + 'px', opacity: ((1 - own) * smooth(r / 0.25) * square).toFixed(3),
             transform: `translate(${left.toFixed(2)}px, ${top.toFixed(2)}px) scale(${(w / W).toFixed(4)}, ${(h / H).toFixed(4)})`,
         });
         if (st.look) {

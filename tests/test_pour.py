@@ -225,6 +225,7 @@ def test_the_shadow_is_painted_once_and_only_scaled():
     src = (ROOT / "static/js/src/pour.js").read_text(encoding="utf-8")
     draw = src.split("function draw(st, W, H) {", 1)[1].split("\n    }", 1)[0]
     assert "width: W + 'px', height: H + 'px'" in draw.split("st.shade.style", 1)[1]
+    assert "* square).toFixed(3)" in draw, "round the bubble its corners stood out as a box"
     assert "st.shade.remove();" in src.split("function end(st) {", 1)[1].split("\n    }", 1)[0]
     for rule in re.findall(r"\.pour \{[^}]*\}", CSS):
         assert "50px" not in rule, "the moving glass must not carry the soft shadow"
