@@ -1451,3 +1451,16 @@ def test_the_top_bar_rests_under_the_search_sheets_blur_and_always_gets_its_glas
     )  # only while the blur is whole
     closing = js.split("function closeCmdPalette()", 1)[1].split("\n}", 1)[0]
     assert "classList.remove('is-covered')" in closing  # closed without the movement
+
+
+def test_a_pane_of_glass_never_sticks_itself():
+    # Chrome builds the whole filter of a sticking pane anew in every frame of a scroll: a tenth or more of the page's work.
+    # What sticks is a box round it.
+    root = Path(__file__).resolve().parent.parent
+    css = (root / "static/css/timeline.css").read_text(encoding="utf-8")
+    pin = css.split(".timeline-month-pin {", 1)[1].split("}", 1)[0]
+    assert "position: sticky;" in pin and "filter" not in pin and "opacity" not in pin  # either would blind the glass
+    assert "sticky" not in css.split("\n.timeline-month-header {", 1)[1].split("}", 1)[0]
+    macros = (root / "templates/macros.html").read_text(encoding="utf-8")
+    assert macros.count('<div class="timeline-month-pin"><div class="timeline-month-header') == 2
+    assert macros.count('class="timeline-month-header') == 2

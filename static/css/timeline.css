@@ -40,22 +40,26 @@
     margin-bottom: 0;
 }
 
+/* What sticks is a box round the header, not the header: Chrome builds the whole filter of a sticking pane anew in every
+   frame of a scroll, a tenth of the page's work. Inside its box the pane never moves. */
+.timeline-month-pin {
+    position: sticky;
+    top: var(--tl-pin);
+    z-index: 10;
+    margin: 0 0 0.75rem;
+}
 .timeline-month-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
     height: var(--tl-head);
-    margin: 0 0 0.75rem;
     padding: 0 1rem;
     background: var(--glass-bg);
     backdrop-filter: blur(var(--glass-blur-chrome)) var(--satf-chrome, saturate(var(--glass-sat-chrome))) brightness(var(--glass-brightness));
     -webkit-backdrop-filter: blur(var(--glass-blur-chrome)) var(--satf-chrome, saturate(var(--glass-sat-chrome))) brightness(var(--glass-brightness));
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    position: sticky;
-    top: var(--tl-pin);
-    z-index: 10;
     contain: layout style paint;
     will-change: transform;
 }

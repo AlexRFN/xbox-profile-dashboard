@@ -245,13 +245,13 @@ href="/game/{{ id }}" hx-get="/game/{{ id }}" hx-target="#main" hx-swap="innerHT
 {% macro capture_months(months, eager=0) %}
 {% for month in months %}
 <section class="captures-month" data-month="{{ month.month }}">
-    <div class="timeline-month-header anim-drop" data-liquid="header">
+    <div class="timeline-month-pin"><div class="timeline-month-header anim-drop" data-liquid="header">
         <h3 class="timeline-month-label">{{ month.label }}</h3>
         <span class="timeline-month-summary">
             <span>{{ "{:,}".format(month.count) }} capture{{ 's' if month.count != 1 }}</span>
             {% if month.games > 1 %}<span>{{ month.games }} games</span>{% endif %}
         </span>
-    </div>
+    </div></div>
     <div class="captures-grid anim-stagger">
         {% for run in month.runs %}
         {% set first = run.shots[0] %}
@@ -271,7 +271,7 @@ href="/game/{{ id }}" hx-get="/game/{{ id }}" hx-target="#main" hx-swap="innerHT
 {% for month in months %}
 <section class="timeline-month" data-month="{{ month.month_key }}">
     <template>{{ month_summary(month.summary) }}</template>
-    <div class="timeline-month-header anim-drop" data-liquid="header">
+    <div class="timeline-month-pin"><div class="timeline-month-header anim-drop" data-liquid="header">
         <h3 class="timeline-month-label">{{ month.label }}</h3>
         <span class="timeline-month-summary">
             {% if month.achievement_count %}<span>{{ "{:,}".format(month.achievement_count) }} achievement{{ 's' if month.achievement_count != 1 }}</span>{% endif %}
@@ -279,7 +279,7 @@ href="/game/{{ id }}" hx-get="/game/{{ id }}" hx-target="#main" hx-swap="innerHT
             {% if month.first_played_count %}<span>{{ month.first_played_count }} started</span>{% endif %}
             {% if month.gamerscore %}<span class="timeline-gs">{{ "{:,}".format(month.gamerscore) }}G</span>{% endif %}
         </span>
-    </div>
+    </div></div>
     {% for day in month.days %}
     {% set at = loop.index0 %}
     <div class="tl-day">
