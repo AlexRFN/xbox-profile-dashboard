@@ -78,3 +78,11 @@ def test_the_corner_pieces_are_whole_pixels_of_the_screen():
     assert "--g2-size: var(--g2-edge) var(--g2-edge);" in css
     assert "setProperty('--px',1/(devicePixelRatio||1)+'px')" in head, "before the first paint"
     assert "addEventListener('resize',px)" in head, "a page zoom changes it"
+
+
+def test_what_grows_under_the_pointer_is_a_round_frame_and_the_cut_is_on_its_picture():
+    # Cut on the frame itself, a cover had a faint square line round its corners once it had grown.
+    css = (Path(__file__).resolve().parent.parent / "static/css/corners.css").read_text(encoding="utf-8")
+    cut = css.split("    mask:", 1)[0].rsplit("\n:is(", 1)[1].split("{", 1)[0]
+    frames = ":is(.profile-np-art, .friend-cover, .playing-game-img)"
+    assert f"{frames} > img" in cut and f"{frames} {{ border-radius: var(--g2); overflow: hidden; }}" in css

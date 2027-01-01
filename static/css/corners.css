@@ -24,7 +24,9 @@
 @media (max-width: 720px) {
     .tw-cover { --g2: 11px; }
 }
-:is(.tw-img, .pc-cover img, .profile-np-art, .friend-cover, .playing-game-img, .captures-run-pic > img, .capture-thumb, .hero-image-wrap, .showcase-icon img, .lib-grid-art img, .lightbox-crop) {
+/* Inside a round frame: cut on the frame itself, a picture had a faint square line round it once it grew under the pointer. */
+:is(.profile-np-art, .friend-cover, .playing-game-img) { border-radius: var(--g2); overflow: hidden; }
+:is(.tw-img, .pc-cover img, :is(.profile-np-art, .friend-cover, .playing-game-img) > img, .captures-run-pic > img, .capture-thumb, .hero-image-wrap, .showcase-icon img, .lib-grid-art img, .lightbox-crop) {
     --g2-edge: round(nearest, var(--g2) * 1.296, var(--px, 1px));
     --g2-size: var(--g2-edge) var(--g2-edge);
     mask:
