@@ -858,6 +858,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
         var l = window.lenis, dpr = window.devicePixelRatio || 1;
         return !l || l.scroll > l.limit - 1 ? window.scrollY : Math.round(l.scroll * dpr) / dpr;
     }
+    window.glassPageY = pageAt;      // the game and its glass follow the same scroll (dive.js)
     function advanceFlow(scrollY) {
         // After a held frame the folds go on at their own pace instead of catching up.
         var dt = Math.min(_frameDt, 0.034);
@@ -1281,7 +1282,9 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             _putAway[idx] = el.closest('.put-away') ? 1 : 0;
             if (_putAway[idx]) { _inViewport[idx] = 0; continue; }
             if (_glassIO) _glassIO.observe(el);
-            if (_glassRO) _glassRO.observe(el);
+            // The flying game is fixed above the page. Its own rectangle is supplied with every
+            // frame, and its changing size moves no neighbour. It is registered again on landing.
+            if (_glassRO && !el._glassRect) _glassRO.observe(el);
         }
         _held.clear();
         // Observe layout container(s) too: catches content that appears/disappears
@@ -1357,7 +1360,11 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
 
         // Going, or coming back as it was left (nav.js _restoreMain): what is in it is read afresh in every frame.
         var mainExiting = _mainEl && _mainEl.style.opacity !== '';
-        var mainOpacity = mainExiting ? parseFloat(getComputedStyle(_mainEl).opacity) : 1.0;
+        // A game moves the page itself with transitions off. Its opacity is already known,
+        // even while covered. Only a CSS fade needs the browser's interpolated value.
+        var mainOpacity = 1.0;
+        if (mainExiting) mainOpacity = parseFloat(_mainEl.style.transitionProperty === 'none'
+            ? _mainEl.style.opacity : getComputedStyle(_mainEl).opacity);
 
         _drawnNow.fill(0);
 
@@ -1433,7 +1440,7 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
             // only). Don't "fix" this by having the renderer re-implement CSS motion
             // in JS — there's <0.5ms/frame to win and a lot of correctness to lose.
             if (freshRead || _animActive[i] || _cachedStickyAnc[i] || !_rectFresh[i]) {
-                pose = !_cachedEls[i]._glassRect && _animActive[i] && window.glassPoseOf ? window.glassPoseOf(_cachedEls[i]) : null;      // animations.js
+                pose = !_cachedEls[i]._glassRect && _animActive[i] && window.glassPoseOf ? window.glassPoseOf(_cachedEls[i], curScrollY) : null;      // animations.js
                 if (pose && pose.o < 0.004) { _rectFresh[i] = 0; continue; }        // its turn has not come, or it has gone
                 var rect = _cachedEls[i]._glassRect || pose || _cachedEls[i].getBoundingClientRect();
                 rLeft = rect.left; rTop = rect.top; rWidth = rect.width; rHeight = rect.height;

@@ -104,15 +104,16 @@ const Dive = (() => {
     // `rest`: where it will lie once the page behind has stopped zooming. Followed as it was seen, its place ran away from
     // the panel while that came down on it, and the icon was thrown 3px aside in one frame.
     function placeOf(card, img, rest) {
-        const glass = isGlass(card), z0 = (rest && scene && scene.zoom) || 1, box = (el) => {
+        const glass = isGlass(card), z0 = (rest && scene && scene.zoom) || 1;
+        const m = z0 === 1 ? null : scene.main.getBoundingClientRect(), box = (el) => {
             const b = el.getBoundingClientRect();
-            if (z0 === 1) return b;
-            const m = scene.main.getBoundingClientRect(), x = m.left + scene.o[0] * z0, y = m.top + scene.o[1] * z0;
+            if (!m) return b;
+            const x = m.left + scene.o[0] * z0, y = m.top + scene.o[1] * z0;
             return new DOMRect(x + (b.left - x) / z0, y + (b.top - y) / z0, b.width / z0, b.height / z0);
         };
-        const r = box(glass ? card : img), i = box(img), z = i.width / (img.offsetWidth || i.width);
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, round: glass ? (parseFloat(getComputedStyle(card).borderTopLeftRadius) || 0) * r.width / (card.offsetWidth || r.width) : roundOf(img) * z,
-            tier: glass ? __glassCore.getTierValues(__glassCore.getTierName(card)) : null, px: i.left + i.width / 2 - r.left - r.width / 2, py: i.top + i.height / 2 - r.top - r.height / 2, size: Math.min(i.width, i.height), corner: roundOf(img) * z, glass,
+        const i = box(img), r = glass ? box(card) : i, corner = roundOf(img) * (i.width / (img.offsetWidth || i.width));
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, round: glass ? (parseFloat(getComputedStyle(card).borderTopLeftRadius) || 0) * r.width / (card.offsetWidth || r.width) : corner,
+            tier: glass ? __glassCore.getTierValues(__glassCore.getTierName(card)) : null, px: i.left + i.width / 2 - r.left - r.width / 2, py: i.top + i.height / 2 - r.top - r.height / 2, size: Math.min(i.width, i.height), corner, glass,
             // All of the card goes: glass, or a cover that is nothing but its picture (and what is written on it).
             whole: glass || (Math.abs(card.offsetWidth - img.offsetWidth) < 3 && Math.abs(card.offsetHeight - img.offsetHeight) < 3) };
     }
@@ -301,7 +302,9 @@ const Dive = (() => {
         const { to, c: { at: a }, p } = s, on = clamp(p), moved = s.up || s.entered ? 0 : scrollY - s.scroll;
         // The page may be scrolled while it flies: its place there moves along. (Going in, only once that is the
         // new page: how far the old one was scrolled says nothing about it.)
-        const down = s.up && s.space.isConnected ? scrollY : 0;
+        // At the swap the page is still being reset. Once it has entered, take the position
+        // used by the renderer instead of flushing all the entrances to read scrollY.
+        const down = s.up && s.space.isConnected ? (s.entered && window.glassPageY ? glassPageY() : scrollY) : 0;
         const hard = Motion.force(Math.hypot(to.left + to.w / 2 - a.x, to.top + to.h / 2 - down - a.y));
         const give = s.give / TOP * hard, most = s.up ? GROWS : SHRINKS, alone = !s.up && a.w - a.size < 4;
         // By how much something this large gives; what has far to go swings by itself, and needs only the rest.
@@ -342,7 +345,6 @@ const Dive = (() => {
         const corner = (at.corner / k).toFixed(2) + 'px', more = Math.abs(size / field - 1) < 1e-4 ? '' : `scale(${(size / field).toFixed(5)})`;
         // Each breathes where it is. On one scale round the cover, what is far from it swung by ten times as much.
         for (const el of [s.wrap, ...s.text]) el.style.transform = more;
-        if (s.face && s.face.pic) s.face.pic.style.transform = more;
         s.wrap.style.setProperty('--g2', corner);
         s.wrap.style.borderRadius = s.shot.style.borderRadius = corner;
         if (s.face) {
@@ -352,7 +354,12 @@ const Dive = (() => {
             s.face.style.willChange = there ? 'auto' : '';
             s.face.style.opacity = seen.toFixed(3);
             if (!c.same) s.wrap.style.opacity = seen === 1 ? 0 : 1;      // the game's cover, under another picture
-            s.face.style.transform = `translate(${(ox - s.face.ix * f).toFixed(3)}px, ${(oy - s.face.iy * f).toFixed(3)}px) scale(${f.toFixed(6)})`;
+            // Its row can grow to several times the window's width. Once faded out, leave it
+            // alone until the first frame in which it shows again, even if the flight turns back.
+            if (seen > 0) {
+                if (s.face.pic) s.face.pic.style.transform = more;
+                s.face.style.transform = `translate(${(ox - s.face.ix * f).toFixed(3)}px, ${(oy - s.face.iy * f).toFixed(3)}px) scale(${f.toFixed(6)})`;
+            }
         }
         const text = clamp((p - TEXT[0]) / (TEXT[1] - TEXT[0])).toFixed(3);
         s.text.forEach((el) => { el.style.opacity = text; });

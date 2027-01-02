@@ -92,6 +92,21 @@ def test_the_glass_is_where_its_panel_is():
     assert [round(v, 1) for v in got[-1]] == [300, 200, 1] and got[0][2] == 0
 
 
+def test_moving_glass_uses_the_scroll_of_the_frame_and_a_past_page_stays_put():
+    got = _moved("""
+        const moving = new El(300, 240), held = new El(300, 240);
+        held.closest = (s) => s === '.page-past' ? held : null;
+        _allComeIn([moving, held], 1, 0, 0, { top: 240 });
+        Object.defineProperty(globalThis, 'scrollY', { get() { throw Error('forced a layout'); } });
+        const dy = (el) => {
+            const start = glassPoseOf(el, 17.6).top;
+            return glassPoseOf(el, 42.4).top - start;
+        };
+        say([dy(moving), dy(held)]);
+    """)
+    assert round(got[0], 2) == -24.8 and got[1] == 0
+
+
 def test_words_and_glass_go_by_one_clock():
     # Chrome's compositor had the words a frame ahead of the glass, up to 9px, whenever the page was at work.
     got = _moved("""

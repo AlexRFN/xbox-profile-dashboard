@@ -76,6 +76,49 @@ def test_the_panel_starts_as_the_card_and_ends_as_the_page_has_it():
         assert pose[6] == pytest.approx(round(pose[6]), abs=0.01), "its box lies on whole pixels: text jumped otherwise"
 
 
+FLIGHT = """
+        const img = new El('', [608, 208, 177, 177]); img.parentElement = new El();
+        const card = new El('card', [600, 200, 193, 260], { img });
+        const cover = new El('', [145, 144, 200, 200]), grid = new El('', [145, 144, 1171, 200]);
+        cover.parentElement = new El();
+        const hero = new El('game-hero', [113, 112, 1235, 262], { '.game-hero-grid': grid, '.hero-image-wrap': cover.parentElement, '.hero-image': cover });
+        const pose = Dive.model(new El(), card, hero);
+"""
+
+
+def test_the_faded_card_stops_moving_and_catches_up_on_the_first_frame_back():
+    got = _run(
+        FLIGHT
+        + """
+        const face = hero.lastChild.style;
+        const frame = (p) => { pose(p); return [+face.opacity, face.transform, hero._glassRect.width]; };
+        console.log(JSON.stringify([0.28, 0.1, 0.35, 0.9, 0.28].map(frame)));
+        """
+    )
+    first, visible, hidden, far, back = got
+    assert hidden[0] == far[0] == 0 and hidden[1] == far[1] == visible[1]
+    assert far[2] > hidden[2] > visible[2], "the panel still grows"
+    assert back == first and back[0] > 0 and back[1] != visible[1]
+
+
+def test_the_flying_panel_follows_the_frame_scroll_only_after_the_game_has_entered():
+    got = _run(
+        FLIGHT
+        + """
+        const top = () => { pose(1); return hero._glassRect.top; };
+        window.glassPageY = () => 53.6;
+        scrollY = 8;
+        const swapping = top();
+        __s.entered = true;
+        const entered = top();
+        delete window.glassPageY;
+        console.log(JSON.stringify([swapping, entered, top()]));
+        """,
+        ("return (p) => {", "window.__s = s; return (p) => {"),
+    )
+    assert got == pytest.approx([104, 58.4, 104])
+
+
 def test_it_flies_and_gives_in_one_movement():
     """Out of the grid the cover hardly changes its size: it drifted to its place, and was then pushed past it and back.
     One wave of speed until it has given most, for the cover, the glass and what is written on it, at about one time."""

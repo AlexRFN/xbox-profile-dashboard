@@ -301,7 +301,9 @@ function _where(mine, ahead) {
 }
 // Where a panel's glass is while it, or what it lies on, moves: worked out from the spring. Asked of the page in every
 // frame, all that moves was styled anew each time, 84ms of the 750 a tab takes. `o`: how much of it there is.
-window.glassPoseOf = (el) => {
+// The renderer has already found the page's position for this frame. Reading scrollY again after
+// the panel and its cover moved makes Chrome update their styles in the middle of drawing.
+window.glassPoseOf = (el, pageY = scrollY) => {
     if (!_moving.size) return null;
     let by = el;
     while (by && !_moving.has(by)) by = by.parentElement;
@@ -311,10 +313,10 @@ window.glassPoseOf = (el) => {
     if (!r) {
         // Its place at rest, and the middle it is scaled around: asked once, and the movement taken out of it.
         const b = el.getBoundingClientRect(), c = by === el ? b : by.getBoundingClientRect(), cx = c.left + c.width / 2 - at.x, cy = c.top + c.height / 2 - at.y;
-        r = { x: (b.left - c.left - c.width / 2) / at.z, y: (b.top - c.top - c.height / 2) / at.z, w: b.width / at.z, h: b.height / at.z, cx, cy, sy: scrollY, held: !!by.closest('.page-past') };
+        r = { x: (b.left - c.left - c.width / 2) / at.z, y: (b.top - c.top - c.height / 2) / at.z, w: b.width / at.z, h: b.height / at.z, cx, cy, sy: pageY, held: !!by.closest('.page-past') };
         rest.set(el, r);
     }
-    return { left: r.cx + at.x + r.x * at.z, top: r.cy + at.y + r.y * at.z - (r.held ? 0 : scrollY - r.sy), width: r.w * at.z, height: r.h * at.z, o: _seen(mine, 0), out: mine.out };
+    return { left: r.cx + at.x + r.x * at.z, top: r.cy + at.y + r.y * at.z - (r.held ? 0 : pageY - r.sy), width: r.w * at.z, height: r.h * at.z, o: _seen(mine, 0), out: mine.out };
 };
 const _FADES = { w: 1, z: 1 };          // Motion.OUT, as a spring
 function _seen(mine, ahead) {
