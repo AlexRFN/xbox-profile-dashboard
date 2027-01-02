@@ -155,6 +155,12 @@
     pointer-events: none;
 }
 
+/* Give the little ring its own layer while it is displayed. Otherwise a change of
+   colour paints the masked picture behind it again in every frame of Select All. */
+.liquid-glass .capture-select-check {
+    transform: translateZ(0);
+}
+
 /* The picture is already fading. A second composited fade inside it gave
    Chrome three more layers per card and stalled Select All. Keep the tick's
    own timing, but paint its opacity with the ring that changes every frame. */

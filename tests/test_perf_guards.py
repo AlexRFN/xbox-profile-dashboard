@@ -549,6 +549,10 @@ def test_select_mode_animates_only_the_cards_in_sight():
     assert "transition: --capture-tick var(--dur-micro) var(--ease-effect)" in tick
     ring = css.split(".capture-select-check {", 1)[1].split("}", 1)[0]
     assert "currentColor" in ring and "border-color var(" not in ring
+    # Keep only the changing ring on a layer, and only while displayed. A separate layer for the
+    # entire thumbnail changed the outline, most visibly around the corners of selected cards.
+    assert "display: none;" in ring
+    assert "transform: translateZ(0);" in css.split(".liquid-glass .capture-select-check {", 1)[1].split("}", 1)[0]
     # Matching every descendant restyled pictures and captions twice per switch.
     assert ".capture-card.is-far *" not in css
     rules = re.findall(r"(\.capture-card\.is-far[^{}]+)\{\s*transition:\s*none\s*!important;\s*\}", css)
