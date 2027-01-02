@@ -1098,6 +1098,34 @@ def test_the_css_glass_comes_back_when_the_gpus_cannot():
     assert "} else if (!_lost) {" in gpu.split("function handleMobile(mq) {", 1)[1].split("\n    }\n", 1)[0]
 
 
+def test_an_instant_page_up_lands_on_visible_rows():
+    # A 646 px step on a 788 px window left nine rows below half opacity.
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    src = (BASE_DIR / "static/js/src/animations.js").read_text(encoding="utf-8")
+    speed = src[src.index("const _REVEAL_FAST_SCROLL_V") : src.index("// While the page flies past")]
+    script = """
+    globalThis.window = globalThis;
+    window.addEventListener = () => {};
+    window.lenis = { on() {}, animatedScroll: 0, velocity: 0 };
+    const innerHeight = 788, frameMs = () => 1000 / 60;
+    let t = 0;
+    const performance = {now: () => t};
+    SPEED
+    function land(y, v = 0) {
+        t += 250;
+        lenis.animatedScroll = y;
+        lenis.velocity = v;
+        _seeLeap();
+        return _scrollingFast();
+    }
+    console.log(JSON.stringify([land(2000), land(1354), land(1330), land(1976), land(0), land(280), land(260, -20)]));
+    """.replace("SPEED", speed)
+    done = subprocess.run([node, "-"], input=script, capture_output=True, encoding="utf-8", check=True)
+    assert json.loads(done.stdout) == [True, True, False, True, False, False, False]
+
+
 def test_fast_is_as_fast_on_every_screen(client):
     # Lenis says how far the page went in a frame. At 144Hz that is less than half, and a fling was never fast:
     # what is left out while the page flies past was all done, on the screens with the least time for it.

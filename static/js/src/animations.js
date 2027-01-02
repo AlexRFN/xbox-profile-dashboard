@@ -77,7 +77,10 @@ let _leapFrom = 0, _leapt = -Infinity;
 // (Lenis knows where the page is. Asked for in a scroll event, `scrollY` makes Chrome work out the styles first, once more a frame.)
 const _seeLeap = () => {
     const y = window.lenis ? lenis.animatedScroll : scrollY;
-    if (y > 0 && Math.abs(y - _leapFrom) > innerHeight) _leapt = performance.now();
+    // An immediate jump has zero Lenis velocity even when it replaces most of the window.
+    // Waiting a whole screen left the rows at a Page Up landing fading in for 340 ms.
+    const limit = window.lenis && lenis.velocity === 0 ? innerHeight / 2 : innerHeight;
+    if (y > 0 && Math.abs(y - _leapFrom) > limit) _leapt = performance.now();
     _leapFrom = y;
 };
 if (window.lenis) lenis.on('scroll', _seeLeap);
