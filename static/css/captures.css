@@ -36,6 +36,13 @@
     gap: 0.75rem;
 }
 
+/* Keep each month's pictures together as Chrome scrolls them under the sticky glass.
+   A layer per picture costs hundreds of layers. will-change: transform on the grid
+   rounds its origin before laying out the pictures and shifts some rows by a pixel. */
+.liquid-glass .captures-month > .captures-grid {
+    transform: translateZ(0);
+}
+
 /* What a game has before its pictures of a month: its cover, as high as they are and with their corners, and beside it
    which game and when. On the page itself: in a pane of glass it was more than the pictures it stands for. */
 .captures-run {

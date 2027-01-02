@@ -525,6 +525,14 @@ def test_one_rule_decides_what_animates():
     assert "{ own, where } = _inSightOf(main)" in src["nav"] and "= _inSightOf(view);" in src["animations"]
 
 
+def test_captures_scroll_as_a_grid_under_the_month_header():
+    # Promoting each picture made hundreds of layers. will-change on the grid shifted alternate
+    # rows by a screen pixel at 125%. The month header must keep seeing the live page behind it.
+    css = (BASE_DIR / "static/css/captures.css").read_text(encoding="utf-8")
+    grid = css.split(".captures-month > .captures-grid {", 1)[1].split("}", 1)[0]
+    assert "transform: translateZ(0);" in grid and "will-change:" not in grid
+
+
 def test_select_mode_animates_only_the_cards_in_sight():
     # With a 713-capture game open it was up to 3900 animations, and 170-270ms frames.
     root = Path(__file__).resolve().parent.parent
