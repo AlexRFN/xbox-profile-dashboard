@@ -1278,6 +1278,31 @@ def test_rehearsals_resume_the_clock_without_counting_as_input():
     assert json.loads(done.stdout) == [[False, 10, 1], [False, 8500, 3], [True, 8500, 3], [False, 9200, 4]]
 
 
+def test_background_only_spaces_out_the_last_steps_towards_rest():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    gpu = (BASE_DIR / "static/js/glass-webgpu.js").read_text(encoding="utf-8")
+    pace = gpu[gpu.index("        var minPace = awake") : gpu.index("        var doAurora =")]
+    script = """
+    function rate(_drift, awake = false, _auroraHeld = false, _flowMix = 1, _flowVel = 0) {
+        PACE
+        return pace;
+    }
+    const normal = [0, 0.02, 0.1, 0.3, 0.5, 0.8, 1];
+    const active = normal.map(d => rate(d, true));
+    const held = normal.map(d => rate(d, false, true));
+    const coast = normal.map(d => rate(d));
+    const moving = [rate(.02, false, false, .9), rate(.02, false, false, 1, -.01)];
+    console.log(JSON.stringify({active, held, coast, moving}));
+    """.replace("PACE", pace)
+    done = subprocess.run([node, "-"], input=script, capture_output=True, encoding="utf-8", check=True)
+    got = json.loads(done.stdout)
+    assert got["active"] == got["held"] == [0.5, 0.5, 0.5, 0.5, 0.5, 0.8, 1]
+    assert got["moving"] == [1, 1], "scroll carry and a change of art must keep up"
+    assert got["coast"] == pytest.approx([0.2, 0.2, 0.3, 0.5, 0.5, 0.8, 1])
+
+
 def test_only_the_panels_need_the_blur_pyramid():
     # A stretch of captures has no WebGPU panels. The first one back can arrive
     # between background updates, or after the background has gone to sleep.

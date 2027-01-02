@@ -2002,10 +2002,12 @@ fn spread(d: f32, px: f32) -> f32 { let q = d / px; let t = 1.0 + q * q; return 
 
         // The background redraws 30 times a second whatever the screen's refresh rate: every
         // other frame would be 72 on a 144Hz display. The slack lets 60Hz hit every second one.
-        // As the drift eases off the frames thin out with it, down to half: the last seconds
-        // hardly move, and every frame makes the browser redo the topbar's glass as well. No
-        // lower: a few steps a second read as ticks, however small each one is.
-        var pace = _flowMix < 1 || _flowVel !== 0 ? 1 : Math.max(_drift, 0.5);
+        // Keep the usual pace during input, scrolling and changes of art. In the last part
+        // of the slowdown the folds move less than a sixth as fast. Space the draws out there
+        // to travel about a third of a normal step, aiming for at least six draws a second.
+        // advanceFlow still runs every frame, so input picks up at the same place and speed.
+        var minPace = awake || _auroraHeld ? 0.5 : Math.min(0.5, Math.max(0.2, 3 * _drift));
+        var pace = _flowMix < 1 || _flowVel !== 0 ? 1 : Math.max(_drift, minPace);
         // At rest as well after a new size (resizeTargets): the textures are empty then, and the page
         // stayed black until something moved.
         var doAurora = _lastFlowAt < 0 || (auroraLive && t - _lastFlowAt >= FLOW_INTERVAL_MS / pace - 4);
